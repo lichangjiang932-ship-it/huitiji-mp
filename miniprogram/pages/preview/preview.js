@@ -59,8 +59,7 @@ Page({
     const i = e.currentTarget.dataset.i;
     if (i === this.data.currentPageIdx) return;
     // 保存当前页的 rects
-    const cache = this.data.multiPageRects || {};
-    cache[this.data.currentPageIdx] = this.data.rects;
+    const cache = { ...this.data.multiPageRects, [this.data.currentPageIdx]: this.data.rects };
     this.setData({
       currentPageIdx: i,
       imgSrc: this.data.multiPages[i],
@@ -258,8 +257,7 @@ Page({
     if (!this.data.drawing) return;
     const t = e.touches[0];
     if (this.data.mode === 'annotate') {
-      const s = this.data.curStroke;
-      s.points.push([t.x, t.y]);
+      const s = { ...this.data.curStroke, points: [...this.data.curStroke.points, [t.x, t.y]] };
       this.setData({ curStroke: s });
       return;
     }
@@ -272,7 +270,7 @@ Page({
   tEnd() {
     if (this.data.mode === 'annotate') {
       const s = this.data.curStroke;
-      if (s && s.points.length > 2) {
+      if (s && s.points && s.points.length > 2) {
         this.setData({
           annotations: [...this.data.annotations, s],
           curStroke: null, drawing: false
@@ -337,31 +335,25 @@ Page({
       const fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
       const gradeStr = normalizeGrade(grade + (term ? term : ''));
       const ids = [];
-      // 直接写 db (原 addWrong 云函数已废弃)
-      const db = C.db();
       const bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
       for (const r of this.data.rects) {
-        const rsp = await db.collection('wrongs').add({
-          data: {
-            bookId,
-            subject,
-            grade: gradeStr,
-            imageFileID: fileID,
-            title: this.data.labelText || '',
-            source: '框选',
-            practiced: 0,
-            rect: r,
-            createdAt: db.serverDate()
-          }
+        const rsp = await C.call('addWrong', {
+          bookId,
+          subject,
+          grade: gradeStr,
+          imageFileID: fileID,
+          title: this.data.labelText || '',
+          source: '框选',
+          rect: r
         });
-        if (rsp && rsp._id) ids.push(rsp._id);
+        if (rsp && rsp.id) ids.push(rsp.id);
       }
       // 同步 books.count (最多后台跳个云函数, 不阻塞)
       if (bookId) {
         C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
       }
       wx.hideLoading();
-      // 后台异步 OCR (不阻塞跳转, 云函数不存在会静默失败)
+      // 后台异步 OCR (不阻塞跳转)
       this.bgOcr(fileID, ids);
       const q = `?count=${this.data.rects.length}&bookId=${encodeURIComponent(bookId || 'all')}&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
       wx.redirectTo({ url: '/pages/success/success' + q });

@@ -3,6 +3,7 @@
 // 出参: { ok, title, subject, knowledge[], answer, explain, steps[] }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const fetch = require('node-fetch');
 
 const API_KEY = process.env.OPENAI_API_KEY || '';
 const BASE_URL = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';

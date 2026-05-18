@@ -5,7 +5,10 @@ const db = cloud.database();
 
 exports.main = async () => {
   const openid = cloud.getWXContext().OPENID;
-  const where = openid ? { _openid: openid } : {};
+  if (!openid) {
+    return { stats: { wrong: 0, paper: 0, book: 0, accuracy: 0, practiced: 0 } };
+  }
+  const where = { _openid: openid };
 
   let wrongTotal = 0, paperTotal = 0, bookTotal = 0;
   let practiced = 0, correct = 0;

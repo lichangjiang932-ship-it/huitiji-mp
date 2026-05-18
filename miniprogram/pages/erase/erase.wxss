@@ -1,22 +1,30 @@
-.page { min-height: 100vh; background: #1a1a1a; }
+.page { min-height: 100vh; background: #1a1a1a; color: #fff; display: flex; flex-direction: column; }
+
 .topbar {
   display: flex; align-items: center;
   padding: 88rpx 24rpx 16rpx;
-  color: #fff;
 }
 .back { font-size: 52rpx; width: 60rpx; line-height: 1; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .act { font-size: 26rpx; color: #3ec28f; padding: 8rpx 20rpx; }
 
-.canvas-wrap {
-  height: 60vh; position: relative;
+/* 取景框 */
+.viewfinder {
+  flex: 1;
+  margin: 8rpx 24rpx;
   background: #000;
+  border-radius: 16rpx;
+  position: relative;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 420rpx;
 }
+.cam { width: 100%; height: auto; max-height: 100%; aspect-ratio: 3/4; border-radius: 0; }
 .bg-img { width: 100%; height: 100%; }
+
 .empty {
   height: 100%; display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  color: #888;
+  align-items: center; justify-content: center; color: #888;
 }
 .empty-illu {
   width: 120rpx; height: 120rpx; border: 4rpx dashed #555;
@@ -25,30 +33,50 @@
   font-size: 56rpx; margin-bottom: 16rpx;
 }
 
+/* 角标 */
+.corner {
+  position: absolute;
+  width: 48rpx; height: 48rpx;
+  border-color: #fff;
+  pointer-events: none;
+}
+.corner.tl { top: 20rpx; left: 20rpx; border-top: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.tr { top: 20rpx; right: 20rpx; border-top: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+.corner.bl { bottom: 20rpx; left: 20rpx; border-bottom: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.br { bottom: 20rpx; right: 20rpx; border-bottom: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+
+/* 提示语 */
+.tip {
+  margin: 8rpx 32rpx;
+  background: rgba(255,255,255,0.1);
+  border-radius: 12rpx;
+  padding: 10rpx 24rpx;
+  text-align: center;
+  font-size: 22rpx;
+}
+
+/* 底部控制栏 */
 .ctrl {
-  position: fixed; left: 0; right: 0; bottom: 0;
-  background: #2a2a2a; color: #fff;
-  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  padding: 16rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
 }
-.modes {
-  display: flex; gap: 16rpx; margin-bottom: 20rpx;
-  background: #1a1a1a; border-radius: 12rpx; padding: 6rpx;
-}
-.m {
-  flex: 1; text-align: center; padding: 16rpx;
-  font-size: 26rpx; color: #aaa;
-  border-radius: 8rpx;
-}
-.m.on { background: #3ec28f; color: #fff; }
 
-.brush {
-  display: flex; align-items: center; gap: 16rpx;
-  margin-bottom: 20rpx;
+.shutter-row {
+  display: flex; align-items: center; justify-content: space-between;
 }
-.lab { font-size: 22rpx; color: #aaa; }
-.slider { flex: 1; }
+.album-btn, .placeholder { width: 80rpx; height: 80rpx; }
+.album-btn {
+  border: 4rpx solid #fff;
+  border-radius: 12rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 40rpx; color: #fff;
+}
+.shutter {
+  width: 130rpx; height: 130rpx; border-radius: 50%;
+  background: #fff;
+  border: 8rpx solid rgba(255,255,255,0.3);
+  box-sizing: border-box;
+}
 
-.row { display: flex; gap: 16rpx; }
 .b {
   flex: 1; height: 84rpx; line-height: 84rpx;
   text-align: center; border-radius: 44rpx;
@@ -56,14 +84,9 @@
 }
 .b.out { background: transparent; color: #fff; border: 2rpx solid rgba(255,255,255,0.3); }
 
-.tip {
-  font-size: 22rpx; color: #999; text-align: center;
-  margin-bottom: 16rpx;
-}
 .badge {
   position: absolute; right: 24rpx; bottom: 24rpx;
   background: rgba(0,0,0,0.6); color: #fff;
   padding: 10rpx 20rpx; border-radius: 30rpx;
   font-size: 22rpx;
 }
-

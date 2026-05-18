@@ -39,12 +39,20 @@ Page({
     if (this.data.saving) return;
     this.setData({ saving: true });
     wx.setStorageSync('user', this.data.edit);
-    // 同步到云（可选）
+    // 同步到云（可选）：按 openid 查现有档案，有则更新，无则新增
     try {
       await C.ready();
-      await C.db().collection('users').doc(this.data.edit.id || '_self').set({
-        data: { ...this.data.edit, updatedAt: new Date() }
-      });
+      const app = getApp();
+      const openid = (app && app.globalData && app.globalData.openid) || '';
+      if (openid) {
+        const r = await C.db().collection('users').where({ _openid: openid }).limit(1).get();
+        const payload = { ...this.data.edit, updatedAt: new Date() };
+        if (r.data && r.data.length) {
+          await C.db().collection('users').doc(r.data[0]._id).update({ data: payload });
+        } else {
+          await C.db().collection('users').add({ data: { ...payload, _openid: openid } });
+        }
+      }
     } catch (e) { /* 云未通也无妨 */ }
     this.setData({ saving: false });
     wx.showToast({ title: '已保存' });

@@ -5,27 +5,51 @@
     <view class="act" bindtap="save">保存</view>
   </view>
 
-  <view class="canvas-wrap">
-    <block wx:if="{{imgSrc}}">
+  <!-- 相机/预览区域 -->
+  <view class="viewfinder">
+    <block wx:if="{{!imgSrc}}">
+      <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" binderror="camError"></camera>
+      <view wx:else class="empty" bindtap="requestCam">
+        <view class="empty-illu">+</view>
+        <view class="muted">点击开启相机权限</view>
+      </view>
+      <!-- 取景框角标 -->
+      <view class="corner tl"></view>
+      <view class="corner tr"></view>
+      <view class="corner bl"></view>
+      <view class="corner br"></view>
+    </block>
+    <block wx:else>
       <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"/>
       <view wx:if="{{erasedSrc}}" class="badge" bindtap="toggleOriginal">
         {{imgSrc === originalSrc ? '点此看擦除图' : '点此看原图'}}
       </view>
     </block>
-    <block wx:else>
-      <view class="empty" bindtap="pickPhoto">
-        <view class="empty-illu">+</view>
-        <view class="muted">点击选择试卷</view>
-      </view>
-    </block>
   </view>
 
+  <!-- 提示语 -->
+  <view class="tip">{{tip}}</view>
+
+  <!-- 底部控制栏 -->
   <view class="ctrl">
-    <view class="tip">智能擦除:自动去除手写笔迹,保留印刷题目</view>
-    <view class="row">
-      <view wx:if="{{originalSrc}}" class="b out" bindtap="pickPhoto">换一张</view>
-      <view wx:if="{{erasedSrc}}" class="b out" bindtap="reset">还原</view>
-      <view class="btn-primary b" bindtap="apply">{{erasedSrc ? '查看擦除结果' : '开始擦除'}}</view>
+    <!-- 相机模式：拍照 + 相册 + 占位 -->
+    <view wx:if="{{!imgSrc}}" class="shutter-row">
+      <view class="album-btn" bindtap="album"><view class="icon icon-album"/></view>
+      <view class="shutter" bindtap="shoot"></view>
+      <view class="placeholder"></view>
+    </view>
+
+    <!-- 预览模式：重拍 + 擦除/查看 -->
+    <view wx:if="{{imgSrc && !erasedSrc}}" class="shutter-row">
+      <view class="placeholder"></view>
+      <view class="btn-primary b" bindtap="apply">开始擦除</view>
+      <view class="b out" bindtap="retake">重拍</view>
+    </view>
+
+    <view wx:if="{{erasedSrc}}" class="shutter-row">
+      <view class="placeholder"></view>
+      <view class="btn-primary b" bindtap="toggleOriginal">{{imgSrc === originalSrc ? '查看擦除图' : '查看原图'}}</view>
+      <view class="b out" bindtap="retake">重拍</view>
     </view>
   </view>
 </view>

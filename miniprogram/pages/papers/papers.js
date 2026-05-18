@@ -11,6 +11,7 @@ Page({
       { key: 'politics',name: '政治', icon: 'scale',  color: '#8b5cf6' },
       { key: 'history', name: '历史', icon: 'scroll', color: '#92400e' },
       { key: 'geo',     name: '地理', icon: 'globe',  color: '#16a34a' },
+      { key: 'it',      name: '信息技术', icon: 'document', color: '#64748b' },
       { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
     ]
   },

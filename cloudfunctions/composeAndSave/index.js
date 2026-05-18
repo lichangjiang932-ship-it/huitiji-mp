@@ -38,7 +38,7 @@ exports.main = async (event) => {
         cols: settings.cols || 2,
         size: settings.size || 'A4',
         answerPos: settings.answerPos || (settings.withAnswer === false ? '不显示' : '题后'),
-        withAnswer: settings.answerPos
+        withAnswer: settings.answerPos != null
           ? settings.answerPos !== '不显示'
           : !!settings.withAnswer,
         withScoreLine: settings.withScoreLine !== false,

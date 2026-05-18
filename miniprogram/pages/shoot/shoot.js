@@ -27,7 +27,13 @@ Page({
   },
   camError(e) { console.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
-  setQuality(e) { this.setData({ quality: e.currentTarget.dataset.q }); },
+  setQuality(e) {
+    const q = e.currentTarget.dataset.q;
+    const tip = q === '演示'
+      ? '演示模式: 低质量, 适合快速测试'
+      : (q === '高清' ? '高清模式: 高质量, 上传较慢' : '为了保证图片质量，请正对文档拍摄');
+    this.setData({ quality: q, tip });
+  },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
     const tip = p === '跨页拍摄'
@@ -35,13 +41,6 @@ Page({
       : '为了保证图片质量，请正对文档拍摄';
     this.setData({ pageMode: p, tip });
     if (p === '整页拍摄') this.setData({ multiPages: [] });
-  },
-  setQuality(e) {
-    const q = e.currentTarget.dataset.q;
-    const tip = q === '演示'
-      ? '演示模式: 低质量, 适合快速测试'
-      : (q === '高清' ? '高清模式: 高质量, 上传较慢' : '为了保证图片质量，请正对文档拍摄');
-    this.setData({ quality: q, tip });
   },
   setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },
   async album() {

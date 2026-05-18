@@ -23,9 +23,19 @@ Page({
     this.setData({ privacyVisible: false });
   },
   async onShow() {
-    const user = wx.getStorageSync('user') || {};
+    let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
     const unread = msgs.filter(m => !m.read).length;
+    // 同步云端 VIP 状态（防止本地篡改）
+    try {
+      await C.ready();
+      const r = await C.call('vipOrder', { op: 'status' });
+      if (r && r.ok) {
+        user.vip = r.vip;
+        if (r.expireAt) user.vipExpireAt = r.expireAt;
+        wx.setStorageSync('user', user);
+      }
+    } catch (e) { /* 离线时不阻塞 */ }
     this.setData({ user, unreadCount: unread });
     await C.ready();
     let books = [];
@@ -66,7 +76,7 @@ Page({
     // 云端: book.count 由 bookOps syncCount 维护 (含 _openid 表示是云端记录)
     // 本地: 用 wrongList 现算
     const wrongs = wx.getStorageSync('wrongList') || [];
-    const isCloud = books.every(b => b._openid !== undefined);
+    const isCloud = books.length > 0 && books.every(b => b._openid !== undefined);
     if (isCloud) return books;
     return books.map(b => ({
       ...b,
@@ -89,7 +99,7 @@ Page({
   },
   openPaper(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+    wx.navigateTo({ url: '/pages/print/print?paperId=' + id });
   },
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';

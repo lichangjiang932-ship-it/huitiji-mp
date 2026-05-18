@@ -1,36 +1,85 @@
 const C = require('../../utils/cloud.js');
+const Auth = require('../../utils/auth.js');
 
 Page({
   data: {
+    // 相机
+    cameraAuthed: false,
+    cameraCtx: null,
+    // 图片
     imgSrc: '',
     originalSrc: '',
     erasedSrc: '',
-    mode: 'auto'
+    tip: '请正对试卷拍摄，确保画面清晰完整',
+    uploading: false
   },
   onLoad(q) {
     if (q && q.src) {
       const s = decodeURIComponent(q.src);
       this.setData({ imgSrc: s, originalSrc: s });
+    } else {
+      this.requestCam();
     }
   },
+  async requestCam() {
+    const ok = await Auth.request('scope.camera');
+    if (ok) {
+      this.setData({ cameraAuthed: true });
+      this.data.cameraCtx = wx.createCameraContext();
+    }
+  },
+  camError(e) { console.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
-  pickPhoto() {
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['camera','album'],
-      success: r => {
-        const p = r.tempFiles[0].tempFilePath;
-        this.setData({ imgSrc: p, originalSrc: p, erasedSrc: '' });
-      }
+
+  // 拍照
+  shoot() {
+    if (!this.data.cameraAuthed || !this.data.cameraCtx) {
+      wx.showToast({ title: '相机未就绪', icon: 'none' });
+      return;
+    }
+    this.data.cameraCtx.takePhoto({
+      quality: 'high',
+      success: (res) => {
+        this.setData({
+          imgSrc: res.tempImagePath,
+          originalSrc: res.tempImagePath,
+          erasedSrc: ''
+        });
+      },
+      fail: () => wx.showToast({ title: '拍照失败', icon: 'none' })
     });
   },
+
+  // 从相册选图
+  album() {
+    Auth.chooseImage({ count: 1, sourceType: ['album'] }).then((paths) => {
+      if (paths && paths[0]) {
+        this.setData({
+          imgSrc: paths[0],
+          originalSrc: paths[0],
+          erasedSrc: ''
+        });
+      }
+    }).catch(() => {});
+  },
+
+  // 重拍
+  retake() {
+    this.setData({ imgSrc: '', originalSrc: '', erasedSrc: '', tip: '请正对试卷拍摄，确保画面清晰完整' });
+    if (!this.data.cameraAuthed) this.requestCam();
+  },
+
+  // 切换原图/擦除图
   toggleOriginal() {
     if (!this.data.erasedSrc) return;
     const showOrig = this.data.imgSrc === this.data.originalSrc;
     this.setData({ imgSrc: showOrig ? this.data.erasedSrc : this.data.originalSrc });
   },
+
+  // 开始擦除
   async apply() {
     if (!this.data.originalSrc) {
-      wx.showToast({ title: '先选试卷图', icon: 'none' });
+      wx.showToast({ title: '请先拍摄试卷', icon: 'none' });
       return;
     }
     // 有缓存直接切换
@@ -52,7 +101,7 @@ Page({
         wx.showModal({
           title: pending ? '功能开发中' : '擦除失败',
           content: pending
-            ? '试卷擦除服务暂未启用,我们正在接入图像处理后端,敬请期待。'
+            ? '试卷擦除服务暂未启用，我们正在接入图像处理后端，敬请期待。'
             : msg,
           showCancel: false
         });
@@ -66,20 +115,25 @@ Page({
       wx.hideLoading();
       wx.showModal({
         title: '功能开发中',
-        content: '试卷擦除服务暂未启用,我们正在接入图像处理后端,敬请期待。',
+        content: '试卷擦除服务暂未启用，我们正在接入图像处理后端，敬请期待。',
         showCancel: false
       });
     }
   },
-  reset() {
-    this.setData({ imgSrc: this.data.originalSrc, erasedSrc: '' });
-  },
+
+  // 保存到相册
   save() {
-    if (!this.data.imgSrc) { wx.showToast({ title: '先选图', icon: 'none' }); return; }
+    if (!this.data.imgSrc) { wx.showToast({ title: '请先拍摄试卷', icon: 'none' }); return; }
     wx.saveImageToPhotosAlbum({
       filePath: this.data.imgSrc,
       success: () => wx.showToast({ title: '已保存到相册' }),
-      fail: () => wx.showToast({ title: '取消', icon: 'none' })
+      fail: (e) => {
+        if (e.errMsg && e.errMsg.includes('auth deny')) {
+          wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
+        } else {
+          wx.showToast({ title: '取消', icon: 'none' });
+        }
+      }
     });
   }
 });

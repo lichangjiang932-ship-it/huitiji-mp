@@ -1,3 +1,5 @@
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     user: {},
@@ -13,8 +15,17 @@ Page({
       { icon: 'gift',        name: '专属客服', desc: '问题 1V1 解答',      on: true }
     ]
   },
-  onLoad() {
-    const u = wx.getStorageSync('user') || {};
+  async onLoad() {
+    let u = wx.getStorageSync('user') || {};
+    try {
+      await C.ready();
+      const r = await C.call('vipOrder', { op: 'status' });
+      if (r && r.ok) {
+        u.vip = r.vip;
+        if (r.expireAt) u.vipExpireAt = r.expireAt;
+        wx.setStorageSync('user', u);
+      }
+    } catch (e) { /* 离线兼容 */ }
     if (u.vipExpireAt) this.setData({ expireAt: u.vipExpireAt });
     this.setData({ user: u });
   },

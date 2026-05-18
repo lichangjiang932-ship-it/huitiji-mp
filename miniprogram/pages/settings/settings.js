@@ -1,4 +1,5 @@
 const app = getApp();
+const C = require('../../utils/cloud.js');
 Page({
   data: {
     user: {},
@@ -37,8 +38,16 @@ Page({
             title: '最终确认',
             content: '请再次确认：注销后无法找回。',
             confirmText: '确认注销', confirmColor: '#e3504e',
-            success: (r2) => {
+            success: async (r2) => {
               if (!r2.confirm) return;
+              wx.showLoading({ title: '注销中...', mask: true });
+              try {
+                await C.call('deleteAccount');
+              } catch (e) {
+                // 即使云端失败也继续清本地，保证用户能退出
+                console.warn('云端注销失败', e);
+              }
+              wx.hideLoading();
               wx.clearStorageSync();
               getApp().onLaunch();
               this.onShow();

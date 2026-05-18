@@ -1,7 +1,7 @@
 App({
   globalData: {
     version: '0.2.0-B',
-    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
+    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
     env: '__ENV_ID__',
     openid: '',
     cloudReady: false
@@ -15,9 +15,17 @@ App({
     });
     wx.onUnhandledRejection && wx.onUnhandledRejection((e) => {
       console.warn('unhandled', e.reason);
+      const list = wx.getStorageSync('__err_log') || [];
+      list.unshift({ where: 'unhandled', msg: String(e.reason && e.reason.message || e.reason).slice(0, 200), at: new Date().toLocaleString() });
+      wx.setStorageSync('__err_log', list.slice(0, 50));
     });
     wx.onMemoryWarning && wx.onMemoryWarning(() => {
       console.warn('mem warning');
+      // 内存告警时主动清理图片缓存
+      try {
+        const Img = require('./utils/image-cache.js');
+        Img.clearCache && Img.clearCache();
+      } catch (e) {}
     });
 
     if (!wx.cloud) {
@@ -40,13 +48,27 @@ App({
         this.globalData.openid = r.result && r.result.openid || '';
         // 兜底建一个用户档案，本地缓存一份
         const u = wx.getStorageSync('user') || {};
-        wx.setStorageSync('user', {
+        const merged = {
           nickname: u.nickname || '布抄秘密基地',
           id: (this.globalData.openid || '').slice(-6) || '131680',
           region: u.region || '河南',
           vip: u.vip || false,
           bindPhone: u.bindPhone || false,
           bindWechat: true
+        };
+        wx.setStorageSync('user', merged);
+        // 静默同步云端 VIP 状态（防止本地篡改）
+        wx.cloud.callFunction({
+          name: 'vipOrder',
+          data: { op: 'status' },
+          success: (vr) => {
+            if (vr.result && vr.result.ok && vr.result.vip) {
+              merged.vip = true;
+              if (vr.result.expireAt) merged.vipExpireAt = vr.result.expireAt;
+              wx.setStorageSync('user', merged);
+            }
+          },
+          fail: () => {}
         });
       },
       fail: (e) => console.warn('quickstart fail', e)

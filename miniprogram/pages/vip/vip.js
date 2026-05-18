@@ -1,3 +1,5 @@
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     plans: [
@@ -19,23 +21,27 @@ Page({
   pick(e) { this.setData({ pickId: e.currentTarget.dataset.id }); },
   pickPay(e) { this.setData({ payMethod: e.currentTarget.dataset.m }); },
   toggleAgree() { this.setData({ agreed: !this.data.agreed }); },
-  pay() {
+  async pay() {
     if (!this.data.agreed) { wx.showToast({ title: '请先同意会员服务协议', icon: 'none' }); return; }
-    // 模拟支付成功 → 设 vip 标志 + 跳特权页
-    wx.showLoading({ title: '支付中...' });
-    setTimeout(() => {
+    wx.showLoading({ title: '支付中...', mask: true });
+    try {
+      // 1. 后端创建订单（防止前端直接篡改 VIP 状态）
+      const r1 = await C.call('vipOrder', { op: 'create', planId: this.data.pickId });
+      if (!r1 || !r1.ok) throw new Error(r1 && r1.msg);
+      // 2. mock 支付成功后，后端确认订单并写入 users 档案
+      const r2 = await C.call('vipOrder', { op: 'confirm', orderId: r1.orderId });
+      if (!r2 || !r2.ok) throw new Error(r2 && r2.msg);
       wx.hideLoading();
+      // 3. 同步本地缓存（兼容旧读取逻辑）
       const u = wx.getStorageSync('user') || {};
       u.vip = true;
-      const exp = new Date();
-      const plan = this.data.pickId;
-      if (plan === 'half') exp.setMonth(exp.getMonth() + 18);
-      else if (plan === 'year') exp.setFullYear(exp.getFullYear() + 1);
-      else exp.setMonth(exp.getMonth() + 3);
-      u.vipExpireAt = exp.toISOString().slice(0, 10);
+      u.vipExpireAt = r2.expireAt;
       wx.setStorageSync('user', u);
       wx.redirectTo({ url: '/pages/vip-privilege/vip-privilege' });
-    }, 1200);
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: e.message || '支付失败', icon: 'none' });
+    }
   },
   back() {
     this.setData({ showLeaveModal: true });

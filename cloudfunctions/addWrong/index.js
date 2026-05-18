@@ -11,7 +11,8 @@ exports.main = async (event) => {
     grade = '',
     imageFileID = '',
     title = '',
-    source = '框选'
+    source = '框选',
+    rect = null
   } = event || {};
 
   if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
@@ -25,6 +26,7 @@ exports.main = async (event) => {
       imageFileID,
       title,
       source,
+      rect,
       practiced: 0,
       createdAt: db.serverDate(),
       updatedAt: db.serverDate()

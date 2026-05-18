@@ -27,6 +27,6 @@ Page({
   },
   goPrint() { wx.redirectTo({ url: '/pages/print/print?count=' + this.data.count }); },
   goShoot() { wx.redirectTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
-  goHome() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
+  goHome() { wx.switchTab({ url: '/pages/home/home' }); },
   back() { wx.navigateBack(); }
 });

@@ -11,6 +11,16 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// 只允许安全协议的 URL，防止 javascript: / data: 等注入
+function escUrl(u) {
+  const s = esc(u);
+  if (!s) return '';
+  const lower = s.toLowerCase();
+  if (/^(https?:|cloud:)/.test(lower)) return s;
+  // 相对路径或未知协议直接丢弃
+  return '';
+}
+
 function renderHTML(paper, wrongs) {
   const s = paper.settings || {};
   const cols = s.cols || 2;
@@ -26,7 +36,7 @@ function renderHTML(paper, wrongs) {
     const tailAns = answerPos === '题后' && w.answer
       ? `<div class="ans">【答案】${esc(w.answer)}</div>` : '';
     const img = w.imageUrl
-      ? `<img class="q-img" src="${esc(w.imageUrl)}" />` : '';
+      ? `<img class="q-img" src="${escUrl(w.imageUrl)}" />` : '';
     return `
       <div class="q">
         <div class="q-title">${idx}. ${esc(w.title || ('错题 #' + (w._id || w.id)))}</div>
@@ -110,7 +120,7 @@ exports.main = async (event) => {
       const r = await db.collection('wrongs').where({ _id: _.in(slice) }).get();
       wrongs.push(...(r.data || []));
     }
-    const fids = wrongs.map(w => w.imageFileID).filter(Boolean);
+    const fids = [...new Set(wrongs.map(w => w.imageFileID).filter(Boolean))];
     const urlMap = {};
     for (let i = 0; i < fids.length; i += 50) {
       const slice = fids.slice(i, i + 50);

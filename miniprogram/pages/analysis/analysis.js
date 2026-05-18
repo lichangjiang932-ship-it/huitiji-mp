@@ -136,26 +136,28 @@ Page({
 
     // —— 组卷次数（日期分桶 + 学科过滤） ——
     const composeData = dates.map(d => ({ ...d, val: 0 }));
+    const composeKeyMap = new Map(composeData.map((d, i) => [d.key, i]));
     papers
       .filter(p => composeSubject === '全部科目' || (p.subject === composeSubject) ||
                    (Array.isArray(p.subjects) && p.subjects.indexOf(composeSubject) >= 0))
       .forEach(p => {
         const t = p.createdAt ? new Date(p.createdAt) : null;
         if (!t || t < start || t >= end) return;
-        const idx = composeData.findIndex(d => d.key === t.toDateString());
-        if (idx >= 0) composeData[idx].val++;
+        const idx = composeKeyMap.get(t.toDateString());
+        if (idx != null) composeData[idx].val++;
       });
 
     // —— 练习正确率（日期分桶 + 学科过滤） ——
     const acc = dates.map(d => ({ ...d, val: 0, _total: 0, _right: 0 }));
+    const accKeyMap = new Map(acc.map((d, i) => [d.key, i]));
     wrongs
       .filter(w => accuracySubject === '全部科目' || w.subject === accuracySubject)
       .forEach(w => {
         if (!w.lastPracticeAt) return;
         const t = new Date(w.lastPracticeAt);
         if (t < start || t >= end) return;
-        const idx = acc.findIndex(d => d.key === t.toDateString());
-        if (idx >= 0) {
+        const idx = accKeyMap.get(t.toDateString());
+        if (idx != null) {
           acc[idx]._total++;
           if (w.lastCorrect) acc[idx]._right++;
         }

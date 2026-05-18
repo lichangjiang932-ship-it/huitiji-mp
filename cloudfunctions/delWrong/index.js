@@ -1,4 +1,4 @@
-// delWrong: 删除一条或多条当前用户自己的错题
+// delWrong: 删除一条或多条当前用户自己的错题，并清理对应云存储图片
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -12,6 +12,17 @@ exports.main = async (event) => {
 
   if (!list.length) return { ok: false, msg: '缺 id/ids' };
 
+  // 先拉取要删除的文档，拿到 imageFileID
+  let fileIDs = [];
+  for (let i = 0; i < list.length; i += 100) {
+    const slice = list.slice(i, i + 100);
+    const r = await db.collection('wrongs')
+      .where({ _id: _.in(slice), _openid: openid })
+      .field({ imageFileID: true })
+      .get();
+    (r.data || []).forEach(d => { if (d.imageFileID) fileIDs.push(d.imageFileID); });
+  }
+
   let removed = 0;
   for (let i = 0; i < list.length; i += 100) {
     const slice = list.slice(i, i + 100);
@@ -19,6 +30,13 @@ exports.main = async (event) => {
       .where({ _id: _.in(slice), _openid: openid })
       .remove();
     removed += (r.stats && r.stats.removed) || 0;
+  }
+
+  // 异步清理云存储图片（失败不影响主流程）
+  if (fileIDs.length) {
+    try {
+      await cloud.deleteFile({ fileList: fileIDs });
+    } catch (e) { /* 忽略清理失败 */ }
   }
 
   return { ok: true, removed };

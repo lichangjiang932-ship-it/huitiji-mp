@@ -54,6 +54,11 @@ exports.main = async (event) => {
 
   if (op === 'rename') {
     if (!id || !name) return { ok: false, msg: '缺 id/name' };
+    // 校验归属
+    try {
+      const d = await db.collection('books').doc(id).get();
+      if (d.data._openid !== openid) return { ok: false, msg: '无权限' };
+    } catch (e) { return { ok: false, msg: '本子不存在' }; }
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
     if (Array.isArray(event.subjects)) patch.subjects = event.subjects;
@@ -79,13 +84,21 @@ exports.main = async (event) => {
   }
 
   if (op === 'syncCount') {
-    // 重算所有本子的 count
-    const books = await db.collection('books').where({ _openid: openid }).get();
-    for (const b of books.data) {
+    // 重算所有本子的 count（上限 1000 条，超出的分批）
+    let allBooks = [];
+    let skip = 0;
+    while (skip < 10000) {
+      const batch = await db.collection('books').where({ _openid: openid }).skip(skip).limit(1000).get();
+      const docs = batch.data || [];
+      if (!docs.length) break;
+      allBooks.push(...docs);
+      skip += docs.length;
+    }
+    for (const b of allBooks) {
       const c = await db.collection('wrongs').where({ bookId: b._id, _openid: openid }).count();
       await db.collection('books').doc(b._id).update({ data: { count: c.total } });
     }
-    return { ok: true, synced: books.data.length };
+    return { ok: true, synced: allBooks.length };
   }
 
   return { ok: false, msg: '未知 op' };
