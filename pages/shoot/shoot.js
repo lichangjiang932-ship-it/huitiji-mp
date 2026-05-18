@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const Auth = require('../../utils/auth.js');
 
 Page({
   data: {
@@ -16,37 +17,30 @@ Page({
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     this.requestCam();
   },
-  requestCam() {
-    wx.authorize({
-      scope: 'scope.camera',
-      success: () => {
-        this.setData({ cameraAuthed: true });
-        this.data.ctx = wx.createCameraContext();
-      },
-      fail: () => wx.showToast({ title: '需要相机权限', icon: 'none' })
-    });
+  async requestCam() {
+    const ok = await Auth.request('scope.camera');
+    if (ok) {
+      this.setData({ cameraAuthed: true });
+      this.data.ctx = wx.createCameraContext();
+    }
   },
   camError(e) { console.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
   setQuality(e) { this.setData({ quality: e.currentTarget.dataset.q }); },
   setPageMode(e) { this.setData({ pageMode: e.currentTarget.dataset.p }); },
   setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },
-  album() {
-    wx.chooseMedia({
-      count: 1, mediaType: ['image'], sourceType: ['album'],
-      success: (r) => this.handleImage(r.tempFiles[0].tempFilePath)
-    });
+  async album() {
+    const paths = await Auth.chooseImage({ count: 1, sourceType: ['album'] }).catch(() => null);
+    if (paths && paths[0]) this.handleImage(paths[0]);
   },
-  shoot() {
+  async shoot() {
     if (!this.data.cameraAuthed || !this.data.ctx) {
-      wx.chooseMedia({
-        count: 1, mediaType: ['image'], sourceType: ['camera','album'],
-        success: (r) => this.handleImage(r.tempFiles[0].tempFilePath)
-      });
+      const paths = await Auth.chooseImage({ count: 1, sourceType: ['camera','album'] }).catch(() => null);
+      if (paths && paths[0]) this.handleImage(paths[0]);
       return;
     }
     this.data.ctx.takePhoto({
-      quality: this.data.quality === '高清' ? 'high' : 'normal',
+      quality: this.data.quality === '高清' ? 'high' : (this.data.quality === '演示' ? 'low' : 'normal'),
       success: (res) => this.handleImage(res.tempImagePath),
       fail: () => wx.showToast({ title: '拍照失败', icon: 'none' })
     });
