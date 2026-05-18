@@ -12,8 +12,15 @@ Component({
     close() { this.triggerEvent('close'); },
     tap(e) {
       const k = e.currentTarget.dataset.k;
-      if (k !== 'main') wx.showToast({ title: 'A 档暂未实现', icon: 'none' });
       this.triggerEvent('close');
+      const map = {
+        main:    '/pages/home/home',
+        mini:    '/pages/mini/mini',
+        erase:   '/pages/erase/erase',
+        compose: '/pages/compose/compose'
+      };
+      if (k === 'main') return;
+      wx.navigateTo({ url: map[k] });
     }
   }
 });

@@ -19,7 +19,8 @@ Page({
     wx.showActionSheet({ itemList: opts, success: (r) => this.setData({ grade: opts[r.tapIndex] }) });
   },
   pickSubject(e) {
-    wx.showToast({ title: e.currentTarget.dataset.name + ' - 暂无错题', icon: 'none' });
+    const name = e.currentTarget.dataset.name;
+    wx.navigateTo({ url: '/pages/subject-list/subject-list?type=wrong&subject=' + name + '&grade=' + this.data.grade });
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); }
 });

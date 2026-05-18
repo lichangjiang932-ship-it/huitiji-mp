@@ -11,11 +11,11 @@
       <view class="fc-icon">📷</view>
       <view class="fc-name">错题收集</view>
     </view>
-    <view class="func-card green" data-mode="erase" bindtap="goShoot">
+    <view class="func-card green" bindtap="goErase">
       <view class="fc-icon">✎</view>
       <view class="fc-name">试卷擦除</view>
     </view>
-    <view class="func-card orange" data-mode="compose" bindtap="goShoot">
+    <view class="func-card orange" bindtap="goCompose">
       <view class="fc-icon">100</view>
       <view class="fc-name">错题组卷</view>
     </view>
@@ -65,6 +65,9 @@
     </view>
     <view class="btn-primary compose-btn" bindtap="goCompose">立即组卷</view>
   </view>
+
+  <!-- 扫码批改浮动 -->
+  <view class="fab-scan" bindtap="goScan">扫码批改</view>
 
   <side-drawer visible="{{drawerVisible}}" bind:close="closeDrawer"/>
 </view>

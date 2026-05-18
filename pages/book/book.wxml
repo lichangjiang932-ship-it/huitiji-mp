@@ -25,7 +25,7 @@
   </block>
   <block wx:else>
     <view class="list">
-      <view wx:for="{{list}}" wx:key="id" class="item">
+      <view wx:for="{{list}}" wx:key="id" class="item" data-id="{{item._id||item.id}}" bindtap="openItem">
         <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
         <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
       </view>

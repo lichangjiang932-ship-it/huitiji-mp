@@ -40,9 +40,9 @@
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/home/home", "text": "错题本" },
-      { "pagePath": "pages/docs/docs", "text": "文档" },
-      { "pagePath": "pages/profile/profile", "text": "我的" }
+      { "pagePath": "pages/home/home",       "text": "错题本", "iconPath": "assets/tab/home.png", "selectedIconPath": "assets/tab/home-on.png" },
+      { "pagePath": "pages/docs/docs",       "text": "文档",   "iconPath": "assets/tab/docs.png", "selectedIconPath": "assets/tab/docs-on.png" },
+      { "pagePath": "pages/profile/profile", "text": "我的",   "iconPath": "assets/tab/me.png",   "selectedIconPath": "assets/tab/me-on.png" }
     ]
   },
   "style": "v2",

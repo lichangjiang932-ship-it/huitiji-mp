@@ -31,6 +31,10 @@ Page({
   },
   back() { wx.navigateBack(); },
   pickSub(e) { this.setData({ activeSub: e.currentTarget.dataset.s }); },
+  openItem(e) {
+    const id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+  },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },
   share() { wx.showShareMenu(); wx.showToast({ title: '右上角分享', icon: 'none' }); }
 });
