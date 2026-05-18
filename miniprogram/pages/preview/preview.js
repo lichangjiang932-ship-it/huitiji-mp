@@ -366,12 +366,34 @@ Page({
       // 同步 books.count (最多后台跳个云函数, 不阻塞)
       if (bookId) {
         C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
+      } else {
+        // 未指定本子时 → 按「<科目><年级>错题试卷」ensure 一个 (贴视频)
+        try {
+          const bookName = `${subject}${gradeStr}错题试卷`;
+          const cr = await C.call('bookOps', { op: 'add', name: bookName, subjects: [subject] });
+          if (cr && (cr._id || cr.id)) {
+            bookId = cr._id || cr.id;
+            // 把这一批 wrongs 补写 bookId
+            for (const id of ids) {
+              try { await C.call('updateWrong', { id, patch: { bookId } }); } catch (e) {}
+            }
+            C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
+          }
+        } catch (e) { /* 静默 */ }
       }
       wx.hideLoading();
       // 后台异步 OCR (不阻塞跳转)
       this.bgOcr(fileID, ids);
-      const q = `?count=${this.data.rects.length}&bookId=${encodeURIComponent(bookId || 'all')}&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
-      wx.redirectTo({ url: '/pages/success/success' + q });
+      // 贴视频: 保存后直接跳 book 详情页 (不走 success 过渡页)
+      if (bookId) {
+        const bookName = `${subject}${gradeStr}错题试卷`;
+        wx.redirectTo({
+          url: `/pages/book/book?id=${bookId}&name=${encodeURIComponent(bookName)}&subject=${encodeURIComponent(subject)}`
+        });
+      } else {
+        const q = `?count=${this.data.rects.length}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
+        wx.redirectTo({ url: '/pages/success/success' + q });
+      }
     } catch (err) {
       wx.hideLoading();
       // 本地降级

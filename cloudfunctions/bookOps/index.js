@@ -10,6 +10,11 @@ exports.main = async (event) => {
 
   if (op === 'add') {
     if (!name) return { ok: false, msg: '缺 name' };
+    // 同名趋同主可重用 (避免 「政治高一上错题试卷」被重复创建)
+    const dup = await db.collection('books').where({ _openid: openid, name }).limit(1).get();
+    if (dup.data && dup.data.length) {
+      return { ok: true, _id: dup.data[0]._id, reused: true };
+    }
     // 先拉本人所有 books 算下一个 sort (兼容老数据无 sort 字段)
     const ownAll = await db.collection('books').where({ _openid: openid }).field({ sort: true }).get();
     let maxSort = -1;
