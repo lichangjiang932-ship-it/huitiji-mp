@@ -100,25 +100,69 @@
 }
 .bb-confirm.disabled { background: #cfd4dc; color: #fff; }
 
-/* popover */
+/* popover - 底部 sheet */
 .pop-mask {
   position: fixed; inset: 0;
-  background: rgba(0,0,0,0.35);
+  background: rgba(0,0,0,0.45);
   z-index: 80;
 }
 .pop-sheet {
   position: absolute;
-  top: 220rpx; left: 24rpx; right: 24rpx;
+  left: 0; right: 0; bottom: 0;
   background: #fff;
-  border-radius: 16rpx;
-  padding: 8rpx 0;
-  box-shadow: 0 8rpx 24rpx rgba(0,0,0,0.15);
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 16rpx 0 calc(24rpx + env(safe-area-inset-bottom));
+  max-height: 76vh;
+  display: flex; flex-direction: column;
+}
+.ps-title {
+  font-size: 30rpx; font-weight: 700;
+  padding: 24rpx 32rpx 16rpx;
+  color: #1f2328;
+  text-align: center;
+}
+.ps-subtitle {
+  font-size: 24rpx; color: #8b95a3;
+  padding: 20rpx 32rpx 8rpx;
+  border-top: 2rpx solid #f1f3f5;
+  margin-top: 12rpx;
 }
 .pop-item {
-  padding: 24rpx 28rpx;
+  padding: 28rpx 32rpx;
   font-size: 28rpx;
-  border-bottom: 2rpx solid #f1f3f5;
   color: #1f2328;
+  display: flex; align-items: center; justify-content: space-between;
 }
-.pop-item:last-child { border-bottom: none; }
 .pop-item.on { color: #3ec28f; font-weight: 600; }
+.pop-item .dot {
+  width: 12rpx; height: 12rpx; border-radius: 50%;
+  background: #3ec28f;
+}
+
+/* 年级 sheet - 两栏布局 */
+.grade-sheet { padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); }
+.grade-groups {
+  display: flex;
+  background: #f7f8fa;
+  padding: 12rpx 24rpx;
+  gap: 16rpx;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.gg-tab {
+  flex-shrink: 0;
+  padding: 12rpx 28rpx;
+  font-size: 26rpx;
+  color: #5a606b;
+  border-radius: 28rpx;
+  background: #fff;
+  border: 2rpx solid transparent;
+}
+.gg-tab.on {
+  color: #3ec28f;
+  border-color: #3ec28f;
+  font-weight: 600;
+  background: #e8f7ef;
+}
+.grade-list { max-height: 60vh; }
+

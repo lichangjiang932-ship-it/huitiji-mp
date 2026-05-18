@@ -15,10 +15,10 @@
 
   <!-- 筛选条 -->
   <view class="filters">
-    <view class="filter {{popKey==='grade'?'on':''}}"   data-k="grade"    bindtap="openPop">{{grade}} ▾</view>
-    <view class="filter {{popKey==='source'?'on':''}}"  data-k="source"   bindtap="openPop">{{source}} ▾</view>
-    <view class="filter {{popKey==='time'?'on':''}}"    data-k="time"     bindtap="openPop">{{time}} ▾</view>
-    <view class="filter {{popKey==='practice'?'on':''}}" data-k="practice" bindtap="openPop">{{practice}} ▾</view>
+    <view class="filter {{popKey==='grade'?'on':''}}"    data-k="grade"    bindtap="openPop">{{gradeLabel}} ▾</view>
+    <view class="filter {{popKey==='source'?'on':''}}"   data-k="source"   bindtap="openPop">{{sourceLabel}} ▾</view>
+    <view class="filter {{popKey==='time'?'on':''}}"     data-k="time"     bindtap="openPop">{{timeLabel}} ▾</view>
+    <view class="filter {{popKey==='practice'?'on':''}}" data-k="practice" bindtap="openPop">{{practiceLabel}} ▾</view>
   </view>
 
   <!-- 加载中 -->
@@ -60,30 +60,84 @@
         {{selectedCount===list.length && list.length>0 ? '取消全选' : '全选'}}
       </view>
       <view class="btn-primary bb-confirm {{selectedCount?'':'disabled'}}" bindtap="openPaperSettings">
-        确认并生成（{{selectedCount}}）
+        确认并生成({{selectedCount}})
       </view>
     </block>
     <view wx:else class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>
   </view>
 
-  <!-- FAB（非选择模式才显示） -->
+  <!-- FAB -->
   <view wx:if="{{!selectMode}}" class="fab" bindtap="goShoot">+</view>
-
-  <!-- 年级 -->
-  <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
-                bind:pick="onGradePick" bind:close="onGradeClose"/>
 
   <!-- 试卷设置 -->
   <paper-settings visible="{{psVisible}}" count="{{selectedCount}}"
                   bind:confirm="onPsConfirm" bind:close="onPsClose"/>
 
-  <!-- 来源/时间/练习次数 popover -->
-  <view wx:if="{{popKey}}" class="pop-mask" bindtap="closePop">
+  <!-- ==== 4 个底部筛选 sheet ==== -->
+
+  <!-- 年级 sheet -->
+  <view wx:if="{{popKey==='grade'}}" class="pop-mask" bindtap="closePop">
+    <view class="pop-sheet grade-sheet" catchtap="">
+      <view class="ps-title">选择年级/学期</view>
+      <view class="grade-groups">
+        <view wx:for="{{gradeGroups}}" wx:key="*this"
+              class="gg-tab {{activeGradeGroup===item?'on':''}}"
+              data-g="{{item}}" bindtap="switchGradeGroup">{{item}}</view>
+      </view>
+      <scroll-view scroll-y class="grade-list">
+        <view wx:for="{{gradeList}}" wx:key="*this"
+              class="pop-item {{grade===item?'on':''}}"
+              data-v="{{item}}" bindtap="pickGrade">
+          {{item}}
+          <view wx:if="{{grade===item}}" class="dot"/>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- 来源 sheet -->
+  <view wx:if="{{popKey==='source'}}" class="pop-mask" bindtap="closePop">
     <view class="pop-sheet" catchtap="">
-      <view
-        wx:for="{{popOptions}}" wx:key="*this"
-        class="pop-item {{(grade===item||source===item||time===item||practice===item)?'on':''}}"
-        data-v="{{item}}" bindtap="pickPopOption">{{item}}</view>
+      <view class="ps-title">错题来源</view>
+      <view wx:for="{{sourceOptions}}" wx:key="*this"
+            class="pop-item {{source===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickSource">
+        {{item}}
+        <view wx:if="{{source===item}}" class="dot"/>
+      </view>
+    </view>
+  </view>
+
+  <!-- 时间 sheet -->
+  <view wx:if="{{popKey==='time'}}" class="pop-mask" bindtap="closePop">
+    <view class="pop-sheet" catchtap="">
+      <view class="ps-title">收集时间</view>
+      <view wx:for="{{timeOptions}}" wx:key="*this"
+            class="pop-item {{time===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickTime">
+        {{item}}
+        <view wx:if="{{time===item}}" class="dot"/>
+      </view>
+      <view class="ps-subtitle">排序</view>
+      <view wx:for="{{timeOrders}}" wx:key="*this"
+            class="pop-item {{timeOrder===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickTimeOrder">
+        {{item}}
+        <view wx:if="{{timeOrder===item}}" class="dot"/>
+      </view>
+    </view>
+  </view>
+
+  <!-- 练习次数 sheet -->
+  <view wx:if="{{popKey==='practice'}}" class="pop-mask" bindtap="closePop">
+    <view class="pop-sheet" catchtap="">
+      <view class="ps-title">练习次数</view>
+      <view wx:for="{{practiceOptions}}" wx:key="*this"
+            class="pop-item {{practice===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickPractice">
+        {{item}}
+        <view wx:if="{{practice===item}}" class="dot"/>
+      </view>
     </view>
   </view>
 </view>
