@@ -25,6 +25,18 @@
     <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
   </view>
 
+  <!-- 跨页: 已收集页预览条 -->
+  <view wx:if="{{pageMode === '跨页拍摄' && multiPages.length}}" class="multi-strip">
+    <scroll-view scroll-x class="ms-scroll">
+      <view wx:for="{{multiPages}}" wx:key="*this" class="ms-item">
+        <image src="{{item}}" mode="aspectFill" class="ms-img"/>
+        <view class="ms-num">{{index + 1}}</view>
+        <view class="ms-del" data-i="{{index}}" catchtap="delPage">×</view>
+      </view>
+    </scroll-view>
+    <view class="ms-finish" bindtap="finishMulti">完成({{multiPages.length}})</view>
+  </view>
+
   <view class="shutter-row">
     <view class="album-btn" bindtap="album">▢</view>
     <view class="shutter" bindtap="shoot"></view>

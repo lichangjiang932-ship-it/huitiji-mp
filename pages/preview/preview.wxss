@@ -156,3 +156,23 @@
   border-radius: 28rpx;
   font-size: 26rpx;
 }
+
+.page-switcher {
+  position: fixed; left: 0; right: 0; bottom: 380rpx;
+  background: rgba(0,0,0,0.6);
+  padding: 12rpx;
+}
+.ps-scroll { white-space: nowrap; }
+.ps-thumb {
+  display: inline-block; margin-right: 12rpx;
+  position: relative;
+  border: 4rpx solid transparent;
+  border-radius: 8rpx;
+}
+.ps-thumb.on { border-color: #3ec28f; }
+.ps-img { width: 80rpx; height: 110rpx; border-radius: 4rpx; }
+.ps-num {
+  position: absolute; left: 4rpx; bottom: 4rpx;
+  background: rgba(0,0,0,0.7); color: #fff;
+  font-size: 18rpx; padding: 2rpx 6rpx; border-radius: 6rpx;
+}

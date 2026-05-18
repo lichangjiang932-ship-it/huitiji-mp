@@ -10,7 +10,8 @@ Page({
     cameraAuthed: false,
     ctx: null,
     bookId: '',
-    uploading: false
+    uploading: false,
+    multiPages: []   // 跨页模式下收集的所有页
   },
   onLoad(q) {
     if (q && q.mode) this.setData({ mode: q.mode });
@@ -27,7 +28,11 @@ Page({
   camError(e) { console.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
   setQuality(e) { this.setData({ quality: e.currentTarget.dataset.q }); },
-  setPageMode(e) { this.setData({ pageMode: e.currentTarget.dataset.p }); },
+  setPageMode(e) {
+    const p = e.currentTarget.dataset.p;
+    this.setData({ pageMode: p });
+    if (p === '整页拍摄') this.setData({ multiPages: [] });
+  },
   setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },
   async album() {
     const paths = await Auth.chooseImage({ count: 1, sourceType: ['album'] }).catch(() => null);
@@ -47,9 +52,37 @@ Page({
   },
   async handleImage(tempPath) {
     if (this.data.uploading) return;
-    // 拍完跳预览页，不再直接上传
+    if (this.data.pageMode === '跨页拍摄') {
+      // 跨页模式：这里收集，不跳预览
+      const pages = [...this.data.multiPages, tempPath];
+      this.setData({ multiPages: pages });
+      wx.showToast({ title: `已收集 ${pages.length} 页`, icon: 'none', duration: 800 });
+      return;
+    }
     wx.navigateTo({
       url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '')
     });
+  },
+
+  // 跨页：完成拍摄后跳预览页
+  finishMulti() {
+    if (!this.data.multiPages.length) {
+      wx.showToast({ title: '还没拍任何页', icon: 'none' });
+      return;
+    }
+    // 临时存一下，预览页从 globalData 读
+    const app = getApp();
+    app.globalData.multiPagesTemp = this.data.multiPages;
+    wx.navigateTo({
+      url: '/pages/preview/preview?multi=1&bookId=' + (this.data.bookId || '')
+    });
+    this.setData({ multiPages: [] });
+  },
+
+  // 删掉某一页
+  delPage(e) {
+    const i = e.currentTarget.dataset.i;
+    const pages = this.data.multiPages.filter((_, idx) => idx !== i);
+    this.setData({ multiPages: pages });
   }
 });
