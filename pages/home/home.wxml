@@ -45,26 +45,46 @@
   </scroll-view>
 
   <!-- 组卷记录 -->
-  <view class="section-title">组卷记录</view>
-  <view class="compose card">
-    <view class="steps">
-      <view class="step">
-        <view class="step-icon">📷</view>
-        <view class="step-text">1 拍错题</view>
-      </view>
-      <view class="step-line"></view>
-      <view class="step">
-        <view class="step-icon">≡</view>
-        <view class="step-text">2 组合错题</view>
-      </view>
-      <view class="step-line"></view>
-      <view class="step">
-        <view class="step-icon">🖨</view>
-        <view class="step-text">3 打印/批改</view>
-      </view>
-    </view>
-    <view class="btn-primary compose-btn" bindtap="goCompose">立即组卷</view>
+  <view class="section-title">
+    <text>组卷记录</text>
+    <text wx:if="{{papers.length}}" class="more" bindtap="goCompose">更多 ›</text>
   </view>
+
+  <block wx:if="{{papers.length === 0}}">
+    <view class="compose card">
+      <view class="steps">
+        <view class="step">
+          <view class="step-icon">📷</view>
+          <view class="step-text">1 拍错题</view>
+        </view>
+        <view class="step-line"></view>
+        <view class="step">
+          <view class="step-icon">≡</view>
+          <view class="step-text">2 组合错题</view>
+        </view>
+        <view class="step-line"></view>
+        <view class="step">
+          <view class="step-icon">🖨</view>
+          <view class="step-text">3 打印/批改</view>
+        </view>
+      </view>
+      <view class="btn-primary compose-btn" bindtap="goCompose">立即组卷</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="paper-list card">
+      <view wx:for="{{papers}}" wx:key="_id" class="paper-item"
+            data-id="{{item._id||item.id}}" bindtap="openPaper">
+        <view class="p-icon">📄</view>
+        <view class="p-body">
+          <view class="p-title">{{item.title || '练习卷 #' + ((item._id||item.id||'').slice(-4))}}</view>
+          <view class="muted">{{item.createdAt}} · {{item.count || 0}} 题</view>
+        </view>
+        <text class="arrow">›</text>
+      </view>
+      <view class="btn-primary compose-btn" bindtap="goCompose">再组一卷</view>
+    </view>
+  </block>
 
   <!-- 扫码批改浮动 -->
   <view class="fab-scan" bindtap="goScan">扫码批改</view>

@@ -7,7 +7,8 @@ Page({
     wrongCount: 0,
     books: [],
     drawerVisible: false,
-    privacyVisible: false
+    privacyVisible: false,
+    papers: []
   },
   onLoad() {
     const ag = wx.getStorageSync('privacyAgreed');
@@ -32,6 +33,17 @@ Page({
       const books = wx.getStorageSync('books') || [{ _id: 'all', name: '全科错题本', cover: 'beige' }];
       this.setData({ books, wrongCount: (wx.getStorageSync('wrongList') || []).length });
     }
+    // 拉组卷记录
+    try {
+      const p = await C.db().collection('papers').orderBy('createdAt','desc').limit(5).get();
+      this.setData({ papers: p.data });
+    } catch (e) {
+      this.setData({ papers: (wx.getStorageSync('paperList') || []).slice(0, 5) });
+    }
+  },
+  openPaper(e) {
+    const id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
   },
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';
