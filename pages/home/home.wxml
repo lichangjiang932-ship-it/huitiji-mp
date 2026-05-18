@@ -89,7 +89,7 @@
         <view class="p-icon"><view class="icon icon-document"/></view>
         <view class="p-body">
           <view class="p-title">{{item.displayTitle}}</view>
-          <view class="muted">{{item.createdAt}} · {{item.count || 0}} 题</view>
+          <view class="muted">{{item.dateLabel||''}} · {{item.count || 0}} 题</view>
         </view>
         <text class="arrow">›</text>
       </view>

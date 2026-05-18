@@ -23,14 +23,19 @@ exports.main = async () => {
     bookTotal = r.total || 0;
   } catch (e) {}
 
-  // 算正确率: 拉所有有 lastPracticeAt 的错题, 算 lastCorrect/practiced
+  // 算正确率: 分页拉所有错题 (云函数单页上限 1000)
   try {
-    const wr = await db.collection('wrongs').where(where).limit(500).get();
-    (wr.data || []).forEach(w => {
-      if (!w.lastPracticeAt) return;
-      practiced++;
-      if (w.lastCorrect) correct++;
-    });
+    let skip = 0, batch = 0;
+    do {
+      const wr = await db.collection('wrongs').where(where).skip(skip).limit(1000).get();
+      (wr.data || []).forEach(w => {
+        if (!w.lastPracticeAt) return;
+        practiced++;
+        if (w.lastCorrect) correct++;
+      });
+      batch = (wr.data || []).length;
+      skip += batch;
+    } while (batch === 1000 && skip < 10000);  // 安全上限 10k
   } catch (e) {}
 
   const accuracy = practiced ? Math.round(correct / practiced * 100) : 0;

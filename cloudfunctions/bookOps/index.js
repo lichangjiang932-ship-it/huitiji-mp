@@ -10,9 +10,13 @@ exports.main = async (event) => {
 
   if (op === 'add') {
     if (!name) return { ok: false, msg: '缺 name' };
-    // 简易排序值: 现有 books 最大 sort + 1
-    const exist = await db.collection('books').where({ _openid: openid }).orderBy('sort','desc').limit(1).get();
-    const nextSort = (exist.data[0] && exist.data[0].sort != null) ? exist.data[0].sort + 1 : 0;
+    // 先拉本人所有 books 算下一个 sort (兼容老数据无 sort 字段)
+    const ownAll = await db.collection('books').where({ _openid: openid }).field({ sort: true }).get();
+    let maxSort = -1;
+    (ownAll.data || []).forEach(x => {
+      if (typeof x.sort === 'number' && x.sort > maxSort) maxSort = x.sort;
+    });
+    const nextSort = maxSort + 1;
     const r = await db.collection('books').add({
       data: {
         name, cover: cover || 'beige',
@@ -34,10 +38,10 @@ exports.main = async (event) => {
       const d = await db.collection('books').doc(id).get();
       if (d.data._openid !== openid) return { ok: false, msg: '无权限' };
     } catch (e) { return { ok: false, msg: '本子不存在' }; }
-    // 软处理: 把本里的错题 bookId 改为 'all'
+    // 软处理: 把本里的错题 bookId 清空 (归入虚拟全科本)
     await db.collection('wrongs')
       .where({ bookId: id, _openid: openid })
-      .update({ data: { bookId: 'all' } });
+      .update({ data: { bookId: '' } });
     await db.collection('books').doc(id).remove();
     return { ok: true };
   }
@@ -55,14 +59,16 @@ exports.main = async (event) => {
     // event.order = [id1, id2, id3, ...] 按期望顺序
     const order = Array.isArray(event.order) ? event.order : [];
     if (!order.length) return { ok: false, msg: '缺 order' };
-    // 批量更新 sort
-    for (let i = 0; i < order.length; i++) {
-      try {
-        const d = await db.collection('books').doc(order[i]).get();
-        if (d.data._openid !== openid) continue;
-        await db.collection('books').doc(order[i]).update({ data: { sort: i, updatedAt: db.serverDate() } });
-      } catch (e) { /* skip */ }
-    }
+    // 一次拉本人所有 books 做归属校验, 避免 N 次 doc.get
+    const own = await db.collection('books').where({ _openid: openid }).field({ _id: true }).get();
+    const ownSet = new Set((own.data || []).map(x => x._id));
+    // 并发更新
+    await Promise.all(order.map((id, i) => {
+      if (!ownSet.has(id)) return Promise.resolve();
+      return db.collection('books').doc(id).update({
+        data: { sort: i, updatedAt: db.serverDate() }
+      }).catch(() => null);
+    }));
     return { ok: true, count: order.length };
   }
 

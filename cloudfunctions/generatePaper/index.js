@@ -51,7 +51,7 @@ function renderHTML(paper, wrongs) {
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
-<title>${esc(title)}</title>
+<title>${esc(title || '错题练习卷')}</title>
 <style>
   @page { size: ${size}; margin: 18mm 14mm; }
   body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -126,8 +126,7 @@ exports.main = async (event) => {
   const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
   const tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
 
-  // 4. 回写 paper.exportUrl
-  await db.collection('papers').doc(paperId).update({ data: { exportUrl: tempURL } });
-
+  // 4. 不再回写 paper.exportUrl (tempURL 仅 2h 有效, 存下来下次读是死链)
+  //    如需复用, 调用方每次调 generatePaper 现生。
   return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length };
 };

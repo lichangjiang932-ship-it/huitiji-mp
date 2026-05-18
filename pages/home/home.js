@@ -60,19 +60,28 @@ Page({
 
   async _withCount(books) {
     if (!books.length) return books;
-    // 云端版本 book.count 已是同步结果 (bookOps syncCount); 本地版算一下
-    if (books[0]._openid !== undefined) return books;
+    // 云端: book.count 由 bookOps syncCount 维护 (含 _openid 表示是云端记录)
+    // 本地: 用 wrongList 现算
     const wrongs = wx.getStorageSync('wrongList') || [];
+    const isCloud = books.every(b => b._openid !== undefined);
+    if (isCloud) return books;
     return books.map(b => ({
       ...b,
-      count: wrongs.filter(w => w.bookId === b._id).length
+      count: b.count != null ? b.count : wrongs.filter(w => w.bookId === b._id).length
     }));
   },
   _decoratePapers(list) {
     return (list || []).map(it => {
       const id = String(it._id || it.id || '');
       const displayTitle = it.title || ('练习卷 #' + id.slice(-4));
-      return Object.assign({}, it, { displayTitle });
+      let dateLabel = '';
+      if (it.createdAt) {
+        const d = new Date(it.createdAt);
+        if (!isNaN(d)) {
+          dateLabel = `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
+        }
+      }
+      return Object.assign({}, it, { displayTitle, dateLabel });
     });
   },
   openPaper(e) {
@@ -129,7 +138,7 @@ Page({
   _delBook(id, name) {
     wx.showModal({
       title: '删除错题本',
-      content: `确定删除「${name||'该错题本'}」吗？\n本内错题会迁移到全科错题本, 不会丢失。`,
+      content: `确定删除「${name||'该错题本'}」吗？\n本内错题不会删除, 会归入「全科错题本」。`,
       confirmColor: '#e3504e',
       success: async (r) => {
         if (!r.confirm) return;

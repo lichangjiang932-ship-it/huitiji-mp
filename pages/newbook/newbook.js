@@ -77,7 +77,9 @@ Page({
       const r = await C.db().collection('books').orderBy('sort','asc').get();
       list = r.data || [];
     } catch (e) {
-      list = wx.getStorageSync('books') || [];
+      // 云端出错 (未开通/超时/集合不存在) → 本地 fallback
+      list = (wx.getStorageSync('books') || []).slice();
+      list.sort((a, b) => (a.sort || 0) - (b.sort || 0));
     }
     if (!list.length) { wx.showToast({ title: '还没有错题本', icon: 'none' }); return; }
     this.setData({ sortVisible: true, sortList: list });

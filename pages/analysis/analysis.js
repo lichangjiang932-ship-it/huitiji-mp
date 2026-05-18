@@ -13,6 +13,16 @@ function fmtFull(d) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}.${m}.${day}`;
 }
+// 本地日期 → 'YYYY-MM-DD' (不走 UTC)
+function fmtISO(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+function parseISO(s) {
+  const [y, m, d] = String(s).split('-').map(Number);
+  return new Date(y, (m||1) - 1, d || 1);
+}
 function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
 
 Page({
@@ -67,8 +77,8 @@ Page({
       if (i > 90) break;  // 安全上限
     }
     this.setData({
-      startDate: start.toISOString().slice(0, 10),
-      endDate:   end.toISOString().slice(0, 10),
+      startDate: fmtISO(start),
+      endDate:   fmtISO(end),
       rangeLabel: `${fmtMMDD(start)}-${fmtMMDD(end)}`,
       rangeLabelFull: `${fmtFull(start)}-${fmtFull(end)}`,
       dates
@@ -96,8 +106,8 @@ Page({
 
   recompute() {
     const { _wrongs: wrongs, _papers: papers, dates, composeSubject, accuracySubject, activeSubject } = this.data;
-    const start = new Date(this.data.startDate);
-    const end = addDays(new Date(this.data.endDate), 1);  // 含 endDate
+    const start = parseISO(this.data.startDate);
+    const end = addDays(parseISO(this.data.endDate), 1);  // 含 endDate
 
     // —— 掌握程度（按学科过滤） ——
     const wForMastery = activeSubject === '全部科目'
@@ -231,7 +241,9 @@ Page({
 
       const padL = 32, padR = 16, padT = 24, padB = 36;
       const cw = W - padL - padR, ch = H - padT - padB;
-      const max = Math.max(...data.map(d => d.val), 1);
+      const rawMax = Math.max(...data.map(d => d.val), 0);
+      // Y 轴上缘留白: max 取 rawMax*1.25 且 ≥ 4 (避免圆点贴顶)
+      const max = Math.max(Math.ceil(rawMax * 1.25), 4);
 
       // 网格
       ctx.strokeStyle = '#eef0f3';
