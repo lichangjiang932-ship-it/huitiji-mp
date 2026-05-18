@@ -1,59 +1,145 @@
-# 布抄 - 微信小程序 UI 复刻（B 档 · 云开发）
+# 布抄 Bucao · 微信小程序
 
-UI 1:1 复刻 + 微信云开发持久化（云数据库 + 云存储 + 云函数）。
+> 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
-## 开始用
+**仓库**：https://github.com/lichangjiang932-ship-it/bucao-mp
+**版本**：v0.3 · UI 全壳 + 微信云开发 (B 档)
 
-看 [CLOUD_SETUP.md](./CLOUD_SETUP.md)，5 步开通云开发。
+---
 
-如果只想看 UI 不开云：跳过云开发步骤，所有页面会自动降级到本地存储。
+## 功能架构（33 页 + 6 组件）
 
-## 目录
+### 一级 Tab
+- **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
+- **文档** `docs` — 我的错题 / 我的试卷 / 复习分析
+- **我的** `profile` — 头像 ID / VIP 卡 / 7 项功能菜单
+
+### 拍照主流程
+`shoot`（高清/普通/演示 + 整页/跨页）→ `preview`（框选/裁剪/旋转/标注）→ 标签 → 科目年级 → `success` → 错题本
+
+### 错题管理
+- `wrong` — 4 popover 真过滤（年级 / 来源 / 时间窗 / 练习次数）
+- `book` — 封皮 hero + 学科 tabs + **管理态**（多选 / 批量删除 / 移动到其他本）
+- `detail` — 答案区折叠 / 练习计数 / 图片本地缓存
+- `subject-list` — 按学科 + 年级筛错题/试卷
+- `compose` — 勾选错题 → `print` 组卷打印预览
+
+### 工具
+- `erase` 试卷擦除（智能 + 手动笔触）
+- `mini` 布抄小布 AI 对话
+- `scan` 扫码批改（wx.scanCode）
+- `analysis` 复习分析（canvas 手绘 3 张柱状图，从 wrongs 集合真聚合）
+
+### 我的
+- `vip` 3 套餐 + 微信/支付宝 + 协议复选 + 离开确认 → `vip-privilege` 会员特权
+- `profile-edit` 头像传云存储 + ID 绑真 openid
+- `settings` 通知/隐私/权限/协议/注销/退出
+- `agreement` 5 种协议（privacy/terms/child/info/third）
+- `faq` / `tutorial` / `report` / `hint`
+
+### 全局
+- `splash` 1.5s 闪屏 → `onboarding` 3 屏引导 → `home`
+- `messages` 消息中心（系统/互动 + 红点 + 全部已读）
+- `search` 搜索（历史 + 热门 + 云 RegExp）
+- `newbook` 新建错题本（学段 + 学科 + 封面）
+
+### 组件
+- `side-drawer` 侧抽屉（4 子应用入口）
+- `share-sheet` 分享底栏
+- `service-sheet` 客服弹窗（微信号 + 电话）
+- `subject-picker` 三列底部弹窗（科目 + 年级 + 学期）
+- `privacy-modal` 首启隐私同意
+- `skeleton` 骨架屏（4 type + shimmer 动画）
+
+---
+
+## 工程
+
+| 模块 | 文件 |
+|---|---|
+| 云开发封装 | `utils/cloud.js` (ready/db/call/uploadImage) |
+| 全局错误兜底 | `utils/error.js` (友好文案 + 错误日志 50 条) |
+| 权限统一封装 | `utils/auth.js` (auto-redirect openSetting) |
+| 图片本地缓存 | `utils/image-cache.js` (LRU 200 项) |
+
+### 云端 (B 档)
+- **集合**：`books` / `wrongs` / `papers` / `users`
+- **云函数**：`quickstart` / `addWrong` / `listMine`（依赖 `wx-server-sdk ~2.6.3`）
+- **降级策略**：所有云调用 try/catch → 回退 `wx.setStorageSync`
+
+---
+
+## 上线 Checklist
+
+### 微信公众平台
+- [ ] 注册小程序账号，拿到 AppID
+- [ ] 在 `project.config.json` 填 AppID
+- [ ] 类目：教育 > 中小学教育
+- [ ] 设置 → 服务器域名（云开发免配）
+- [ ] 隐私协议在小程序后台填一份（同 `pages/agreement/agreement.js` 内容）
+
+### 云开发
+- [ ] 开发者工具 → 云开发 → 开通环境（基础版 ¥19/月起）
+- [ ] 拿到 envId，填进 `app.js` 的 `env: '__ENV_ID__'`
+- [ ] 右键 `cloudfunctions/` 三个函数 → 上传并部署：云端安装依赖
+- [ ] 云控制台 → 数据库 → 新建集合 `books/wrongs/papers/users`
+- [ ] 集合权限：所有集合设为「仅创建者可读写」
+- [ ] 云存储 → 权限：仅创建者可读写
+
+### 代码自检
+- [x] tabBar 配置完整（3 tab + icon）
+- [x] sitemap.json 允许全部页面
+- [x] 首启隐私弹窗 + `requirePrivacyAuthorize`
+- [x] 全局 onError / onUnhandledRejection
+- [x] 权限请求拒绝后引导 openSetting
+- [x] 所有 toast 入口都接到真页面
+- [x] navigationStyle: custom（避免双层导航）
+- [ ] 真机调试通过基础库 2.13.0+
+- [ ] 体验版二维码内部测试
+
+### 审核必驳点（务必检查）
+- [ ] 教育类必须实名认证
+- [ ] 「我的」必须有 退出/注销 入口 ✓
+- [ ] 用户数据收集前必须用户同意 ✓
+- [ ] 协议中必须列明：收集哪些 / 谁能看 / 怎么删 ✓
+- [ ] 不能诱导分享（无强制转发即可）✓
+- [ ] 个人号不能接微信支付（已 mock，待企业号资质）
+
+---
+
+## 还没做的 (待后续)
+
+### C 档（真后端）
+- OCR 题目文字识别（腾讯云 OCR / 百度）
+- 试卷擦除真实算法（OpenCV inpaint）
+- 组卷 PDF 渲染（puppeteer 云函数）
+- AI 小布对话（豆包/通义/Kimi）
+- 微信支付（要企业号资质）
+- 扫码批改后端
+
+### UI 增项
+- 拍照预览页：标注颜色/笔触粗细切换、橡皮擦
+- 错题导出图片
+- 数据导入导出
+- 多账号切换
+
+---
+
+## 开发命令
+
+```bash
+# 本地启动
+微信开发者工具 → 导入项目 → 选 bucao-mp 目录
+
+# 推 GitHub (需要先 source 环境变量)
+source ../.secrets/github.env
+git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship-it/bucao-mp.git" main
 ```
-bucao-mp/
-├── app.{js,json,wxss}
-├── project.config.json
-├── sitemap.json
-└── pages/
-    ├── home/         # 首页（错题本入口 + 组卷记录）
-    ├── wrong/        # 错题本（学科 tabs / 筛选 / 空态 / 拍题）
-    ├── docs/         # 文档（空态）
-    ├── profile/      # 我的（头像 + VIP 卡 + 菜单）
-    ├── settings/     # 设置（权限/隐私/绑定/缓存/退出）
-    └── vip/          # 会员中心（套餐 + 权益）
-```
 
-## 跑起来
-1. 微信开发者工具 → 导入 → 选 `bucao-mp/` 目录
-2. AppID 选「测试号」（项目里写的是 touristappid）
-3. 编译即可
+---
 
-## A 档已实现
-- [x] 5 个核心页 + 1 个 VIP 页
-- [x] 底部 TabBar（错题本 / 文档 / 我的）
-- [x] 学科切换、筛选下拉（ActionSheet）
-- [x] 错题列表空态 + FAB 拍题入口
-- [x] 我的页头像、ID、地区、菜单
-- [x] 设置页绑定状态、缓存计算、清缓存/退出登录
-- [x] VIP 套餐切换 UI
-- [x] 本地 storage 持久化用户数据
+## Changelog
 
-## A 档未做（按约定）
-- [ ] 拍照识别错题（OCR）
-- [ ] 自动组卷 / 导出 PDF
-- [ ] 微信支付
-- [ ] 云端同步
-- [ ] 真实头像/logo/插画（用首字母+几何占位）
-
-## 加功能往 B/C 档走
-- B：接拍照、本地存图、手动录入错题 + 简单组卷预览
-- C：OCR API + 微信支付 + 云数据库 + 多设备同步
-
-## 颜色规范
-- 主绿 `#3ec28f`（按钮 / 选中态）
-- VIP 金 `#f7c97a → #e2a04a`（渐变）
-- 背景 `#f4f6f8`，卡片 `#fff`
-- 字主 `#1f2328`，次 `#5a606b`，弱 `#8a8f99`
-
-## 声明
-本项目仅复刻通用 UI 模式与功能性页面结构，不包含「布抄」APP 的 logo、插画、字体或具体内容。用于学习参考。
+- **v0.3** UI 全壳 + 云开发接入 + 全 17 步计划完成（P0 必做 4 + P1 应做 5 + P2 加分 8 + P3 优化 3）
+- **v0.2** 27 页面 + 5 组件铺完 + 拍照预览页基础
+- **v0.1** 初始 UI 复刻（11 页）

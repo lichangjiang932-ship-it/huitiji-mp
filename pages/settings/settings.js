@@ -70,6 +70,5 @@ Page({
       });
       return;
     }
-    wx.showToast({ title: 'A 档暂未实现', icon: 'none' });
   }
 });

@@ -1,4 +1,9 @@
 <view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="t-title">{{title}}</view>
+    <view class="t-spacer"/>
+  </view>
   <view class="title">{{title}}</view>
   <view class="body">{{body}}</view>
   <view class="footer muted">最后更新：2026 年 5 月 · 演示版本</view>

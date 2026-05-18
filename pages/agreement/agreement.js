@@ -132,5 +132,6 @@ Page({
     const o = TEXTS[t] || TEXTS.privacy;
     this.setData({ title: o.title, body: o.body });
     wx.setNavigationBarTitle({ title: o.title });
-  }
+  },
+  back() { wx.navigateBack(); }
 });
