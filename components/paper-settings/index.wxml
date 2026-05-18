@@ -1,0 +1,51 @@
+<view wx:if="{{visible}}" class="ps-mask" catchtap="close">
+  <view class="ps-sheet" catchtap="noop">
+    <view class="ps-title">试卷设置</view>
+    <view class="ps-sub">将生成 {{count}} 道题的试卷</view>
+
+    <view class="ps-row">
+      <view class="ps-label">每页列数</view>
+      <view class="ps-seg">
+        <view class="seg-btn {{cols===1?'on':''}}" data-v="1" bindtap="setCols">1 列</view>
+        <view class="seg-btn {{cols===2?'on':''}}" data-v="2" bindtap="setCols">2 列</view>
+      </view>
+    </view>
+
+    <view class="ps-row">
+      <view class="ps-label">纸张大小</view>
+      <view class="ps-seg">
+        <view class="seg-btn {{size==='A4'?'on':''}}" data-v="A4" bindtap="setSize">A4</view>
+        <view class="seg-btn {{size==='A5'?'on':''}}" data-v="A5" bindtap="setSize">A5</view>
+        <view class="seg-btn {{size==='B5'?'on':''}}" data-v="B5" bindtap="setSize">B5</view>
+      </view>
+    </view>
+
+    <view class="ps-row">
+      <view class="ps-label">答案位置</view>
+      <view class="ps-seg">
+        <view class="seg-btn {{answerPos==='题后'?'on':''}}" data-v="题后" bindtap="setAnswer">题后</view>
+        <view class="seg-btn {{answerPos==='卷末'?'on':''}}" data-v="卷末" bindtap="setAnswer">卷末</view>
+        <view class="seg-btn {{answerPos==='不显示'?'on':''}}" data-v="不显示" bindtap="setAnswer">不显示</view>
+      </view>
+    </view>
+
+    <view class="ps-row">
+      <view class="ps-label">写分线</view>
+      <switch class="ps-switch" checked="{{withScoreLine}}" color="#3ec28f" bindchange="toggleScoreLine"/>
+    </view>
+
+    <view class="ps-row">
+      <view class="ps-label">打印份数</view>
+      <view class="ps-stepper">
+        <view class="step-btn" bindtap="copiesMinus">−</view>
+        <input class="step-input" type="number" value="{{copies}}" bindinput="onCopiesInput"/>
+        <view class="step-btn" bindtap="copiesPlus">+</view>
+      </view>
+    </view>
+
+    <view class="ps-actions">
+      <view class="ps-btn outline" bindtap="close">取消</view>
+      <view class="ps-btn primary" bindtap="confirm">生成试卷</view>
+    </view>
+  </view>
+</view>
