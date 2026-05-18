@@ -1,5 +1,6 @@
 // utils/cloud.js - 云能力薄封装
 const app = getApp();
+const { reportLocal } = require('./error.js');
 
 function ready() {
   return new Promise((resolve) => {
@@ -19,14 +20,25 @@ const _ = () => wx.cloud.database().command;
 
 async function call(name, data = {}) {
   await ready();
-  return wx.cloud.callFunction({ name, data });
+  try {
+    const r = await wx.cloud.callFunction({ name, data });
+    return r;
+  } catch (e) {
+    reportLocal('call:' + name, e);
+    throw e;
+  }
 }
 
 async function uploadImage(tempFilePath, prefix = 'wrong') {
   await ready();
   const cloudPath = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
-  const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
-  return r.fileID;
+  try {
+    const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
+    return r.fileID;
+  } catch (e) {
+    reportLocal('upload:' + prefix, e);
+    throw e;
+  }
 }
 
 module.exports = { ready, db, _, call, uploadImage };
