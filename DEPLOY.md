@@ -31,9 +31,13 @@ cd bucao-mp
 
 编辑 `app.js`（项目根下），把 `env: 'xxx-xxxxx'` 改成你的 envId。
 
-## 4. 配置云函数环境变量（AI / OCR Key）
+## 4. 配置云函数环境变量（全部可选）
 
-### 4.1 aiAnalyzeWrong（OpenAI）
+> **重要**：下面 3 个 .env 都不填，主流程也跑通（拍照→错题本→组卷→PDF）。
+> 只是「AI 讲题」「搜索识题干」「试卷擦除」3 个增强功能暂不可用，点了会提示「未配置」。
+> 想先把整体跑通，**直接跳到 §5**。
+
+### 4.1 aiAnalyzeWrong（OpenAI，可选）
 
 把 `cloudfunctions/aiAnalyzeWrong/.env.example` 复制成 `cloudfunctions/aiAnalyzeWrong/.env`：
 
@@ -52,37 +56,56 @@ OPENAI_MODEL=gpt-4o-mini
 > OpenAI 支持 vision (gpt-4o / gpt-4o-mini)，直接读图，OCR 文本只作辅助。
 > 国内访问 api.openai.com 有可能不通，可以填你自己的代理 BASE_URL（保持 OpenAI 兼容格式）。
 
-### 4.2 ocrImage（腾讯云 OCR）
+### 4.2 ocrImage（腾讯云 OCR，可选）
+
+不配也行。配了之后：拍照入库后台自动 OCR 写 ocrText，让搜索能按题干文字查。
 
 ```bash
-cp cloudfunctions/ocrImage/.env.example cloudfunctions/ocrImage/.env  # 若没 example 自己建
+cp cloudfunctions/ocrImage/.env.example cloudfunctions/ocrImage/.env
 ```
-
-`cloudfunctions/ocrImage/.env`：
 
 ```
 TENCENT_SECRET_ID=AKIDxxxxxxxxxxxxxxxx
 TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 ```
 
+### 4.3 eraseHandwriting（试卷擦除，可选）
+
+占位云函数。点「去手迹」会提示「功能开发中」，主流程不受影响。
+要启用 → 填 `ERASE_PROVIDER=baidu` + 百度智能云 key（见 .env.example）。
+
 ## 5. 部署云函数
 
 工具左侧「云开发」面板 → 选你的环境 → **逐个右键云函数目录 → 「上传并部署：云端安装依赖」**。
 
-| 顺序 | 云函数 | 说明 |
-|---|---|---|
-| 1 | `ocrImage` | OCR 文字辅助 (可选, 不部署也能走纯 vision) |
-| 2 | `aiAnalyzeWrong` | OpenAI vision 讲题 |
-| 3 | `generatePaper` | 出 PDF |
-| 4 | `composeAndSave` | 组卷 |
-| 5 | `bookOps` | 错题本增删改名排序 |
-| 6 | `listMine` | 文档页 / 首页统计 |
-| 7 | `searchWrongs` | 搜索 |
-| 8 | `moveWrong` | 移动错题到别的本 |
-| 9 | `updateWrong` | 改写错题字段（练习+1 等）|
-| 10 | `markRead` | 消息已读 |
+### 5.1 最小可跑集（必装 8 个，不需要任何 .env）
 
-> 已删除的孤儿云函数：`addWrong / delWrong / quickstart / statsAggregate`，无需部署。
+部署完这 8 个，无需任何 API key，主流程就能跑通：
+
+| 序 | 云函数 | 说明 |
+|---|---|---|
+| 1 | `bookOps` | 错题本增/删/改名/排序 |
+| 2 | `composeAndSave` | 组卷保存 |
+| 3 | `generatePaper` | 生成 PDF 链接 |
+| 4 | `listMine` | 首页/文档页统计 |
+| 5 | `moveWrong` | 移动错题 |
+| 6 | `searchWrongs` | 搜索（只能按标题，没 OCR 时搜不到题干文字）|
+| 7 | `updateWrong` | 改错题字段（练习+1 等）|
+| 8 | `markRead` | 消息已读 |
+
+### 5.2 增强集（可选，要什么时候要什么时候装）
+
+| 云函数 | 装了才能用的功能 | 需要 .env |
+|---|---|---|
+| `aiAnalyzeWrong` | 错题详情「AI 讲题」按钮 | `OPENAI_API_KEY` |
+| `ocrImage` | 拍照入库后台自动 OCR → 搜索能按题干文字查 | `TENCENT_SECRET_ID/KEY` |
+| `eraseHandwriting` | 试卷擦除 / 框选页「去手迹」| `ERASE_PROVIDER` + 提供方 key |
+
+> 没部署这 3 个不会崩：前端调不到 → 静默处理，或弹「功能开发中」。
+
+### 5.3 以前版本遗留的孤儿云函数（勿部署）
+
+`addWrong / delWrong / quickstart / statsAggregate` —— 前端从不调用，已从仓库删除。本地有残留也不用上传。
 
 ## 6. 建数据库集合
 
