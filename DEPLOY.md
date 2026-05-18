@@ -133,10 +133,83 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 - [ ] 首页能看到「全科错题本」+ 创建新本子
 - [ ] 拍照 → 标注 → 入库后跳成功页
-- [ ] 错题详情页点「AI 讲题」能出答案（要 DeepSeek 配好 + OCR 能识别出文字）
+- [ ] 错题详情页点「AI 讲题」能出答案（要 OpenAI 配好）
 - [ ] 文档页「复习分析」三个数字非 0
 - [ ] 「复习分析」详情页能切日期 / 切学科
 - [ ] 「组卷」→「生成 PDF」复制链接 → 浏览器打开能看到打印页
+
+## 8.1 错题收集步骤（主流程，必通）
+
+依赖云函数：`quickstart / addWrong / bookOps / listMine`（增强：`ocrImage / aiAnalyzeWrong`）。
+
+```
+1. 首页 → 点底部「拍」按钮（或「错题收集」入口）
+   → 进 pages/shoot 相机页
+
+2. 授权相机 → 正对错题拍照
+   或点左下「相册」从图库选
+   → 拍后跳 pages/preview
+
+3. preview 页操作：
+   a. 顶部 toggle 切「原图 / 打印版」（打印版本地 Canvas 灰度+对比度，纯前端）
+   b. 在图上拖框圈出每道错题（支持多框 → 一张图入多条记录）
+   c. 多页模式：底部缩略图切页，每页 rects 独立缓存
+   d. 底部输入标题（可选） + 选学科 + 选年级 + 选错题本
+      - 学科 11 项：语文/数学/英语/物理/化学/生物/政治/历史/地理/信息技术/其他
+      - 本子选「全科」= bookId 留空，进虚拟「全科错题本」
+   e. 点「保存」
+
+4. 后端链路：
+   ├─ wx.cloud.uploadFile  上传裁切后的图到云存储 cloud://.../wrongs/openid/
+   ├─ addWrong 云函数      每个 rect 写一条 wrongs 文档 (含 imageFileID + rect + subject + grade + bookId)
+   ├─ bookOps op:syncCount 后台异步更新本子计数 (不阻塞)
+   └─ ocrImage 云函数      后台异步 OCR 写 ocrText (装了才有, 没装静默失败)
+
+5. 跳 pages/success：
+   - 标题「<学科><年级>错题试卷」 + 题数 + 双按钮
+   - 「继续收集错题›」回 shoot 页继续拍
+   - 「查看错题本›」跳对应 book 详情
+```
+
+**坑位**
+- preview 选图后必须至少画 1 个框，否则保存按钮无响应
+- 「全科」本子在前端是 `_id:'all'` 虚拟本，写库时被转成 `bookId:''`（不要写 `'all'` 字符串脏数据）
+- 单次最多入 9 个框（防止一张图刷爆 wrongs）
+
+## 8.2 试卷擦除步骤（增强功能，可选）
+
+依赖云函数：`eraseHandwriting`（**必须装 + 配 .env**，否则只能看原图，点擦除会弹「功能开发中」）。
+
+```
+1. 首页/工具栏 → 「试卷擦除」入口
+   → 进 pages/erase
+
+2. 授权相机 → 正对试卷拍
+   或点「相册」选已有图
+   → 显示在画布
+
+3. 点「开始擦除」：
+   ├─ 前端 wx.cloud.uploadFile  上传原图到云存储 erase/openid/
+   ├─ eraseHandwriting 云函数   按 ERASE_PROVIDER 路由
+   │    ├─ baidu   → 百度智能云「图像内容擦除」API
+   │    ├─ openai  → vision 识别手迹位置 + inpainting (实验)
+   │    └─ jimp    → 纯算法 (颜色阈值, 仅能擦深色手写)
+   └─ 返回 erasedFileID + tempURL
+
+4. 切换查看：
+   - 顶部 toggle「原图 / 已擦除」(本地缓存 erasedSrc, 切来切去不重发请求)
+
+5. 点「保存到相册」→ wx.saveImageToPhotosAlbum
+```
+
+**当前状态**
+- `cloudfunctions/eraseHandwriting/index.js` **是占位实现**：未填 `ERASE_PROVIDER` 时返回 `{ok:false, pending:true}`，前端弹「功能开发中」友好提示，不崩
+- 选型决定后只需补 provider 路由代码 + .env，不动前端
+
+**坑位**
+- 相机权限被拒 → 点「重拍」会再次触发授权
+- 擦除接口最长 30s，超时前端会自动 hideLoading 并提示「擦除失败」
+- 保存到相册需要 `scope.writePhotosAlbum` 权限，第一次会弹授权框
 
 ## 9. 二次开发常用命令
 
