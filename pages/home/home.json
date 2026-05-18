@@ -1,6 +1,7 @@
 {
   "navigationStyle": "custom",
   "usingComponents": {
-    "side-drawer": "/components/side-drawer/index"
+    "side-drawer": "/components/side-drawer/index",
+    "privacy-modal": "/components/privacy-modal/index"
   }
 }

@@ -2,11 +2,24 @@ App({
   globalData: {
     version: '0.2.0-B',
     subjects: ['语文','数学','英语','物理','化学','生物'],
-    env: '__ENV_ID__',   // 在 cloudfunctions/.config 或这里改为你自己的环境 ID
+    env: '__ENV_ID__',
     openid: '',
     cloudReady: false
   },
   onLaunch() {
+    // 全局未捕获异常上报
+    wx.onError && wx.onError((err) => {
+      const list = wx.getStorageSync('__err_log') || [];
+      list.unshift({ where: 'global', msg: String(err).slice(0, 200), at: new Date().toLocaleString() });
+      wx.setStorageSync('__err_log', list.slice(0, 50));
+    });
+    wx.onUnhandledRejection && wx.onUnhandledRejection((e) => {
+      console.warn('unhandled', e.reason);
+    });
+    wx.onMemoryWarning && wx.onMemoryWarning(() => {
+      console.warn('mem warning');
+    });
+
     if (!wx.cloud) {
       console.error('请使用 2.2.3 以上基础库以使用云能力');
       return;

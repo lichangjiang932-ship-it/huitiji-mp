@@ -70,4 +70,5 @@
   <view class="fab-scan" bindtap="goScan">扫码批改</view>
 
   <side-drawer visible="{{drawerVisible}}" bind:close="closeDrawer"/>
+  <privacy-modal visible="{{privacyVisible}}" bind:agreed="onPrivacyAgreed"/>
 </view>
