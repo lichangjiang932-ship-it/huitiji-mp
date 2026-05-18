@@ -11,6 +11,10 @@ Page({
     papers: []
   },
   onLoad() {
+    if (!wx.getStorageSync('onboardingDone')) {
+      wx.reLaunch({ url: '/pages/onboarding/onboarding' });
+      return;
+    }
     const ag = wx.getStorageSync('privacyAgreed');
     if (!ag || !ag.v) this.setData({ privacyVisible: true });
   },

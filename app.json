@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/onboarding/onboarding",
     "pages/home/home",
     "pages/wrong/wrong",
     "pages/docs/docs",

@@ -1,0 +1,21 @@
+<view class="page">
+  <swiper class="sw" current="{{current}}" bindchange="swipe" indicator-dots="{{false}}">
+    <swiper-item wx:for="{{slides}}" wx:key="title">
+      <view class="slide" style="background:{{item.bg}}">
+        <view class="illu">{{item.illu}}</view>
+        <view class="title">{{item.title}}</view>
+        <view class="sub">{{item.sub}}</view>
+      </view>
+    </swiper-item>
+  </swiper>
+
+  <view class="skip" bindtap="skip">跳过</view>
+
+  <view class="dots">
+    <view wx:for="{{slides}}" wx:key="*this" class="dot {{current===index?'on':''}}"/>
+  </view>
+
+  <view class="next" bindtap="next">
+    {{current === slides.length - 1 ? '开始使用' : '下一步'}}
+  </view>
+</view>
