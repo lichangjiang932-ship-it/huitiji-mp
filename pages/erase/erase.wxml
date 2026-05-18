@@ -1,0 +1,38 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">试卷擦除</view>
+    <view class="act" bindtap="save">保存</view>
+  </view>
+
+  <view class="canvas-wrap">
+    <block wx:if="{{imgSrc}}">
+      <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"/>
+    </block>
+    <block wx:else>
+      <view class="empty" bindtap="pickPhoto">
+        <view class="empty-illu">+</view>
+        <view class="muted">点击选择试卷</view>
+      </view>
+    </block>
+  </view>
+
+  <view class="ctrl">
+    <view class="modes">
+      <view class="m {{mode==='auto'?'on':''}}" data-m="auto" bindtap="setMode">智能擦除</view>
+      <view class="m {{mode==='manual'?'on':''}}" data-m="manual" bindtap="setMode">手动涂抹</view>
+    </view>
+    <view wx:if="{{mode==='manual'}}" class="brush">
+      <text class="lab">笔触</text>
+      <slider value="{{brushSize}}" min="10" max="80" step="5"
+              activeColor="#3ec28f" bindchange="setBrush"
+              class="slider"/>
+      <text class="lab">{{brushSize}}</text>
+    </view>
+    <view class="row">
+      <view class="b out" bindtap="undo">撤销</view>
+      <view class="b out" bindtap="reset">重置</view>
+      <view class="btn-primary b" bindtap="apply">开始擦除</view>
+    </view>
+  </view>
+</view>

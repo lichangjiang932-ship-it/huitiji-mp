@@ -1,0 +1,37 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">投诉举报</view>
+  </view>
+
+  <view class="section">
+    <view class="s-title">举报类型 <text class="req">*</text></view>
+    <view class="tags">
+      <view wx:for="{{reasons}}" wx:key="*this"
+            class="tag {{pickedIdx===index?'on':''}}"
+            data-i="{{index}}" bindtap="pick">{{item}}</view>
+    </view>
+  </view>
+
+  <view class="section">
+    <view class="s-title">详细描述 <text class="req">*</text></view>
+    <textarea placeholder="请详细描述遇到的问题..." class="ta"
+              value="{{desc}}" bindinput="onDesc" maxlength="500"/>
+    <view class="cnt muted">{{desc.length}}/500</view>
+  </view>
+
+  <view class="section">
+    <view class="s-title">补充图片（选填，最多 3 张）</view>
+    <view class="imgs">
+      <view wx:for="{{images}}" wx:key="*this" class="img">
+        <image src="{{item}}" mode="aspectFill" class="i"/>
+        <view class="del" data-i="{{index}}" catchtap="delImg">×</view>
+      </view>
+      <view wx:if="{{images.length < 3}}" class="img-add" bindtap="addImg">+</view>
+    </view>
+  </view>
+
+  <view class="bar">
+    <view class="btn-primary submit" bindtap="submit">提交举报</view>
+  </view>
+</view>

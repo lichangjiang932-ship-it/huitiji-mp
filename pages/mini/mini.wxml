@@ -1,0 +1,17 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">布抄 · 小布</view>
+  </view>
+  <scroll-view scroll-y class="chat" scroll-into-view="bottom">
+    <view wx:for="{{msgs}}" wx:key="*this" class="msg {{item.who}}">
+      <view wx:if="{{item.who==='bot'}}" class="avatar">布</view>
+      <view class="bubble">{{item.text}}</view>
+    </view>
+    <view id="bottom" style="height:20rpx"/>
+  </scroll-view>
+  <view class="input-bar">
+    <input class="ipt" placeholder="问点啥？" value="{{input}}" bindinput="onInput" confirm-type="send" bindconfirm="send"/>
+    <view class="send-btn" bindtap="send">发送</view>
+  </view>
+</view>

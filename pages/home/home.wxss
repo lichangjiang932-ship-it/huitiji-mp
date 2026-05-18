@@ -94,3 +94,12 @@
 .step-text { font-size: 24rpx; color: #5a606b; }
 .step-line { flex: 1; height: 2rpx; background: #e0e4e9; margin: 0 8rpx; margin-bottom: 40rpx; }
 .compose-btn { width: 100%; }
+
+.fab-scan {
+  position: fixed; right: 32rpx; bottom: 140rpx;
+  background: linear-gradient(135deg, #3ec28f, #5fcf9f);
+  color: #fff; font-size: 24rpx; font-weight: 600;
+  padding: 16rpx 24rpx; border-radius: 32rpx;
+  box-shadow: 0 8rpx 24rpx rgba(62,194,143,0.4);
+  z-index: 50;
+}

@@ -1,0 +1,38 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">编辑资料</view>
+  </view>
+
+  <view class="form">
+    <view class="row" bindtap="pickAvatar">
+      <text class="lab">头像</text>
+      <view class="avatar">
+        <image wx:if="{{edit.avatar}}" src="{{edit.avatar}}" class="ai"/>
+        <text wx:else>布</text>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+    <view class="row">
+      <text class="lab">昵称</text>
+      <input class="ipt" value="{{edit.nickname}}" bindinput="onName" placeholder="请输入昵称"/>
+    </view>
+    <view class="row" bindtap="pickGender">
+      <text class="lab">性别</text>
+      <text class="val">{{edit.gender || '未设置'}}</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="row">
+      <text class="lab">所在地</text>
+      <input class="ipt" value="{{edit.region}}" bindinput="onRegion" placeholder="如：北京"/>
+    </view>
+    <view class="row">
+      <text class="lab">ID</text>
+      <text class="val muted">{{edit.id}}</text>
+    </view>
+  </view>
+
+  <view class="bar">
+    <view class="btn-primary save" bindtap="save">保存</view>
+  </view>
+</view>

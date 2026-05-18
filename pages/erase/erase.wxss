@@ -1,0 +1,57 @@
+.page { min-height: 100vh; background: #1a1a1a; }
+.topbar {
+  display: flex; align-items: center;
+  padding: 88rpx 24rpx 16rpx;
+  color: #fff;
+}
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.act { font-size: 26rpx; color: #3ec28f; padding: 8rpx 20rpx; }
+
+.canvas-wrap {
+  height: 60vh; position: relative;
+  background: #000;
+}
+.bg-img { width: 100%; height: 100%; }
+.empty {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: #888;
+}
+.empty-illu {
+  width: 120rpx; height: 120rpx; border: 4rpx dashed #555;
+  border-radius: 20rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 56rpx; margin-bottom: 16rpx;
+}
+
+.ctrl {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: #2a2a2a; color: #fff;
+  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+}
+.modes {
+  display: flex; gap: 16rpx; margin-bottom: 20rpx;
+  background: #1a1a1a; border-radius: 12rpx; padding: 6rpx;
+}
+.m {
+  flex: 1; text-align: center; padding: 16rpx;
+  font-size: 26rpx; color: #aaa;
+  border-radius: 8rpx;
+}
+.m.on { background: #3ec28f; color: #fff; }
+
+.brush {
+  display: flex; align-items: center; gap: 16rpx;
+  margin-bottom: 20rpx;
+}
+.lab { font-size: 22rpx; color: #aaa; }
+.slider { flex: 1; }
+
+.row { display: flex; gap: 16rpx; }
+.b {
+  flex: 1; height: 84rpx; line-height: 84rpx;
+  text-align: center; border-radius: 44rpx;
+  font-size: 28rpx;
+}
+.b.out { background: transparent; color: #fff; border: 2rpx solid rgba(255,255,255,0.3); }

@@ -53,32 +53,9 @@ Page({
   },
   async handleImage(tempPath) {
     if (this.data.uploading) return;
-    this.setData({ uploading: true });
-    wx.showLoading({ title: '上传中...' });
-    try {
-      const fileID = await C.uploadImage(tempPath, 'wrong');
-      const callRes = await C.call('addWrong', {
-        bookId: this.data.bookId || 'all',
-        subject: '语文', // A 档先默认，后续可在预览页让用户选
-        grade: '一年级上',
-        imageFileID: fileID,
-        source: this.data.mode === 'erase' ? '试卷擦除' : '拍照'
-      });
-      wx.hideLoading();
-      if (callRes.result && callRes.result.ok) {
-        wx.showToast({ title: '已保存到云端' });
-      } else {
-        wx.showToast({ title: (callRes.result && callRes.result.msg) || '保存失败', icon: 'none' });
-      }
-    } catch (e) {
-      wx.hideLoading();
-      // 云未开通 → 本地降级
-      const list = wx.getStorageSync('wrongList') || [];
-      list.unshift({ id: 'w' + Date.now(), subject: '语文', tempPath, createdAt: new Date().toLocaleString() });
-      wx.setStorageSync('wrongList', list);
-      wx.showToast({ title: '云未开通，已存本地', icon: 'none' });
-    }
-    this.setData({ uploading: false });
-    setTimeout(() => wx.navigateBack(), 600);
+    // 拍完跳预览页，不再直接上传
+    wx.navigateTo({
+      url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '')
+    });
   }
 });

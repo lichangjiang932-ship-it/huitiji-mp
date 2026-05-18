@@ -14,14 +14,18 @@ Page({
     ]
   },
   onShow() { this.setData({ user: wx.getStorageSync('user') || {} }); },
+  editProfile() { wx.navigateTo({ url: '/pages/profile-edit/profile-edit' }); },
   goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
   tapMenu(e) {
     const k = e.currentTarget.dataset.k;
     if (k === 'settings') { wx.navigateTo({ url: '/pages/settings/settings' }); return; }
-    if (k === 'share') { this.setData({ shareVisible: true }); return; }
-    if (k === 'service') { this.setData({ serviceVisible: true }); return; }
-    if (k === 'report') { wx.navigateTo({ url: '/pages/agreement/agreement?type=terms' }); return; }
-    wx.showToast({ title: 'A 档暂未实现', icon: 'none' });
+    if (k === 'share')    { this.setData({ shareVisible: true }); return; }
+    if (k === 'service')  { this.setData({ serviceVisible: true }); return; }
+    if (k === 'report')   { wx.navigateTo({ url: '/pages/report/report' }); return; }
+    if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }
+    if (k === 'faq')      { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
+    if (k === 'method')   { wx.navigateTo({ url: '/pages/hint/hint' }); return; }
+    wx.showToast({ title: '该模块开发中', icon: 'none' });
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

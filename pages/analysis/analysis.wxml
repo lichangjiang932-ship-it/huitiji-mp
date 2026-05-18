@@ -1,0 +1,27 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">复习分析</view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">错题掌握情况</view>
+    <canvas type="2d" id="c-mastery" class="chart"/>
+  </view>
+
+  <view class="card">
+    <view class="card-title">
+      <text>组卷次数</text>
+      <view class="filter">全部科目 ▾</view>
+    </view>
+    <canvas type="2d" id="c-compose" class="chart"/>
+  </view>
+
+  <view class="card">
+    <view class="card-title">
+      <text>练习正确率</text>
+      <view class="filter">全部科目 ▾</view>
+    </view>
+    <canvas type="2d" id="c-accuracy" class="chart"/>
+  </view>
+</view>

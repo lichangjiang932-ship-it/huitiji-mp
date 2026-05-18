@@ -1,0 +1,22 @@
+.page { min-height: 100vh; background: #f4f6f8; padding-bottom: 60rpx; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.steps { padding: 32rpx 40rpx; }
+.step { position: relative; padding-left: 80rpx; padding-bottom: 32rpx; }
+.num {
+  position: absolute; left: 0; top: 0;
+  width: 56rpx; height: 56rpx; border-radius: 50%;
+  background: #3ec28f; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 26rpx;
+  z-index: 2;
+}
+.line {
+  position: absolute; left: 26rpx; top: 56rpx; bottom: 0; width: 4rpx;
+  background: #c5e8d5;
+}
+.content { background: #fff; padding: 24rpx; border-radius: 16rpx; display: flex; gap: 20rpx; align-items: center; }
+.ico { font-size: 44rpx; }
+.body { flex: 1; }
+.t { font-size: 30rpx; font-weight: 600; margin-bottom: 6rpx; }

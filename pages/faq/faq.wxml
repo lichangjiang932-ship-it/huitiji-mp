@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">常见问题</view>
+  </view>
+  <view class="list">
+    <view wx:for="{{list}}" wx:key="q" class="item">
+      <view class="q" data-i="{{index}}" bindtap="toggle">
+        <text>{{item.q}}</text>
+        <text class="arrow {{open===index?'on':''}}">›</text>
+      </view>
+      <view wx:if="{{open===index}}" class="a muted">{{item.a}}</view>
+    </view>
+  </view>
+</view>

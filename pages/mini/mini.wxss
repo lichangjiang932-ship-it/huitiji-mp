@@ -1,0 +1,17 @@
+.page { min-height: 100vh; display: flex; flex-direction: column; background: #f4f6f8; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.chat { flex: 1; padding: 24rpx; height: calc(100vh - 280rpx); }
+.msg { display: flex; gap: 12rpx; margin-bottom: 20rpx; }
+.msg.me { flex-direction: row-reverse; }
+.avatar { width: 60rpx; height: 60rpx; border-radius: 50%; background: #3ec28f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.bubble { max-width: 75%; padding: 20rpx 24rpx; border-radius: 16rpx; font-size: 28rpx; line-height: 1.5; background: #fff; }
+.msg.me .bubble { background: #3ec28f; color: #fff; }
+.input-bar {
+  display: flex; gap: 12rpx; background: #fff;
+  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  border-top: 2rpx solid #eef0f3;
+}
+.ipt { flex: 1; background: #f4f6f8; padding: 16rpx 24rpx; border-radius: 36rpx; font-size: 28rpx; }
+.send-btn { background: #3ec28f; color: #fff; padding: 0 32rpx; line-height: 72rpx; border-radius: 36rpx; font-size: 28rpx; }

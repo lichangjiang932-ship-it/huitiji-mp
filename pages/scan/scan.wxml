@@ -1,0 +1,24 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">扫码批改</view>
+  </view>
+
+  <view class="hero">
+    <view class="ico">⬚</view>
+    <view class="big">扫描试卷右上角二维码</view>
+    <view class="muted">完成作业后扫码，即可查看老师批改结果</view>
+  </view>
+
+  <view class="frame">
+    <view class="corner tl"/>
+    <view class="corner tr"/>
+    <view class="corner bl"/>
+    <view class="corner br"/>
+    <view class="scan-tip muted">点击下方按钮启动相机</view>
+  </view>
+
+  <view class="bar">
+    <view class="btn-primary scan-btn" bindtap="scan">{{scanning ? '扫描中...' : '开始扫码'}}</view>
+  </view>
+</view>

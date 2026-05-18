@@ -1,0 +1,45 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">错题详情</view>
+    <view class="act" bindtap="remove">删除</view>
+  </view>
+
+  <view wx:if="{{item}}" class="body">
+    <view class="meta">
+      <text class="badge">{{item.subject || '未分类'}}</text>
+      <text class="badge gray">{{item.grade || ''}}</text>
+      <text class="time muted">{{item.createdAt}}</text>
+    </view>
+    <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
+    <view class="img-wrap">
+      <image wx:if="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img"/>
+      <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img"/>
+      <view wx:else class="no-img muted">无图片</view>
+    </view>
+    <view class="stat">
+      <view class="s">
+        <view class="s-num">{{practiced}}</view>
+        <view class="s-lab muted">练习次数</view>
+      </view>
+      <view class="s">
+        <view class="s-num">{{item.source || '拍照'}}</view>
+        <view class="s-lab muted">来源</view>
+      </view>
+    </view>
+
+    <view class="ans-card" bindtap="toggleAns">
+      <view class="ac-head">
+        <text>{{showAnswer ? '隐藏答案' : '查看答案'}}</text>
+        <text class="arrow {{showAnswer?'on':''}}">›</text>
+      </view>
+      <view wx:if="{{showAnswer}}" class="ac-body muted">答案区域 - 待接入识别后从图片中提取</view>
+    </view>
+  </view>
+
+  <view wx:else class="loading muted">加载中...</view>
+
+  <view class="bar">
+    <view class="btn-primary practice" bindtap="practice">我又练了一遍</view>
+  </view>
+</view>

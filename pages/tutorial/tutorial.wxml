@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">使用教程</view>
+  </view>
+  <view class="steps">
+    <view wx:for="{{steps}}" wx:key="n" class="step">
+      <view class="num">{{item.n}}</view>
+      <view class="line" wx:if="{{index !== steps.length - 1}}"></view>
+      <view class="content">
+        <view class="ico">{{item.icon}}</view>
+        <view class="body">
+          <view class="t">{{item.t}}</view>
+          <view class="muted">{{item.d}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

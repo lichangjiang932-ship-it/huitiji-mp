@@ -17,7 +17,7 @@ Page({
       this.setData({ 'stats.wrong': list.length });
     }
   },
-  goAnalysis() { wx.showToast({ title: 'B 档暂未实现', icon: 'none' }); },
+  goAnalysis() { wx.navigateTo({ url: '/pages/analysis/analysis' }); },
   goPapers() { wx.navigateTo({ url: '/pages/papers/papers' }); },
   goMyWrong() { wx.navigateTo({ url: '/pages/mywrong/mywrong' }); },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },

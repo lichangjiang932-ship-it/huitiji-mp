@@ -1,0 +1,39 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">{{subject}}</view>
+  </view>
+
+  <view class="filter-row">
+    <view class="filter" bindtap="pickGrade">{{grade}} ▾</view>
+    <view class="muted spacer">{{type === 'paper' ? '我的试卷' : '我的错题'}}</view>
+  </view>
+
+  <block wx:if="{{loading}}">
+    <view class="empty muted">加载中...</view>
+  </block>
+  <block wx:elif="{{list.length === 0}}">
+    <view class="empty">
+      <view class="illu">🐰</view>
+      <view class="muted">暂无{{type === 'paper' ? '试卷' : '错题'}}</view>
+      <view class="btn-primary go" bindtap="goShoot">去拍一张</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="list">
+      <view wx:for="{{list}}" wx:key="_id"
+            class="item" data-id="{{item._id||item.id}}" bindtap="open">
+        <image wx:if="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="aspectFill" class="thumb"/>
+        <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="aspectFill" class="thumb"/>
+        <view wx:else class="thumb placeholder">无图</view>
+        <view class="i-body">
+          <view class="i-title">{{item.title || (type==='paper' ? '试卷' : '错题')}}</view>
+          <view class="muted">{{item.createdAt}}</view>
+        </view>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="fab" bindtap="goShoot">+</view>
+</view>

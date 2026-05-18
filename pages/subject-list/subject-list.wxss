@@ -1,0 +1,17 @@
+.page { min-height: 100vh; background: #f4f6f8; padding-bottom: 200rpx; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.filter-row { display: flex; align-items: center; padding: 16rpx 24rpx; background: #fff; border-bottom: 2rpx solid #eef0f3; gap: 16rpx; }
+.filter { padding: 10rpx 22rpx; border-radius: 28rpx; background: #f4f6f8; font-size: 24rpx; color: #5a606b; }
+.spacer { flex: 1; text-align: right; font-size: 22rpx; }
+.empty { padding: 160rpx 0; text-align: center; }
+.illu { font-size: 96rpx; margin-bottom: 16rpx; }
+.go { display: inline-block; padding: 20rpx 60rpx; margin-top: 32rpx; }
+.list { padding: 16rpx 24rpx; }
+.item { display: flex; align-items: center; gap: 20rpx; background: #fff; padding: 20rpx; border-radius: 16rpx; margin-bottom: 12rpx; }
+.thumb { width: 120rpx; height: 120rpx; border-radius: 12rpx; background: #f4f6f8; }
+.thumb.placeholder { display: flex; align-items: center; justify-content: center; color: #b6bcc6; font-size: 22rpx; }
+.i-body { flex: 1; }
+.i-title { font-size: 28rpx; font-weight: 500; margin-bottom: 6rpx; }
+.arrow { color: #b6bcc6; font-size: 32rpx; }

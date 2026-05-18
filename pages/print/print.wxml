@@ -1,0 +1,56 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">组卷打印</view>
+  </view>
+
+  <view class="mock-paper">
+    <view class="mp-title">练习卷</view>
+    <view class="mp-meta">姓名：________ &nbsp; 日期：________</view>
+    <view wx:for="{{[1,2,3]}}" wx:key="*this" class="mp-q">
+      <view class="mp-q-title">{{index+1}}. 错题示例题目</view>
+      <view class="mp-q-blank"></view>
+      <view class="mp-q-blank"></view>
+    </view>
+    <view class="mp-more muted">... 共 {{count}} 道</view>
+  </view>
+
+  <view class="panel">
+    <view class="row">
+      <text class="lab">纸张</text>
+      <view class="seg">
+        <view class="seg-item on">A4</view>
+        <view class="seg-item">B5</view>
+      </view>
+    </view>
+    <view class="row">
+      <text class="lab">分栏</text>
+      <view class="seg">
+        <view class="seg-item {{column===1?'on':''}}" data-v="1" bindtap="setCol">单栏</view>
+        <view class="seg-item {{column===2?'on':''}}" data-v="2" bindtap="setCol">双栏</view>
+      </view>
+    </view>
+    <view class="row">
+      <text class="lab">字号</text>
+      <view class="seg">
+        <view class="seg-item {{fontSize==='小'?'on':''}}" data-v="小" bindtap="setSize">小</view>
+        <view class="seg-item {{fontSize==='中'?'on':''}}" data-v="中" bindtap="setSize">中</view>
+        <view class="seg-item {{fontSize==='大'?'on':''}}" data-v="大" bindtap="setSize">大</view>
+      </view>
+    </view>
+    <view class="row">
+      <text class="lab">显示答案</text>
+      <switch checked="{{showAnswer}}" bindchange="toggleAns" color="#3ec28f"/>
+    </view>
+    <view class="row">
+      <text class="lab">追加答题卡</text>
+      <switch checked="{{addAnswerSheet}}" bindchange="toggleSheet" color="#3ec28f"/>
+    </view>
+  </view>
+
+  <view class="bar">
+    <view class="bb out" bindtap="preview">预览</view>
+    <view class="bb out" bindtap="share">分享</view>
+    <view class="btn-primary bb" bindtap="download">下载 PDF</view>
+  </view>
+</view>

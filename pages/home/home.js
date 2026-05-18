@@ -32,8 +32,10 @@ Page({
   goWrong() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
   goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
-  goCompose() { wx.showToast({ title: 'B 档暂未实现组卷', icon: 'none' }); },
-  goHint() { wx.showToast({ title: '布抄能做什么 - 占位', icon: 'none' }); },
+  goCompose() { wx.navigateTo({ url: '/pages/compose/compose' }); },
+  goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
+  goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
+  goErase() { wx.navigateTo({ url: '/pages/erase/erase' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); }
 });

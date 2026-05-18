@@ -1,0 +1,31 @@
+.page { min-height: 100vh; background: #fff; padding-bottom: 200rpx; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.hero { padding: 32rpx 40rpx 16rpx; text-align: center; }
+.ico {
+  width: 120rpx; height: 120rpx;
+  background: linear-gradient(135deg, #c5e8d5, #9dd4b6);
+  border-radius: 24rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 60rpx; color: #3ec28f;
+  margin: 0 auto 24rpx;
+}
+.big { font-size: 32rpx; font-weight: 700; margin-bottom: 12rpx; }
+.frame {
+  position: relative; width: 480rpx; height: 480rpx;
+  margin: 40rpx auto;
+  background: #f4f6f8;
+  border-radius: 16rpx;
+}
+.corner { position: absolute; width: 60rpx; height: 60rpx; border-color: #3ec28f; border-style: solid; border-width: 0; }
+.corner.tl { top: 0; left: 0; border-top-width: 8rpx; border-left-width: 8rpx; border-top-left-radius: 16rpx; }
+.corner.tr { top: 0; right: 0; border-top-width: 8rpx; border-right-width: 8rpx; border-top-right-radius: 16rpx; }
+.corner.bl { bottom: 0; left: 0; border-bottom-width: 8rpx; border-left-width: 8rpx; border-bottom-left-radius: 16rpx; }
+.corner.br { bottom: 0; right: 0; border-bottom-width: 8rpx; border-right-width: 8rpx; border-bottom-right-radius: 16rpx; }
+.scan-tip {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  font-size: 24rpx;
+}
+.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 60rpx calc(20rpx + env(safe-area-inset-bottom)); }
+.scan-btn { width: 100%; height: 92rpx; line-height: 92rpx; }
