@@ -113,3 +113,46 @@
   background: linear-gradient(135deg, #3ec28f, #5fcf9f);
   color: #fff; font-weight: 600;
 }
+
+.crop-rect {
+  border-color: #e2a04a;
+  background: rgba(226,160,74,0.18);
+}
+
+.anno-layer {
+  position: absolute; inset: 0;
+  pointer-events: none;
+}
+.anno-dot {
+  position: absolute;
+  width: 8rpx; height: 8rpx;
+  border-radius: 50%;
+  background: #ff5252;
+  transform: translate(-4rpx, -4rpx);
+}
+
+.tool-bar {
+  position: fixed; left: 0; right: 0; bottom: 188rpx;
+  background: rgba(0,0,0,0.75);
+  display: flex;
+  padding: 16rpx 0;
+}
+.tool {
+  flex: 1; text-align: center;
+  color: rgba(255,255,255,0.7);
+  padding: 8rpx;
+}
+.tool.on { color: #3ec28f; }
+.tool .ti { font-size: 36rpx; line-height: 1.2; }
+.tool .tn { font-size: 22rpx; margin-top: 4rpx; }
+
+.sub-bar {
+  position: fixed; left: 0; right: 0; bottom: 280rpx;
+  display: flex; justify-content: center;
+}
+.sb-btn {
+  background: #3ec28f; color: #fff;
+  padding: 12rpx 40rpx;
+  border-radius: 28rpx;
+  font-size: 26rpx;
+}

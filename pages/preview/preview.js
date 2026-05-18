@@ -3,12 +3,18 @@ const C = require('../../utils/cloud.js');
 Page({
   data: {
     imgSrc: '',
+    originalSrc: '',  // 保留原图以便重置
     imgW: 0, imgH: 0,
     canvasW: 0, canvasH: 0,
-    rects: [],            // [{x,y,w,h,label,subject,grade,term}]
+    rotation: 0,      // 0/90/180/270
+    mode: 'select',   // select | crop | rotate | annotate
+    rects: [],        // 选区
+    annotations: [],  // [{type: 'pen', points: [[x,y],...]}]
+    crop: null,       // {x,y,w,h}
     drawing: false,
     startX: 0, startY: 0,
     curRect: null,
+    curStroke: null,
     showHintToast: true,
     showOriginal: true,
     showLabelInput: false,
@@ -18,18 +24,73 @@ Page({
   },
 
   onLoad(q) {
-    if (q && q.src) this.setData({ imgSrc: decodeURIComponent(q.src) });
+    if (q && q.src) {
+      const s = decodeURIComponent(q.src);
+      this.setData({ imgSrc: s, originalSrc: s });
+    }
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     const sys = wx.getSystemInfoSync();
     const cw = sys.windowWidth;
-    // 先按屏幕宽，等图片元数据回来再算高
     this.setData({ canvasW: cw, canvasH: Math.round(cw * 4 / 3) });
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
 
   back() { wx.navigateBack(); },
-
+  setMode(e) {
+    const m = e.currentTarget.dataset.m;
+    this.setData({ mode: m, curRect: null, curStroke: null });
+  },
   toggleOriginal() { this.setData({ showOriginal: !this.data.showOriginal }); },
+
+  // 旋转
+  rotate() {
+    const r = (this.data.rotation + 90) % 360;
+    this.setData({ rotation: r, rects: [], annotations: [], crop: null });
+  },
+  reset() {
+    this.setData({
+      imgSrc: this.data.originalSrc,
+      rotation: 0, rects: [], annotations: [], crop: null
+    });
+  },
+
+  // 裁剪应用：在 canvas 上重绘并导出新图路径
+  applyCrop() {
+    if (!this.data.crop) { wx.showToast({ title: '请先拖动选区裁剪', icon: 'none' }); return; }
+    const c = this.data.crop;
+    const cw = this.data.canvasW;
+    const ch = this.data.canvasH;
+    const scaleX = this.data.imgW / cw;
+    const scaleY = this.data.imgH / ch;
+    const sx = Math.max(0, c.x * scaleX);
+    const sy = Math.max(0, c.y * scaleY);
+    const sw = Math.min(this.data.imgW - sx, c.w * scaleX);
+    const sh = Math.min(this.data.imgH - sy, c.h * scaleY);
+    wx.showLoading({ title: '裁剪中...' });
+    const query = wx.createSelectorQuery();
+    query.select('#export-canvas').fields({ node: true, size: true }).exec((res) => {
+      const canvas = res[0].node;
+      const ctx = canvas.getContext('2d');
+      canvas.width = sw; canvas.height = sh;
+      const img = canvas.createImage();
+      img.onload = () => {
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        wx.canvasToTempFilePath({
+          canvas, x: 0, y: 0, width: sw, height: sh, destWidth: sw, destHeight: sh,
+          success: (r) => {
+            wx.hideLoading();
+            this.setData({
+              imgSrc: r.tempFilePath,
+              crop: null, mode: 'select',
+              imgW: sw, imgH: sh
+            });
+          },
+          fail: () => { wx.hideLoading(); wx.showToast({ title: '裁剪失败', icon: 'none' }); }
+        });
+      };
+      img.src = this.data.imgSrc;
+    });
+  },
 
   onImgLoad(e) {
     const { width, height } = e.detail;
@@ -38,9 +99,17 @@ Page({
     this.setData({ imgW: width, imgH: height, canvasH: ch });
   },
 
-  // 触摸：画矩形
+  // 触摸逻辑 (根据 mode 走不同分支)
   tStart(e) {
     const t = e.touches[0];
+    if (this.data.mode === 'annotate') {
+      this.setData({
+        drawing: true,
+        curStroke: { type: 'pen', points: [[t.x, t.y]] }
+      });
+      return;
+    }
+    // select / crop 都是画矩形
     this.setData({
       drawing: true,
       startX: t.x, startY: t.y,
@@ -50,6 +119,12 @@ Page({
   tMove(e) {
     if (!this.data.drawing) return;
     const t = e.touches[0];
+    if (this.data.mode === 'annotate') {
+      const s = this.data.curStroke;
+      s.points.push([t.x, t.y]);
+      this.setData({ curStroke: s });
+      return;
+    }
     const x = Math.min(this.data.startX, t.x);
     const y = Math.min(this.data.startY, t.y);
     const w = Math.abs(t.x - this.data.startX);
@@ -57,11 +132,27 @@ Page({
     this.setData({ curRect: { x, y, w, h } });
   },
   tEnd() {
+    if (this.data.mode === 'annotate') {
+      const s = this.data.curStroke;
+      if (s && s.points.length > 2) {
+        this.setData({
+          annotations: [...this.data.annotations, s],
+          curStroke: null, drawing: false
+        });
+      } else {
+        this.setData({ curStroke: null, drawing: false });
+      }
+      return;
+    }
     const r = this.data.curRect;
     this.setData({ drawing: false, curRect: null });
-    if (!r || r.w < 24 || r.h < 24) return;  // 太小忽略
-    const rects = [...this.data.rects, { ...r, label: '' }];
-    this.setData({ rects });
+    if (!r || r.w < 24 || r.h < 24) return;
+    if (this.data.mode === 'crop') {
+      this.setData({ crop: r });
+    } else {
+      const rects = [...this.data.rects, { ...r, label: '' }];
+      this.setData({ rects });
+    }
   },
 
   delRect(e) {
@@ -69,9 +160,18 @@ Page({
     const rects = this.data.rects.filter((_, idx) => idx !== i);
     this.setData({ rects });
   },
+  undoAnnotate() {
+    const a = [...this.data.annotations];
+    a.pop();
+    this.setData({ annotations: a });
+  },
 
-  addMore() {
-    wx.navigateBack();
+  addMore() { wx.navigateBack(); },
+
+  // strokes 转 SVG path d 属性
+  strokeD(stroke) {
+    if (!stroke || !stroke.points.length) return '';
+    return stroke.points.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
   },
 
   next() {

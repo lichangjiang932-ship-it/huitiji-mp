@@ -2,7 +2,7 @@
   <!-- 顶栏 -->
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
-    <view class="title">框选错题</view>
+    <view class="title">{{mode === 'crop' ? '裁剪' : (mode === 'annotate' ? '标注' : '框选错题')}}</view>
     <view class="actions">
       <view class="act" bindtap="toggleOriginal">{{showOriginal ? '原图' : '去手迹'}}</view>
     </view>
@@ -10,27 +10,73 @@
 
   <!-- 图 + 画布 -->
   <view class="canvas-wrap" style="height:{{canvasH}}px">
-    <image src="{{imgSrc}}" mode="aspectFit" class="bg-img" bindload="onImgLoad"/>
-    <!-- 已有矩形 -->
-    <view
-      wx:for="{{rects}}" wx:key="x"
-      class="rect"
-      style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
-      <view class="rect-del" catchtap="delRect" data-i="{{index}}">×</view>
-    </view>
-    <!-- 当前正在画的 -->
+    <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
+           style="transform: rotate({{rotation}}deg);"
+           bindload="onImgLoad"/>
+
+    <!-- 已有矩形（仅 select 模式显示） -->
+    <block wx:if="{{mode === 'select'}}">
+      <view wx:for="{{rects}}" wx:key="x" class="rect"
+            style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
+        <view class="rect-del" catchtap="delRect" data-i="{{index}}">×</view>
+      </view>
+    </block>
+
+    <!-- 裁剪框 -->
+    <view wx:if="{{mode === 'crop' && crop}}" class="rect crop-rect"
+          style="left:{{crop.x}}px;top:{{crop.y}}px;width:{{crop.w}}px;height:{{crop.h}}px"/>
+
+    <!-- 当前正在画 -->
     <view wx:if="{{curRect}}" class="rect drawing"
-      style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
-    <!-- 触摸捕获层 -->
+          style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
+
+    <!-- 标注 SVG 层 -->
+    <view wx:if="{{mode === 'annotate' || annotations.length}}" class="anno-layer">
+      <view wx:for="{{annotations}}" wx:for-item="stroke" wx:key="*this">
+        <view wx:for="{{stroke.points}}" wx:for-item="p" wx:key="*this"
+              class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
+      </view>
+      <view wx:if="{{curStroke}}">
+        <view wx:for="{{curStroke.points}}" wx:for-item="p" wx:key="*this"
+              class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
+      </view>
+    </view>
+
+    <!-- 触摸捕获 -->
     <view class="touch-layer"
-      bindtouchstart="tStart"
-      bindtouchmove="tMove"
-      bindtouchend="tEnd"/>
+          bindtouchstart="tStart" bindtouchmove="tMove" bindtouchend="tEnd"/>
 
     <!-- 未框选提示 -->
-    <view wx:if="{{rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
-    <view wx:if="{{rects.length === 0 && !showHintToast}}" class="empty-illu">🐰</view>
+    <view wx:if="{{mode === 'select' && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
+    <view wx:if="{{mode === 'select' && rects.length === 0 && !showHintToast}}" class="empty-illu">🐰</view>
     <view class="page-no">1/1</view>
+  </view>
+
+  <!-- 工具栏 -->
+  <view class="tool-bar">
+    <view class="tool {{mode==='select'?'on':''}}"   data-m="select"   bindtap="setMode">
+      <view class="ti">⬚</view><view class="tn">框选</view>
+    </view>
+    <view class="tool {{mode==='crop'?'on':''}}"     data-m="crop"     bindtap="setMode">
+      <view class="ti">▢</view><view class="tn">裁剪</view>
+    </view>
+    <view class="tool" bindtap="rotate">
+      <view class="ti">↻</view><view class="tn">旋转</view>
+    </view>
+    <view class="tool {{mode==='annotate'?'on':''}}" data-m="annotate" bindtap="setMode">
+      <view class="ti">✎</view><view class="tn">标注</view>
+    </view>
+    <view class="tool" bindtap="reset">
+      <view class="ti">↺</view><view class="tn">重置</view>
+    </view>
+  </view>
+
+  <!-- 子工具条 -->
+  <view wx:if="{{mode === 'crop'}}" class="sub-bar">
+    <view class="sb-btn" bindtap="applyCrop">应用裁剪</view>
+  </view>
+  <view wx:if="{{mode === 'annotate'}}" class="sub-bar">
+    <view class="sb-btn" bindtap="undoAnnotate">撤销一笔</view>
   </view>
 
   <!-- 底栏 -->
@@ -53,6 +99,8 @@
     </view>
   </view>
 
-  <!-- 科目年级选择器 -->
   <subject-picker visible="{{showPicker}}" bind:close="closePicker" bind:pick="onPicked"/>
+
+  <!-- 离屏 canvas 用于裁剪导出 -->
+  <canvas type="2d" id="export-canvas" style="position:fixed; left:-9999px; top:-9999px; width:100px; height:100px"/>
 </view>
