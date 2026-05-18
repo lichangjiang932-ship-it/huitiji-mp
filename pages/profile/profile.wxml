@@ -17,8 +17,8 @@
         <text wx:else>布</text>
       </view>
       <view class="info">
-        <view class="nick">{{user.nickname}}</view>
-        <view class="meta muted">ID {{user.id}} · {{user.region}}</view>
+        <view class="nick">{{user.nickname || '微信用户'}}</view>
+        <view class="meta muted">ID {{user.id}}<text wx:if="{{user.region}}"> · {{user.region}}</text></view>
       </view>
       <view class="arrow">›</view>
     </view>
@@ -48,7 +48,10 @@
   <view wx:if="{{showNickInput}}" class="nick-mask" catchtap="cancelNick">
     <view class="nick-dialog" catchtap="">
       <view class="nick-title">设置昵称</view>
-      <view class="nick-avatar"><image src="{{tempAvatar}}" class="ai"/></view>
+      <view class="nick-avatar">
+        <image wx:if="{{tempAvatar}}" src="{{tempAvatar}}" class="ai"/>
+        <text wx:else class="nick-avatar-fallback">布</text>
+      </view>
       <input class="nick-input"
              type="nickname"
              value="{{tempNickname}}"
