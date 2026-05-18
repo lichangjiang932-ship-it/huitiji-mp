@@ -20,6 +20,10 @@
   padding: 20rpx 24rpx;
   overflow-x: auto;
   white-space: nowrap;
+  background: #fff;
+  border-bottom: 2rpx solid #eef0f3;
+  position: relative;
+  z-index: 50;
 }
 .filter {
   background: #fff;
@@ -29,18 +33,21 @@
   border: 2rpx solid #eef0f3;
   flex-shrink: 0;
 }
+.filter.on { color: #3ec28f; border-color: #3ec28f; background: #e8f7ef; }
 
-.empty {
+/* loading / empty 共用 */
+.loading, .empty {
   display: flex; flex-direction: column; align-items: center;
   padding: 160rpx 60rpx 0;
 }
-.empty-illu {
+.loading-illu, .empty-illu {
   width: 200rpx; height: 200rpx;
-  border: 4rpx dashed #cfd4dc; border-radius: 50%;
+  background: #f4f6f8; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 80rpx; color: #cfd4dc;
+  font-size: 100rpx;
   margin-bottom: 32rpx;
 }
+.loading-text { font-size: 26rpx; }
 .empty-tip { margin-bottom: 48rpx; }
 .empty-btn { width: 360rpx; }
 
@@ -58,5 +65,29 @@
   background: #fff;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   box-shadow: 0 -4rpx 16rpx rgba(0,0,0,0.04);
+  z-index: 60;
 }
 .bb-btn { width: 100%; }
+
+/* popover */
+.pop-mask {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.35);
+  z-index: 80;
+}
+.pop-sheet {
+  position: absolute;
+  top: 220rpx; left: 24rpx; right: 24rpx;
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 8rpx 0;
+  box-shadow: 0 8rpx 24rpx rgba(0,0,0,0.15);
+}
+.pop-item {
+  padding: 24rpx 28rpx;
+  font-size: 28rpx;
+  border-bottom: 2rpx solid #f1f3f5;
+  color: #1f2328;
+}
+.pop-item:last-child { border-bottom: none; }
+.pop-item.on { color: #3ec28f; font-weight: 600; }

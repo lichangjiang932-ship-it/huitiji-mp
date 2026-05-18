@@ -8,34 +8,48 @@ Page({
     time: '收集时间',
     practice: '练习次数',
     list: [],
+    loading: true,
     selectMode: false,
-    selected: {}
+    selected: {},
+    // popover
+    popKey: '',
+    popOptions: []
   },
   onShow() {
     this.setData({
       subjects: app.globalData.subjects,
-      list: wx.getStorageSync('wrongList') || []
+      loading: true,
+      list: []
     });
+    setTimeout(() => {
+      this.setData({
+        loading: false,
+        list: wx.getStorageSync('wrongList') || []
+      });
+    }, 600);
   },
   pickSubject(e) {
-    this.setData({ activeSubject: e.currentTarget.dataset.s });
+    this.setData({ activeSubject: e.currentTarget.dataset.s, loading: true });
+    setTimeout(() => this.setData({ loading: false }), 500);
   },
-  pickFilter(e) {
-    const key = e.currentTarget.dataset.k;
-    wx.showActionSheet({
-      itemList: this.optionsFor(key),
-      success: (r) => this.setData({ [key]: this.optionsFor(key)[r.tapIndex] })
-    });
+  openPop(e) {
+    const k = e.currentTarget.dataset.k;
+    this.setData({ popKey: k, popOptions: this.optionsFor(k) });
+  },
+  closePop() { this.setData({ popKey: '' }); },
+  pickPopOption(e) {
+    const v = e.currentTarget.dataset.v;
+    this.setData({ [this.data.popKey]: v, popKey: '' });
   },
   optionsFor(k) {
     return {
       grade: ['一年级上','一年级下','二年级上','二年级下','三年级上','三年级下'],
       source: ['错题来源','作业','考试','练习册'],
       time: ['收集时间','今日','本周','本月'],
-      practice: ['练习次数','未练习','1次','2次以上']
+      practice: ['全部','练习0次','练习1次','练习2次','练习2次+']
     }[k] || [];
   },
-  goShoot() { wx.showToast({ title: 'A 档暂未实现拍题', icon: 'none' }); },
+  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
   goCompose() {
     if (!this.data.list.length) {
       wx.showToast({ title: '还没有错题哦', icon: 'none' });

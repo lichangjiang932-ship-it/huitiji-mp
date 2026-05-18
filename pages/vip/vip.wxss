@@ -1,38 +1,170 @@
-.page { min-height: 100vh; padding-bottom: 200rpx; background: #f4f6f8; }
-
-.hero {
-  background: linear-gradient(135deg, #2d2a26, #4a3f33);
-  color: #f6d99a;
-  padding: 80rpx 32rpx 60rpx;
+.page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fff5e0 0%, #f4f6f8 400rpx);
+  padding-bottom: 40rpx;
 }
-.hero-title { font-size: 52rpx; font-weight: 800; color: #f7c97a; margin-bottom: 12rpx; }
-.hero-sub { font-size: 28rpx; color: #d8c69a; }
 
-.plans { display: flex; gap: 16rpx; padding: 24rpx; }
+.topbar { padding: 88rpx 24rpx 8rpx; }
+.back { font-size: 52rpx; color: #1f2328; line-height: 1; }
+
+.hero { padding: 16rpx 40rpx 32rpx; }
+.hero-sub { font-size: 26rpx; color: #b89055; margin-bottom: 8rpx; }
+.hero-title { font-size: 42rpx; font-weight: 700; color: #1f2328; line-height: 1.3; }
+
+/* 套餐 */
+.plans { display: flex; gap: 16rpx; padding: 16rpx 24rpx; }
 .plan {
-  flex: 1; background: #fff; border-radius: 20rpx;
-  padding: 32rpx 16rpx; text-align: center;
+  flex: 1;
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 32rpx 12rpx 24rpx;
+  text-align: center;
   border: 4rpx solid transparent;
   position: relative;
 }
-.plan.on { border-color: #e2a04a; background: #fffaf0; }
-.badge {
+.plan.on { border-color: #e2a04a; background: #fff8e8; }
+.tag {
   position: absolute; top: -16rpx; left: 50%; transform: translateX(-50%);
   background: #e3504e; color: #fff;
   font-size: 20rpx; padding: 4rpx 16rpx;
   border-radius: 24rpx;
+  white-space: nowrap;
 }
-.p-name { font-size: 28rpx; color: #5a606b; margin-bottom: 16rpx; }
-.p-price .num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
-.p-price .unit { font-size: 22rpx; color: #8a8f99; margin-left: 4rpx; }
+.p-name { font-size: 24rpx; color: #5a606b; margin-bottom: 16rpx; }
+.p-price { font-size: 22rpx; color: #e3504e; }
+.p-price .num { font-size: 44rpx; font-weight: 700; }
+.p-monthly { font-size: 22rpx; color: #e2a04a; margin-top: 8rpx; }
+.p-original { font-size: 20rpx; color: #b6bcc6; text-decoration: line-through; margin-top: 4rpx; }
 
-.r-title { font-size: 30rpx; font-weight: 600; margin-bottom: 20rpx; }
-.r-item { padding: 12rpx 0; font-size: 28rpx; color: #5a606b; }
+/* 支付方式 */
+.pay-section {
+  background: #fff; margin: 16rpx 24rpx;
+  border-radius: 20rpx; padding: 28rpx 28rpx 8rpx;
+}
+.ps-title { font-size: 28rpx; font-weight: 600; margin-bottom: 20rpx; }
+.pay-row {
+  display: flex; align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #f1f3f5;
+}
+.pay-row:last-child { border-bottom: none; }
+.pay-icon {
+  width: 60rpx; height: 60rpx; border-radius: 12rpx;
+  color: #fff; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  margin-right: 20rpx; font-size: 32rpx;
+}
+.pay-icon.wx  { background: #3ec28f; }
+.pay-icon.ali { background: #5ba8f5; }
+.pay-name { flex: 1; font-size: 28rpx; }
+.radio {
+  width: 36rpx; height: 36rpx; border-radius: 50%;
+  border: 4rpx solid #cfd4dc;
+  color: transparent; font-size: 24rpx;
+  display: flex; align-items: center; justify-content: center;
+}
+.radio.on { border-color: #e3504e; color: #e3504e; }
 
-.pay-bar {
+/* 介绍 */
+.intro-section {
+  background: #fff; margin: 16rpx 24rpx;
+  border-radius: 20rpx; padding: 32rpx 28rpx;
+}
+.is-title { font-size: 30rpx; font-weight: 700; text-align: center; }
+.is-sub { font-size: 22rpx; color: #8a8f99; text-align: center; margin-top: 8rpx; margin-bottom: 32rpx; }
+.pain-row {
+  display: flex; justify-content: space-around; align-items: center;
+}
+.pain { text-align: center; }
+.pain-illu {
+  width: 100rpx; height: 100rpx; border-radius: 20rpx;
+  background: #f4f6f8;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 44rpx;
+  margin: 0 auto 12rpx;
+}
+.pain-illu.big {
+  background: #e3504e; color: #fff;
+  font-weight: 800; font-size: 52rpx;
+}
+.pain-text { font-size: 22rpx; color: #5a606b; }
+
+/* 底部固定 */
+.bottom-fix {
   position: fixed; left: 0; right: 0; bottom: 0;
   background: #fff;
-  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
-  box-shadow: 0 -4rpx 16rpx rgba(0,0,0,0.04);
+  padding-bottom: calc(env(safe-area-inset-bottom));
 }
-.pay-btn { width: 100%; background: linear-gradient(90deg, #f7c97a, #e2a04a); color: #3a2a14; }
+.notice {
+  background: #fff5cf;
+  color: #b89055;
+  font-size: 22rpx;
+  text-align: center;
+  padding: 12rpx 24rpx;
+}
+.agree {
+  display: flex; align-items: center; justify-content: center;
+  padding: 16rpx 24rpx 8rpx;
+  font-size: 22rpx; color: #5a606b;
+}
+.checkbox {
+  width: 28rpx; height: 28rpx; border-radius: 50%;
+  border: 2rpx solid #cfd4dc;
+  margin-right: 8rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18rpx; color: #fff;
+}
+.checkbox.on { background: #3ec28f; border-color: #3ec28f; }
+.buy-btn {
+  margin: 12rpx 24rpx 16rpx;
+  background: linear-gradient(90deg, #ff8a3e, #e3504e);
+  color: #fff;
+  height: 92rpx; line-height: 92rpx;
+  border-radius: 48rpx;
+  text-align: center;
+  font-size: 32rpx; font-weight: 600;
+}
+
+/* 离开确认 */
+.leave-mask {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+}
+.leave-modal {
+  width: 600rpx;
+  background: #fff;
+  border-radius: 28rpx;
+  padding: 48rpx 40rpx 32rpx;
+  text-align: center;
+}
+.lm-illu {
+  font-size: 80rpx;
+  margin-bottom: 16rpx;
+}
+.lm-title { font-size: 36rpx; font-weight: 700; margin-bottom: 16rpx; }
+.lm-sub { font-size: 26rpx; color: #5a606b; }
+.lm-desc { font-size: 22rpx; color: #8a8f99; margin-top: 8rpx; margin-bottom: 28rpx; }
+.lm-rights {
+  display: flex; justify-content: space-around;
+  background: #fff8e8;
+  border-radius: 16rpx;
+  padding: 20rpx 0;
+  margin-bottom: 28rpx;
+}
+.lr-icon { font-size: 40rpx; margin-bottom: 8rpx; color: #e2a04a; }
+.lr-name { font-size: 22rpx; color: #5a606b; }
+.lm-go {
+  background: linear-gradient(90deg, #ff8a3e, #e3504e);
+  color: #fff;
+  height: 84rpx; line-height: 84rpx;
+  border-radius: 44rpx;
+  font-size: 30rpx; font-weight: 600;
+  margin-bottom: 16rpx;
+}
+.lm-leave {
+  font-size: 26rpx;
+  color: #8a8f99;
+  padding: 16rpx;
+}

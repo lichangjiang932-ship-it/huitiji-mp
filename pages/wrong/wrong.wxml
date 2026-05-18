@@ -9,21 +9,30 @@
 
   <!-- 筛选条 -->
   <view class="filters">
-    <view class="filter" data-k="grade" bindtap="pickFilter">{{grade}} ▾</view>
-    <view class="filter" data-k="source" bindtap="pickFilter">{{source}} ▾</view>
-    <view class="filter" data-k="time" bindtap="pickFilter">{{time}} ▾</view>
-    <view class="filter" data-k="practice" bindtap="pickFilter">{{practice}} ▾</view>
+    <view class="filter {{popKey==='grade'?'on':''}}"   data-k="grade"    bindtap="openPop">{{grade}} ▾</view>
+    <view class="filter {{popKey==='source'?'on':''}}"  data-k="source"   bindtap="openPop">{{source}} ▾</view>
+    <view class="filter {{popKey==='time'?'on':''}}"    data-k="time"     bindtap="openPop">{{time}} ▾</view>
+    <view class="filter {{popKey==='practice'?'on':''}}" data-k="practice" bindtap="openPop">{{practice}} ▾</view>
   </view>
 
-  <!-- 列表 / 空态 -->
-  <block wx:if="{{list.length === 0}}">
+  <!-- 加载中 -->
+  <block wx:if="{{loading}}">
+    <view class="loading">
+      <view class="loading-illu">🐰</view>
+      <view class="loading-text muted">加载中...</view>
+    </view>
+  </block>
+
+  <!-- 空态 -->
+  <block wx:elif="{{list.length === 0}}">
     <view class="empty">
-      <view class="empty-illu">∅</view>
-      <view class="empty-tip muted">还没有错题，拍一张试试吧</view>
+      <view class="empty-illu">🐰</view>
+      <view class="empty-tip muted">暂无错题</view>
       <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
     </view>
   </block>
 
+  <!-- 列表 -->
   <block wx:else>
     <view class="list">
       <view
@@ -45,4 +54,14 @@
 
   <!-- FAB -->
   <view class="fab" bindtap="goShoot">+</view>
+
+  <!-- 筛选 popover -->
+  <view wx:if="{{popKey}}" class="pop-mask" bindtap="closePop">
+    <view class="pop-sheet" catchtap="">
+      <view
+        wx:for="{{popOptions}}" wx:key="*this"
+        class="pop-item {{(grade===item||source===item||time===item||practice===item)?'on':''}}"
+        data-v="{{item}}" bindtap="pickPopOption">{{item}}</view>
+    </view>
+  </view>
 </view>
