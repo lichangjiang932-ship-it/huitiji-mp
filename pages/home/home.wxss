@@ -127,6 +127,7 @@
 .paper-item .arrow { color: #b6bcc6; font-size: 32rpx; }
 
 .top-right { display: flex; align-items: center; gap: 16rpx; }
+.top-left { display: flex; align-items: center; gap: 16rpx; }
 .top-search {
   width: 60rpx; height: 60rpx; border-radius: 50%;
   background: rgba(255,255,255,0.6);

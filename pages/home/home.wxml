@@ -1,12 +1,12 @@
 <view class="page">
   <!-- 顶部 -->
   <view class="top">
-    <view class="brand" bindtap="openDrawer">布抄 ▾</view>
-    <view class="top-right">
+    <view class="top-left">
       <view class="top-search" bindtap="goSearch"><view class="icon icon-search"/></view>
       <view class="top-search" bindtap="goMessages" style="position:relative"><view class="icon icon-bell"/><view wx:if="{{unreadCount}}" class="badge">{{unreadCount}}</view></view>
-      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
     </view>
+    <view class="brand" bindtap="openDrawer">布抄 ▾</view>
+    <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
   </view>
 
   <!-- 三张彩色功能卡 -->
