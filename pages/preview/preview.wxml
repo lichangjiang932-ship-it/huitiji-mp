@@ -1,0 +1,58 @@
+<view class="page">
+  <!-- 顶栏 -->
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">框选错题</view>
+    <view class="actions">
+      <view class="act" bindtap="toggleOriginal">{{showOriginal ? '原图' : '去手迹'}}</view>
+    </view>
+  </view>
+
+  <!-- 图 + 画布 -->
+  <view class="canvas-wrap" style="height:{{canvasH}}px">
+    <image src="{{imgSrc}}" mode="aspectFit" class="bg-img" bindload="onImgLoad"/>
+    <!-- 已有矩形 -->
+    <view
+      wx:for="{{rects}}" wx:key="x"
+      class="rect"
+      style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
+      <view class="rect-del" catchtap="delRect" data-i="{{index}}">×</view>
+    </view>
+    <!-- 当前正在画的 -->
+    <view wx:if="{{curRect}}" class="rect drawing"
+      style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
+    <!-- 触摸捕获层 -->
+    <view class="touch-layer"
+      bindtouchstart="tStart"
+      bindtouchmove="tMove"
+      bindtouchend="tEnd"/>
+
+    <!-- 未框选提示 -->
+    <view wx:if="{{rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
+    <view wx:if="{{rects.length === 0 && !showHintToast}}" class="empty-illu">🐰</view>
+    <view class="page-no">1/1</view>
+  </view>
+
+  <!-- 底栏 -->
+  <view class="bottom-bar">
+    <view class="bb-secondary" bindtap="addMore">再加一题</view>
+    <view wx:if="{{rects.length === 0}}" class="bb-primary disabled">保存(0)</view>
+    <view wx:else class="bb-primary" bindtap="next">保存({{rects.length}})</view>
+  </view>
+
+  <!-- 标签输入 -->
+  <view wx:if="{{showLabelInput}}" class="mask" bindtap="cancelLabel">
+    <view class="dialog" catchtap="">
+      <view class="d-title">错题标签（选填）</view>
+      <input class="d-input" placeholder="如：知识点 / 易错点"
+             value="{{labelText}}" bindinput="onLabel"/>
+      <view class="d-row">
+        <view class="d-btn" bindtap="cancelLabel">取消</view>
+        <view class="d-btn primary" bindtap="confirmLabel">下一步</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 科目年级选择器 -->
+  <subject-picker visible="{{showPicker}}" bind:close="closePicker" bind:pick="onPicked"/>
+</view>

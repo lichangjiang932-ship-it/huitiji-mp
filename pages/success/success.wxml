@@ -1,0 +1,21 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">框选错题</view>
+    <view class="home" bindtap="goHome">⌂</view>
+  </view>
+
+  <view class="hero">
+    <view class="illu">
+      <view class="bunny">🐰</view>
+      <view class="check">✓</view>
+    </view>
+    <view class="big">收录成功</view>
+    <view class="muted">共 {{count}} 道错题已保存</view>
+  </view>
+
+  <view class="actions">
+    <view class="btn-print" bindtap="goPrint">组卷打印</view>
+    <view class="btn-more" bindtap="goShoot">继续录题 ›</view>
+  </view>
+</view>

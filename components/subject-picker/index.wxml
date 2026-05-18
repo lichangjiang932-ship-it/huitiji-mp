@@ -1,0 +1,29 @@
+<view wx:if="{{visible}}" class="mask" bindtap="close">
+  <view class="sheet" catchtap="">
+    <view class="head">
+      <view class="title">选择科目和年级</view>
+      <view class="close" bindtap="close">×</view>
+    </view>
+    <view class="sub muted">请选择相应分类</view>
+
+    <view class="cols">
+      <scroll-view scroll-y class="col">
+        <view wx:for="{{subjects}}" wx:key="*this"
+              class="opt {{pickedSub===item?'on':''}}"
+              data-v="{{item}}" bindtap="pickSub">{{item}}</view>
+      </scroll-view>
+      <scroll-view scroll-y class="col">
+        <view wx:for="{{grades}}" wx:key="*this"
+              class="opt {{pickedGrade===item?'on':''}}"
+              data-v="{{item}}" bindtap="pickGrade">{{item}}</view>
+      </scroll-view>
+      <scroll-view scroll-y class="col">
+        <view wx:for="{{terms}}" wx:key="*this"
+              class="opt {{pickedTerm===item?'on':''}}"
+              data-v="{{item}}" bindtap="pickTerm">{{item}}</view>
+      </scroll-view>
+    </view>
+
+    <view class="confirm" bindtap="confirm">确定</view>
+  </view>
+</view>
