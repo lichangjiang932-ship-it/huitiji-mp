@@ -1,0 +1,5 @@
+<view class="page">
+  <view class="title">{{title}}</view>
+  <view class="body">{{body}}</view>
+  <view class="footer muted">最后更新：2026 年 5 月 · 演示版本</view>
+</view>

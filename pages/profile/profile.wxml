@@ -25,4 +25,5 @@
   </view>
 
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
+  <service-sheet visible="{{serviceVisible}}" wechatId="bucao-service" bind:close="closeService"/>
 </view>

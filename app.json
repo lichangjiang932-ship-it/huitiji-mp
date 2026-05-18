@@ -10,7 +10,8 @@
     "pages/newbook/newbook",
     "pages/papers/papers",
     "pages/mywrong/mywrong",
-    "pages/book/book"
+    "pages/book/book",
+    "pages/agreement/agreement"
   ],
   "window": {
     "backgroundTextStyle": "light",

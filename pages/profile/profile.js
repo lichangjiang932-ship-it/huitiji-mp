@@ -1,6 +1,7 @@
 Page({
   data: {
     shareVisible: false,
+    serviceVisible: false,
     user: {},
     menu: [
       { key: 'method',   label: '查看专属复习方法' },
@@ -18,7 +19,10 @@ Page({
     const k = e.currentTarget.dataset.k;
     if (k === 'settings') { wx.navigateTo({ url: '/pages/settings/settings' }); return; }
     if (k === 'share') { this.setData({ shareVisible: true }); return; }
+    if (k === 'service') { this.setData({ serviceVisible: true }); return; }
+    if (k === 'report') { wx.navigateTo({ url: '/pages/agreement/agreement?type=terms' }); return; }
     wx.showToast({ title: 'A 档暂未实现', icon: 'none' });
   },
-  closeShare() { this.setData({ shareVisible: false }); }
+  closeShare() { this.setData({ shareVisible: false }); },
+  closeService() { this.setData({ serviceVisible: false }); }
 });

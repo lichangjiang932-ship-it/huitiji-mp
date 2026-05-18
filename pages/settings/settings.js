@@ -20,6 +20,35 @@ Page({
   },
   tap(e) {
     const k = e.currentTarget.dataset.k;
+    const agreementMap = { privacy: 1, terms: 1, child: 1, info: 1, third: 1 };
+    if (agreementMap[k]) {
+      wx.navigateTo({ url: '/pages/agreement/agreement?type=' + k });
+      return;
+    }
+    if (k === 'perm') { wx.openSetting(); return; }
+    if (k === 'cancel') {
+      wx.showModal({
+        title: '注销账号',
+        content: '注销后您的错题、错题本、试卷数据将被永久删除，且无法恢复。确定继续吗？',
+        confirmText: '下一步', confirmColor: '#e3504e',
+        success: (r) => {
+          if (!r.confirm) return;
+          wx.showModal({
+            title: '最终确认',
+            content: '请再次确认：注销后无法找回。',
+            confirmText: '确认注销', confirmColor: '#e3504e',
+            success: (r2) => {
+              if (!r2.confirm) return;
+              wx.clearStorageSync();
+              getApp().onLaunch();
+              this.onShow();
+              wx.showToast({ title: '账号已注销' });
+            }
+          });
+        }
+      });
+      return;
+    }
     if (k === 'clear') {
       wx.showModal({
         title: '清除缓存？',
