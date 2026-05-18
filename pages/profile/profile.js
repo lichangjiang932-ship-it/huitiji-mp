@@ -19,12 +19,18 @@ Page({
     ]
   },
   onShow() { this.setData({ user: wx.getStorageSync('user') || {} }); },
+  // 一键登录：不依赖 chooseAvatar，点击后直接 wx.login 拿 openid、再弹昵称头像开录（可跳过）
+  async quickLogin() {
+    wx.showLoading({ title: '登录中', mask: true });
+    try { await Auth.wxLogin(); } catch (e) { /* 不阻塞 */ }
+    wx.hideLoading();
+    this.setData({ showNickInput: true, tempAvatar: '', tempNickname: '' });
+  },
+  // 用户还是愿意选头像走官方 chooseAvatar也兼容
   async onChooseAvatar(e) {
     const avatarUrl = (e && e.detail && e.detail.avatarUrl) || '';
-    if (!avatarUrl) return;
     this.setData({ tempAvatar: avatarUrl, showNickInput: true });
-    // 静默拿 openid(若云开发可用)
-    Auth.wxLogin();
+    try { await Auth.wxLogin(); } catch (_) {}
   },
   onNickname(e) {
     this.setData({ tempNickname: (e.detail && e.detail.value) || '' });
@@ -35,13 +41,19 @@ Page({
   finishLogin() {
     const u = wx.getStorageSync('user') || {};
     const app = getApp();
-    const oid = (app && app.globalData && app.globalData.openid) || u.openid || '';
+    let oid = (app && app.globalData && app.globalData.openid) || u.openid || '';
+    // 未开云或 wx.login 失败时，生一个本地伪 oid，保证登录不被卡死
+    if (!oid) {
+      oid = 'local_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+      if (app && app.globalData) app.globalData.openid = oid;
+    }
     const merged = Object.assign({}, u, {
       loggedIn: true,
       avatar: this.data.tempAvatar || u.avatar || '',
       nickname: this.data.tempNickname || u.nickname || '微信用户',
       openid: oid,
       id: oid ? oid.slice(-6) : (u.id || '131680'),
+      region: u.region || '中国',
       bindWechat: true
     });
     wx.setStorageSync('user', merged);

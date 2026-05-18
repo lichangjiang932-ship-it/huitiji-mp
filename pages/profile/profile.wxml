@@ -4,9 +4,10 @@
       <view class="login-illu"><view class="icon icon-mascot"/></view>
       <view class="login-title">微信一键登录</view>
       <view class="login-sub muted">登录后多设备同步错题、组卷记录</view>
-      <button class="login-btn"
+      <button class="login-btn" bindtap="quickLogin">一键登录</button>
+      <button class="login-btn-ghost"
               open-type="chooseAvatar"
-              bindchooseavatar="onChooseAvatar">微信一键登录</button>
+              bindchooseavatar="onChooseAvatar">选择头像后登录</button>
     </view>
   </block>
   <block wx:else>
@@ -57,6 +58,7 @@
         <view class="nick-btn outline" bindtap="cancelNick">取消</view>
         <view class="nick-btn primary" bindtap="finishLogin">完成登录</view>
       </view>
+      <view class="nick-skip muted" bindtap="finishLogin">跳过，使用默认头像昵称</view>
     </view>
   </view>
 </view>

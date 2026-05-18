@@ -29,7 +29,7 @@
 
 .loading { text-align: center; padding: 200rpx 0; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
-.practice { width: 100%; height: 92rpx; line-height: 92rpx; }
+.practice { flex: 1; height: 92rpx; line-height: 92rpx; }
 
 .btn-ai {
   flex: 0 0 auto;
