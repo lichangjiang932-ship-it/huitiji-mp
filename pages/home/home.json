@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "side-drawer": "/components/side-drawer/index"
+  }
+}

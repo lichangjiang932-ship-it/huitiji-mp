@@ -1,0 +1,43 @@
+.page { min-height: 100vh; padding-bottom: 40rpx; }
+
+.header {
+  display: flex; align-items: center;
+  padding: 48rpx 32rpx 24rpx;
+  background: #fff;
+}
+.avatar {
+  width: 120rpx; height: 120rpx; border-radius: 50%;
+  background: linear-gradient(135deg, #3ec28f, #6fd6a8);
+  color: #fff; font-size: 56rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  margin-right: 28rpx;
+}
+.nick { font-size: 34rpx; font-weight: 600; margin-bottom: 8rpx; }
+.meta { font-size: 24rpx; }
+
+.vip-card {
+  margin: 24rpx;
+  padding: 28rpx 32rpx;
+  background: linear-gradient(135deg, #2d2a26, #4a3f33);
+  color: #f6d99a;
+  border-radius: 20rpx;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.vip-title { font-size: 32rpx; font-weight: 700; margin-bottom: 8rpx; color: #f7c97a; }
+.vip-desc  { font-size: 24rpx; color: #d8c69a; }
+.vip-cta {
+  background: linear-gradient(90deg, #f7c97a, #e2a04a);
+  color: #3a2a14;
+  padding: 14rpx 28rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx; font-weight: 600;
+}
+
+.menu { background: #fff; margin: 0 24rpx; border-radius: 20rpx; padding: 8rpx 24rpx; }
+.menu-item {
+  padding: 32rpx 8rpx;
+  border-bottom: 2rpx solid #f1f3f5;
+  font-size: 30rpx;
+}
+.menu-item:last-child { border-bottom: none; }
+.arrow { color: #c0c6cf; font-size: 36rpx; }

@@ -1,0 +1,96 @@
+.page { padding: 88rpx 0 40rpx; min-height: 100vh; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 24rpx 32rpx;
+}
+.brand {
+  font-size: 44rpx; font-weight: 700; color: #3ec28f;
+  letter-spacing: 2rpx;
+}
+.vip-btn {
+  background: linear-gradient(90deg, #f7c97a, #e2a04a);
+  color: #fff; font-size: 24rpx;
+  padding: 10rpx 24rpx; border-radius: 32rpx;
+}
+
+/* 三张彩色卡 */
+.func-row {
+  display: flex; gap: 16rpx;
+  padding: 16rpx 24rpx;
+}
+.func-card {
+  flex: 1; height: 180rpx;
+  border-radius: 20rpx;
+  padding: 28rpx 20rpx;
+  color: #fff;
+  position: relative;
+  display: flex; flex-direction: column; justify-content: space-between;
+  box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.06);
+}
+.func-card.blue   { background: linear-gradient(135deg, #5ba8f5, #3d8bdc); }
+.func-card.green  { background: linear-gradient(135deg, #5fcf9f, #3ec28f); }
+.func-card.orange { background: linear-gradient(135deg, #ffb46e, #f59047); }
+.fc-icon { font-size: 44rpx; opacity: 0.95; }
+.fc-name { font-size: 28rpx; font-weight: 600; }
+
+/* 提示横幅 */
+.hint {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 16rpx 24rpx;
+  padding: 24rpx 28rpx;
+  background: linear-gradient(135deg, #fff5e0, #ffe9c2);
+  border-radius: 16rpx;
+}
+.hint-text { font-size: 28rpx; color: #8a6325; font-weight: 500; }
+.hint-arrow { color: #b89055; font-size: 32rpx; }
+
+.section-title {
+  padding: 24rpx 32rpx 12rpx;
+  font-size: 28rpx; font-weight: 600; color: #5a606b;
+}
+
+/* 错题本横向滚动 */
+.books { white-space: nowrap; padding: 8rpx 16rpx 24rpx; }
+.book, .book-add {
+  display: inline-block; vertical-align: top;
+  width: 220rpx; margin: 0 8rpx;
+}
+.book-cover {
+  height: 280rpx;
+  background: linear-gradient(135deg, #f0e1c1, #e6d2a3);
+  border-radius: 12rpx;
+  padding: 24rpx 20rpx;
+  color: #5a4a25;
+  box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.08);
+  display: flex; flex-direction: column;
+}
+.book-en { font-size: 32rpx; font-weight: 700; font-style: italic; }
+.book-line { height: 2rpx; background: #8a6f3a; margin: 16rpx 0; opacity: 0.5; }
+.book-name { font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx; }
+.book-motto { font-size: 20rpx; color: #8a6f3a; margin-top: auto; }
+
+.book-add {
+  height: 280rpx;
+  border: 2rpx dashed #cfd4dc; background: #fff;
+  border-radius: 12rpx;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.add-plus { font-size: 64rpx; color: #b6bcc6; line-height: 1; margin-bottom: 12rpx; }
+
+/* 组卷三步 */
+.compose { margin: 8rpx 24rpx; padding: 32rpx 28rpx; }
+.steps { display: flex; align-items: center; padding: 8rpx 0 28rpx; }
+.step { flex: 0 0 auto; text-align: center; }
+.step-icon {
+  width: 80rpx; height: 80rpx; border-radius: 50%;
+  background: #e8f7ef;
+  color: #3ec28f;
+  font-size: 36rpx;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 12rpx;
+}
+.step-text { font-size: 24rpx; color: #5a606b; }
+.step-line { flex: 1; height: 2rpx; background: #e0e4e9; margin: 0 8rpx; margin-bottom: 40rpx; }
+.compose-btn { width: 100%; }

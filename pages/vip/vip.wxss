@@ -1,0 +1,38 @@
+.page { min-height: 100vh; padding-bottom: 200rpx; background: #f4f6f8; }
+
+.hero {
+  background: linear-gradient(135deg, #2d2a26, #4a3f33);
+  color: #f6d99a;
+  padding: 80rpx 32rpx 60rpx;
+}
+.hero-title { font-size: 52rpx; font-weight: 800; color: #f7c97a; margin-bottom: 12rpx; }
+.hero-sub { font-size: 28rpx; color: #d8c69a; }
+
+.plans { display: flex; gap: 16rpx; padding: 24rpx; }
+.plan {
+  flex: 1; background: #fff; border-radius: 20rpx;
+  padding: 32rpx 16rpx; text-align: center;
+  border: 4rpx solid transparent;
+  position: relative;
+}
+.plan.on { border-color: #e2a04a; background: #fffaf0; }
+.badge {
+  position: absolute; top: -16rpx; left: 50%; transform: translateX(-50%);
+  background: #e3504e; color: #fff;
+  font-size: 20rpx; padding: 4rpx 16rpx;
+  border-radius: 24rpx;
+}
+.p-name { font-size: 28rpx; color: #5a606b; margin-bottom: 16rpx; }
+.p-price .num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
+.p-price .unit { font-size: 22rpx; color: #8a8f99; margin-left: 4rpx; }
+
+.r-title { font-size: 30rpx; font-weight: 600; margin-bottom: 20rpx; }
+.r-item { padding: 12rpx 0; font-size: 28rpx; color: #5a606b; }
+
+.pay-bar {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: #fff;
+  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 -4rpx 16rpx rgba(0,0,0,0.04);
+}
+.pay-btn { width: 100%; background: linear-gradient(90deg, #f7c97a, #e2a04a); color: #3a2a14; }

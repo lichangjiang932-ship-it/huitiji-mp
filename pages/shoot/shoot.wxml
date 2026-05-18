@@ -1,0 +1,38 @@
+<view class="page">
+  <view class="top">
+    <view class="back" bindtap="back">‹</view>
+    <view class="qualities">
+      <view class="q {{quality==='高清'?'on':''}}" data-q="高清" bindtap="setQuality">高清</view>
+      <view class="q {{quality==='普通'?'on':''}}" data-q="普通" bindtap="setQuality">普通</view>
+      <view class="q {{quality==='演示'?'on':''}}" data-q="演示" bindtap="setQuality">演示</view>
+    </view>
+    <view class="flash">⚡</view>
+  </view>
+
+  <view class="tip">{{tip}}</view>
+
+  <view class="viewfinder">
+    <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="off" binderror="camError"></camera>
+    <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
+    <view class="corner tl"></view>
+    <view class="corner tr"></view>
+    <view class="corner bl"></view>
+    <view class="corner br"></view>
+  </view>
+
+  <view class="page-modes">
+    <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
+    <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
+  </view>
+
+  <view class="shutter-row">
+    <view class="album-btn" bindtap="album">▢</view>
+    <view class="shutter" bindtap="shoot"></view>
+    <view class="placeholder"></view>
+  </view>
+
+  <view class="bottom-modes">
+    <view class="bm {{mode==='wrong'?'on':''}}" data-m="wrong" bindtap="setMode">错题收集</view>
+    <view class="bm {{mode==='erase'?'on':''}}" data-m="erase" bindtap="setMode">试卷擦除</view>
+  </view>
+</view>

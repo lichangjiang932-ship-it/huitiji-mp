@@ -1,0 +1,56 @@
+/* 全局 */
+page {
+  background: #f4f6f8;
+  font-family: -apple-system, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+  color: #1f2328;
+  font-size: 28rpx;
+}
+
+.btn-primary {
+  background: #3ec28f;
+  color: #fff;
+  border-radius: 48rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 30rpx;
+  font-weight: 500;
+  border: none;
+}
+.btn-primary::after { border: none; }
+
+.btn-outline {
+  background: #fff;
+  color: #3ec28f;
+  border: 2rpx solid #3ec28f;
+  border-radius: 48rpx;
+  height: 84rpx;
+  line-height: 80rpx;
+  text-align: center;
+  font-size: 28rpx;
+}
+
+.card {
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 32rpx;
+  margin: 24rpx;
+}
+
+.row { display: flex; align-items: center; }
+.between { justify-content: space-between; }
+.muted { color: #8a8f99; font-size: 24rpx; }
+.divider { height: 2rpx; background: #eef0f3; }
+
+.fab {
+  position: fixed;
+  right: 40rpx;
+  bottom: 200rpx;
+  width: 96rpx; height: 96rpx;
+  border-radius: 50%;
+  background: #3ec28f;
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8rpx 24rpx rgba(62,194,143,0.35);
+  font-size: 48rpx;
+}

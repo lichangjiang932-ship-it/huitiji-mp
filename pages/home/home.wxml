@@ -1,0 +1,70 @@
+<view class="page">
+  <!-- 顶部 -->
+  <view class="top">
+    <view class="brand" bindtap="openDrawer">布抄 ▾</view>
+    <view class="vip-btn" bindtap="goVip">👑 会员中心 ›</view>
+  </view>
+
+  <!-- 三张彩色功能卡 -->
+  <view class="func-row">
+    <view class="func-card blue" data-mode="wrong" bindtap="goShoot">
+      <view class="fc-icon">📷</view>
+      <view class="fc-name">错题收集</view>
+    </view>
+    <view class="func-card green" data-mode="erase" bindtap="goShoot">
+      <view class="fc-icon">✎</view>
+      <view class="fc-name">试卷擦除</view>
+    </view>
+    <view class="func-card orange" data-mode="compose" bindtap="goShoot">
+      <view class="fc-icon">100</view>
+      <view class="fc-name">错题组卷</view>
+    </view>
+  </view>
+
+  <!-- 提示横幅 -->
+  <view class="hint" bindtap="goHint">
+    <view class="hint-text">布抄能做什么？</view>
+    <view class="hint-arrow">›</view>
+  </view>
+
+  <!-- 错题本板块 -->
+  <view class="section-title">错题本</view>
+  <scroll-view scroll-x class="books">
+    <view class="book {{item.cover}}" bindtap="goWrong">
+      <view class="book-cover">
+        <view class="book-en">Buchao</view>
+        <view class="book-line"></view>
+        <view class="book-name">{{item.name}}</view>
+        <view class="book-motto">Good good study</view>
+      </view>
+    </view>
+    <view class="book-add" bindtap="goNewBook">
+      <view class="add-plus">+</view>
+      <view class="muted">新建错题本</view>
+    </view>
+  </scroll-view>
+
+  <!-- 组卷记录 -->
+  <view class="section-title">组卷记录</view>
+  <view class="compose card">
+    <view class="steps">
+      <view class="step">
+        <view class="step-icon">📷</view>
+        <view class="step-text">1 拍错题</view>
+      </view>
+      <view class="step-line"></view>
+      <view class="step">
+        <view class="step-icon">≡</view>
+        <view class="step-text">2 组合错题</view>
+      </view>
+      <view class="step-line"></view>
+      <view class="step">
+        <view class="step-icon">🖨</view>
+        <view class="step-text">3 打印/批改</view>
+      </view>
+    </view>
+    <view class="btn-primary compose-btn" bindtap="goCompose">立即组卷</view>
+  </view>
+
+  <side-drawer visible="{{drawerVisible}}" bind:close="closeDrawer"/>
+</view>

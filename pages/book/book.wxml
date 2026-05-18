@@ -1,0 +1,40 @@
+<view class="page">
+  <!-- 封皮头 -->
+  <view class="hero {{cover}}">
+    <view class="back" bindtap="back">‹</view>
+    <view class="hero-en">Buchao</view>
+    <view class="hero-name">{{bookName}}</view>
+    <view class="hero-motto">Good good study, day day up</view>
+    <view class="hero-meta">共 {{list.length}} 道错题</view>
+  </view>
+
+  <!-- 学科 tabs -->
+  <scroll-view scroll-x class="subs">
+    <view wx:for="{{subjects}}" wx:key="*this"
+          class="sub {{activeSub===item?'on':''}}"
+          data-s="{{item}}" bindtap="pickSub">{{item}}</view>
+  </scroll-view>
+
+  <!-- 列表 / 空态 -->
+  <block wx:if="{{list.length === 0}}">
+    <view class="empty">
+      <view class="empty-illu">∅</view>
+      <view class="muted">该错题本下还没有题目</view>
+      <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="list">
+      <view wx:for="{{list}}" wx:key="id" class="item">
+        <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
+        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 底栏 -->
+  <view class="bottom-bar">
+    <view class="bb-btn outline" bindtap="share">分享</view>
+    <view class="btn-primary bb-btn" bindtap="goShoot">添加错题</view>
+  </view>
+</view>

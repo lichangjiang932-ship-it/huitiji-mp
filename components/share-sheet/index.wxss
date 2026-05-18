@@ -1,0 +1,35 @@
+.mask {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 100;
+  display: flex; align-items: flex-end;
+}
+.sheet {
+  background: #fff;
+  width: 100%;
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 32rpx 0 calc(20rpx + env(safe-area-inset-bottom));
+}
+.title {
+  text-align: center; font-size: 26rpx; color: #8a8f99;
+  padding: 8rpx 0 24rpx;
+}
+.items {
+  display: flex; justify-content: space-around;
+  padding: 16rpx 0 32rpx;
+}
+.item {
+  display: flex; flex-direction: column; align-items: center;
+}
+.ic {
+  width: 100rpx; height: 100rpx; border-radius: 50%;
+  color: #fff; font-size: 44rpx;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 12rpx;
+}
+.lab { font-size: 24rpx; color: #5a606b; }
+.cancel {
+  text-align: center; padding: 28rpx;
+  border-top: 2rpx solid #f1f3f5;
+  color: #1f2328; font-size: 30rpx;
+}

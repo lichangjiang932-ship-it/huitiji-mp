@@ -1,0 +1,99 @@
+.page {
+  min-height: 100vh;
+  background: #1a1a1a;
+  color: #fff;
+  padding-top: 88rpx;
+  display: flex; flex-direction: column;
+}
+
+.top {
+  display: flex; align-items: center;
+  padding: 20rpx 32rpx;
+}
+.back { font-size: 52rpx; line-height: 1; width: 80rpx; }
+.flash { width: 80rpx; text-align: right; font-size: 36rpx; }
+
+.qualities {
+  flex: 1;
+  display: flex; justify-content: center; gap: 8rpx;
+  background: rgba(255,255,255,0.1);
+  border-radius: 32rpx;
+  padding: 4rpx;
+  max-width: 360rpx;
+  margin: 0 auto;
+}
+.q {
+  padding: 10rpx 24rpx;
+  font-size: 26rpx;
+  border-radius: 28rpx;
+  color: #c0c6cf;
+}
+.q.on { background: #3a3a3a; color: #fff; font-weight: 600; }
+
+.tip {
+  margin: 24rpx 32rpx;
+  background: rgba(255,255,255,0.1);
+  border-radius: 12rpx;
+  padding: 16rpx 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+}
+
+.viewfinder {
+  flex: 1;
+  margin: 16rpx 32rpx;
+  background: #2a2a2a;
+  border-radius: 16rpx;
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+}
+.corner {
+  position: absolute;
+  width: 40rpx; height: 40rpx;
+  border-color: #fff;
+}
+.corner.tl { top: 16rpx; left: 16rpx; border-top: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.tr { top: 16rpx; right: 16rpx; border-top: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+.corner.bl { bottom: 16rpx; left: 16rpx; border-bottom: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.br { bottom: 16rpx; right: 16rpx; border-bottom: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+.vf-hint { color: #6a6a6a; font-size: 24rpx; }
+.cam { width: 100%; height: 100%; border-radius: 16rpx; }
+
+.page-modes {
+  display: flex; justify-content: center; gap: 16rpx;
+  padding: 16rpx 0;
+}
+.pm {
+  padding: 12rpx 28rpx;
+  background: rgba(255,255,255,0.08);
+  border-radius: 28rpx;
+  font-size: 24rpx;
+  color: #c0c6cf;
+}
+.pm.on { background: #fff; color: #1a1a1a; font-weight: 600; }
+
+.shutter-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 24rpx 80rpx 16rpx;
+}
+.album-btn, .placeholder { width: 80rpx; height: 80rpx; }
+.album-btn {
+  border: 4rpx solid #fff;
+  border-radius: 12rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 40rpx; color: #fff;
+}
+.shutter {
+  width: 130rpx; height: 130rpx; border-radius: 50%;
+  background: #fff;
+  border: 8rpx solid rgba(255,255,255,0.3);
+  box-sizing: border-box;
+}
+
+.bottom-modes {
+  display: flex; justify-content: center; gap: 60rpx;
+  padding: 32rpx 0 calc(40rpx + env(safe-area-inset-bottom));
+  font-size: 28rpx;
+}
+.bm { color: #8a8f99; }
+.bm.on { color: #3ec28f; font-weight: 600; }

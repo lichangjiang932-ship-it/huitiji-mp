@@ -1,0 +1,48 @@
+<view class="page">
+  <!-- 学科 tabs -->
+  <scroll-view scroll-x class="subjects">
+    <view
+      wx:for="{{subjects}}" wx:key="*this"
+      class="subject {{activeSubject===item?'on':''}}"
+      data-s="{{item}}" bindtap="pickSubject">{{item}}</view>
+  </scroll-view>
+
+  <!-- 筛选条 -->
+  <view class="filters">
+    <view class="filter" data-k="grade" bindtap="pickFilter">{{grade}} ▾</view>
+    <view class="filter" data-k="source" bindtap="pickFilter">{{source}} ▾</view>
+    <view class="filter" data-k="time" bindtap="pickFilter">{{time}} ▾</view>
+    <view class="filter" data-k="practice" bindtap="pickFilter">{{practice}} ▾</view>
+  </view>
+
+  <!-- 列表 / 空态 -->
+  <block wx:if="{{list.length === 0}}">
+    <view class="empty">
+      <view class="empty-illu">∅</view>
+      <view class="empty-tip muted">还没有错题，拍一张试试吧</view>
+      <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="list">
+      <view
+        wx:for="{{list}}" wx:key="id"
+        class="item {{selected[item.id]?'on':''}}"
+        data-id="{{item.id}}" bindtap="toggleItem">
+        <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
+        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 底部操作 -->
+  <view class="bottom-bar">
+    <view class="btn-primary bb-btn" bindtap="goCompose">
+      {{selectMode ? '完成选择并组卷' : '选择错题并组卷'}}
+    </view>
+  </view>
+
+  <!-- FAB -->
+  <view class="fab" bindtap="goShoot">+</view>
+</view>

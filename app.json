@@ -1,0 +1,34 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/wrong/wrong",
+    "pages/docs/docs",
+    "pages/profile/profile",
+    "pages/settings/settings",
+    "pages/vip/vip",
+    "pages/shoot/shoot",
+    "pages/newbook/newbook",
+    "pages/papers/papers",
+    "pages/mywrong/mywrong",
+    "pages/book/book"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "布抄",
+    "navigationBarTextStyle": "black"
+  },
+  "tabBar": {
+    "color": "#999999",
+    "selectedColor": "#3ec28f",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "错题本" },
+      { "pagePath": "pages/docs/docs", "text": "文档" },
+      { "pagePath": "pages/profile/profile", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
