@@ -12,14 +12,6 @@
   margin-bottom: 24rpx;
 }
 .a-title { font-size: 30rpx; font-weight: 600; }
-.a-trial {
-  background: #ff8a3e;
-  font-size: 20rpx;
-  padding: 4rpx 12rpx;
-  border-radius: 16rpx;
-  margin-left: 16rpx;
-}
-.a-date { margin-left: auto; font-size: 22rpx; opacity: 0.9; }
 
 .a-stats {
   background: #fff;

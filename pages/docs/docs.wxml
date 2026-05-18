@@ -3,8 +3,6 @@
   <view class="analysis" bindtap="goAnalysis">
     <view class="a-head">
       <view class="a-title">复习分析</view>
-      <view class="a-trial">剩余{{trialLeft}}次体验</view>
-      <view class="a-date">{{dateRange}}</view>
     </view>
     <view class="a-stats">
       <view class="a-stat">
@@ -33,16 +31,16 @@
 
   <view class="entries">
     <view class="entry" bindtap="goPapers">
-      <view class="e-icon paper">📄</view>
+      <view class="e-icon paper"><view class="icon icon-document"/></view>
       <view class="e-name">我的试卷({{stats.paper}})</view>
       <view class="arrow">›</view>
     </view>
     <view class="entry" bindtap="goMyWrong">
-      <view class="e-icon wrong">✕</view>
+      <view class="e-icon wrong"><view class="icon icon-close"/></view>
       <view class="e-name">我的错题({{stats.wrong}})</view>
       <view class="arrow">›</view>
     </view>
   </view>
 
-  <view class="fab" bindtap="goShoot">📷</view>
+  <view class="fab" bindtap="goShoot"><view class="icon icon-camera"/></view>
 </view>

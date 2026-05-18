@@ -1,8 +1,13 @@
+const Auth = require('../../utils/auth.js');
+
 Page({
   data: {
     shareVisible: false,
     serviceVisible: false,
     user: {},
+    showNickInput: false,
+    tempAvatar: '',
+    tempNickname: '',
     menu: [
       { key: 'method',   label: '查看专属复习方法' },
       { key: 'service',  label: '联系客服' },
@@ -14,7 +19,44 @@ Page({
     ]
   },
   onShow() { this.setData({ user: wx.getStorageSync('user') || {} }); },
-  editProfile() { wx.navigateTo({ url: '/pages/profile-edit/profile-edit' }); },
+  async onChooseAvatar(e) {
+    const avatarUrl = (e && e.detail && e.detail.avatarUrl) || '';
+    if (!avatarUrl) return;
+    this.setData({ tempAvatar: avatarUrl, showNickInput: true });
+    // 静默拿 openid(若云开发可用)
+    Auth.wxLogin();
+  },
+  onNickname(e) {
+    this.setData({ tempNickname: (e.detail && e.detail.value) || '' });
+  },
+  cancelNick() {
+    this.setData({ showNickInput: false, tempAvatar: '', tempNickname: '' });
+  },
+  finishLogin() {
+    const u = wx.getStorageSync('user') || {};
+    const app = getApp();
+    const oid = (app && app.globalData && app.globalData.openid) || u.openid || '';
+    const merged = Object.assign({}, u, {
+      loggedIn: true,
+      avatar: this.data.tempAvatar || u.avatar || '',
+      nickname: this.data.tempNickname || u.nickname || '微信用户',
+      openid: oid,
+      id: oid ? oid.slice(-6) : (u.id || '131680'),
+      bindWechat: true
+    });
+    wx.setStorageSync('user', merged);
+    this.setData({
+      user: merged,
+      showNickInput: false,
+      tempAvatar: '',
+      tempNickname: ''
+    });
+    wx.showToast({ title: '登录成功', icon: 'success' });
+  },
+  editProfile() {
+    if (!this.data.user.loggedIn) return;
+    wx.navigateTo({ url: '/pages/profile-edit/profile-edit' });
+  },
   goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
   tapMenu(e) {
     const k = e.currentTarget.dataset.k;

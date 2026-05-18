@@ -43,10 +43,18 @@ Page({
     // 拉组卷记录
     try {
       const p = await C.db().collection('papers').orderBy('createdAt','desc').limit(5).get();
-      this.setData({ papers: p.data });
+      this.setData({ papers: this._decoratePapers(p.data) });
     } catch (e) {
-      this.setData({ papers: (wx.getStorageSync('paperList') || []).slice(0, 5) });
+      const list = (wx.getStorageSync('paperList') || []).slice(0, 5);
+      this.setData({ papers: this._decoratePapers(list) });
     }
+  },
+  _decoratePapers(list) {
+    return (list || []).map(it => {
+      const id = String(it._id || it.id || '');
+      const displayTitle = it.title || ('练习卷 #' + id.slice(-4));
+      return Object.assign({}, it, { displayTitle });
+    });
   },
   openPaper(e) {
     const id = e.currentTarget.dataset.id;

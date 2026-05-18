@@ -2,7 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
     <view class="search-box">
-      <view class="si">🔍</view>
+      <view class="si"><view class="icon icon-search"/></view>
       <input class="si-ipt" value="{{keyword}}" bindinput="onInput"
              confirm-type="search" bindconfirm="doSearch"
              placeholder="搜索错题、试卷、知识点" focus="{{true}}"/>
@@ -37,7 +37,7 @@
 
   <block wx:elif="{{results.length === 0}}">
     <view class="empty">
-      <view class="illu">🐰</view>
+      <view class="illu"><view class="icon icon-mascot"/></view>
       <view class="muted">没找到「{{keyword}}」相关内容</view>
     </view>
   </block>

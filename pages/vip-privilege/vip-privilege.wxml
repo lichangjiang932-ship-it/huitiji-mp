@@ -6,7 +6,7 @@
   </view>
 
   <view class="hero">
-    <view class="crown">👑</view>
+    <view class="crown"><view class="icon icon-crown"/></view>
     <view class="big">布抄 VIP</view>
     <view class="sub">{{user.nickname || '会员用户'}} · 有效期至 {{expireAt}}</view>
     <view class="renew" bindtap="renew">续费会员 ›</view>
@@ -14,10 +14,10 @@
 
   <view class="grid">
     <view wx:for="{{privileges}}" wx:key="name" class="card">
-      <view class="ci">{{item.icon}}</view>
+      <view class="ci"><view class="icon icon-{{item.icon}}"/></view>
       <view class="cn">{{item.name}}</view>
       <view class="cd muted">{{item.desc}}</view>
-      <view wx:if="{{item.on}}" class="check">✓</view>
+      <view wx:if="{{item.on}}" class="check"><view class="icon icon-check"/></view>
     </view>
   </view>
 

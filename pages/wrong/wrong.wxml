@@ -23,7 +23,7 @@
   <!-- 空态 -->
   <block wx:elif="{{list.length === 0}}">
     <view class="empty">
-      <view class="empty-illu">🐰</view>
+      <view class="empty-illu"><view class="icon icon-mascot"/></view>
       <view class="empty-tip muted">暂无错题</view>
       <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
     </view>

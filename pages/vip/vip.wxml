@@ -28,7 +28,7 @@
   <view class="pay-section">
     <view class="ps-title">支付方式</view>
     <view class="pay-row" data-m="wechat" bindtap="pickPay">
-      <view class="pay-icon wx">✉</view>
+      <view class="pay-icon wx"><view class="icon icon-wechat"/></view>
       <view class="pay-name">微信支付</view>
       <view class="radio {{payMethod==='wechat'?'on':''}}">●</view>
     </view>
@@ -44,9 +44,9 @@
     <view class="is-title">布抄APP能做什么？</view>
     <view class="is-sub">一个高效错题复习助手</view>
     <view class="pain-row">
-      <view class="pain"><view class="pain-illu">⏱</view><view class="pain-text">每次抄写浪费时间！</view></view>
+      <view class="pain"><view class="pain-illu"><view class="icon icon-clock"/></view><view class="pain-text">每次抄写浪费时间！</view></view>
       <view class="pain hard"><view class="pain-illu big">难</view></view>
-      <view class="pain"><view class="pain-illu">📉</view><view class="pain-text">学习效率低</view></view>
+      <view class="pain"><view class="pain-illu"><view class="icon icon-trend-down"/></view><view class="pain-text">学习效率低</view></view>
     </view>
   </view>
 
@@ -57,7 +57,7 @@
   <view class="bottom-fix">
     <view class="notice">限时优惠 · 新人首单立减 ¥60</view>
     <view class="agree" bindtap="toggleAgree">
-      <view class="checkbox {{agreed?'on':''}}">{{agreed?'✓':''}}</view>
+      <view class="checkbox {{agreed?'on':''}}"><view wx:if="{{agreed}}" class="icon icon-check"/></view>
       <text>同意《会员服务协议》</text>
     </view>
     <view class="buy-btn" bindtap="pay">立即购买</view>
@@ -66,13 +66,13 @@
   <!-- 离开确认弹窗 -->
   <view wx:if="{{showLeaveModal}}" class="leave-mask" bindtap="stay">
     <view class="leave-modal" catchtap="">
-      <view class="lm-illu">📖🐰</view>
+      <view class="lm-illu"><view class="icon icon-book-open"/><view class="icon icon-mascot"/></view>
       <view class="lm-title">真的要离开吗？</view>
       <view class="lm-sub">开通会员，帮助您的孩子提高学习成绩</view>
       <view class="lm-desc">享错题拍照导出，试卷擦除重练</view>
       <view class="lm-rights">
         <view wx:for="{{rights}}" wx:key="name" class="lm-right">
-          <view class="lr-icon">{{item.icon}}</view>
+          <view class="lr-icon"><view class="icon icon-{{item.icon}}"/></view>
           <view class="lr-name">{{item.name}}</view>
         </view>
       </view>

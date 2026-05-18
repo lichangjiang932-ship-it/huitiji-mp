@@ -13,14 +13,14 @@
 
   <block wx:if="{{loading}}"><view class="empty muted">加载中...</view></block>
   <block wx:elif="{{list.length === 0}}">
-    <view class="empty"><view class="illu">🐰</view><view class="muted">还没有错题</view></view>
+    <view class="empty"><view class="illu"><view class="icon icon-mascot"/></view><view class="muted">还没有错题</view></view>
   </block>
   <block wx:else>
     <view class="list">
       <view wx:for="{{list}}" wx:key="_id"
             class="item {{selected[item._id||item.id]?'on':''}}"
             data-id="{{item._id||item.id}}" bindtap="toggle">
-        <view class="check {{selected[item._id||item.id]?'on':''}}">{{selected[item._id||item.id]?'✓':''}}</view>
+        <view class="check {{selected[item._id||item.id]?'on':''}}"><view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/></view>
         <view class="i-body">
           <view class="i-title">{{item.title || '错题 #' + (item._id||item.id)}}</view>
           <view class="muted">{{item.subject}} · {{item.grade || ''}}</view>

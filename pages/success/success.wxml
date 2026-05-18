@@ -2,13 +2,13 @@
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
     <view class="title">框选错题</view>
-    <view class="home" bindtap="goHome">⌂</view>
+    <view class="home" bindtap="goHome"><view class="icon icon-home"/></view>
   </view>
 
   <view class="hero">
     <view class="illu">
-      <view class="bunny">🐰</view>
-      <view class="check">✓</view>
+      <view class="bunny"><view class="icon icon-mascot"/></view>
+      <view class="check"><view class="icon icon-check"/></view>
     </view>
     <view class="big">收录成功</view>
     <view class="muted">共 {{count}} 道错题已保存</view>

@@ -31,7 +31,7 @@
   <block wx:else>
     <view class="list">
       <view wx:for="{{list}}" wx:key="id" class="item {{manageMode?'mng':''}}" data-id="{{item._id||item.id}}" bindtap="openItem">
-        <view wx:if="{{manageMode}}" class="check {{selected[item._id||item.id]?'on':''}}">{{selected[item._id||item.id]?'✓':''}}</view>
+        <view wx:if="{{manageMode}}" class="check {{selected[item._id||item.id]?'on':''}}"><view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/></view>
         <view class="i-text">
           <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
           <view class="muted">{{item.subject}} · {{item.createdAt}}</view>

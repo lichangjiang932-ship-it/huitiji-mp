@@ -10,10 +10,10 @@ Page({
     agreed: false,
     showLeaveModal: false,
     rights: [
-      { icon: '📷', name: '错题收集' },
-      { icon: '✎',  name: '试卷擦除' },
-      { icon: '⊟',  name: '组卷导出' },
-      { icon: '📊', name: '复习分析' }
+      { icon: 'camera',      name: '错题收集' },
+      { icon: 'edit',        name: '试卷擦除' },
+      { icon: 'paper-stack', name: '组卷导出' },
+      { icon: 'chart',       name: '复习分析' }
     ]
   },
   pick(e) { this.setData({ pickId: e.currentTarget.dataset.id }); },

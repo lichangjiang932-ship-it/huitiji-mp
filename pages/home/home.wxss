@@ -74,7 +74,7 @@
   height: 280rpx;
   border: 2rpx dashed #cfd4dc; background: #fff;
   border-radius: 12rpx;
-  display: flex; flex-direction: column;
+  display: inline-flex; flex-direction: column;
   align-items: center; justify-content: center;
 }
 .add-plus { font-size: 64rpx; color: #b6bcc6; line-height: 1; margin-bottom: 12rpx; }
