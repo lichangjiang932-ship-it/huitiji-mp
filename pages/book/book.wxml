@@ -18,7 +18,10 @@
   </scroll-view>
 
   <!-- 列表 / 空态 -->
-  <block wx:if="{{list.length === 0}}">
+  <block wx:if="{{loading}}">
+    <skeleton type="list" rows="{{4}}"/>
+  </block>
+  <block wx:elif="{{list.length === 0}}">
     <view class="empty">
       <view class="empty-illu">∅</view>
       <view class="muted">该错题本下还没有题目</view>

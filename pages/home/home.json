@@ -2,6 +2,7 @@
   "navigationStyle": "custom",
   "usingComponents": {
     "side-drawer": "/components/side-drawer/index",
-    "privacy-modal": "/components/privacy-modal/index"
+    "privacy-modal": "/components/privacy-modal/index",
+    "skeleton": "/components/skeleton/index"
   }
 }

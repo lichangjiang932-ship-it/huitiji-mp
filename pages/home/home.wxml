@@ -33,7 +33,8 @@
 
   <!-- 错题本板块 -->
   <view class="section-title">错题本</view>
-  <scroll-view scroll-x class="books">
+  <skeleton wx:if="{{!books.length}}" type="book"/>
+  <scroll-view wx:else scroll-x class="books">
     <view wx:for="{{books}}" wx:key="_id" class="book {{item.cover}}" bindtap="goWrong">
       <view class="book-cover">
         <view class="book-en">Buchao</view>

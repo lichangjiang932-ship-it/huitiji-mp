@@ -17,10 +17,7 @@
 
   <!-- 加载中 -->
   <block wx:if="{{loading}}">
-    <view class="loading">
-      <view class="loading-illu">🐰</view>
-      <view class="loading-text muted">加载中...</view>
-    </view>
+    <skeleton type="list" rows="{{6}}"/>
   </block>
 
   <!-- 空态 -->

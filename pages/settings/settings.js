@@ -52,7 +52,14 @@ Page({
     if (k === 'clear') {
       wx.showModal({
         title: '清除缓存？',
-        success: (r) => { if (r.confirm) { wx.clearStorageSync(); app.onLaunch(); this.onShow(); wx.showToast({ title: '已清除' }); } }
+        content: '仅清图片缓存，不影响错题数据',
+        success: (r) => {
+          if (!r.confirm) return;
+          const Img = require('../../utils/image-cache.js');
+          Img.clearCache();
+          this.setData({ cache: this.calcCache() });
+          wx.showToast({ title: '已清除' });
+        }
       });
       return;
     }
