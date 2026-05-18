@@ -1,113 +1,222 @@
 const C = require('../../utils/cloud.js');
 
+// 6 档掌握程度（对齐视频）
+const MASTERY = ['完全不懂','略懂','基本懂','完全懂','举一反三','信手拈来'];
+const SUBJECTS_ALL = ['全部科目','语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+
+function fmtMMDD(d) {
+  const m = d.getMonth() + 1, day = d.getDate();
+  return `${m}.${day}`;
+}
+function fmtFull(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}.${m}.${day}`;
+}
+function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
+
 Page({
   data: {
-    masteryData: [
-      { label: '完全不懂', val: 0 },
-      { label: '略懂',     val: 0 },
-      { label: '基本掌握', val: 0 },
-      { label: '完全掌握', val: 0 }
-    ],
+    // —— 统计周期（默认今天往前 7 天）——
+    startDate: '',           // 'YYYY-MM-DD'
+    endDate: '',
+    rangeLabel: '',          // '5.12-5.18'
+    rangeLabelFull: '',      // '2026.05.12-2026.05.18'
+    dates: [],               // [{label,key,val}]
+
+    // —— picker 弹层 ——
+    pickerVisible: false,
+    pickerYears: [], pickerMonths: [], pickerDays: [],
+    pickerValue: [0, 0, 0],
+
+    // —— 科目 sheet ——
+    subjects: SUBJECTS_ALL,
+    activeSubject: '全部科目',
+    subjectSheetVisible: false,
+    subjectFor: '',  // 'compose' / 'accuracy'  (各自独立)
+    composeSubject: '全部科目',
+    accuracySubject: '全部科目',
+
+    masteryLabels: MASTERY,
+    masteryData: MASTERY.map(label => ({ label, val: 0 })),
     composeData: [],
     accuracyData: [],
-    totalWrong: 0
+    totalWrong: 0,
+
+    // 缓存原始数据用于切科目重算
+    _wrongs: [],
+    _papers: []
   },
-  async onLoad() {
-    // 先渲染框架
+
+  onLoad() {
+    // 默认本周（周一到周日）
     const today = new Date();
+    const day = today.getDay() || 7;  // 周日 = 0 → 7
+    const monday = addDays(today, 1 - day);
+    const sunday = addDays(monday, 6);
+    this.setRange(monday, sunday);
+    this.fetchAndCompute();
+  },
+
+  setRange(start, end) {
     const dates = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      dates.push({ label: (d.getMonth()+1) + '/' + d.getDate(), val: 0, key: d.toDateString() });
+    for (let i = 0; ; i++) {
+      const d = addDays(start, i);
+      dates.push({ label: fmtMMDD(d), key: d.toDateString(), val: 0 });
+      if (d.toDateString() === end.toDateString()) break;
+      if (i > 90) break;  // 安全上限
     }
-    this.setData({ composeData: [...dates], accuracyData: [...dates] });
+    this.setData({
+      startDate: start.toISOString().slice(0, 10),
+      endDate:   end.toISOString().slice(0, 10),
+      rangeLabel: `${fmtMMDD(start)}-${fmtMMDD(end)}`,
+      rangeLabelFull: `${fmtFull(start)}-${fmtFull(end)}`,
+      dates
+    });
+  },
 
-    // 拉真数据
+  async fetchAndCompute() {
     await C.ready();
-    // 优先云函数聚合
-    let agg = null;
-    try { agg = await C.call('statsAggregate', { range: '7d' }); } catch (e) {}
-
-    let wrongs = [];
-    let papers = [];
+    let wrongs = [], papers = [];
     try {
-      const wr = await C.db().collection('wrongs').limit(200).get();
+      const wr = await C.db().collection('wrongs').limit(500).get();
       wrongs = wr.data;
     } catch (e) {
       wrongs = wx.getStorageSync('wrongList') || [];
     }
     try {
-      const pr = await C.db().collection('papers').orderBy('createdAt','desc').limit(50).get();
+      const pr = await C.db().collection('papers').orderBy('createdAt','desc').limit(100).get();
       papers = pr.data;
     } catch (e) {
       papers = wx.getStorageSync('paperList') || [];
     }
+    this.setData({ _wrongs: wrongs, _papers: papers, totalWrong: wrongs.length });
+    this.recompute();
+  },
 
-    let masteryData, composeData, accuracyData, totalWrong;
+  recompute() {
+    const { _wrongs: wrongs, _papers: papers, dates, composeSubject, accuracySubject, activeSubject } = this.data;
+    const start = new Date(this.data.startDate);
+    const end = addDays(new Date(this.data.endDate), 1);  // 含 endDate
 
-    if (agg && agg.ok) {
-      // 云端聚合结果
-      masteryData = Object.entries(agg.mastery).map(([label, val]) => ({ label, val }));
-      composeData = Object.entries(agg.compose).reverse().map(([label, val]) => ({ label, val }));
-      // accuracy 只给了综合值, 表格里画一个全柱
-      accuracyData = [{ label: '近 7 天', val: agg.accuracy }];
-      totalWrong = agg.stats.wrong;
-    } else {
-      // 本地兑底聚合 (原逻辑)
-    const masteryCnt = { '完全不懂': 0, '略懂': 0, '基本掌握': 0, '完全掌握': 0 };
-    wrongs.forEach(w => {
+    // —— 掌握程度（按学科过滤） ——
+    const wForMastery = activeSubject === '全部科目'
+      ? wrongs : wrongs.filter(w => w.subject === activeSubject);
+    const masteryCnt = {};
+    MASTERY.forEach(l => masteryCnt[l] = 0);
+    wForMastery.forEach(w => {
       const p = w.practiced || 0;
-      let bucket;
-      if (w.mastery) bucket = w.mastery;
-      else if (p === 0) bucket = '完全不懂';
-      else if (p === 1) bucket = '略懂';
-      else if (p === 2) bucket = '基本掌握';
-      else bucket = '完全掌握';
-      masteryCnt[bucket]++;
-    });
-    const masteryData2 = Object.entries(masteryCnt).map(([label, val]) => ({ label, val }));
-
-    // 组卷次数：近 7 天 papers 分布
-    const composeData2 = dates.map(d => ({ ...d }));
-    papers.forEach(p => {
-      if (!p.createdAt) return;
-      const t = new Date(p.createdAt).toDateString();
-      const idx = composeData2.findIndex(d => d.key === t);
-      if (idx >= 0) composeData2[idx].val++;
-    });
-
-    // 练习正确率：按日该天 正确/总数 (没数据 → 均为 0)
-    const accuracyData2 = dates.map(d => ({ ...d }));
-    wrongs.forEach(w => {
-      if (!w.lastPracticeAt) return;
-      const t = new Date(w.lastPracticeAt).toDateString();
-      const idx = accuracyData2.findIndex(d => d.key === t);
-      if (idx >= 0) {
-        accuracyData2[idx].__total = (accuracyData2[idx].__total || 0) + 1;
-        if (w.lastCorrect) accuracyData2[idx].__right = (accuracyData2[idx].__right || 0) + 1;
+      let bucket = w.mastery;
+      if (!bucket || MASTERY.indexOf(bucket) < 0) {
+        if (p === 0) bucket = '完全不懂';
+        else if (p === 1) bucket = '略懂';
+        else if (p === 2) bucket = '基本懂';
+        else if (p === 3) bucket = '完全懂';
+        else if (p === 4) bucket = '举一反三';
+        else bucket = '信手拈来';
       }
+      masteryCnt[bucket] = (masteryCnt[bucket] || 0) + 1;
     });
-    accuracyData2.forEach(d => {
-      d.val = d.__total ? Math.round((d.__right || 0) / d.__total * 100) : 0;
-    });
+    const masteryData = MASTERY.map(label => ({ label, val: masteryCnt[label] || 0 }));
 
-      masteryData = masteryData2;
-      composeData = composeData2;
-      accuracyData = accuracyData2;
-      totalWrong = wrongs.length;
-    }
+    // —— 组卷次数（日期分桶 + 学科过滤） ——
+    const composeData = dates.map(d => ({ ...d, val: 0 }));
+    papers
+      .filter(p => composeSubject === '全部科目' || (p.subject === composeSubject) ||
+                   (Array.isArray(p.subjects) && p.subjects.indexOf(composeSubject) >= 0))
+      .forEach(p => {
+        const t = p.createdAt ? new Date(p.createdAt) : null;
+        if (!t || t < start || t >= end) return;
+        const idx = composeData.findIndex(d => d.key === t.toDateString());
+        if (idx >= 0) composeData[idx].val++;
+      });
 
-    this.setData({ masteryData, composeData, accuracyData, totalWrong: wrongs.length });
+    // —— 练习正确率（日期分桶 + 学科过滤） ——
+    const acc = dates.map(d => ({ ...d, val: 0, _total: 0, _right: 0 }));
+    wrongs
+      .filter(w => accuracySubject === '全部科目' || w.subject === accuracySubject)
+      .forEach(w => {
+        if (!w.lastPracticeAt) return;
+        const t = new Date(w.lastPracticeAt);
+        if (t < start || t >= end) return;
+        const idx = acc.findIndex(d => d.key === t.toDateString());
+        if (idx >= 0) {
+          acc[idx]._total++;
+          if (w.lastCorrect) acc[idx]._right++;
+        }
+      });
+    const accuracyData = acc.map(d => ({
+      label: d.label, key: d.key,
+      val: d._total ? Math.round(d._right / d._total * 100) : 0
+    }));
+
+    this.setData({ masteryData, composeData, accuracyData });
     setTimeout(() => {
-      this.drawBar('c-mastery', this.data.masteryData, '#3ec28f');
-      this.drawBar('c-compose', this.data.composeData, '#5ba8f5');
-      this.drawBar('c-accuracy', this.data.accuracyData, '#e2a04a', '%');
+      this.drawLine('c-mastery', masteryData, '#3ec28f');
+      this.drawLine('c-compose', composeData, '#5ba8f5');
+      this.drawLine('c-accuracy', accuracyData, '#e2a04a', '%');
     }, 80);
   },
+
   back() { wx.navigateBack(); },
 
-  drawBar(id, data, color, unit) {
+  // —— 日期 picker ——
+  openPicker() {
+    const now = new Date(this.data.startDate || Date.now());
+    const years = [], months = [], days = [];
+    const ty = new Date().getFullYear();
+    for (let y = ty - 2; y <= ty + 2; y++) years.push(y + '年');
+    for (let m = 1; m <= 12; m++) months.push(String(m).padStart(2,'0') + '月');
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) days.push(String(d).padStart(2,'0') + '日');
+    this.setData({
+      pickerVisible: true,
+      pickerYears: years, pickerMonths: months, pickerDays: days,
+      pickerValue: [years.indexOf(now.getFullYear() + '年'), now.getMonth(), now.getDate() - 1]
+    });
+  },
+  closePicker() { this.setData({ pickerVisible: false }); },
+  onPickerChange(e) {
+    const v = e.detail.value.slice();
+    // 月份变了重算 days
+    const y = parseInt(this.data.pickerYears[v[0]]);
+    const m = parseInt(this.data.pickerMonths[v[1]]);
+    const dim = new Date(y, m, 0).getDate();
+    const days = [];
+    for (let d = 1; d <= dim; d++) days.push(String(d).padStart(2,'0') + '日');
+    if (v[2] >= days.length) v[2] = days.length - 1;
+    this.setData({ pickerDays: days, pickerValue: v });
+  },
+  confirmPicker() {
+    const v = this.data.pickerValue;
+    const y = parseInt(this.data.pickerYears[v[0]]);
+    const m = parseInt(this.data.pickerMonths[v[1]]);
+    const d = parseInt(this.data.pickerDays[v[2]]);
+    const start = new Date(y, m - 1, d);
+    const end = addDays(start, 6);  // 默认 7 天周
+    this.setRange(start, end);
+    this.setData({ pickerVisible: false });
+    this.recompute();
+  },
+
+  // —— 科目 sheet ——
+  openSubjectSheet(e) {
+    const target = e.currentTarget.dataset.for;  // 'compose' / 'accuracy' / 'mastery'
+    this.setData({ subjectSheetVisible: true, subjectFor: target });
+  },
+  closeSubjectSheet() { this.setData({ subjectSheetVisible: false }); },
+  pickSubject(e) {
+    const s = e.currentTarget.dataset.s;
+    const patch = { subjectSheetVisible: false };
+    if (this.data.subjectFor === 'compose')      patch.composeSubject = s;
+    else if (this.data.subjectFor === 'accuracy') patch.accuracySubject = s;
+    else patch.activeSubject = s;
+    this.setData(patch);
+    this.recompute();
+  },
+
+  // —— 折线图 ——
+  drawLine(id, data, color, unit) {
     const q = wx.createSelectorQuery();
     q.select('#' + id).fields({ node: true, size: true }).exec((res) => {
       if (!res[0]) return;
@@ -120,13 +229,11 @@ Page({
       const W = res[0].width, H = res[0].height;
       ctx.clearRect(0, 0, W, H);
 
-      const padL = 32, padR = 16, padT = 16, padB = 36;
+      const padL = 32, padR = 16, padT = 24, padB = 36;
       const cw = W - padL - padR, ch = H - padT - padB;
       const max = Math.max(...data.map(d => d.val), 1);
-      const bw = cw / data.length * 0.55;
-      const gap = cw / data.length * 0.45;
 
-      // 网格 + Y 轴 0
+      // 网格
       ctx.strokeStyle = '#eef0f3';
       ctx.lineWidth = 1;
       [0, 0.5, 1].forEach(p => {
@@ -135,6 +242,7 @@ Page({
         ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
       });
 
+      // Y 轴刻度
       ctx.fillStyle = '#8a8f99';
       ctx.font = '10px sans-serif';
       ctx.textAlign = 'right';
@@ -143,29 +251,37 @@ Page({
         ctx.fillText(Math.round(v) + (unit || ''), padL - 6, y + 3);
       });
 
-      // 柱
-      data.forEach((d, i) => {
-        const x = padL + i * (bw + gap) + gap/2;
-        const h = ch * (d.val / max);
-        const y = padT + ch - h;
-        ctx.fillStyle = color;
-        // 圆角柱
-        const r = Math.min(bw/2, 6);
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.lineTo(x + bw - r, y);
-        ctx.arcTo(x + bw, y, x + bw, y + r, r);
-        ctx.lineTo(x + bw, y + h);
-        ctx.lineTo(x, y + h);
-        ctx.lineTo(x, y + r);
-        ctx.arcTo(x, y, x + r, y, r);
-        ctx.closePath();
-        ctx.fill();
+      if (!data.length) return;
+      const stepX = data.length > 1 ? cw / (data.length - 1) : 0;
+      const pts = data.map((d, i) => ({
+        x: padL + i * stepX,
+        y: padT + ch * (1 - d.val / max),
+        v: d.val
+      }));
+
+      // 折线
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+
+      // 圆点 + 数值
+      pts.forEach((p, i) => {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.stroke();
 
         ctx.fillStyle = '#5a606b';
         ctx.font = '10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(d.label, x + bw/2, H - padB + 16);
+        ctx.fillText(String(p.v) + (unit || ''), p.x, p.y - 8);
+        // X 轴标签
+        ctx.fillText(data[i].label, p.x, H - padB + 16);
       });
     });
   }

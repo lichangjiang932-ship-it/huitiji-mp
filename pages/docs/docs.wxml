@@ -3,6 +3,7 @@
   <view class="analysis" bindtap="goAnalysis">
     <view class="a-head">
       <view class="a-title">复习分析</view>
+      <view class="a-date muted">{{rangeLabel}}</view>
     </view>
     <view class="a-stats">
       <view class="a-stat">

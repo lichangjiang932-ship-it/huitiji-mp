@@ -4,8 +4,20 @@
     <view class="title">复习分析</view>
   </view>
 
+  <!-- 统计周期 -->
+  <view class="period-bar" bindtap="openPicker">
+    <view class="pb-label">统计周期</view>
+    <view class="pb-range">
+      <text>{{rangeLabel}}</text>
+      <text class="pb-arrow">▾</text>
+    </view>
+  </view>
+
   <view class="card">
-    <view class="card-title">错题掌握情况</view>
+    <view class="card-title">
+      <text>错题掌握情况</text>
+      <view class="filter" data-for="mastery" catchtap="openSubjectSheet">{{activeSubject}} ▾</view>
+    </view>
     <view class="sub muted">总错题 {{totalWrong}} 道</view>
     <canvas type="2d" id="c-mastery" class="chart"/>
   </view>
@@ -13,7 +25,7 @@
   <view class="card">
     <view class="card-title">
       <text>组卷次数</text>
-      <view class="filter">全部科目 ▾</view>
+      <view class="filter" data-for="compose" catchtap="openSubjectSheet">{{composeSubject}} ▾</view>
     </view>
     <canvas type="2d" id="c-compose" class="chart"/>
   </view>
@@ -21,8 +33,45 @@
   <view class="card">
     <view class="card-title">
       <text>练习正确率</text>
-      <view class="filter">全部科目 ▾</view>
+      <view class="filter" data-for="accuracy" catchtap="openSubjectSheet">{{accuracySubject}} ▾</view>
     </view>
     <canvas type="2d" id="c-accuracy" class="chart"/>
+  </view>
+
+  <!-- 日期 picker 弹层 -->
+  <view wx:if="{{pickerVisible}}" class="mask" catchtap="closePicker">
+    <view class="sheet" catchtap="">
+      <view class="sheet-head">
+        <view class="sheet-title">选择开始日期</view>
+        <view class="sheet-close" bindtap="closePicker">×</view>
+      </view>
+      <picker-view class="picker" indicator-style="height:88rpx"
+                   value="{{pickerValue}}" bindchange="onPickerChange">
+        <picker-view-column>
+          <view wx:for="{{pickerYears}}" wx:key="*this" class="pv-item">{{item}}</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{pickerMonths}}" wx:key="*this" class="pv-item">{{item}}</view>
+        </picker-view-column>
+        <picker-view-column>
+          <view wx:for="{{pickerDays}}" wx:key="*this" class="pv-item">{{item}}</view>
+        </picker-view-column>
+      </picker-view>
+      <view class="btn-primary sheet-ok" bindtap="confirmPicker">完成</view>
+    </view>
+  </view>
+
+  <!-- 学科 sheet -->
+  <view wx:if="{{subjectSheetVisible}}" class="mask" catchtap="closeSubjectSheet">
+    <view class="sheet subj-sheet" catchtap="">
+      <view class="sheet-head">
+        <view class="sheet-title">选择学科</view>
+        <view class="sheet-close" bindtap="closeSubjectSheet">×</view>
+      </view>
+      <scroll-view scroll-y class="subj-list">
+        <view wx:for="{{subjects}}" wx:key="*this"
+              class="subj-item" data-s="{{item}}" bindtap="pickSubject">{{item}}</view>
+      </scroll-view>
+    </view>
   </view>
 </view>
