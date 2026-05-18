@@ -1,0 +1,16 @@
+<view wx:if="{{visible}}" class="mask">
+  <view class="panel">
+    <view class="title">服务协议与隐私保护</view>
+    <view class="body">
+      <text>欢迎使用布抄。在使用前，请认真阅读</text>
+      <text class="link" data-t="terms" bindtap="openAgreement">《用户服务协议》</text>
+      <text>和</text>
+      <text class="link" data-t="privacy" bindtap="openAgreement">《隐私政策》</text>
+      <text>。\n\n我们将严格保护您的个人信息安全：\n\n• 拍照功能需获取相机权限\n• 错题图片仅存储于您的账户下\n• 我们不会向第三方共享您的内容\n• 您可随时在「我的-设置」中撤回授权或注销账户\n\n点击「同意」即表示您已阅读并接受上述协议。</text>
+    </view>
+    <view class="btns">
+      <view class="btn out" bindtap="disagree">不同意</view>
+      <view class="btn primary" bindtap="agree">同意并继续</view>
+    </view>
+  </view>
+</view>

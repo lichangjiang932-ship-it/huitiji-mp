@@ -1,0 +1,37 @@
+.mask {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.65);
+  z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 60rpx;
+}
+.panel {
+  width: 100%; max-width: 640rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 48rpx 40rpx 32rpx;
+}
+.title {
+  font-size: 34rpx; font-weight: 700;
+  text-align: center; margin-bottom: 28rpx;
+}
+.body {
+  font-size: 26rpx; line-height: 1.8;
+  color: #5a606b;
+  max-height: 60vh; overflow-y: auto;
+  margin-bottom: 32rpx;
+}
+.link { color: #3ec28f; }
+.btns { display: flex; gap: 16rpx; }
+.btn {
+  flex: 1; height: 84rpx; line-height: 84rpx;
+  text-align: center; border-radius: 44rpx;
+  font-size: 28rpx;
+}
+.btn.out {
+  background: #f4f6f8; color: #5a606b;
+}
+.btn.primary {
+  background: linear-gradient(135deg, #3ec28f, #5fcf9f);
+  color: #fff; font-weight: 600;
+}

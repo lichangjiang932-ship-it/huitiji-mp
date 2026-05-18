@@ -6,7 +6,15 @@ Page({
     user: {},
     wrongCount: 0,
     books: [],
-    drawerVisible: false
+    drawerVisible: false,
+    privacyVisible: false
+  },
+  onLoad() {
+    const ag = wx.getStorageSync('privacyAgreed');
+    if (!ag || !ag.v) this.setData({ privacyVisible: true });
+  },
+  onPrivacyAgreed() {
+    this.setData({ privacyVisible: false });
   },
   async onShow() {
     const user = wx.getStorageSync('user') || {};
@@ -29,7 +37,7 @@ Page({
     const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
   },
-  goWrong() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
+  goWrong() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },
   goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
   goCompose() { wx.navigateTo({ url: '/pages/compose/compose' }); },
