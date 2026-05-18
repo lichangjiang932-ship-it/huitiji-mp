@@ -1,4 +1,5 @@
-const app = getApp();
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     name: 'Buchao',
@@ -6,12 +7,13 @@ Page({
     selectedSubjects: ['语文','数学','英语','物理'],
     subjectPool: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','其他'],
     covers: [
-      { id: 'beige',  label: '米黄', cls: 'beige' },
-      { id: 'green',  label: '青绿', cls: 'green' },
-      { id: 'pink',   label: '樱粉', cls: 'pink' },
-      { id: 'blue',   label: '雾蓝', cls: 'blue' }
+      { id: 'beige',  cls: 'beige' },
+      { id: 'green',  cls: 'green' },
+      { id: 'pink',   cls: 'pink'  },
+      { id: 'blue',   cls: 'blue'  }
     ],
-    pickedCover: 'beige'
+    pickedCover: 'beige',
+    saving: false
   },
   back() { wx.navigateBack(); },
   close() { wx.navigateBack(); },
@@ -25,16 +27,26 @@ Page({
     });
   },
   pickCover(e) { this.setData({ pickedCover: e.currentTarget.dataset.id }); },
-  finish() {
-    const books = wx.getStorageSync('books') || [];
-    books.push({
-      id: 'b' + Date.now(),
-      name: this.data.name,
+  async finish() {
+    if (this.data.saving) return;
+    this.setData({ saving: true });
+    const book = {
+      name: this.data.name || 'Buchao',
       cover: this.data.pickedCover,
-      subjects: this.data.selectedSubjects
-    });
-    wx.setStorageSync('books', books);
-    wx.showToast({ title: '已创建' });
-    setTimeout(() => wx.navigateBack(), 600);
+      subjects: this.data.selectedSubjects,
+      createdAt: new Date()
+    };
+    try {
+      await C.ready();
+      await C.db().collection('books').add({ data: { ...book, createdAt: C.db().serverDate() } });
+      wx.showToast({ title: '已创建' });
+    } catch (e) {
+      // 回退本地
+      const books = wx.getStorageSync('books') || [];
+      books.push({ _id: 'b' + Date.now(), ...book });
+      wx.setStorageSync('books', books);
+      wx.showToast({ title: '已创建（本地）', icon: 'none' });
+    }
+    setTimeout(() => wx.navigateBack(), 500);
   }
 });

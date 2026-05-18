@@ -1,0 +1,7 @@
+{
+  "name": "addWrong",
+  "version": "1.0.0",
+  "description": "写一道错题（带校验）",
+  "main": "index.js",
+  "dependencies": { "wx-server-sdk": "~2.6.3" }
+}

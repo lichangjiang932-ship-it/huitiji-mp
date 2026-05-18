@@ -1,3 +1,5 @@
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     dateRange: '2026.05.12-2026.05.18',
@@ -5,15 +7,17 @@ Page({
     stats: { wrong: 0, paper: 0, accuracy: 0 },
     grade: '一年级下'
   },
-  onShow() {
-    const list = wx.getStorageSync('wrongList') || [];
-    const papers = wx.getStorageSync('papers') || [];
-    this.setData({
-      'stats.wrong': list.length,
-      'stats.paper': papers.length
-    });
+  async onShow() {
+    await C.ready();
+    try {
+      const r = await C.call('listMine');
+      if (r.result && r.result.stats) this.setData({ stats: r.result.stats });
+    } catch (e) {
+      const list = wx.getStorageSync('wrongList') || [];
+      this.setData({ 'stats.wrong': list.length });
+    }
   },
-  goAnalysis() { wx.showToast({ title: 'A 档暂未实现', icon: 'none' }); },
+  goAnalysis() { wx.showToast({ title: 'B 档暂未实现', icon: 'none' }); },
   goPapers() { wx.navigateTo({ url: '/pages/papers/papers' }); },
   goMyWrong() { wx.navigateTo({ url: '/pages/mywrong/mywrong' }); },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },

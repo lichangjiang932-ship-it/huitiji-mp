@@ -1,4 +1,6 @@
 const app = getApp();
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     subjects: [],
@@ -11,26 +13,30 @@ Page({
     loading: true,
     selectMode: false,
     selected: {},
-    // popover
     popKey: '',
     popOptions: []
   },
-  onShow() {
+  async onShow() {
     this.setData({
       subjects: app.globalData.subjects,
-      loading: true,
-      list: []
+      loading: true
     });
-    setTimeout(() => {
-      this.setData({
-        loading: false,
-        list: wx.getStorageSync('wrongList') || []
-      });
-    }, 600);
+    await this.refresh();
+  },
+  async refresh() {
+    await C.ready();
+    const sub = this.data.activeSubject;
+    try {
+      const r = await C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc').limit(50).get();
+      this.setData({ list: r.data, loading: false });
+    } catch (e) {
+      const local = (wx.getStorageSync('wrongList') || []).filter(x => x.subject === sub);
+      this.setData({ list: local, loading: false });
+    }
   },
   pickSubject(e) {
     this.setData({ activeSubject: e.currentTarget.dataset.s, loading: true });
-    setTimeout(() => this.setData({ loading: false }), 500);
+    this.refresh();
   },
   openPop(e) {
     const k = e.currentTarget.dataset.k;
@@ -51,10 +57,7 @@ Page({
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
   goCompose() {
-    if (!this.data.list.length) {
-      wx.showToast({ title: '还没有错题哦', icon: 'none' });
-      return;
-    }
+    if (!this.data.list.length) { wx.showToast({ title: '还没有错题哦', icon: 'none' }); return; }
     this.setData({ selectMode: !this.data.selectMode });
   },
   toggleItem(e) {

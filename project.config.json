@@ -1,6 +1,7 @@
 {
-  "description": "布抄 1:1 UI 复刻（A 档 - 仅 UI 壳子）",
+  "description": "布抄 1:1 UI 复刻（B 档 - 云开发）",
   "packOptions": { "ignore": [], "include": [] },
+  "cloudfunctionRoot": "cloudfunctions/",
   "setting": {
     "urlCheck": true,
     "es6": true,

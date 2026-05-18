@@ -1,28 +1,39 @@
 const app = getApp();
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
-    drawerVisible: false,
     user: {},
     wrongCount: 0,
-    books: [] // 错题本列表
+    books: [],
+    drawerVisible: false
   },
-  onShow() {
+  async onShow() {
     const user = wx.getStorageSync('user') || {};
-    const list = wx.getStorageSync('wrongList') || [];
-    const books = wx.getStorageSync('books') || [
-      { id: 'all', name: '全科错题本', cover: 'beige' }
-    ];
-    this.setData({ user, wrongCount: list.length, books });
+    this.setData({ user });
+    await C.ready();
+    try {
+      const [bRes, cnt] = await Promise.all([
+        C.db().collection('books').orderBy('createdAt', 'desc').get(),
+        C.db().collection('wrongs').count()
+      ]);
+      const books = bRes.data.length ? bRes.data : [{ _id: 'all', name: '全科错题本', cover: 'beige' }];
+      this.setData({ books, wrongCount: cnt.total || 0 });
+    } catch (e) {
+      // 集合不存在 / 未开通云开发 → 回退本地
+      const books = wx.getStorageSync('books') || [{ _id: 'all', name: '全科错题本', cover: 'beige' }];
+      this.setData({ books, wrongCount: (wx.getStorageSync('wrongList') || []).length });
+    }
   },
   goShoot(e) {
-    const mode = e.currentTarget.dataset.mode || 'wrong'; // wrong | erase | compose
+    const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
   },
   goWrong() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
   goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
-  goCompose() { wx.showToast({ title: 'A 档暂未实现', icon: 'none' }); },
-  goHint() { wx.showToast({ title: '布抄能做什么 - A 档占位', icon: 'none' }); },
+  goCompose() { wx.showToast({ title: 'B 档暂未实现组卷', icon: 'none' }); },
+  goHint() { wx.showToast({ title: '布抄能做什么 - 占位', icon: 'none' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); }
 });

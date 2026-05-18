@@ -1,22 +1,39 @@
 App({
-  onLaunch() {
-    // 本地 mock 数据初始化
-    if (!wx.getStorageSync('user')) {
-      wx.setStorageSync('user', {
-        nickname: '布抄秘密基地',
-        id: '131680',
-        region: '河南',
-        vip: false,
-        bindPhone: false,
-        bindWechat: true
-      });
-    }
-    if (!wx.getStorageSync('wrongList')) {
-      wx.setStorageSync('wrongList', []); // 空错题本，与视频一致
-    }
-  },
   globalData: {
-    version: '0.1.0-A',
-    subjects: ['语文','数学','英语','物理','化学','生物']
+    version: '0.2.0-B',
+    subjects: ['语文','数学','英语','物理','化学','生物'],
+    env: '__ENV_ID__',   // 在 cloudfunctions/.config 或这里改为你自己的环境 ID
+    openid: '',
+    cloudReady: false
+  },
+  onLaunch() {
+    if (!wx.cloud) {
+      console.error('请使用 2.2.3 以上基础库以使用云能力');
+      return;
+    }
+    wx.cloud.init({
+      env: this.globalData.env,
+      traceUser: true
+    });
+    this.globalData.cloudReady = true;
+
+    // 拉 openid（可选，做用户区分用）
+    wx.cloud.callFunction({
+      name: 'quickstart',
+      success: (r) => {
+        this.globalData.openid = r.result && r.result.openid || '';
+        // 兜底建一个用户档案，本地缓存一份
+        const u = wx.getStorageSync('user') || {};
+        wx.setStorageSync('user', {
+          nickname: u.nickname || '布抄秘密基地',
+          id: (this.globalData.openid || '').slice(-6) || '131680',
+          region: u.region || '河南',
+          vip: u.vip || false,
+          bindPhone: u.bindPhone || false,
+          bindWechat: true
+        });
+      },
+      fail: (e) => console.warn('quickstart fail', e)
+    });
   }
 });

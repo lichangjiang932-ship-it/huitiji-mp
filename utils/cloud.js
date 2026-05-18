@@ -1,0 +1,32 @@
+// utils/cloud.js - 云能力薄封装
+const app = getApp();
+
+function ready() {
+  return new Promise((resolve) => {
+    if (app.globalData.cloudReady) return resolve(true);
+    let n = 0;
+    const t = setInterval(() => {
+      if (app.globalData.cloudReady || ++n > 30) {
+        clearInterval(t);
+        resolve(app.globalData.cloudReady);
+      }
+    }, 100);
+  });
+}
+
+const db = () => wx.cloud.database();
+const _ = () => wx.cloud.database().command;
+
+async function call(name, data = {}) {
+  await ready();
+  return wx.cloud.callFunction({ name, data });
+}
+
+async function uploadImage(tempFilePath, prefix = 'wrong') {
+  await ready();
+  const cloudPath = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
+  return r.fileID;
+}
+
+module.exports = { ready, db, _, call, uploadImage };
