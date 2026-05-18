@@ -5,7 +5,7 @@ Page({
   data: {
     subjects: [],
     activeSubject: '语文',
-    grade: '一年级上',
+    grade: '不限年级',
     source: '错题来源',
     time: '收集时间',
     practice: '练习次数',
@@ -14,7 +14,8 @@ Page({
     selectMode: false,
     selected: {},
     popKey: '',
-    popOptions: []
+    popOptions: [],
+    gpVisible: false
   },
   async onShow() {
     this.setData({
@@ -40,9 +41,15 @@ Page({
     let list = [...(this.data.rawList || [])];
     const { grade, source, time, practice } = this.data;
 
-    // 年级
-    if (grade && grade !== '年级') {
-      list = list.filter(x => !x.grade || x.grade.startsWith(grade));
+    // 年级：兼容 "高三 下学期" / "高三下" / "高三" / "不限年级" / "全部"
+    if (grade && grade !== '不限年级' && grade !== '全部' && grade !== '年级') {
+      const key = grade.replace(/\s+/g, '').replace('上学期','上').replace('下学期','下');
+      const stem = key.replace(/[上下]$/, ''); // 去掉末尾上/下 -> "高三"
+      list = list.filter(x => {
+        if (!x.grade) return false;
+        const g = String(x.grade).replace(/\s+/g, '');
+        return g === key || g.startsWith(key) || g.startsWith(stem);
+      });
     }
     // 来源
     if (source && source !== '错题来源' && source !== '全部') {
@@ -52,7 +59,7 @@ Page({
     if (time && time !== '收集时间' && time !== '全部') {
       const now = Date.now();
       const day = 24 * 3600 * 1000;
-      const span = { '今日': day, '本周': 7*day, '本月': 30*day }[time];
+      const span = { '今日': day, '7天内': 7*day, '本周': 7*day, '本月': 30*day }[time];
       if (span) {
         list = list.filter(x => {
           const t = x.createdAt ? new Date(x.createdAt).getTime() : 0;
@@ -79,6 +86,7 @@ Page({
   },
   openPop(e) {
     const k = e.currentTarget.dataset.k;
+    if (k === 'grade') { this.setData({ gpVisible: true }); return; }
     this.setData({ popKey: k, popOptions: this.optionsFor(k) });
   },
   closePop() { this.setData({ popKey: '' }); },
@@ -86,11 +94,14 @@ Page({
     const v = e.currentTarget.dataset.v;
     this.setData({ [this.data.popKey]: v, popKey: '' }, () => this.applyFilter());
   },
+  onGradePick(e) {
+    this.setData({ grade: e.detail.value, gpVisible: false }, () => this.applyFilter());
+  },
+  onGradeClose() { this.setData({ gpVisible: false }); },
   optionsFor(k) {
     return {
-      grade:    ['全部','一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三'],
-      source:   ['全部','作业','考试','练习册','拍照','框选'],
-      time:     ['全部','今日','本周','本月'],
+      source:   ['全部','默认错题本','随堂测验','单元测试','期中考试','期末考试','课后练习','校外辅导'],
+      time:     ['全部','7天内','今日','本周','本月'],
       practice: ['全部','练习0次','练习1次','练习2次','练习2次+']
     }[k] || [];
   },

@@ -52,6 +52,9 @@
   <!-- FAB -->
   <view class="fab" bindtap="goShoot">+</view>
 
+  <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
+                bind:pick="onGradePick" bind:close="onGradeClose"/>
+
   <!-- 筛选 popover -->
   <view wx:if="{{popKey}}" class="pop-mask" bindtap="closePop">
     <view class="pop-sheet" catchtap="">
