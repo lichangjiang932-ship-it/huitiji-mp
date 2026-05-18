@@ -17,14 +17,15 @@
   border-bottom: 2rpx solid #f1f3f5;
 }
 .row:last-of-type { border-bottom: none; }
-.icon {
+@import "/assets/icons.wxss";
+.row-icon {
   width: 72rpx; height: 72rpx; border-radius: 16rpx;
   color: #fff; font-size: 36rpx;
   display: flex; align-items: center; justify-content: center;
   margin-right: 20rpx;
 }
-.icon.wx  { background: #3ec28f; }
-.icon.tel { background: #5ba8f5; }
+.row-icon.wx  { background: #3ec28f; }
+.row-icon.tel { background: #5ba8f5; }
 .info { flex: 1; }
 .lab { font-size: 26rpx; font-weight: 600; }
 .val { font-size: 24rpx; color: #5a606b; margin-top: 4rpx; }

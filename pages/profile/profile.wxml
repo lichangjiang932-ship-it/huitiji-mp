@@ -1,15 +1,27 @@
 <view class="page">
-  <view class="header" bindtap="editProfile">
-    <view class="avatar">
-      <image wx:if="{{user.avatar}}" src="{{user.avatar}}" class="ai"/>
-      <text wx:else>布</text>
+  <block wx:if="{{!user.loggedIn}}">
+    <view class="login-card">
+      <view class="login-illu"><view class="icon icon-mascot"/></view>
+      <view class="login-title">微信一键登录</view>
+      <view class="login-sub muted">登录后多设备同步错题、组卷记录</view>
+      <button class="login-btn"
+              open-type="chooseAvatar"
+              bindchooseavatar="onChooseAvatar">微信一键登录</button>
     </view>
-    <view class="info">
-      <view class="nick">{{user.nickname}}</view>
-      <view class="meta muted">ID {{user.id}} · {{user.region}}</view>
+  </block>
+  <block wx:else>
+    <view class="header" bindtap="editProfile">
+      <view class="avatar">
+        <image wx:if="{{user.avatar}}" src="{{user.avatar}}" class="ai"/>
+        <text wx:else>布</text>
+      </view>
+      <view class="info">
+        <view class="nick">{{user.nickname}}</view>
+        <view class="meta muted">ID {{user.id}} · {{user.region}}</view>
+      </view>
+      <view class="arrow">›</view>
     </view>
-    <view class="arrow">›</view>
-  </view>
+  </block>
 
   <view class="vip-card" bindtap="goVip">
     <view>
@@ -30,4 +42,21 @@
 
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
   <service-sheet visible="{{serviceVisible}}" wechatId="bucao-service" bind:close="closeService"/>
+
+  <!-- 昵称授权弹窗(选完头像后) -->
+  <view wx:if="{{showNickInput}}" class="nick-mask" catchtap="cancelNick">
+    <view class="nick-dialog" catchtap="">
+      <view class="nick-title">设置昵称</view>
+      <view class="nick-avatar"><image src="{{tempAvatar}}" class="ai"/></view>
+      <input class="nick-input"
+             type="nickname"
+             value="{{tempNickname}}"
+             bindchange="onNickname"
+             placeholder="点击使用微信昵称"/>
+      <view class="nick-row">
+        <view class="nick-btn outline" bindtap="cancelNick">取消</view>
+        <view class="nick-btn primary" bindtap="finishLogin">完成登录</view>
+      </view>
+    </view>
+  </view>
 </view>

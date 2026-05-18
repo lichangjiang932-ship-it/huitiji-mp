@@ -2,7 +2,7 @@
   <swiper class="sw" current="{{current}}" bindchange="swipe" indicator-dots="{{false}}">
     <swiper-item wx:for="{{slides}}" wx:key="title">
       <view class="slide" style="background:{{item.bg}}">
-        <view class="illu">{{item.illu}}</view>
+        <view class="illu"><view class="icon icon-{{item.illu}}"/></view>
         <view class="title">{{item.title}}</view>
         <view class="sub">{{item.sub}}</view>
       </view>

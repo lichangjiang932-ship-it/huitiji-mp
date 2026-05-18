@@ -1,7 +1,7 @@
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
-    <view class="close" bindtap="close">✕</view>
+    <view class="close" bindtap="close"><view class="icon icon-close"/></view>
   </view>
 
   <!-- 封皮预览 -->
@@ -40,7 +40,7 @@
       <view wx:for="{{covers}}" wx:key="id"
             class="cover {{item.cls}} {{pickedCover===item.id?'on':''}}"
             data-id="{{item.id}}" bindtap="pickCover">
-        <view wx:if="{{pickedCover===item.id}}" class="check">✓</view>
+        <view wx:if="{{pickedCover===item.id}}" class="check"><view class="icon icon-check"/></view>
       </view>
     </view>
   </view>

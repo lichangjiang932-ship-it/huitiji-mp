@@ -48,7 +48,7 @@
 
     <!-- 未框选提示 -->
     <view wx:if="{{mode === 'select' && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
-    <view wx:if="{{mode === 'select' && rects.length === 0 && !showHintToast}}" class="empty-illu">🐰</view>
+    <view wx:if="{{mode === 'select' && rects.length === 0 && !showHintToast}}" class="empty-illu"><view class="icon icon-mascot"/></view>
     <view class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
   </view>
 
@@ -67,19 +67,19 @@
   <!-- 工具栏 -->
   <view class="tool-bar">
     <view class="tool {{mode==='select'?'on':''}}"   data-m="select"   bindtap="setMode">
-      <view class="ti">⬚</view><view class="tn">框选</view>
+      <view class="ti"><view class="icon icon-frame"/></view><view class="tn">框选</view>
     </view>
     <view class="tool {{mode==='crop'?'on':''}}"     data-m="crop"     bindtap="setMode">
-      <view class="ti">▢</view><view class="tn">裁剪</view>
+      <view class="ti"><view class="icon icon-crop"/></view><view class="tn">裁剪</view>
     </view>
     <view class="tool" bindtap="rotate">
-      <view class="ti">↻</view><view class="tn">旋转</view>
+      <view class="ti"><view class="icon icon-rotate-cw"/></view><view class="tn">旋转</view>
     </view>
     <view class="tool {{mode==='annotate'?'on':''}}" data-m="annotate" bindtap="setMode">
-      <view class="ti">✎</view><view class="tn">标注</view>
+      <view class="ti"><view class="icon icon-edit"/></view><view class="tn">标注</view>
     </view>
     <view class="tool" bindtap="reset">
-      <view class="ti">↺</view><view class="tn">重置</view>
+      <view class="ti"><view class="icon icon-rotate-ccw"/></view><view class="tn">重置</view>
     </view>
   </view>
 

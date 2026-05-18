@@ -2,16 +2,16 @@ Page({
   data: {
     grade: '一年级下',
     subjects: [
-      { key: 'chinese', name: '语文', icon: '文', color: '#a78bfa' },
-      { key: 'math',    name: '数学', icon: '+', color: '#f59e0b' },
-      { key: 'english', name: '英语', icon: 'E', color: '#ec4899' },
-      { key: 'physics', name: '物理', icon: '⚛', color: '#3b82f6' },
-      { key: 'chem',    name: '化学', icon: '🧪', color: '#22c55e' },
-      { key: 'bio',     name: '生物', icon: '☘', color: '#a855f7' },
-      { key: 'politics',name: '政治', icon: '⚖', color: '#8b5cf6' },
-      { key: 'history', name: '历史', icon: '📜', color: '#92400e' },
-      { key: 'geo',     name: '地理', icon: '🌐', color: '#16a34a' },
-      { key: 'other',   name: '其他', icon: '📁', color: '#94a3b8' }
+      { key: 'chinese', name: '语文', iconText: '文', color: '#a78bfa' },
+      { key: 'math',    name: '数学', iconText: '+', color: '#f59e0b' },
+      { key: 'english', name: '英语', iconText: 'E', color: '#ec4899' },
+      { key: 'physics', name: '物理', icon: 'atom',   color: '#3b82f6' },
+      { key: 'chem',    name: '化学', icon: 'flask',  color: '#22c55e' },
+      { key: 'bio',     name: '生物', icon: 'leaf',   color: '#a855f7' },
+      { key: 'politics',name: '政治', icon: 'scale',  color: '#8b5cf6' },
+      { key: 'history', name: '历史', icon: 'scroll', color: '#92400e' },
+      { key: 'geo',     name: '地理', icon: 'globe',  color: '#16a34a' },
+      { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
     ]
   },
   pickGrade() {

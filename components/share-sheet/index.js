@@ -4,9 +4,9 @@ Component({
   },
   data: {
     items: [
-      { key: 'wx',      label: '微信',     color: '#3ec28f', icon: '✉' },
-      { key: 'moments', label: '朋友圈',   color: '#3ec28f', icon: '◐' },
-      { key: 'qq',      label: 'QQ',       color: '#5ba8f5', icon: 'Q' }
+      { key: 'wx',      label: '微信',     color: '#3ec28f', icon: 'wechat' },
+      { key: 'moments', label: '朋友圈',   color: '#3ec28f', icon: 'moments' },
+      { key: 'qq',      label: 'QQ',       color: '#5ba8f5', iconText: 'Q' }
     ]
   },
   methods: {

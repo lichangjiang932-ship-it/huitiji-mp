@@ -3,24 +3,24 @@
   <view class="top">
     <view class="brand" bindtap="openDrawer">布抄 ▾</view>
     <view class="top-right">
-      <view class="top-search" bindtap="goSearch">🔍</view>
-      <view class="top-search" bindtap="goMessages" style="position:relative">🔔<view wx:if="{{unreadCount}}" class="badge">{{unreadCount}}</view></view>
-      <view class="vip-btn" bindtap="goVip">👑 会员中心 ›</view>
+      <view class="top-search" bindtap="goSearch"><view class="icon icon-search"/></view>
+      <view class="top-search" bindtap="goMessages" style="position:relative"><view class="icon icon-bell"/><view wx:if="{{unreadCount}}" class="badge">{{unreadCount}}</view></view>
+      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
     </view>
   </view>
 
   <!-- 三张彩色功能卡 -->
   <view class="func-row">
     <view class="func-card blue" data-mode="wrong" bindtap="goShoot">
-      <view class="fc-icon">📷</view>
+      <view class="fc-icon"><view class="icon icon-camera"/></view>
       <view class="fc-name">错题收集</view>
     </view>
     <view class="func-card green" bindtap="goErase">
-      <view class="fc-icon">✎</view>
+      <view class="fc-icon"><view class="icon icon-edit"/></view>
       <view class="fc-name">试卷擦除</view>
     </view>
     <view class="func-card orange" bindtap="goCompose">
-      <view class="fc-icon">100</view>
+      <view class="fc-icon"><view class="icon icon-paper-stack"/></view>
       <view class="fc-name">错题组卷</view>
     </view>
   </view>
@@ -59,17 +59,17 @@
     <view class="compose card">
       <view class="steps">
         <view class="step">
-          <view class="step-icon">📷</view>
+          <view class="step-icon"><view class="icon icon-camera"/></view>
           <view class="step-text">1 拍错题</view>
         </view>
         <view class="step-line"></view>
         <view class="step">
-          <view class="step-icon">≡</view>
+          <view class="step-icon"><view class="icon icon-frame"/></view>
           <view class="step-text">2 组合错题</view>
         </view>
         <view class="step-line"></view>
         <view class="step">
-          <view class="step-icon">🖨</view>
+          <view class="step-icon"><view class="icon icon-printer"/></view>
           <view class="step-text">3 打印/批改</view>
         </view>
       </view>
@@ -80,9 +80,9 @@
     <view class="paper-list card">
       <view wx:for="{{papers}}" wx:key="_id" class="paper-item"
             data-id="{{item._id||item.id}}" bindtap="openPaper">
-        <view class="p-icon">📄</view>
+        <view class="p-icon"><view class="icon icon-document"/></view>
         <view class="p-body">
-          <view class="p-title">{{item.title || '练习卷 #' + ((item._id||item.id||'').slice(-4))}}</view>
+          <view class="p-title">{{item.displayTitle}}</view>
           <view class="muted">{{item.createdAt}} · {{item.count || 0}} 题</view>
         </view>
         <text class="arrow">›</text>

@@ -13,7 +13,7 @@
 
   <block wx:if="{{list.length === 0}}">
     <view class="empty">
-      <view class="illu">🐰</view>
+      <view class="illu"><view class="icon icon-mascot"/></view>
       <view class="muted">还没有消息</view>
     </view>
   </block>
@@ -21,7 +21,7 @@
     <view class="list">
       <view wx:for="{{list}}" wx:key="id" class="item {{item.read?'read':''}}"
             data-id="{{item.id}}" bindtap="read">
-        <view class="ico">{{item.type === '互动' ? '💬' : '📢'}}</view>
+        <view class="ico"><view class="icon icon-{{item.type === '互动' ? 'chat' : 'megaphone'}}"/></view>
         <view class="body">
           <view class="head">
             <text class="i-title">{{item.title}}</text>

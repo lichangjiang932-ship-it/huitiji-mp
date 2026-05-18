@@ -24,6 +24,20 @@ App({
       console.error('请使用 2.2.3 以上基础库以使用云能力');
       return;
     }
+    if (!this.globalData.env || this.globalData.env === '__ENV_ID__') {
+      console.warn('[云开发] 未配置环境ID，已跳过云能力初始化。请按 CLOUD_SETUP.md 在 app.js 把 env 改成你自己的环境ID（形如 cloud1-xxxxxxx）。');
+      // 本地兜底建一个用户档案
+      const u = wx.getStorageSync('user') || {};
+      wx.setStorageSync('user', {
+        nickname: u.nickname || '布抄秘密基地',
+        id: u.id || '131680',
+        region: u.region || '河南',
+        vip: u.vip || false,
+        bindPhone: u.bindPhone || false,
+        bindWechat: true
+      });
+      return;
+    }
     wx.cloud.init({
       env: this.globalData.env,
       traceUser: true

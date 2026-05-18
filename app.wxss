@@ -1,4 +1,6 @@
 /* 全局 */
+@import "assets/icons.wxss";
+
 page {
   background: #f4f6f8;
   font-family: -apple-system, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;

@@ -5,7 +5,7 @@
   </view>
 
   <view class="hero">
-    <view class="ico">⬚</view>
+    <view class="ico"><view class="icon icon-frame"/></view>
     <view class="big">扫描试卷右上角二维码</view>
     <view class="muted">完成作业后扫码，即可查看老师批改结果</view>
   </view>

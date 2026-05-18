@@ -67,4 +67,26 @@ async function saveImage(path) {
   });
 }
 
-module.exports = { request, chooseImage, saveImage, SCOPE_NAME };
+// 微信登录: 拿 code,如开通了云开发则换 openid
+function wxLogin() {
+  return new Promise((resolve) => {
+    wx.login({
+      success: async (r) => {
+        const code = r.code || '';
+        let openid = '';
+        const app = getApp();
+        if (app && app.globalData && app.globalData.cloudReady) {
+          try {
+            const cr = await wx.cloud.callFunction({ name: 'quickstart' });
+            openid = (cr.result && cr.result.openid) || '';
+            app.globalData.openid = openid;
+          } catch (e) { /* 云函数失败也不阻塞登录 */ }
+        }
+        resolve({ code, openid });
+      },
+      fail: () => resolve({ code: '', openid: '' })
+    });
+  });
+}
+
+module.exports = { request, chooseImage, saveImage, wxLogin, SCOPE_NAME };

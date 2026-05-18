@@ -6,7 +6,7 @@
       <view class="q {{quality==='普通'?'on':''}}" data-q="普通" bindtap="setQuality">普通</view>
       <view class="q {{quality==='演示'?'on':''}}" data-q="演示" bindtap="setQuality">演示</view>
     </view>
-    <view class="flash">⚡</view>
+    <view class="flash"><view class="icon icon-flash"/></view>
   </view>
 
   <view class="tip">{{tip}}</view>
@@ -38,7 +38,7 @@
   </view>
 
   <view class="shutter-row">
-    <view class="album-btn" bindtap="album">▢</view>
+    <view class="album-btn" bindtap="album"><view class="icon icon-album"/></view>
     <view class="shutter" bindtap="shoot"></view>
     <view class="placeholder"></view>
   </view>

@@ -9,7 +9,7 @@
   </view>
   <view class="list">
     <view wx:for="{{items}}" wx:key="t" class="card">
-      <view class="ico">{{item.icon}}</view>
+      <view class="ico"><view class="icon icon-{{item.icon}}"/></view>
       <view class="body">
         <view class="t">{{item.t}}</view>
         <view class="muted">{{item.d}}</view>

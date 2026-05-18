@@ -2,8 +2,6 @@ const C = require('../../utils/cloud.js');
 
 Page({
   data: {
-    dateRange: '2026.05.12-2026.05.18',
-    trialLeft: 2,
     stats: { wrong: 0, paper: 0, accuracy: 0 },
     grade: '一年级下'
   },

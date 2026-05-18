@@ -5,7 +5,10 @@
       <view wx:for="{{items}}" wx:key="key"
             class="d-item {{item.active?'on':''}}"
             data-k="{{item.key}}" bindtap="tap">
-        <view class="d-icon">{{item.icon}}</view>
+        <view class="d-icon">
+          <view wx:if="{{item.icon}}" class="icon icon-{{item.icon}}"/>
+          <text wx:else>{{item.iconText}}</text>
+        </view>
         <view class="d-text">
           <view class="d-name">{{item.name}}</view>
           <view class="d-desc">{{item.desc}}</view>
