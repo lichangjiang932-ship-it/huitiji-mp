@@ -9,19 +9,31 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
 
-  // 校验都是自己的错题
-  const check = await db.collection('wrongs')
-    .where({ _id: _.in(wrongIds), _openid: openid })
-    .count();
-  if (check.total !== wrongIds.length) {
+  // wrongIds 超 100 要分批 (_.in 上限 100)
+  let foundCount = 0;
+  const subjSet = new Set();
+  for (let i = 0; i < wrongIds.length; i += 100) {
+    const slice = wrongIds.slice(i, i + 100);
+    const r = await db.collection('wrongs')
+      .where({ _id: _.in(slice), _openid: openid })
+      .field({ subject: true })
+      .get();
+    foundCount += (r.data || []).length;
+    (r.data || []).forEach(x => x.subject && subjSet.add(x.subject));
+  }
+  if (foundCount !== wrongIds.length) {
     return { ok: false, msg: '部分错题不存在或无权限' };
   }
+  const subjects = [...subjSet];
+  const mainSubject = subjects.length === 1 ? subjects[0] : '';
 
   const r = await db.collection('papers').add({
     data: {
       title: title || `组卷 ${new Date().toLocaleDateString()}`,
       wrongIds,
       count: wrongIds.length,
+      subject: mainSubject,    // 单一学科徫入, 混合为 ''
+      subjects,                 // 所有涵盖学科
       settings: {
         cols: settings.cols || 2,
         size: settings.size || 'A4',
@@ -32,7 +44,6 @@ exports.main = async (event) => {
         withScoreLine: settings.withScoreLine !== false,
         copies: Math.max(1, Math.min(99, parseInt(settings.copies) || 1))
       },
-      exportUrl: '',
       createdAt: db.serverDate()
     }
   });

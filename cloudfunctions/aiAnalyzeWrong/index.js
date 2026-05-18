@@ -1,19 +1,19 @@
-// aiAnalyzeWrong: OpenAI gpt-5-mini vision 解析错题
+// aiAnalyzeWrong: DeepSeek 解析错题 (基于 OCR 文本, DeepSeek 暂不支持 vision)
 // 入参: { fileID, ocrText?, hint? }
 // 出参: { ok, title, subject, knowledge[], answer, explain, steps[] }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
-const API_KEY = process.env.OPENAI_API_KEY || '';
-const BASE_URL = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
-const MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini';
+const API_KEY = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || '';
+const BASE_URL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
 
-const SYSTEM_PROMPT = `你是中小学错题辅导老师。看到一道错题图片(可能含 OCR 文本辅助),你要:
+const SYSTEM_PROMPT = `你是中小学错题辅导老师。给你一道错题的 OCR 文本(可能有识别错误,自行纠正),你要:
 1. 准确读题
 2. 判断学科 / 知识点
 3. 给出标准答案
 4. 用孩子能懂的语言一步步讲解
-5. 输出严格 JSON, 不要 markdown 围栏, 不要解释 JSON 外的话
+5. 严格输出 JSON, 不要 markdown 围栏, 不要任何 JSON 以外的话
 
 JSON 结构:
 {
@@ -25,66 +25,75 @@ JSON 结构:
   "steps": ["第1步", "第2步", "第3步"]
 }`;
 
-exports.main = async (event) => {
-  const { fileID, ocrText = '', hint = '' } = event;
-  if (!fileID) return { ok: false, msg: '缺 fileID' };
-  if (!API_KEY) {
-    return { ok: false, msg: '云函数未配 OPENAI_API_KEY, 请在 cloudfunctions/aiAnalyzeWrong/.env 填' };
-  }
-
-  // 1. 下载图片转 base64 (OpenAI vision 接受 data URI)
-  let dataUri;
-  try {
-    const r = await cloud.downloadFile({ fileID });
-    const ext = (fileID.match(/\.(\w+)$/) || [, 'jpeg'])[1].toLowerCase();
-    const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
-    dataUri = `data:${mime};base64,${r.fileContent.toString('base64')}`;
-  } catch (e) {
-    return { ok: false, msg: '图片下载失败: ' + e.message };
-  }
-
-  // 2. 调 OpenAI
-  const userParts = [];
-  if (ocrText) userParts.push({ type: 'text', text: 'OCR 文本辅助:\n' + ocrText });
-  if (hint) userParts.push({ type: 'text', text: '用户补充: ' + hint });
-  userParts.push({ type: 'text', text: '请解析这道错题, 严格输出指定 JSON.' });
-  userParts.push({ type: 'image_url', image_url: { url: dataUri } });
-
-  let resp;
-  try {
-    resp = await fetch(`${BASE_URL}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_KEY}`
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userParts }
-        ],
-        response_format: { type: 'json_object' }
-      })
-    });
-  } catch (e) {
-    return { ok: false, msg: 'OpenAI 网络失败: ' + e.message };
-  }
-
+async function callDeepSeek(messages) {
+  const resp = await fetch(`${BASE_URL}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${API_KEY}`
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      response_format: { type: 'json_object' },
+      temperature: 0.2,
+      max_tokens: 1024
+    })
+  });
   if (!resp.ok) {
     const t = await resp.text();
-    return { ok: false, msg: `OpenAI ${resp.status}: ${t.slice(0, 200)}` };
+    const err = new Error(`DeepSeek ${resp.status}: ${t.slice(0, 200)}`);
+    err.status = resp.status;
+    throw err;
+  }
+  return resp.json();
+}
+
+exports.main = async (event) => {
+  const { fileID, hint = '' } = event;
+  let ocrText = event.ocrText || '';
+
+  if (!API_KEY) {
+    return { ok: false, msg: '云函数未配 DEEPSEEK_API_KEY, 在 cloudfunctions/aiAnalyzeWrong/.env 填' };
   }
 
-  const j = await resp.json();
+  // 如果没传 ocrText 但有 fileID, 同步调一次 ocrImage 补
+  if (!ocrText && fileID) {
+    try {
+      const r = await cloud.callFunction({ name: 'ocrImage', data: { fileID } });
+      if (r && r.result && r.result.text) ocrText = r.result.text;
+    } catch (e) { /* 忽略, 走空文本兜底 */ }
+  }
+
+  if (!ocrText) {
+    return { ok: false, msg: 'OCR 未识别到文字, DeepSeek 暂不支持图片输入, 请补充题目文字' };
+  }
+
+  // 调 DeepSeek
+  const userPrompt = [
+    'OCR 文本:\n' + ocrText,
+    hint ? '用户补充: ' + hint : '',
+    '\n请严格输出指定 JSON.'
+  ].filter(Boolean).join('\n\n');
+
+  let j;
+  try {
+    j = await callDeepSeek([
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: userPrompt }
+    ]);
+  } catch (e) {
+    return { ok: false, msg: 'DeepSeek 调用失败: ' + e.message };
+  }
+
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) return { ok: false, msg: 'OpenAI 空响应' };
+  if (!content) return { ok: false, msg: 'DeepSeek 空响应' };
 
   let parsed;
   try {
     parsed = JSON.parse(content);
   } catch (e) {
-    return { ok: false, msg: 'JSON 解析失败', raw: content };
+    return { ok: false, msg: 'JSON 解析失败', raw: content.slice(0, 500) };
   }
 
   return {
