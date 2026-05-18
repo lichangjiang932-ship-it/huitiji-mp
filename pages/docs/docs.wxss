@@ -2,10 +2,10 @@
 
 .analysis {
   margin: 0 24rpx;
-  background: linear-gradient(135deg, #3ec28f, #4fd6a3);
+  background: #e6f5ed;
   border-radius: 20rpx;
   padding: 28rpx 28rpx 8rpx;
-  color: #fff;
+  color: #1f2328;
 }
 .a-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -25,6 +25,7 @@
 }
 .a-stat { flex: 1; text-align: center; }
 .a-stat .num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
+.a-stat:nth-child(5) .num { color: #3ec28f; }
 .a-stat .lab { font-size: 22rpx; color: #8a8f99; margin-top: 4rpx; }
 .a-divider { width: 2rpx; height: 60rpx; background: #eef0f3; }
 .a-arrow { position: absolute; right: 20rpx; color: #c0c6cf; font-size: 32rpx; }

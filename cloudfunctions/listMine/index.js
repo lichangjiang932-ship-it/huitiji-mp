@@ -4,17 +4,44 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
 exports.main = async () => {
-  const [wrongs, papers, books] = await Promise.all([
-    db.collection('wrongs').count().catch(() => ({ total: 0 })),
-    db.collection('papers').count().catch(() => ({ total: 0 })),
-    db.collection('books').count().catch(() => ({ total: 0 }))
-  ]);
+  const openid = cloud.getWXContext().OPENID;
+  const where = openid ? { _openid: openid } : {};
+
+  let wrongTotal = 0, paperTotal = 0, bookTotal = 0;
+  let practiced = 0, correct = 0;
+
+  try {
+    const r = await db.collection('wrongs').where(where).count();
+    wrongTotal = r.total || 0;
+  } catch (e) {}
+  try {
+    const r = await db.collection('papers').where(where).count();
+    paperTotal = r.total || 0;
+  } catch (e) {}
+  try {
+    const r = await db.collection('books').where(where).count();
+    bookTotal = r.total || 0;
+  } catch (e) {}
+
+  // 算正确率: 拉所有有 lastPracticeAt 的错题, 算 lastCorrect/practiced
+  try {
+    const wr = await db.collection('wrongs').where(where).limit(500).get();
+    (wr.data || []).forEach(w => {
+      if (!w.lastPracticeAt) return;
+      practiced++;
+      if (w.lastCorrect) correct++;
+    });
+  } catch (e) {}
+
+  const accuracy = practiced ? Math.round(correct / practiced * 100) : 0;
+
   return {
     stats: {
-      wrong: wrongs.total || 0,
-      paper: papers.total || 0,
-      book: books.total || 0,
-      accuracy: 0
+      wrong: wrongTotal,
+      paper: paperTotal,
+      book: bookTotal,
+      accuracy,
+      practiced
     }
   };
 };
