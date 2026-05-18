@@ -1,5 +1,6 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
+const { normalizeGrade, gradeStem } = require('../../utils/grade.js');
 
 Page({
   data: {
@@ -57,11 +58,11 @@ Page({
     const { grade, source, time, practice } = this.data;
 
     if (grade && grade !== '不限年级' && grade !== '全部' && grade !== '年级') {
-      const key = grade.replace(/\s+/g, '').replace('上学期','上').replace('下学期','下');
-      const stem = key.replace(/[上下]$/, '');
+      const key = normalizeGrade(grade);
+      const stem = gradeStem(grade);
       list = list.filter(x => {
         if (!x.grade) return false;
-        const g = String(x.grade).replace(/\s+/g, '');
+        const g = normalizeGrade(x.grade);
         return g === key || g.startsWith(key) || g.startsWith(stem);
       });
     }
@@ -139,8 +140,8 @@ Page({
   toggleItem(e) {
     const id = e.currentTarget.dataset.id;
     if (!this.data.selectMode) {
-      // 非选择模式: 取消静默, 提示【详情页待接入】
-      wx.showToast({ title: '错题详情待接入', icon: 'none' });
+      // 非选择模式: 跳错题详情页
+      wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
       return;
     }
     const sel = { ...this.data.selected };

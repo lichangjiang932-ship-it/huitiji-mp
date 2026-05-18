@@ -108,25 +108,42 @@ Page({
     }
   },
 
-  async preview() {
-    await this.persistSettings();
-    wx.showToast({ title: 'PDF 预览待接入', icon: 'none' });
-  },
+  async preview()  { await this.persistSettings(); await this.exportAndAct('preview'); },
   async download() {
     await this.persistSettings();
-    if (!this.data.wrongs.length) {
-      wx.showToast({ title: '试卷为空', icon: 'none' });
+    if (!this.data.wrongs.length) { wx.showToast({ title: '试卷为空', icon: 'none' }); return; }
+    await this.exportAndAct('download');
+  },
+  async share()    { await this.persistSettings(); await this.exportAndAct('share'); },
+
+  async exportAndAct(mode) {
+    if (!this.data.paperId) { wx.showToast({ title: '试卷不存在', icon: 'none' }); return; }
+    wx.showLoading({ title: '生成中...', mask: true });
+    let url = '';
+    try {
+      const r = await C.call('generatePaper', { paperId: this.data.paperId });
+      url = r && r.tempURL;
+    } catch (e) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '生成失败',
+        content: '请确认云函数 generatePaper 已部署。\n' + (e && e.message ? e.message : ''),
+        showCancel: false
+      });
       return;
     }
-    wx.showModal({
-      title: '准备下载',
-      content: `共 ${this.data.count} 道题，将打印 ${this.data.copies} 份（${this.data.size} ${this.data.cols} 列）\nPDF 生成需后端云函数支持，当前为占位提示。`,
-      showCancel: false
+    wx.hideLoading();
+    if (!url) { wx.showToast({ title: '未获取到下载链接', icon: 'none' }); return; }
+    wx.setClipboardData({
+      data: url,
+      success: () => {
+        const tip = mode === 'download'
+          ? '下载链接已复制\n电脑浏览器打开后 Ctrl/⌘ + P 保存为 PDF'
+          : mode === 'share'
+            ? '试卷链接已复制\n可发送给学生 / 家长 / 微信群'
+            : '预览链接已复制\n电脑浏览器打开查看完整试卷';
+        wx.showModal({ title: '完成', content: tip, showCancel: false, confirmText: '知道了' });
+      }
     });
-  },
-  async share() {
-    await this.persistSettings();
-    wx.showShareMenu();
-    wx.showToast({ title: '右上角分享', icon: 'none' });
   }
 });

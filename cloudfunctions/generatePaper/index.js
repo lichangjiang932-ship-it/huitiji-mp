@@ -1,0 +1,133 @@
+// generatePaper: 把 paper 渲染成可打印 HTML, 上传云存储, 返回可访问 tempURL
+// 调用: { paperId } → { ok, fileID, tempURL }
+const cloud = require('wx-server-sdk');
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
+const _ = db.command;
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function renderHTML(paper, wrongs) {
+  const s = paper.settings || {};
+  const cols = s.cols || 2;
+  const size = s.size || 'A4';
+  const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
+  const withScoreLine = s.withScoreLine !== false;
+  const title = paper.title || '错题练习卷';
+
+  // 题目区
+  const qBlocks = wrongs.map((w, i) => {
+    const idx = i + 1;
+    const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
+    const tailAns = answerPos === '题后' && w.answer
+      ? `<div class="ans">【答案】${esc(w.answer)}</div>` : '';
+    const img = w.imageUrl
+      ? `<img class="q-img" src="${esc(w.imageUrl)}" />` : '';
+    return `
+      <div class="q">
+        <div class="q-title">${idx}. ${esc(w.title || ('错题 #' + (w._id || w.id)))}</div>
+        ${meta ? `<div class="q-meta">${esc(meta)}</div>` : ''}
+        ${img}
+        <div class="blank"></div>
+        <div class="blank"></div>
+        ${tailAns}
+      </div>`;
+  }).join('');
+
+  // 卷末答案
+  const tailAnswers = (answerPos === '卷末')
+    ? `<div class="page-break"></div>
+       <div class="tail">
+         <h2>参考答案</h2>
+         ${wrongs.map((w, i) => `<div class="tail-line">${i + 1}. ${esc(w.answer || '—')}</div>`).join('')}
+       </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(title)}</title>
+<style>
+  @page { size: ${size}; margin: 18mm 14mm; }
+  body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+         color: #1a1a1a; font-size: 13pt; line-height: 1.6; }
+  h1 { font-size: 20pt; text-align: center; margin: 0 0 6pt; }
+  .meta { text-align: center; font-size: 10pt; color: #555; }
+  .scoreline { border-bottom: 1pt solid #1a1a1a; margin: 6pt 0 14pt; }
+  .qs { column-count: ${cols}; column-gap: 14pt; }
+  .q { break-inside: avoid; margin-bottom: 12pt; }
+  .q-title { font-size: 11pt; margin-bottom: 4pt; }
+  .q-meta { font-size: 9pt; color: #888; margin-bottom: 4pt; }
+  .q-img { max-width: 100%; max-height: 60mm; display: block; margin: 4pt 0; border: 0.5pt solid #ddd; }
+  .blank { border-bottom: 0.5pt dashed #bbb; height: 9pt; margin: 5pt 0; }
+  .ans { font-size: 10pt; color: #2a8d63; margin-top: 4pt; }
+  .page-break { page-break-before: always; }
+  .tail { font-size: 11pt; }
+  .tail h2 { font-size: 14pt; text-align: center; }
+  .tail-line { padding: 2pt 0; color: #333; }
+  @media screen {
+    body { max-width: 800px; margin: 24px auto; padding: 0 24px; }
+    .hint { background: #fff8d6; padding: 12px 16px; border-left: 4px solid #f0b366;
+            margin-bottom: 24px; font-size: 13px; border-radius: 4px; }
+  }
+  @media print { .hint { display: none; } }
+</style>
+</head>
+<body>
+  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标"另存为 PDF"即可下载。设置已按试卷预设：${esc(size)} · ${cols} 列 · 答案${esc(answerPos)}。</div>
+  <h1>${esc(title)}</h1>
+  <div class="meta">姓名：________ &nbsp; 得分：________ &nbsp; 日期：________ &nbsp; 共 ${wrongs.length} 题</div>
+  ${withScoreLine ? '<div class="scoreline"></div>' : ''}
+  <div class="qs">${qBlocks}</div>
+  ${tailAnswers}
+</body>
+</html>`;
+}
+
+exports.main = async (event) => {
+  const { paperId } = event;
+  const openid = cloud.getWXContext().OPENID;
+  if (!paperId) return { ok: false, msg: '缺 paperId' };
+
+  // 1. 拉 paper
+  const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
+  const paper = pr && pr.data;
+  if (!paper) return { ok: false, msg: 'paper 不存在' };
+  if (paper._openid && paper._openid !== openid) return { ok: false, msg: '无权限' };
+
+  // 2. 拉错题（带 imageUrl 转换：把 imageFileID 换成 temp URL 给 HTML 用）
+  const wrongIds = paper.wrongIds || [];
+  let wrongs = [];
+  if (wrongIds.length) {
+    const r = await db.collection('wrongs').where({ _id: _.in(wrongIds) }).get();
+    wrongs = r.data || [];
+    const fids = wrongs.map(w => w.imageFileID).filter(Boolean);
+    if (fids.length) {
+      const urlRsp = await cloud.getTempFileURL({ fileList: fids });
+      const urlMap = {};
+      (urlRsp.fileList || []).forEach(x => { urlMap[x.fileID] = x.tempFileURL; });
+      wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? urlMap[w.imageFileID] : '' }));
+    }
+    // 保持与 wrongIds 顺序一致
+    const idx = new Map(wrongIds.map((id, i) => [id, i]));
+    wrongs.sort((a, b) => (idx.get(a._id) ?? 999) - (idx.get(b._id) ?? 999));
+  }
+
+  // 3. 渲染 HTML 并上传
+  const html = renderHTML(paper, wrongs);
+  const ts = Date.now();
+  const cloudPath = `papers/${openid || 'anon'}/${paperId}-${ts}.html`;
+  const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
+  const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
+  const tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+
+  // 4. 回写 paper.exportUrl
+  await db.collection('papers').doc(paperId).update({ data: { exportUrl: tempURL } });
+
+  return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length };
+};

@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const { normalizeGrade } = require('../../utils/grade.js');
 
 Page({
   data: {
@@ -228,11 +229,12 @@ Page({
 
     try {
       const fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
+      const gradeStr = normalizeGrade(grade + (term ? term : ''));
       const ids = [];
       for (const r of this.data.rects) {
         const rsp = await C.call('addWrong', {
           bookId: this.data.bookId || 'all',
-          subject, grade: grade + (term ? term : ''),
+          subject, grade: gradeStr,
           imageFileID: fileID,
           title: this.data.labelText || '',
           source: '框选'
@@ -250,7 +252,7 @@ Page({
       this.data.rects.forEach((r, i) => {
         list.unshift({
           id: 'w' + Date.now() + '-' + i,
-          subject, grade,
+          subject, grade: normalizeGrade(grade + (term ? term : '')),
           tempPath: this.data.imgSrc,
           title: this.data.labelText,
           createdAt: new Date().toLocaleString()
