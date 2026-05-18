@@ -258,7 +258,7 @@ Page({
           createdAt: new Date().toLocaleString()
         });
       });
-      wx.setStorageSync('wrongList', list);
+      wx.setStorageSync('wrongList', list.slice(0, 500));  // 限 500 防爆缓存
       wx.redirectTo({ url: '/pages/success/success?count=' + this.data.rects.length });
     }
   },

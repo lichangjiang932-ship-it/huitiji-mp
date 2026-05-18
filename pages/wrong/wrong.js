@@ -45,8 +45,10 @@ Page({
     const sub = this.data.activeSubject;
     let list = [];
     try {
-      const r = await C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc').limit(200).get();
-      list = r.data;
+      list = await C.getAll(
+        C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc'),
+        500
+      );
     } catch (e) {
       list = (wx.getStorageSync('wrongList') || []).filter(x => x.subject === sub);
     }

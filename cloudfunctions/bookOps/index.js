@@ -39,9 +39,15 @@ exports.main = async (event) => {
       if (d.data._openid !== openid) return { ok: false, msg: '无权限' };
     } catch (e) { return { ok: false, msg: '本子不存在' }; }
     // 软处理: 把本里的错题 bookId 清空 (归入虚拟全科本)
-    await db.collection('wrongs')
-      .where({ bookId: id, _openid: openid })
-      .update({ data: { bookId: '' } });
+    // 云端 where update 单次上限 1000 文档, 大本子需要循环直到 updated=0
+    let guard = 0;
+    while (guard++ < 100) {
+      const r = await db.collection('wrongs')
+        .where({ bookId: id, _openid: openid })
+        .update({ data: { bookId: '' } });
+      const updated = (r && r.stats && r.stats.updated) || 0;
+      if (updated === 0) break;
+    }
     await db.collection('books').doc(id).remove();
     return { ok: true };
   }

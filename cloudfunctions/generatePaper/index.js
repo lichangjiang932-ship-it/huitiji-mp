@@ -101,18 +101,23 @@ exports.main = async (event) => {
   if (paper._openid && paper._openid !== openid) return { ok: false, msg: '无权限' };
 
   // 2. 拉错题（带 imageUrl 转换：把 imageFileID 换成 temp URL 给 HTML 用）
+  //    _.in 数组单次上限 100, getTempFileURL 单次上限 50, 都要分批
   const wrongIds = paper.wrongIds || [];
   let wrongs = [];
   if (wrongIds.length) {
-    const r = await db.collection('wrongs').where({ _id: _.in(wrongIds) }).get();
-    wrongs = r.data || [];
-    const fids = wrongs.map(w => w.imageFileID).filter(Boolean);
-    if (fids.length) {
-      const urlRsp = await cloud.getTempFileURL({ fileList: fids });
-      const urlMap = {};
-      (urlRsp.fileList || []).forEach(x => { urlMap[x.fileID] = x.tempFileURL; });
-      wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? urlMap[w.imageFileID] : '' }));
+    for (let i = 0; i < wrongIds.length; i += 100) {
+      const slice = wrongIds.slice(i, i + 100);
+      const r = await db.collection('wrongs').where({ _id: _.in(slice) }).get();
+      wrongs.push(...(r.data || []));
     }
+    const fids = wrongs.map(w => w.imageFileID).filter(Boolean);
+    const urlMap = {};
+    for (let i = 0; i < fids.length; i += 50) {
+      const slice = fids.slice(i, i + 50);
+      const urlRsp = await cloud.getTempFileURL({ fileList: slice });
+      (urlRsp.fileList || []).forEach(x => { urlMap[x.fileID] = x.tempFileURL; });
+    }
+    wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? (urlMap[w.imageFileID] || '') : '' }));
     // 保持与 wrongIds 顺序一致
     const idx = new Map(wrongIds.map((id, i) => [id, i]));
     wrongs.sort((a, b) => (idx.get(a._id) ?? 999) - (idx.get(b._id) ?? 999));

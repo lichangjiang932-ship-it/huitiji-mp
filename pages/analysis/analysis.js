@@ -53,9 +53,8 @@ Page({
     accuracyData: [],
     totalWrong: 0,
 
-    // 缓存原始数据用于切科目重算
-    _wrongs: [],
-    _papers: []
+    // 缓存原始数据用于切科目重算 (不走 setData, 避免序列化开销)
+    // _wrongs / _papers 直接挂在 this
   },
 
   onLoad() {
@@ -66,6 +65,10 @@ Page({
     const sunday = addDays(monday, 6);
     this.setRange(monday, sunday);
     this.fetchAndCompute();
+  },
+  onShow() {
+    // 返回本页时刷新（不重置日期范围选择）
+    if (this.data.startDate) this.fetchAndCompute();
   },
 
   setRange(start, end) {
@@ -89,23 +92,25 @@ Page({
     await C.ready();
     let wrongs = [], papers = [];
     try {
-      const wr = await C.db().collection('wrongs').limit(500).get();
-      wrongs = wr.data;
+      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt','desc'), 1000);
     } catch (e) {
       wrongs = wx.getStorageSync('wrongList') || [];
     }
     try {
-      const pr = await C.db().collection('papers').orderBy('createdAt','desc').limit(100).get();
-      papers = pr.data;
+      papers = await C.getAll(C.db().collection('papers').orderBy('createdAt','desc'), 200);
     } catch (e) {
       papers = wx.getStorageSync('paperList') || [];
     }
-    this.setData({ _wrongs: wrongs, _papers: papers, totalWrong: wrongs.length });
+    this._wrongs = wrongs;
+    this._papers = papers;
+    this.setData({ totalWrong: wrongs.length });
     this.recompute();
   },
 
   recompute() {
-    const { _wrongs: wrongs, _papers: papers, dates, composeSubject, accuracySubject, activeSubject } = this.data;
+    const wrongs = this._wrongs || [];
+    const papers = this._papers || [];
+    const { dates, composeSubject, accuracySubject, activeSubject } = this.data;
     const start = parseISO(this.data.startDate);
     const end = addDays(parseISO(this.data.endDate), 1);  // 含 endDate
 

@@ -41,4 +41,20 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   }
 }
 
-module.exports = { ready, db, _, call, uploadImage };
+module.exports = { ready, db, _, call, uploadImage, getAll };
+
+// 分页拉全表 (小程序端 db 单次 .get() 上限 20)
+// query: db().collection('x').where(...).orderBy(...)
+// 使用: await getAll(C.db().collection('wrongs').where({subject}).orderBy('createdAt','desc'), 500)
+async function getAll(query, maxTotal = 500, pageSize = 20) {
+  const all = [];
+  let skip = 0;
+  while (all.length < maxTotal) {
+    const r = await query.skip(skip).limit(pageSize).get();
+    const batch = r.data || [];
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+    skip += pageSize;
+  }
+  return all.slice(0, maxTotal);
+}

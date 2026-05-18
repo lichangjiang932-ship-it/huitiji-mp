@@ -32,11 +32,14 @@ Page({
     let wrongCount = 0;
     try {
       // 优先按 sort 升序, 同 sort 按 createdAt 降序
-      const [bRes, cnt] = await Promise.all([
-        C.db().collection('books').orderBy('sort','asc').orderBy('createdAt','desc').get(),
+      const [bData, cnt] = await Promise.all([
+        C.getAll(
+          C.db().collection('books').orderBy('sort','asc').orderBy('createdAt','desc'),
+          200
+        ),
         C.db().collection('wrongs').count()
       ]);
-      books = bRes.data || [];
+      books = bData || [];
       wrongCount = cnt.total || 0;
     } catch (e) {
       books = wx.getStorageSync('books') || [];
