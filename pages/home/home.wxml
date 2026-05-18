@@ -2,7 +2,10 @@
   <!-- 顶部 -->
   <view class="top">
     <view class="brand" bindtap="openDrawer">布抄 ▾</view>
-    <view class="vip-btn" bindtap="goVip">👑 会员中心 ›</view>
+    <view class="top-right">
+      <view class="top-search" bindtap="goSearch">🔍</view>
+      <view class="vip-btn" bindtap="goVip">👑 会员中心 ›</view>
+    </view>
   </view>
 
   <!-- 三张彩色功能卡 -->

@@ -60,6 +60,7 @@ Page({
   goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
   goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
   goErase() { wx.navigateTo({ url: '/pages/erase/erase' }); },
+  goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); }
 });
