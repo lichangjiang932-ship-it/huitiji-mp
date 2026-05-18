@@ -48,7 +48,8 @@
       <view wx:for="{{results}}" wx:key="_id" class="item"
             data-id="{{item._id||item.id}}" bindtap="openItem">
         <view class="i-title">{{item.title || '错题'}}</view>
-        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+        <rich-text wx:if="{{item.snippet}}" class="i-snippet" nodes="{{item.snippet}}"/>
+        <view class="muted">{{item.subject}} · 练习 {{item.practiced||0}} 次</view>
       </view>
     </view>
   </block>

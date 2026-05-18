@@ -1,16 +1,36 @@
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     tabs: ['全部', '系统', '互动'],
     activeTab: 0,
     list: []
   },
-  onShow() {
-    // 真实数据从云读，这里先用 mock
-    const stored = wx.getStorageSync('messages') || this.defaultMessages();
-    if (!wx.getStorageSync('messages')) {
-      wx.setStorageSync('messages', stored);
+  async onShow() {
+    // 先从云读, 失败回本地
+    let list = [];
+    try {
+      await C.ready();
+      const r = await C.db().collection('messages').orderBy('createdAt', 'desc').limit(50).get();
+      list = r.data.map(x => ({
+        id: x._id, type: x.type || '系统', title: x.title,
+        body: x.body, at: this.fmt(x.createdAt), read: !!x.read
+      }));
+    } catch (e) { /* fallback */ }
+    if (!list.length) {
+      list = wx.getStorageSync('messages') || this.defaultMessages();
+      if (!wx.getStorageSync('messages')) wx.setStorageSync('messages', list);
     }
-    this.setData({ list: stored });
+    this.setData({ list });
+  },
+  fmt(d) {
+    if (!d) return '';
+    const t = new Date(d).getTime();
+    const diff = Date.now() - t;
+    if (diff < 60000) return '刚刚';
+    if (diff < 3600000) return Math.floor(diff/60000) + ' 分钟前';
+    if (diff < 86400000) return Math.floor(diff/3600000) + ' 小时前';
+    return Math.floor(diff/86400000) + ' 天前';
   },
   defaultMessages() {
     return [
@@ -21,22 +41,25 @@ Page({
   },
   back() { wx.navigateBack(); },
   switchTab(e) { this.setData({ activeTab: parseInt(e.currentTarget.dataset.i) }); },
-  read(e) {
+  async read(e) {
     const id = e.currentTarget.dataset.id;
     const list = this.data.list.map(x => x.id === id ? { ...x, read: true } : x);
     this.setData({ list });
     wx.setStorageSync('messages', list);
+    try { await C.call('markRead', { id }); } catch (e) {}
   },
-  markAllRead() {
+  async markAllRead() {
     const list = this.data.list.map(x => ({ ...x, read: true }));
     this.setData({ list });
     wx.setStorageSync('messages', list);
+    try { await C.call('markRead', { all: true }); } catch (e) {}
     wx.showToast({ title: '已全部标记已读' });
   },
   clearAll() {
     wx.showModal({
       title: '清空消息',
       content: '确定清空所有消息吗？',
+      confirmColor: '#e3504e',
       success: r => {
         if (!r.confirm) return;
         wx.setStorageSync('messages', []);

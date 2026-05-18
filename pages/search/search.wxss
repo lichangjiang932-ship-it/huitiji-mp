@@ -30,3 +30,14 @@
 .list { padding: 0 24rpx 24rpx; }
 .item { background: #fff; padding: 24rpx; border-radius: 16rpx; margin-bottom: 12rpx; }
 .i-title { font-size: 28rpx; font-weight: 500; margin-bottom: 6rpx; }
+
+.i-snippet {
+  font-size: 26rpx; color: #5a606b;
+  margin: 8rpx 0;
+  line-height: 1.5;
+}
+.i-snippet mark {
+  background: #fff2cc; color: #e3504e;
+  padding: 0 4rpx; border-radius: 4rpx;
+  font-weight: 600;
+}

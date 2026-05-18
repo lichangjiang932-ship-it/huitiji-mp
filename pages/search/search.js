@@ -25,7 +25,6 @@ Page({
   async doSearch() {
     const k = (this.data.keyword || '').trim();
     if (!k) return;
-    // 加入历史
     const h = [k, ...this.data.history.filter(x => x !== k)].slice(0, 10);
     this.setData({ history: h, searching: true, loaded: false });
     wx.setStorageSync('searchHistory', h);
@@ -33,15 +32,18 @@ Page({
     await C.ready();
     let results = [];
     try {
-      // 简单 title contains 匹配（云开发 db.RegExp）
-      const _ = wx.cloud.database().command;
-      const reg = wx.cloud.database().RegExp({ regexp: k, options: 'i' });
-      const r = await C.db().collection('wrongs').where({ title: reg }).limit(50).get();
-      results = r.data;
+      const r = await C.call('searchWrongs', { q: k, page: 1, size: 30 });
+      results = (r && r.list) || [];
     } catch (e) {
+      // 本地兑底
+      const reg = new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       results = (wx.getStorageSync('wrongList') || []).filter(x =>
-        (x.title || '').includes(k) || (x.subject || '').includes(k)
-      );
+        reg.test(x.title || '') || reg.test(x.subject || '') || reg.test(x.ocrText || '')
+      ).map(x => ({
+        _id: x._id || x.id, subject: x.subject, grade: x.grade,
+        title: x.title, snippet: x.title || x.subject || '',
+        imageFileID: x.imageFileID, practiced: x.practiced || 0
+      }));
     }
     this.setData({ results, searching: false, loaded: true });
   },

@@ -25,6 +25,10 @@ Page({
 
     // 拉真数据
     await C.ready();
+    // 优先云函数聚合
+    let agg = null;
+    try { agg = await C.call('statsAggregate', { range: '7d' }); } catch (e) {}
+
     let wrongs = [];
     let papers = [];
     try {
@@ -40,7 +44,17 @@ Page({
       papers = wx.getStorageSync('paperList') || [];
     }
 
-    // 掌握情况：按 mastery 字段分档，没字段默认 "完全不懂"
+    let masteryData, composeData, accuracyData, totalWrong;
+
+    if (agg && agg.ok) {
+      // 云端聚合结果
+      masteryData = Object.entries(agg.mastery).map(([label, val]) => ({ label, val }));
+      composeData = Object.entries(agg.compose).reverse().map(([label, val]) => ({ label, val }));
+      // accuracy 只给了综合值, 表格里画一个全柱
+      accuracyData = [{ label: '近 7 天', val: agg.accuracy }];
+      totalWrong = agg.stats.wrong;
+    } else {
+      // 本地兑底聚合 (原逻辑)
     const masteryCnt = { '完全不懂': 0, '略懂': 0, '基本掌握': 0, '完全掌握': 0 };
     wrongs.forEach(w => {
       const p = w.practiced || 0;
@@ -52,31 +66,37 @@ Page({
       else bucket = '完全掌握';
       masteryCnt[bucket]++;
     });
-    const masteryData = Object.entries(masteryCnt).map(([label, val]) => ({ label, val }));
+    const masteryData2 = Object.entries(masteryCnt).map(([label, val]) => ({ label, val }));
 
     // 组卷次数：近 7 天 papers 分布
-    const composeData = dates.map(d => ({ ...d }));
+    const composeData2 = dates.map(d => ({ ...d }));
     papers.forEach(p => {
       if (!p.createdAt) return;
       const t = new Date(p.createdAt).toDateString();
-      const idx = composeData.findIndex(d => d.key === t);
-      if (idx >= 0) composeData[idx].val++;
+      const idx = composeData2.findIndex(d => d.key === t);
+      if (idx >= 0) composeData2[idx].val++;
     });
 
     // 练习正确率：按日该天 正确/总数 (没数据 → 均为 0)
-    const accuracyData = dates.map(d => ({ ...d }));
+    const accuracyData2 = dates.map(d => ({ ...d }));
     wrongs.forEach(w => {
       if (!w.lastPracticeAt) return;
       const t = new Date(w.lastPracticeAt).toDateString();
-      const idx = accuracyData.findIndex(d => d.key === t);
+      const idx = accuracyData2.findIndex(d => d.key === t);
       if (idx >= 0) {
-        accuracyData[idx].__total = (accuracyData[idx].__total || 0) + 1;
-        if (w.lastCorrect) accuracyData[idx].__right = (accuracyData[idx].__right || 0) + 1;
+        accuracyData2[idx].__total = (accuracyData2[idx].__total || 0) + 1;
+        if (w.lastCorrect) accuracyData2[idx].__right = (accuracyData2[idx].__right || 0) + 1;
       }
     });
-    accuracyData.forEach(d => {
+    accuracyData2.forEach(d => {
       d.val = d.__total ? Math.round((d.__right || 0) / d.__total * 100) : 0;
     });
+
+      masteryData = masteryData2;
+      composeData = composeData2;
+      accuracyData = accuracyData2;
+      totalWrong = wrongs.length;
+    }
 
     this.setData({ masteryData, composeData, accuracyData, totalWrong: wrongs.length });
     setTimeout(() => {
