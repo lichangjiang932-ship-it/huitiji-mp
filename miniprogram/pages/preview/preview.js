@@ -122,6 +122,9 @@ Page({
   },
 
   // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
+  setPrintOn()  { if (!this.data.printMode) this.togglePrint(); },
+  setPrintOff() { if (this.data.printMode)  this.togglePrint(); },
+
   // 「打印版」= 去手迹 (优先后端真擦除, 失败回退本地灰度增强)
   async togglePrint() {
     if (this.data.printMode) {
@@ -330,7 +333,8 @@ Page({
       wx.showToast({ title: '请先框选错题', icon: 'none' });
       return;
     }
-    this.setData({ showLabelInput: true });
+    // 贴视频: 不弹标签弹窗, 直接开 subject-picker
+    this.setData({ showPicker: true });
   },
 
   onLabel(e) { this.setData({ labelText: e.detail.value }); },
