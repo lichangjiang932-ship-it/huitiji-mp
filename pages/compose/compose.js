@@ -40,8 +40,21 @@ Page({
     const opts = ['全部科目','语文','数学','英语','物理','化学','生物'];
     wx.showActionSheet({ itemList: opts, success: r => this.setData({ subject: opts[r.tapIndex] }) });
   },
-  next() {
+  async next() {
     if (!this.data.count) { wx.showToast({ title: '请先选择错题', icon: 'none' }); return; }
-    wx.navigateTo({ url: '/pages/print/print?count=' + this.data.count });
+    const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
+    wx.showLoading({ title: '生成中...' });
+    let paperId = '';
+    try {
+      const r = await C.call('composeAndSave', { wrongIds: ids, settings: { cols: 2, size: 'A4', withAnswer: false } });
+      paperId = r && r.paperId;
+    } catch (e) {
+      const list = wx.getStorageSync('paperList') || [];
+      paperId = 'p' + Date.now();
+      list.unshift({ _id: paperId, wrongIds: ids, count: ids.length, createdAt: new Date().toISOString() });
+      wx.setStorageSync('paperList', list);
+    }
+    wx.hideLoading();
+    wx.navigateTo({ url: '/pages/print/print?count=' + this.data.count + '&paperId=' + paperId });
   }
 });

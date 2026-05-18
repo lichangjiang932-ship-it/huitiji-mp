@@ -6,7 +6,8 @@ Page({
     id: '',
     item: null,
     showAnswer: false,
-    practiced: 0
+    practiced: 0,
+    analyzing: false
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -27,6 +28,46 @@ Page({
   },
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+  async aiAnalyze() {
+    if (this.data.analyzing) return;
+    const item = this.data.item;
+    if (!item || !item.imageFileID) {
+      wx.showToast({ title: '需要错题图片', icon: 'none' });
+      return;
+    }
+    this.setData({ analyzing: true });
+    wx.showLoading({ title: 'AI 讲题中...' });
+    try {
+      const r = await C.call('aiAnalyzeWrong', {
+        fileID: item.imageFileID,
+        ocrText: item.ocrText || '',
+        hint: item.title || ''
+      });
+      wx.hideLoading();
+      if (!r || !r.ok) {
+        wx.showToast({ title: (r && r.msg) || 'AI 解析失败', icon: 'none' });
+        this.setData({ analyzing: false });
+        return;
+      }
+      const patch = {
+        aiAnswer: r.answer, aiExplain: r.explain,
+        aiSteps: r.steps, knowledge: r.knowledge
+      };
+      try {
+        await C.call('updateWrong', { id: this.data.id, patch: { aiHint: r.explain, tags: r.knowledge } });
+      } catch (e) {}
+      this.setData({
+        item: { ...item, ...patch },
+        showAnswer: true,
+        analyzing: false
+      });
+      wx.showToast({ title: '解析完成' });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: 'AI 调用失败', icon: 'none' });
+      this.setData({ analyzing: false });
+    }
+  },
   async practice() {
     const next = this.data.practiced + 1;
     this.setData({ practiced: next });

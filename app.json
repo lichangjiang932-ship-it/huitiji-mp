@@ -23,7 +23,6 @@
     "pages/compose/compose",
     "pages/print/print",
     "pages/erase/erase",
-    "pages/mini/mini",
     "pages/hint/hint",
     "pages/faq/faq",
     "pages/tutorial/tutorial",

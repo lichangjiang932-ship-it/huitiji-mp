@@ -34,13 +34,33 @@
         <text>{{showAnswer ? '隐藏答案' : '查看答案'}}</text>
         <text class="arrow {{showAnswer?'on':''}}">›</text>
       </view>
-      <view wx:if="{{showAnswer}}" class="ac-body muted">答案区域 - 待接入识别后从图片中提取</view>
+      <view wx:if="{{showAnswer}}" class="ac-body">
+        <block wx:if="{{item.aiAnswer}}">
+          <view class="ans-line"><text class="k">答案:</text> {{item.aiAnswer}}</view>
+          <view wx:if="{{item.aiExplain}}" class="ans-line"><text class="k">思路:</text> {{item.aiExplain}}</view>
+          <view wx:if="{{item.aiSteps && item.aiSteps.length}}" class="ans-line">
+            <text class="k">步骤:</text>
+            <view wx:for="{{item.aiSteps}}" wx:key="*this" class="step">{{index+1}}. {{item}}</view>
+          </view>
+          <view wx:if="{{item.knowledge && item.knowledge.length}}" class="ans-line">
+            <text class="k">知识点:</text>
+            <text wx:for="{{item.knowledge}}" wx:key="*this" class="chip">{{item}}</text>
+          </view>
+        </block>
+        <view wx:else class="muted">还未解析, 点下方 "AI 讲题" 让智能助手帮你解题</view>
+      </view>
+    </view>
+
+    <view wx:if="{{item.ocrText}}" class="ocr-card">
+      <view class="ac-head"><text>OCR 文本</text></view>
+      <view class="ocr-body">{{item.ocrText}}</view>
     </view>
   </view>
 
   <view wx:else class="loading muted">加载中...</view>
 
   <view class="bar">
+    <view class="btn-ai" bindtap="aiAnalyze">{{analyzing ? 'AI 解析中...' : 'AI 讲题'}}</view>
     <view class="btn-primary practice" bindtap="practice">我又练了一遍</view>
   </view>
 </view>

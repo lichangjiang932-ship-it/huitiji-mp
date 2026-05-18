@@ -28,5 +28,33 @@
 .ac-body { margin-top: 16rpx; font-size: 26rpx; line-height: 1.7; padding: 24rpx; background: #f4f6f8; border-radius: 12rpx; }
 
 .loading { text-align: center; padding: 200rpx 0; }
-.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
 .practice { width: 100%; height: 92rpx; line-height: 92rpx; }
+
+.btn-ai {
+  flex: 0 0 auto;
+  padding: 0 32rpx;
+  height: 88rpx; line-height: 88rpx;
+  background: linear-gradient(135deg, #5ba8f5, #6f7ff5);
+  color: #fff; border-radius: 44rpx;
+  font-size: 28rpx; font-weight: 600;
+  margin-right: 16rpx;
+}
+.ans-line { margin-bottom: 12rpx; line-height: 1.6; font-size: 28rpx; color: #1f2328; }
+.ans-line .k { color: #3ec28f; font-weight: 600; margin-right: 8rpx; }
+.ans-line .step { padding-left: 16rpx; color: #5a606b; font-size: 26rpx; }
+.ans-line .chip {
+  display: inline-block; margin: 4rpx 8rpx 4rpx 0;
+  padding: 4rpx 16rpx; background: #eef4ff; color: #5ba8f5;
+  border-radius: 20rpx; font-size: 24rpx;
+}
+.ocr-card {
+  background: #fff; border-radius: 16rpx;
+  padding: 24rpx; margin-top: 16rpx;
+  border-left: 6rpx solid #e2a04a;
+}
+.ocr-body {
+  font-size: 26rpx; color: #5a606b;
+  line-height: 1.6; white-space: pre-wrap;
+  margin-top: 12rpx;
+}

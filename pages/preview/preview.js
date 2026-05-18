@@ -228,16 +228,20 @@ Page({
 
     try {
       const fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
+      const ids = [];
       for (const r of this.data.rects) {
-        await C.call('addWrong', {
+        const rsp = await C.call('addWrong', {
           bookId: this.data.bookId || 'all',
           subject, grade: grade + (term ? term : ''),
           imageFileID: fileID,
           title: this.data.labelText || '',
           source: '框选'
         });
+        if (rsp && rsp.id) ids.push(rsp.id);
       }
       wx.hideLoading();
+      // 后台异步 OCR (不阻塞跳转): 识别后回写 ocrText, 快速化后续搜索
+      this.bgOcr(fileID, ids);
       wx.redirectTo({ url: '/pages/success/success?count=' + this.data.rects.length });
     } catch (err) {
       wx.hideLoading();
@@ -255,5 +259,17 @@ Page({
       wx.setStorageSync('wrongList', list);
       wx.redirectTo({ url: '/pages/success/success?count=' + this.data.rects.length });
     }
+  },
+
+  async bgOcr(fileID, ids) {
+    if (!fileID || !ids.length) return;
+    try {
+      const r = await C.call('ocrImage', { fileID });
+      if (!r || !r.ok || !r.text) return;
+      // 所有本次新增错题共享这一张图的 OCR 结果
+      for (const id of ids) {
+        try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (e) {}
+      }
+    } catch (e) { /* OCR 失败不影响正常使用 */ }
   }
 });

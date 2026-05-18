@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.log
 miniprogram_npm/
+cloudfunctions/*/.env
+cloudfunctions/*/node_modules/
