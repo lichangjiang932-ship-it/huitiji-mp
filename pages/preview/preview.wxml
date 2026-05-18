@@ -49,7 +49,19 @@
     <!-- 未框选提示 -->
     <view wx:if="{{mode === 'select' && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
     <view wx:if="{{mode === 'select' && rects.length === 0 && !showHintToast}}" class="empty-illu">🐰</view>
-    <view class="page-no">1/1</view>
+    <view class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
+  </view>
+
+  <!-- 跨页: 页面切换条 -->
+  <view wx:if="{{isMulti}}" class="page-switcher">
+    <scroll-view scroll-x class="ps-scroll">
+      <view wx:for="{{multiPages}}" wx:key="*this"
+            class="ps-thumb {{currentPageIdx===index?'on':''}}"
+            data-i="{{index}}" bindtap="switchPage">
+        <image src="{{item}}" mode="aspectFill" class="ps-img"/>
+        <view class="ps-num">{{index + 1}}</view>
+      </view>
+    </scroll-view>
   </view>
 
   <!-- 工具栏 -->

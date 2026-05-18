@@ -20,11 +20,27 @@ Page({
     showLabelInput: false,
     labelText: '',
     showPicker: false,
-    bookId: ''
+    bookId: '',
+    multiPages: [],
+    currentPageIdx: 0,
+    isMulti: false,
+    multiPageRects: {}
   },
 
   onLoad(q) {
-    if (q && q.src) {
+    const app = getApp();
+    if (q && q.multi && app.globalData.multiPagesTemp) {
+      // 跨页模式
+      const pages = app.globalData.multiPagesTemp;
+      app.globalData.multiPagesTemp = null;
+      this.setData({
+        multiPages: pages,
+        imgSrc: pages[0],
+        originalSrc: pages[0],
+        currentPageIdx: 0,
+        isMulti: true
+      });
+    } else if (q && q.src) {
       const s = decodeURIComponent(q.src);
       this.setData({ imgSrc: s, originalSrc: s });
     }
@@ -33,6 +49,21 @@ Page({
     const cw = sys.windowWidth;
     this.setData({ canvasW: cw, canvasH: Math.round(cw * 4 / 3) });
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
+  },
+
+  switchPage(e) {
+    const i = e.currentTarget.dataset.i;
+    if (i === this.data.currentPageIdx) return;
+    // 保存当前页的 rects
+    const cache = this.data.multiPageRects || {};
+    cache[this.data.currentPageIdx] = this.data.rects;
+    this.setData({
+      currentPageIdx: i,
+      imgSrc: this.data.multiPages[i],
+      originalSrc: this.data.multiPages[i],
+      rects: cache[i] || [],
+      multiPageRects: cache
+    });
   },
 
   back() { wx.navigateBack(); },

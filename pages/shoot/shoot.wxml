@@ -12,7 +12,7 @@
   <view class="tip">{{tip}}</view>
 
   <view class="viewfinder">
-    <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="off" binderror="camError"></camera>
+    <camera wx:if="{{cameraAuthed}}" class="cam {{pageMode==='跨页拍摄'?'wide':''}}" device-position="back" flash="{{quality==='演示'?'off':'auto'}}" frame-size="{{quality==='高清'?'large':'medium'}}" binderror="camError"></camera>
     <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
     <view class="corner tl"></view>
     <view class="corner tr"></view>
