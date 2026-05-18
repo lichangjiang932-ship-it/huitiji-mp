@@ -123,3 +123,11 @@
 .p-body { flex: 1; }
 .p-title { font-size: 28rpx; font-weight: 500; margin-bottom: 6rpx; }
 .paper-item .arrow { color: #b6bcc6; font-size: 32rpx; }
+
+.top-right { display: flex; align-items: center; gap: 16rpx; }
+.top-search {
+  width: 60rpx; height: 60rpx; border-radius: 50%;
+  background: rgba(255,255,255,0.6);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28rpx;
+}

@@ -1,0 +1,55 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="search-box">
+      <view class="si">🔍</view>
+      <input class="si-ipt" value="{{keyword}}" bindinput="onInput"
+             confirm-type="search" bindconfirm="doSearch"
+             placeholder="搜索错题、试卷、知识点" focus="{{true}}"/>
+      <view wx:if="{{keyword}}" class="si-clear" bindtap="clear">×</view>
+    </view>
+    <view class="go" bindtap="doSearch">搜索</view>
+  </view>
+
+  <block wx:if="{{!loaded}}">
+    <view wx:if="{{history.length}}" class="section">
+      <view class="s-head">
+        <text>搜索历史</text>
+        <text class="link" bindtap="clearHistory">清空</text>
+      </view>
+      <view class="tags">
+        <view wx:for="{{history}}" wx:key="*this" class="tag"
+              data-k="{{item}}" bindtap="pickHistory">{{item}}</view>
+      </view>
+    </view>
+    <view class="section">
+      <view class="s-head"><text>热门搜索</text></view>
+      <view class="tags">
+        <view wx:for="{{hot}}" wx:key="*this" class="tag hot"
+              data-k="{{item}}" bindtap="pickHistory">{{item}}</view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{searching}}">
+    <view class="empty muted">搜索中...</view>
+  </block>
+
+  <block wx:elif="{{results.length === 0}}">
+    <view class="empty">
+      <view class="illu">🐰</view>
+      <view class="muted">没找到「{{keyword}}」相关内容</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="hit-cnt muted">找到 {{results.length}} 条结果</view>
+    <view class="list">
+      <view wx:for="{{results}}" wx:key="_id" class="item"
+            data-id="{{item._id||item.id}}" bindtap="openItem">
+        <view class="i-title">{{item.title || '错题'}}</view>
+        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+      </view>
+    </view>
+  </block>
+</view>
