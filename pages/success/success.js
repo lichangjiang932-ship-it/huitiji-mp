@@ -1,8 +1,32 @@
+// success.js - 收录成功页 (\u4eff\u7ade\u54c1\u201c\u8bd5\u5377\u8be6\u60c5\u5f15\u5bfc\u5f0f\u201d)
+// \u8def\u7531\u53c2\u6570: count / bookId / subject / grade
 Page({
-  data: { count: 1 },
-  onLoad(q) { if (q && q.count) this.setData({ count: parseInt(q.count) || 1 }); },
-  goHome() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
+  data: {
+    count: 1,
+    bookId: 'all',
+    subject: '',
+    grade: '',
+    bookName: '\u9519\u9898\u672c'
+  },
+  onLoad(q) {
+    const count = parseInt((q && q.count)) || 1;
+    const bookId = (q && q.bookId) ? decodeURIComponent(q.bookId) : 'all';
+    const subject = (q && q.subject) ? decodeURIComponent(q.subject) : '';
+    const grade = (q && q.grade) ? decodeURIComponent(q.grade) : '';
+    // \u62fc\u4e2a\u4eff\u7ade\u54c1\u7684\u201c\u9886\u57df\u5e74\u7ea7\u9519\u9898\u8bd5\u5377\u201d\u6807\u9898
+    const bookName = (subject || '') + (grade || '') + '\u9519\u9898\u8bd5\u5377';
+    this.setData({ count, bookId, subject, grade, bookName });
+  },
+  // \u8fdb\u8be5\u9519\u9898\u672c\u8be6\u60c5
+  goBook() {
+    const { bookId, bookName, subject } = this.data;
+    const cover = bookId === 'all' ? 'beige' : 'green';
+    wx.redirectTo({
+      url: `/pages/book/book?id=${encodeURIComponent(bookId)}&name=${encodeURIComponent(bookName)}&cover=${cover}&subject=${encodeURIComponent(subject)}`
+    });
+  },
   goPrint() { wx.redirectTo({ url: '/pages/print/print?count=' + this.data.count }); },
   goShoot() { wx.redirectTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
+  goHome() { wx.switchTab({ url: '/pages/wrong/wrong' }); },
   back() { wx.navigateBack(); }
 });

@@ -26,7 +26,9 @@ Page({
     multiPages: [],
     currentPageIdx: 0,
     isMulti: false,
-    multiPageRects: {}
+    multiPageRects: {},
+    printMode: false,
+    printSrc: ''
   },
 
   onLoad(q) {
@@ -118,6 +120,70 @@ Page({
   rotate() {
     const r = (this.data.rotation + 90) % 360;
     this.setData({ rotation: r, rects: [], annotations: [], crop: null });
+  },
+
+  // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
+  // 不需后端, 类“打印机扫描件”观感, 修复拍照偏黄偏暗
+  async togglePrint() {
+    if (this.data.printMode) {
+      this.setData({ printMode: false, imgSrc: this.data.originalSrc });
+      return;
+    }
+    if (this.data.printSrc) {
+      this.setData({ printMode: true, imgSrc: this.data.printSrc });
+      return;
+    }
+    if (!this.data.originalSrc) return;
+    wx.showLoading({ title: '生成打印版...', mask: true });
+    try {
+      const src = await this._renderPrintVersion(this.data.originalSrc);
+      wx.hideLoading();
+      this.setData({ printMode: true, printSrc: src, imgSrc: src });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: '打印版生成失败', icon: 'none' });
+    }
+  },
+
+  _renderPrintVersion(src) {
+    return new Promise((resolve, reject) => {
+      wx.getImageInfo({
+        src,
+        success: (info) => {
+          const W = Math.min(info.width, 1600);
+          const H = Math.round(info.height * W / info.width);
+          try {
+            const canvas = wx.createOffscreenCanvas({ type: '2d', width: W, height: H });
+            const ctx = canvas.getContext('2d');
+            const img = canvas.createImage();
+            img.onload = () => {
+              ctx.drawImage(img, 0, 0, W, H);
+              const imgData = ctx.getImageData(0, 0, W, H);
+              const d = imgData.data;
+              const Cn = 1.5, B = -20;
+              for (let i = 0; i < d.length; i += 4) {
+                const g = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+                let v = (g - 128) * Cn + 128 + B;
+                v = v < 0 ? 0 : v > 255 ? 255 : v;
+                d[i] = d[i+1] = d[i+2] = v;
+              }
+              ctx.putImageData(imgData, 0, 0);
+              wx.canvasToTempFilePath({
+                canvas, x: 0, y: 0, width: W, height: H,
+                destWidth: W, destHeight: H, fileType: 'jpg', quality: 0.9,
+                success: (r) => resolve(r.tempFilePath),
+                fail: reject
+              });
+            };
+            img.onerror = reject;
+            img.src = src;
+          } catch (e) {
+            reject(e);
+          }
+        },
+        fail: reject
+      });
+    });
   },
   reset() {
     this.setData({
@@ -271,20 +337,34 @@ Page({
       const fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
       const gradeStr = normalizeGrade(grade + (term ? term : ''));
       const ids = [];
+      // 直接写 db (原 addWrong 云函数已废弃)
+      const db = C.db();
+      const bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
       for (const r of this.data.rects) {
-        const rsp = await C.call('addWrong', {
-          bookId: this.data.bookId || 'all',
-          subject, grade: gradeStr,
-          imageFileID: fileID,
-          title: this.data.labelText || '',
-          source: '框选'
+        const rsp = await db.collection('wrongs').add({
+          data: {
+            bookId,
+            subject,
+            grade: gradeStr,
+            imageFileID: fileID,
+            title: this.data.labelText || '',
+            source: '框选',
+            practiced: 0,
+            rect: r,
+            createdAt: db.serverDate()
+          }
         });
-        if (rsp && rsp.id) ids.push(rsp.id);
+        if (rsp && rsp._id) ids.push(rsp._id);
+      }
+      // 同步 books.count (最多后台跳个云函数, 不阻塞)
+      if (bookId) {
+        C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
       }
       wx.hideLoading();
-      // 后台异步 OCR (不阻塞跳转): 识别后回写 ocrText, 快速化后续搜索
+      // 后台异步 OCR (不阻塞跳转, 云函数不存在会静默失败)
       this.bgOcr(fileID, ids);
-      wx.redirectTo({ url: '/pages/success/success?count=' + this.data.rects.length });
+      const q = `?count=${this.data.rects.length}&bookId=${encodeURIComponent(bookId || 'all')}&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
+      wx.redirectTo({ url: '/pages/success/success' + q });
     } catch (err) {
       wx.hideLoading();
       // 本地降级
@@ -299,7 +379,8 @@ Page({
         });
       });
       wx.setStorageSync('wrongList', list.slice(0, 500));  // 限 500 防爆缓存
-      wx.redirectTo({ url: '/pages/success/success?count=' + this.data.rects.length });
+      const q = `?count=${this.data.rects.length}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(normalizeGrade(grade + (term ? term : '')))}`;
+      wx.redirectTo({ url: '/pages/success/success' + q });
     }
   },
 

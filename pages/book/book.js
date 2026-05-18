@@ -19,6 +19,11 @@ Page({
     if (q && q.id) this.setData({ bookId: q.id });
     if (q && q.name) this.setData({ bookName: decodeURIComponent(q.name) });
     if (q && q.cover) this.setData({ cover: q.cover });
+    if (q && q.subject) {
+      const s = decodeURIComponent(q.subject);
+      const subs = this.data.subjects;
+      this.setData({ activeSub: subs.includes(s) ? s : subs[0] });
+    }
   },
   async onShow() {
     this.setData({ loading: true });
@@ -28,8 +33,9 @@ Page({
       if (this.data.bookId && this.data.bookId !== 'all') {
         query = query.where({ bookId: this.data.bookId });
       }
-      const r = await query.orderBy('createdAt', 'desc').limit(50).get();
-      this.setData({ list: r.data, loading: false });
+      // 小程序端 db .get() 单次上限 20, 走分页
+      const list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      this.setData({ list, loading: false });
     } catch (e) {
       this.setData({ list: wx.getStorageSync('wrongList') || [], loading: false });
     }

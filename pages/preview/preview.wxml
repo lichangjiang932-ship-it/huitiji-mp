@@ -4,6 +4,7 @@
     <view class="back" bindtap="back">‹</view>
     <view class="title">{{mode === 'crop' ? '裁剪' : (mode === 'annotate' ? '标注' : '框选错题')}}</view>
     <view class="actions">
+      <view class="act {{printMode?'act-on':''}}" bindtap="togglePrint">{{printMode ? '打印版' : '原图'}}</view>
       <view class="act" bindtap="toggleOriginal">{{showOriginal ? '原图' : '去手迹'}}</view>
     </view>
   </view>

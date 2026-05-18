@@ -1,21 +1,35 @@
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
-    <view class="title">框选错题</view>
+    <view class="title">{{bookName}}</view>
     <view class="home" bindtap="goHome"><view class="icon icon-home"/></view>
   </view>
 
+  <!-- 科目年级 \u6807\u7b7e \uff08\u4eff\u7ade\u54c1\uff09 -->
+  <view wx:if="{{subject || grade}}" class="meta-bar">
+    <text class="meta-label">科目年级</text>
+    <text class="meta-val">{{subject}} / {{grade}}</text>
+  </view>
+
+  <!-- \u9519\u9898\u5f55\u5165\u6210\u529f\u6446\u9020 -->
   <view class="hero">
     <view class="illu">
       <view class="bunny"><view class="icon icon-mascot"/></view>
       <view class="check"><view class="icon icon-check"/></view>
     </view>
     <view class="big">收录成功</view>
-    <view class="muted">共 {{count}} 道错题已保存</view>
+    <view class="muted">共 {{count}} 道错题已加入「{{bookName}}」</view>
+  </view>
+
+  <!-- \u5360\u4f4d\u5361 + \u201c\u53bb\u6536\u96c6\u9519\u9898 >\u201d \u5f15\u5bfc\uff08\u4eff\u7ade\u54c1\uff09 -->
+  <view class="ph-card">
+    <view class="ph-num">{{count}}</view>
+    <view class="ph-text">本试卷已收录 {{count}} 道错题</view>
+    <view class="ph-go" bindtap="goShoot">继续收集错题 ›</view>
   </view>
 
   <view class="actions">
     <view class="btn-print" bindtap="goPrint">组卷打印</view>
-    <view class="btn-more" bindtap="goShoot">继续录题 ›</view>
+    <view class="btn-more" bindtap="goBook">查看错题本 ›</view>
   </view>
 </view>
