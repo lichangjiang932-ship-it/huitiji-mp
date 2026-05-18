@@ -1,23 +1,84 @@
+const C = require('../../utils/cloud.js');
+
 Page({
   data: {
     masteryData: [
-      { label: '完全不懂', val: 1 },
+      { label: '完全不懂', val: 0 },
       { label: '略懂',     val: 0 },
       { label: '基本掌握', val: 0 },
       { label: '完全掌握', val: 0 }
     ],
     composeData: [],
-    accuracyData: []
+    accuracyData: [],
+    totalWrong: 0
   },
-  onLoad() {
+  async onLoad() {
+    // 先渲染框架
     const today = new Date();
     const dates = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      dates.push({ label: (d.getMonth()+1) + '/' + d.getDate(), val: 0 });
+      dates.push({ label: (d.getMonth()+1) + '/' + d.getDate(), val: 0, key: d.toDateString() });
     }
-    this.setData({ composeData: dates, accuracyData: dates });
+    this.setData({ composeData: [...dates], accuracyData: [...dates] });
+
+    // 拉真数据
+    await C.ready();
+    let wrongs = [];
+    let papers = [];
+    try {
+      const wr = await C.db().collection('wrongs').limit(200).get();
+      wrongs = wr.data;
+    } catch (e) {
+      wrongs = wx.getStorageSync('wrongList') || [];
+    }
+    try {
+      const pr = await C.db().collection('papers').orderBy('createdAt','desc').limit(50).get();
+      papers = pr.data;
+    } catch (e) {
+      papers = wx.getStorageSync('paperList') || [];
+    }
+
+    // 掌握情况：按 mastery 字段分档，没字段默认 "完全不懂"
+    const masteryCnt = { '完全不懂': 0, '略懂': 0, '基本掌握': 0, '完全掌握': 0 };
+    wrongs.forEach(w => {
+      const p = w.practiced || 0;
+      let bucket;
+      if (w.mastery) bucket = w.mastery;
+      else if (p === 0) bucket = '完全不懂';
+      else if (p === 1) bucket = '略懂';
+      else if (p === 2) bucket = '基本掌握';
+      else bucket = '完全掌握';
+      masteryCnt[bucket]++;
+    });
+    const masteryData = Object.entries(masteryCnt).map(([label, val]) => ({ label, val }));
+
+    // 组卷次数：近 7 天 papers 分布
+    const composeData = dates.map(d => ({ ...d }));
+    papers.forEach(p => {
+      if (!p.createdAt) return;
+      const t = new Date(p.createdAt).toDateString();
+      const idx = composeData.findIndex(d => d.key === t);
+      if (idx >= 0) composeData[idx].val++;
+    });
+
+    // 练习正确率：按日该天 正确/总数 (没数据 → 均为 0)
+    const accuracyData = dates.map(d => ({ ...d }));
+    wrongs.forEach(w => {
+      if (!w.lastPracticeAt) return;
+      const t = new Date(w.lastPracticeAt).toDateString();
+      const idx = accuracyData.findIndex(d => d.key === t);
+      if (idx >= 0) {
+        accuracyData[idx].__total = (accuracyData[idx].__total || 0) + 1;
+        if (w.lastCorrect) accuracyData[idx].__right = (accuracyData[idx].__right || 0) + 1;
+      }
+    });
+    accuracyData.forEach(d => {
+      d.val = d.__total ? Math.round((d.__right || 0) / d.__total * 100) : 0;
+    });
+
+    this.setData({ masteryData, composeData, accuracyData, totalWrong: wrongs.length });
     setTimeout(() => {
       this.drawBar('c-mastery', this.data.masteryData, '#3ec28f');
       this.drawBar('c-compose', this.data.composeData, '#5ba8f5');

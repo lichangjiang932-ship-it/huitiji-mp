@@ -69,3 +69,32 @@
   background: #fff; color: #3ec28f;
   border: 2rpx solid #3ec28f;
 }
+
+.hero .manage {
+  position: absolute; top: 88rpx; right: 32rpx;
+  font-size: 26rpx; color: #fff;
+  padding: 8rpx 24rpx;
+  border: 2rpx solid rgba(255,255,255,0.6);
+  border-radius: 28rpx;
+}
+.item.mng { display: flex; align-items: center; gap: 20rpx; }
+.item.mng .i-text { flex: 1; }
+.item .check {
+  width: 44rpx; height: 44rpx; border-radius: 50%;
+  border: 2rpx solid #cfd4dc;
+  display: flex; align-items: center; justify-content: center;
+  color: transparent; font-size: 26rpx; flex-shrink: 0;
+}
+.item .check.on { background: #3ec28f; border-color: #3ec28f; color: #fff; }
+.bottom-bar .link { font-size: 26rpx; color: #3ec28f; padding: 0 12rpx; }
+.bottom-bar .sel-count { flex: 1; font-size: 26rpx; color: #5a606b; text-align: center; }
+.bottom-bar .sel-count .num { color: #e3504e; font-weight: 700; font-size: 32rpx; }
+.bb-btn.danger { background: #e3504e; color: #fff; border: none; }
+
+.sheet-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 300; display: flex; align-items: flex-end; }
+.sheet { width: 100%; background: #fff; border-radius: 28rpx 28rpx 0 0; padding: 32rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); }
+.sheet-title { font-size: 30rpx; font-weight: 600; margin-bottom: 20rpx; text-align: center; }
+.book-opts { max-height: 60vh; }
+.book-opt { display: flex; align-items: center; padding: 28rpx 0; border-bottom: 2rpx solid #f1f3f5; }
+.bo-name { flex: 1; font-size: 28rpx; }
+.sheet-cancel { margin-top: 24rpx; text-align: center; padding: 24rpx; background: #f4f6f8; border-radius: 16rpx; font-size: 28rpx; }

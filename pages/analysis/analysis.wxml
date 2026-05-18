@@ -6,6 +6,7 @@
 
   <view class="card">
     <view class="card-title">错题掌握情况</view>
+    <view class="sub muted">总错题 {{totalWrong}} 道</view>
     <canvas type="2d" id="c-mastery" class="chart"/>
   </view>
 

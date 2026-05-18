@@ -8,7 +8,12 @@ Page({
     subjects: ['语文','数学','英语','物理','化学','生物'],
     activeSub: '语文',
     list: [],
-    loading: true
+    loading: true,
+    manageMode: false,
+    selected: {},
+    selCount: 0,
+    showMoveSheet: false,
+    booksForMove: []
   },
   onLoad(q) {
     if (q && q.id) this.setData({ bookId: q.id });
@@ -32,8 +37,86 @@ Page({
   back() { wx.navigateBack(); },
   pickSub(e) { this.setData({ activeSub: e.currentTarget.dataset.s }); },
   openItem(e) {
+    if (this.data.manageMode) { this.toggleSel(e); return; }
     const id = e.currentTarget.dataset.id;
     wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+  },
+  enterManage() {
+    this.setData({ manageMode: true, selected: {}, selCount: 0 });
+  },
+  exitManage() {
+    this.setData({ manageMode: false, selected: {}, selCount: 0 });
+  },
+  toggleSel(e) {
+    const id = e.currentTarget.dataset.id;
+    const sel = { ...this.data.selected };
+    sel[id] = !sel[id];
+    const selCount = Object.values(sel).filter(Boolean).length;
+    this.setData({ selected: sel, selCount });
+  },
+  selAll() {
+    const sel = {};
+    this.data.list.forEach(x => sel[x._id || x.id] = true);
+    this.setData({ selected: sel, selCount: this.data.list.length });
+  },
+  clearSel() { this.setData({ selected: {}, selCount: 0 }); },
+  async batchDel() {
+    if (!this.data.selCount) return;
+    const r = await new Promise(res => wx.showModal({
+      title: '删除错题',
+      content: `确定删除选中的 ${this.data.selCount} 道错题？`,
+      confirmColor: '#e3504e',
+      success: res
+    }));
+    if (!r.confirm) return;
+    const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
+    wx.showLoading({ title: '删除中...' });
+    try {
+      for (const id of ids) {
+        await C.db().collection('wrongs').doc(id).remove();
+      }
+    } catch (e) {
+      const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
+      wx.setStorageSync('wrongList', list);
+    }
+    wx.hideLoading();
+    wx.showToast({ title: '已删除' });
+    this.exitManage();
+    this.onShow();
+  },
+  async openMoveSheet() {
+    if (!this.data.selCount) return;
+    let books = [];
+    try {
+      const r = await C.db().collection('books').get();
+      books = r.data;
+    } catch (e) {
+      books = wx.getStorageSync('books') || [];
+    }
+    books = books.filter(b => (b._id || b.id) !== this.data.bookId);
+    if (!books.length) { wx.showToast({ title: '没有其他错题本', icon: 'none' }); return; }
+    this.setData({ booksForMove: books, showMoveSheet: true });
+  },
+  closeMoveSheet() { this.setData({ showMoveSheet: false }); },
+  async moveTo(e) {
+    const targetId = e.currentTarget.dataset.id;
+    const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
+    wx.showLoading({ title: '移动中...' });
+    try {
+      for (const id of ids) {
+        await C.db().collection('wrongs').doc(id).update({ data: { bookId: targetId } });
+      }
+    } catch (e) {
+      const list = (wx.getStorageSync('wrongList') || []).map(x =>
+        ids.includes(x._id || x.id) ? { ...x, bookId: targetId } : x
+      );
+      wx.setStorageSync('wrongList', list);
+    }
+    wx.hideLoading();
+    wx.showToast({ title: '已移动' });
+    this.setData({ showMoveSheet: false });
+    this.exitManage();
+    this.onShow();
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },
   share() { wx.showShareMenu(); wx.showToast({ title: '右上角分享', icon: 'none' }); }
