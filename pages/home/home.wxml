@@ -31,17 +31,27 @@
   <view class="section-title">错题本</view>
   <skeleton wx:if="{{!books.length}}" type="book"/>
   <scroll-view wx:else scroll-x class="books">
-    <view wx:for="{{books}}" wx:key="_id" class="book {{item.cover}}" bindtap="goWrong">
-      <view class="book-cover">
+    <view wx:for="{{books}}" wx:key="_id"
+          class="book"
+          data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}"
+          bindtap="goWrong" bindlongpress="longpressBook">
+      <view class="book-cover {{item.cover||'beige'}}">
+        <view wx:if="{{item.virtual}}" class="book-badge">全科</view>
         <view class="book-en">Buchao</view>
         <view class="book-line"></view>
         <view class="book-name">{{item.name}}</view>
         <view class="book-motto">Good good study</view>
       </view>
+      <view class="book-meta">
+        <view class="book-name-line">{{item.name}}</view>
+        <view class="book-sub muted">{{item.virtual?'全部错题':'错题本'}} · {{item.count||0}} 道</view>
+      </view>
     </view>
-    <view class="book-add" bindtap="goNewBook">
-      <view class="add-plus">+</view>
-      <view class="muted">新建错题本</view>
+    <view class="book book-add" bindtap="goNewBook">
+      <view class="book-cover empty">
+        <view class="add-plus">+</view>
+        <view class="muted">新建错题本</view>
+      </view>
     </view>
   </scroll-view>
 

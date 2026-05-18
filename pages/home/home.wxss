@@ -57,6 +57,7 @@
   width: 220rpx; margin: 0 8rpx;
 }
 .book-cover {
+  position: relative;
   box-sizing: border-box;
   height: 280rpx;
   background: linear-gradient(135deg, #f0e1c1, #e6d2a3);
@@ -66,19 +67,39 @@
   box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.08);
   display: flex; flex-direction: column;
 }
-.book-en { font-size: 32rpx; font-weight: 700; font-style: italic; }
-.book-line { height: 2rpx; background: #8a6f3a; margin: 16rpx 0; opacity: 0.5; }
-.book-name { font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx; }
-.book-motto { font-size: 20rpx; color: #8a6f3a; margin-top: auto; }
-
-.book-add {
-  box-sizing: border-box;
-  height: 280rpx;
-  border: 2rpx dashed #cfd4dc; background: #fff;
-  border-radius: 12rpx;
-  display: inline-flex; flex-direction: column;
+.book-cover.green { background: linear-gradient(135deg, #c5e8d5, #9dd4b6); color: #2d4a3a; }
+.book-cover.pink  { background: linear-gradient(135deg, #f7d4d4, #f0b8b8); color: #6a3a3a; }
+.book-cover.blue  { background: linear-gradient(135deg, #c8dcf0, #a3c0e0); color: #2a4a6a; }
+.book-cover.grid  {
+  background: #fff; color: #5a606b;
+  background-image:
+    linear-gradient(#e1e4ea 1rpx, transparent 1rpx),
+    linear-gradient(90deg, #e1e4ea 1rpx, transparent 1rpx);
+  background-size: 20rpx 20rpx;
+}
+.book-cover.empty {
+  background: #fff; color: #b6bcc6;
+  border: 2rpx dashed #cfd4dc; box-shadow: none;
   align-items: center; justify-content: center;
 }
+.book-badge {
+  position: absolute; top: 12rpx; right: 12rpx;
+  background: #e3504e; color: #fff;
+  font-size: 18rpx; padding: 4rpx 10rpx;
+  border-radius: 8rpx;
+}
+.book-en { font-size: 32rpx; font-weight: 700; font-style: italic; }
+.book-line { height: 2rpx; background: currentColor; margin: 16rpx 0; opacity: 0.4; }
+.book-name { font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-motto { font-size: 20rpx; opacity: 0.6; margin-top: auto; }
+.book-meta { padding: 12rpx 4rpx 0; }
+.book-name-line { font-size: 24rpx; font-weight: 600; color: #1f2328;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-sub { font-size: 20rpx; margin-top: 4rpx;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.book-add .book-cover.empty { height: 280rpx; }
 .add-plus { font-size: 64rpx; color: #b6bcc6; line-height: 1; margin-bottom: 12rpx; }
 
 /* 组卷三步 */

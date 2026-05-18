@@ -28,18 +28,26 @@ Page({
     const unread = msgs.filter(m => !m.read).length;
     this.setData({ user, unreadCount: unread });
     await C.ready();
+    let books = [];
+    let wrongCount = 0;
     try {
+      // 优先按 sort 升序, 同 sort 按 createdAt 降序
       const [bRes, cnt] = await Promise.all([
-        C.db().collection('books').orderBy('createdAt', 'desc').get(),
+        C.db().collection('books').orderBy('sort','asc').orderBy('createdAt','desc').get(),
         C.db().collection('wrongs').count()
       ]);
-      const books = bRes.data.length ? bRes.data : [{ _id: 'all', name: '全科错题本', cover: 'beige' }];
-      this.setData({ books, wrongCount: cnt.total || 0 });
+      books = bRes.data || [];
+      wrongCount = cnt.total || 0;
     } catch (e) {
-      // 集合不存在 / 未开通云开发 → 回退本地
-      const books = wx.getStorageSync('books') || [{ _id: 'all', name: '全科错题本', cover: 'beige' }];
-      this.setData({ books, wrongCount: (wx.getStorageSync('wrongList') || []).length });
+      books = wx.getStorageSync('books') || [];
+      books.sort((a,b) => (a.sort||0) - (b.sort||0));
+      wrongCount = (wx.getStorageSync('wrongList') || []).length;
     }
+    // 给每本算上实际题数 (本地 fallback 用 wrongList)
+    books = await this._withCount(books);
+    // “全科错题本” 永远是第一张 (虚拟本, 代表全部错题)
+    const allBook = { _id: 'all', name: '全科错题本', cover: 'beige', count: wrongCount, virtual: true };
+    this.setData({ books: [allBook, ...books], wrongCount });
     // 拉组卷记录
     try {
       const p = await C.db().collection('papers').orderBy('createdAt','desc').limit(5).get();
@@ -48,6 +56,17 @@ Page({
       const list = (wx.getStorageSync('paperList') || []).slice(0, 5);
       this.setData({ papers: this._decoratePapers(list) });
     }
+  },
+
+  async _withCount(books) {
+    if (!books.length) return books;
+    // 云端版本 book.count 已是同步结果 (bookOps syncCount); 本地版算一下
+    if (books[0]._openid !== undefined) return books;
+    const wrongs = wx.getStorageSync('wrongList') || [];
+    return books.map(b => ({
+      ...b,
+      count: wrongs.filter(w => w.bookId === b._id).length
+    }));
   },
   _decoratePapers(list) {
     return (list || []).map(it => {
@@ -64,7 +83,66 @@ Page({
     const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
   },
-  goWrong() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },
+  goWrong(e) {
+    const id = e && e.currentTarget && e.currentTarget.dataset.id;
+    const name = e && e.currentTarget && e.currentTarget.dataset.name;
+    if (id && id !== 'all') {
+      wx.navigateTo({ url: '/pages/book/book?id=' + id + (name ? '&name=' + encodeURIComponent(name) : '') });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/wrong/wrong' });
+  },
+
+  // 长按 book 卡片: 出菜单
+  longpressBook(e) {
+    const { id, name, virtual } = e.currentTarget.dataset;
+    if (virtual) {
+      wx.showToast({ title: '全科错题本不可编辑', icon: 'none' });
+      return;
+    }
+    if (!id) return;
+    wx.showActionSheet({
+      itemList: ['重命名', '删除错题本'],
+      success: (r) => {
+        if (r.tapIndex === 0) this._renameBook(id, name);
+        else if (r.tapIndex === 1) this._delBook(id, name);
+      }
+    });
+  },
+  _renameBook(id, oldName) {
+    wx.showModal({
+      title: '重命名错题本',
+      editable: true, placeholderText: '输入新名称',
+      content: oldName || '',
+      success: async (r) => {
+        if (!r.confirm || !r.content || !r.content.trim()) return;
+        try {
+          await C.call('bookOps', { op: 'rename', id, name: r.content.trim() });
+          wx.showToast({ title: '已重命名' });
+          this.onShow();
+        } catch (e) {
+          wx.showToast({ title: '保存失败', icon: 'none' });
+        }
+      }
+    });
+  },
+  _delBook(id, name) {
+    wx.showModal({
+      title: '删除错题本',
+      content: `确定删除「${name||'该错题本'}」吗？\n本内错题会迁移到全科错题本, 不会丢失。`,
+      confirmColor: '#e3504e',
+      success: async (r) => {
+        if (!r.confirm) return;
+        try {
+          await C.call('bookOps', { op: 'del', id });
+          wx.showToast({ title: '已删除' });
+          this.onShow();
+        } catch (e) {
+          wx.showToast({ title: '删除失败', icon: 'none' });
+        }
+      }
+    });
+  },
   goVip() {
     const u = wx.getStorageSync('user') || {};
     if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }
