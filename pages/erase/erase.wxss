@@ -55,3 +55,15 @@
   font-size: 28rpx;
 }
 .b.out { background: transparent; color: #fff; border: 2rpx solid rgba(255,255,255,0.3); }
+
+.tip {
+  font-size: 22rpx; color: #999; text-align: center;
+  margin-bottom: 16rpx;
+}
+.badge {
+  position: absolute; right: 24rpx; bottom: 24rpx;
+  background: rgba(0,0,0,0.6); color: #fff;
+  padding: 10rpx 20rpx; border-radius: 30rpx;
+  font-size: 22rpx;
+}
+

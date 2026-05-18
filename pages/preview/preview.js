@@ -5,6 +5,7 @@ Page({
   data: {
     imgSrc: '',
     originalSrc: '',  // 保留原图以便重置
+    erasedSrc: '',    // 去手迹后的图 (缓存，避免重复调云函数)
     imgW: 0, imgH: 0,
     canvasW: 0, canvasH: 0,
     rotation: 0,      // 0/90/180/270
@@ -72,7 +73,46 @@ Page({
     const m = e.currentTarget.dataset.m;
     this.setData({ mode: m, curRect: null, curStroke: null });
   },
-  toggleOriginal() { this.setData({ showOriginal: !this.data.showOriginal }); },
+  // 原图 / 去手迹 切换: 首次点会上传并调云函数 eraseHandwriting,
+  // 拿到擦除后的图缓存到 erasedSrc, 下次点仅本地切换
+  async toggleOriginal() {
+    // 已有缓存 → 本地切换
+    if (this.data.erasedSrc) {
+      const showOrig = this.data.imgSrc === this.data.originalSrc;
+      this.setData({
+        imgSrc: showOrig ? this.data.erasedSrc : this.data.originalSrc,
+        showOriginal: !showOrig
+      });
+      return;
+    }
+    // 首次: 调后端
+    if (!this.data.originalSrc) return;
+    wx.showLoading({ title: '上传中...', mask: true });
+    try {
+      const fileID = await C.uploadImage(this.data.originalSrc, 'erase');
+      wx.showLoading({ title: '擦除中...', mask: true });
+      const r = await C.call('eraseHandwriting', { fileID });
+      wx.hideLoading();
+      const ok = r && r.result && r.result.ok;
+      const pending = r && r.result && r.result.pending;
+      if (!ok) {
+        wx.showToast({
+          title: pending ? '去手迹功能开发中' : ((r && r.result && r.result.msg) || '擦除失败'),
+          icon: 'none', duration: 2000
+        });
+        return;
+      }
+      const dl = await wx.cloud.downloadFile({ fileID: r.result.erasedFileID });
+      this.setData({
+        erasedSrc: dl.tempFilePath,
+        imgSrc: dl.tempFilePath,
+        showOriginal: false
+      });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: '去手迹功能开发中', icon: 'none', duration: 2000 });
+    }
+  },
 
   // 旋转
   rotate() {

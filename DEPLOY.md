@@ -9,7 +9,7 @@
 | 微信开发者工具 | https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html | 稳定版即可 |
 | 小程序 AppID | https://mp.weixin.qq.com | 注册后在「设置 → 开发设置」拿 |
 | 微信云开发环境 | 开发者工具左上角「云开发」按钮 | 第一次会让你新建环境，建议「按量付费」 |
-| DeepSeek API Key | https://platform.deepseek.com/api_keys | AI 讲题用 |
+| OpenAI API Key | https://platform.openai.com/api-keys | AI 讲题用 (vision 模型, gpt-4o-mini) |
 | 腾讯云 OCR Secret | https://console.cloud.tencent.com/cam/capi | OCR 图片转文字用，前 1k 次/月免费 |
 
 ## 1. 拉代码 + 改 AppID
@@ -33,7 +33,7 @@ cd bucao-mp
 
 ## 4. 配置云函数环境变量（AI / OCR Key）
 
-### 4.1 aiAnalyzeWrong（DeepSeek）
+### 4.1 aiAnalyzeWrong（OpenAI）
 
 把 `cloudfunctions/aiAnalyzeWrong/.env.example` 复制成 `cloudfunctions/aiAnalyzeWrong/.env`：
 
@@ -44,12 +44,13 @@ cp cloudfunctions/aiAnalyzeWrong/.env.example cloudfunctions/aiAnalyzeWrong/.env
 填进去：
 
 ```
-DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxx
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
+OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
 ```
 
-> DeepSeek 不支持图片输入。所以 aiAnalyzeWrong 会先调 `ocrImage` 把图变成文字，再发给 DeepSeek。**要先把 ocrImage 也配好。**
+> OpenAI 支持 vision (gpt-4o / gpt-4o-mini)，直接读图，OCR 文本只作辅助。
+> 国内访问 api.openai.com 有可能不通，可以填你自己的代理 BASE_URL（保持 OpenAI 兼容格式）。
 
 ### 4.2 ocrImage（腾讯云 OCR）
 
@@ -70,8 +71,8 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 | 顺序 | 云函数 | 说明 |
 |---|---|---|
-| 1 | `ocrImage` | aiAnalyzeWrong 依赖它 |
-| 2 | `aiAnalyzeWrong` | DeepSeek 讲题 |
+| 1 | `ocrImage` | OCR 文字辅助 (可选, 不部署也能走纯 vision) |
+| 2 | `aiAnalyzeWrong` | OpenAI vision 讲题 |
 | 3 | `generatePaper` | 出 PDF |
 | 4 | `composeAndSave` | 组卷 |
 | 5 | `bookOps` | 错题本增删改名排序 |
@@ -135,8 +136,9 @@ git remote set-url origin https://github.com/lichangjiang932-ship-it/bucao-mp.gi
 | 现象 | 原因 | 修 |
 |---|---|---|
 | 云函数报 `OPENID 为空` | 没开通云开发或 envId 错 | 重检 `app.js` env |
-| AI 讲题报 `OCR 未识别到文字` | 图片太糊 / OCR 没配 / DeepSeek 不支持图 | 配 OCR；图片清晰一点 |
-| `DeepSeek 401` | API Key 错 / 余额 0 | 检查 platform.deepseek.com 充值 |
+| AI 讲题报 `OCR 未识别到文字` | 旧版提示 (已换回 vision 不需要) | 拉最新代码 |
+| `OpenAI 401` | API Key 错 / 余额 0 | 检查 platform.openai.com 账单 |
+| `OpenAI 请求超时` | 国内云函数访问不了 api.openai.com | 填代理 OPENAI_BASE_URL |
 | 错题列表只显示 20 条 | 旧版 bug | 已修 (utils/cloud.js `getAll` 分页) |
 | 生成 PDF 链接打不开 | tempURL 过期（仅 2h） | 重新点「生成」 |
 
@@ -146,5 +148,5 @@ git remote set-url origin https://github.com/lichangjiang932-ship-it/bucao-mp.gi
 |---|---|
 | 微信云开发（按量） | < ¥10 |
 | 腾讯云 OCR（前 1k 次免费） | ¥0 |
-| DeepSeek（约 200 题）| < ¥1 |
+| DeepSeek/OpenAI（约 200 题）| < ¥10 (gpt-4o-mini) |
 | **合计** | **< ¥15** |

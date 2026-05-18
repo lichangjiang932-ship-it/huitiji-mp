@@ -8,6 +8,9 @@
   <view class="canvas-wrap">
     <block wx:if="{{imgSrc}}">
       <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"/>
+      <view wx:if="{{erasedSrc}}" class="badge" bindtap="toggleOriginal">
+        {{imgSrc === originalSrc ? '点此看擦除图' : '点此看原图'}}
+      </view>
     </block>
     <block wx:else>
       <view class="empty" bindtap="pickPhoto">
@@ -18,21 +21,11 @@
   </view>
 
   <view class="ctrl">
-    <view class="modes">
-      <view class="m {{mode==='auto'?'on':''}}" data-m="auto" bindtap="setMode">智能擦除</view>
-      <view class="m {{mode==='manual'?'on':''}}" data-m="manual" bindtap="setMode">手动涂抹</view>
-    </view>
-    <view wx:if="{{mode==='manual'}}" class="brush">
-      <text class="lab">笔触</text>
-      <slider value="{{brushSize}}" min="10" max="80" step="5"
-              activeColor="#3ec28f" bindchange="setBrush"
-              class="slider"/>
-      <text class="lab">{{brushSize}}</text>
-    </view>
+    <view class="tip">智能擦除:自动去除手写笔迹,保留印刷题目</view>
     <view class="row">
-      <view class="b out" bindtap="undo">撤销</view>
-      <view class="b out" bindtap="reset">重置</view>
-      <view class="btn-primary b" bindtap="apply">开始擦除</view>
+      <view wx:if="{{originalSrc}}" class="b out" bindtap="pickPhoto">换一张</view>
+      <view wx:if="{{erasedSrc}}" class="b out" bindtap="reset">还原</view>
+      <view class="btn-primary b" bindtap="apply">{{erasedSrc ? '查看擦除结果' : '开始擦除'}}</view>
     </view>
   </view>
 </view>
