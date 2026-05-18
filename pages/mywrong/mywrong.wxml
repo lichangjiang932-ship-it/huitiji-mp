@@ -14,4 +14,7 @@
     </view>
   </view>
   <view class="fab" bindtap="goShoot"><view class="icon icon-camera"/></view>
+
+  <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
+                bind:pick="onGradePick" bind:close="onGradeClose"/>
 </view>

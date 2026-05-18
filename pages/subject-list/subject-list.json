@@ -1,1 +1,1 @@
-{ "navigationStyle": "custom", "usingComponents": { "skeleton": "/components/skeleton/index" } }
+{ "navigationStyle": "custom", "usingComponents": { "skeleton": "/components/skeleton/index", "grade-picker": "/components/grade-picker/index" } }

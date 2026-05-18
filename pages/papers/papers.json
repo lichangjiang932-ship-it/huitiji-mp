@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "我的试卷", "usingComponents": {} }
+{ "navigationBarTitleText": "我的试卷", "usingComponents": { "grade-picker": "/components/grade-picker/index" } }

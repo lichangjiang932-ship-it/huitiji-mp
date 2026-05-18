@@ -6,7 +6,8 @@ Page({
     list: [],
     selected: {},
     count: 0,
-    loading: true
+    loading: true,
+    gpVisible: false
   },
   async onShow() {
     this.setData({ loading: true });
@@ -32,16 +33,9 @@ Page({
     this.setData({ selected: sel, count: this.data.list.length });
   },
   clearAll() { this.setData({ selected: {}, count: 0 }); },
-  pickGrade() {
-    const opts = [
-      '不限年级',
-      '一年级上','一年级下','二年级上','二年级下','三年级上','三年级下',
-      '四年级上','四年级下','五年级上','五年级下','六年级上','六年级下',
-      '七年级上','七年级下','八年级上','八年级下','九年级上','九年级下',
-      '高一上','高一下','高二上','高二下','高三上','高三下'
-    ];
-    wx.showActionSheet({ itemList: opts, success: r => this.setData({ grade: opts[r.tapIndex] }) });
-  },
+  pickGrade() { this.setData({ gpVisible: true }); },
+  onGradePick(e) { this.setData({ grade: e.detail.value, gpVisible: false }); },
+  onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject() {
     const opts = ['全部科目','语文','数学','英语','物理','化学','生物','政治','历史','地理','道德与法治','科学','信息技术','其他'];
     wx.showActionSheet({ itemList: opts, success: r => this.setData({ subject: opts[r.tapIndex] }) });

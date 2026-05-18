@@ -33,4 +33,7 @@
     <view class="bar-info">已选 <text class="num">{{count}}</text> 道</view>
     <view class="btn-primary bar-btn" bindtap="next">下一步 · 组卷</view>
   </view>
+
+  <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
+                bind:pick="onGradePick" bind:close="onGradeClose"/>
 </view>

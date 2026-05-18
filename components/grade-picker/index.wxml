@@ -1,0 +1,21 @@
+<view wx:if="{{visible}}" class="gp-mask" catchtap="close">
+  <view class="gp-sheet" catchtap="noop">
+    <view class="gp-title">选择年级/学期</view>
+    <view class="gp-tabs">
+      <view wx:for="{{stages}}" wx:key="*this"
+            class="gp-tab {{stage===item?'active':''}}"
+            data-stage="{{item}}" bindtap="switchStage">
+        <text>{{item}}</text>
+        <view wx:if="{{stage===item}}" class="gp-tab-bar"></view>
+      </view>
+    </view>
+    <scroll-view scroll-y class="gp-list">
+      <view wx:for="{{list}}" wx:key="*this"
+            class="gp-item {{current===item?'sel':''}}"
+            data-g="{{item}}" bindtap="pick">
+        <text class="gp-item-txt">{{item}}</text>
+        <text wx:if="{{current===item}}" class="gp-check">✓</text>
+      </view>
+    </scroll-view>
+  </view>
+</view>

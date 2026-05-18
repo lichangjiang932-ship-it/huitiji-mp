@@ -33,13 +33,12 @@ Page({
     }
   },
   back() { wx.navigateBack(); },
-  pickGrade() {
-    const opts = ['一年级上','一年级下','二年级上','二年级下','三年级上','三年级下'];
-    wx.showActionSheet({
-      itemList: opts,
-      success: r => { this.setData({ grade: opts[r.tapIndex] }); this.refresh(); }
-    });
+  pickGrade() { this.setData({ gpVisible: true }); },
+  onGradePick(e) {
+    this.setData({ grade: e.detail.value, gpVisible: false });
+    this.refresh();
   },
+  onGradeClose() { this.setData({ gpVisible: false }); },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot' }); },
   open(e) {
     const id = e.currentTarget.dataset.id;

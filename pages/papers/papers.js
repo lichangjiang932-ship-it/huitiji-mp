@@ -1,6 +1,6 @@
 Page({
   data: {
-    grade: '一年级下',
+    grade: '不限年级',
     subjects: [
       { key: 'chinese', name: '语文', iconText: '文', color: '#a78bfa' },
       { key: 'math',    name: '数学', iconText: '+', color: '#f59e0b' },
@@ -14,10 +14,9 @@ Page({
       { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
     ]
   },
-  pickGrade() {
-    const opts = ['一年级上','一年级下','二年级上','二年级下','三年级上','三年级下'];
-    wx.showActionSheet({ itemList: opts, success: (r) => this.setData({ grade: opts[r.tapIndex] }) });
-  },
+  pickGrade() { this.setData({ gpVisible: true }); },
+  onGradePick(e) { this.setData({ grade: e.detail.value, gpVisible: false }); },
+  onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;
     wx.navigateTo({ url: '/pages/subject-list/subject-list?type=paper&subject=' + name + '&grade=' + this.data.grade });
