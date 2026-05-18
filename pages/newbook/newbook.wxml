@@ -1,7 +1,10 @@
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
-    <view class="close" bindtap="close"><view class="icon icon-close"/></view>
+    <view class="topbar-right">
+      <view class="icon-btn" bindtap="openSort" aria-label="排序">⇅</view>
+      <view class="icon-btn" bindtap="close"><view class="icon icon-close"/></view>
+    </view>
   </view>
 
   <!-- 封皮预览 -->
@@ -24,13 +27,18 @@
     </view>
   </view>
 
-  <!-- 学科 -->
+  <!-- 学科（横滚 + 长按可删） -->
   <view class="field">
     <view class="f-label">选择学科</view>
-    <view class="subjects">
-      <view class="sub-add" bindtap="addSubject">+ 添加</view>
-      <view wx:for="{{selectedSubjects}}" wx:key="*this" class="sub">{{item}}</view>
-    </view>
+    <scroll-view scroll-x class="subjects-scroll">
+      <view class="subjects">
+        <view class="sub-add" bindtap="addSubject">+ 添加</view>
+        <view wx:for="{{selectedSubjects}}" wx:key="*this"
+              class="sub"
+              data-s="{{item}}" bindlongpress="removeSubject">{{item}}</view>
+      </view>
+    </scroll-view>
+    <view class="hint muted">长按学科可移除</view>
   </view>
 
   <!-- 封面 -->
@@ -42,6 +50,27 @@
             data-id="{{item.id}}" bindtap="pickCover">
         <view wx:if="{{pickedCover===item.id}}" class="check"><view class="icon icon-check"/></view>
       </view>
+    </view>
+  </view>
+
+  <!-- 排序弹层 -->
+  <view wx:if="{{sortVisible}}" class="sort-mask" catchtap="closeSort">
+    <view class="sort-sheet" catchtap="">
+      <view class="sort-hint">长按错题本可拖动排序（或用箭头微调）</view>
+      <scroll-view scroll-y class="sort-list">
+        <view wx:for="{{sortList}}" wx:key="_id" class="sort-item">
+          <view class="si-cover {{item.cover||'beige'}}"></view>
+          <view class="si-body">
+            <view class="si-name">{{item.name||'默认错题本'}}</view>
+            <view class="si-sub muted">{{item.count||0}} 道题</view>
+          </view>
+          <view class="si-actions">
+            <view class="si-arrow" data-i="{{index}}" bindtap="moveUp">▲</view>
+            <view class="si-arrow" data-i="{{index}}" bindtap="moveDown">▼</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="btn-primary sort-ok" bindtap="confirmSort">确定</view>
     </view>
   </view>
 </view>

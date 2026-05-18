@@ -10,11 +10,16 @@ exports.main = async (event) => {
 
   if (op === 'add') {
     if (!name) return { ok: false, msg: '缺 name' };
+    // 简易排序值: 现有 books 最大 sort + 1
+    const exist = await db.collection('books').where({ _openid: openid }).orderBy('sort','desc').limit(1).get();
+    const nextSort = (exist.data[0] && exist.data[0].sort != null) ? exist.data[0].sort + 1 : 0;
     const r = await db.collection('books').add({
       data: {
         name, cover: cover || 'beige',
         grade: grade || '', subject: subject || '',
+        subjects: Array.isArray(event.subjects) ? event.subjects : [],
         count: 0,
+        sort: nextSort,
         createdAt: db.serverDate(),
         updatedAt: db.serverDate()
       }
@@ -39,10 +44,26 @@ exports.main = async (event) => {
 
   if (op === 'rename') {
     if (!id || !name) return { ok: false, msg: '缺 id/name' };
-    await db.collection('books').doc(id).update({
-      data: { name, updatedAt: db.serverDate() }
-    });
+    const patch = { name, updatedAt: db.serverDate() };
+    if (cover) patch.cover = cover;
+    if (Array.isArray(event.subjects)) patch.subjects = event.subjects;
+    await db.collection('books').doc(id).update({ data: patch });
     return { ok: true };
+  }
+
+  if (op === 'reorder') {
+    // event.order = [id1, id2, id3, ...] 按期望顺序
+    const order = Array.isArray(event.order) ? event.order : [];
+    if (!order.length) return { ok: false, msg: '缺 order' };
+    // 批量更新 sort
+    for (let i = 0; i < order.length; i++) {
+      try {
+        const d = await db.collection('books').doc(order[i]).get();
+        if (d.data._openid !== openid) continue;
+        await db.collection('books').doc(order[i]).update({ data: { sort: i, updatedAt: db.serverDate() } });
+      } catch (e) { /* skip */ }
+    }
+    return { ok: true, count: order.length };
   }
 
   if (op === 'syncCount') {
