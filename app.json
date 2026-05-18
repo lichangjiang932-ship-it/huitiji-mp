@@ -3,6 +3,8 @@
     "pages/splash/splash",
     "pages/onboarding/onboarding",
     "pages/search/search",
+    "pages/messages/messages",
+    "pages/vip-privilege/vip-privilege",
     "pages/home/home",
     "pages/wrong/wrong",
     "pages/docs/docs",

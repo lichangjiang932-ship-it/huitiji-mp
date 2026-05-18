@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">会员特权</view>
+    <view class="act" bindtap="share">分享</view>
+  </view>
+
+  <view class="hero">
+    <view class="crown">👑</view>
+    <view class="big">布抄 VIP</view>
+    <view class="sub">{{user.nickname || '会员用户'}} · 有效期至 {{expireAt}}</view>
+    <view class="renew" bindtap="renew">续费会员 ›</view>
+  </view>
+
+  <view class="grid">
+    <view wx:for="{{privileges}}" wx:key="name" class="card">
+      <view class="ci">{{item.icon}}</view>
+      <view class="cn">{{item.name}}</view>
+      <view class="cd muted">{{item.desc}}</view>
+      <view wx:if="{{item.on}}" class="check">✓</view>
+    </view>
+  </view>
+
+  <view class="tip muted">所有特权在会员有效期内持续开放</view>
+</view>

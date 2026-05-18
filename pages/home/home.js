@@ -8,7 +8,8 @@ Page({
     books: [],
     drawerVisible: false,
     privacyVisible: false,
-    papers: []
+    papers: [],
+    unreadCount: 0
   },
   onLoad() {
     if (!wx.getStorageSync('onboardingDone')) {
@@ -23,7 +24,9 @@ Page({
   },
   async onShow() {
     const user = wx.getStorageSync('user') || {};
-    this.setData({ user });
+    const msgs = wx.getStorageSync('messages') || [];
+    const unread = msgs.filter(m => !m.read).length;
+    this.setData({ user, unreadCount: unread });
     await C.ready();
     try {
       const [bRes, cnt] = await Promise.all([
@@ -61,6 +64,7 @@ Page({
   goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
   goErase() { wx.navigateTo({ url: '/pages/erase/erase' }); },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
+  goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); }
 });

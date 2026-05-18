@@ -1,0 +1,47 @@
+.page { min-height: 100vh; background: #f4f6f8; padding-bottom: 60rpx; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.act { font-size: 24rpx; color: #3ec28f; padding: 8rpx 16rpx; }
+
+.tabs { display: flex; background: #fff; padding: 0 24rpx; border-bottom: 2rpx solid #eef0f3; }
+.tab {
+  padding: 24rpx 32rpx; font-size: 28rpx; color: #5a606b;
+  position: relative;
+}
+.tab.on { color: #1f2328; font-weight: 600; }
+.tab.on::after {
+  content: ''; position: absolute; left: 32rpx; right: 32rpx; bottom: 0;
+  height: 6rpx; background: #3ec28f; border-radius: 3rpx;
+}
+
+.empty { padding: 200rpx 0; text-align: center; }
+.illu { font-size: 96rpx; margin-bottom: 16rpx; }
+
+.list { padding: 16rpx 24rpx; }
+.item {
+  display: flex; gap: 20rpx;
+  background: #fff; padding: 24rpx; border-radius: 16rpx;
+  margin-bottom: 12rpx; position: relative;
+}
+.item.read .i-title { color: #5a606b; font-weight: 400; }
+.ico {
+  width: 80rpx; height: 80rpx; border-radius: 50%;
+  background: linear-gradient(135deg, #e8f7ef, #c5e8d5);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 36rpx; flex-shrink: 0;
+}
+.body { flex: 1; min-width: 0; }
+.head { display: flex; align-items: center; margin-bottom: 8rpx; }
+.i-title { flex: 1; font-size: 28rpx; font-weight: 600; }
+.i-time { font-size: 22rpx; }
+.i-body { font-size: 26rpx; line-height: 1.6; }
+.red-dot {
+  position: absolute; top: 28rpx; right: 28rpx;
+  width: 16rpx; height: 16rpx; border-radius: 50%;
+  background: #e3504e;
+}
+.clear-all {
+  text-align: center; color: #b6bcc6; font-size: 24rpx;
+  padding: 32rpx;
+}

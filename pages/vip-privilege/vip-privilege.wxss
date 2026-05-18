@@ -1,0 +1,52 @@
+.page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fff0d0 0%, #fff5e0 240rpx, #f4f6f8 700rpx);
+  padding-bottom: 60rpx;
+}
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; }
+.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.act { font-size: 26rpx; color: #5a606b; padding: 8rpx 16rpx; }
+
+.hero { padding: 48rpx 40rpx 32rpx; text-align: center; }
+.crown { font-size: 80rpx; margin-bottom: 16rpx; }
+.big {
+  font-size: 48rpx; font-weight: 700;
+  background: linear-gradient(135deg, #b8860b, #d4a82d);
+  -webkit-background-clip: text;
+  color: transparent;
+  margin-bottom: 12rpx;
+}
+.sub { font-size: 26rpx; color: #5a606b; margin-bottom: 24rpx; }
+.renew {
+  display: inline-block;
+  background: linear-gradient(90deg, #ff8a3e, #e3504e);
+  color: #fff; font-weight: 600;
+  padding: 16rpx 48rpx;
+  border-radius: 36rpx;
+  font-size: 28rpx;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  padding: 16rpx 24rpx;
+}
+.card {
+  background: #fff;
+  padding: 28rpx 24rpx;
+  border-radius: 20rpx;
+  position: relative;
+}
+.ci { font-size: 44rpx; margin-bottom: 12rpx; }
+.cn { font-size: 28rpx; font-weight: 600; margin-bottom: 6rpx; }
+.cd { font-size: 22rpx; line-height: 1.5; }
+.check {
+  position: absolute; top: 16rpx; right: 16rpx;
+  width: 36rpx; height: 36rpx; border-radius: 50%;
+  background: #3ec28f; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22rpx; font-weight: 700;
+}
+.tip { text-align: center; padding: 32rpx; font-size: 22rpx; }

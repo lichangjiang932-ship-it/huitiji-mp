@@ -1,0 +1,37 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back">‹</view>
+    <view class="title">消息中心</view>
+    <view class="act" bindtap="markAllRead">全部已读</view>
+  </view>
+
+  <view class="tabs">
+    <view wx:for="{{tabs}}" wx:key="*this"
+          class="tab {{activeTab===index?'on':''}}"
+          data-i="{{index}}" bindtap="switchTab">{{item}}</view>
+  </view>
+
+  <block wx:if="{{list.length === 0}}">
+    <view class="empty">
+      <view class="illu">🐰</view>
+      <view class="muted">还没有消息</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="list">
+      <view wx:for="{{list}}" wx:key="id" class="item {{item.read?'read':''}}"
+            data-id="{{item.id}}" bindtap="read">
+        <view class="ico">{{item.type === '互动' ? '💬' : '📢'}}</view>
+        <view class="body">
+          <view class="head">
+            <text class="i-title">{{item.title}}</text>
+            <text class="i-time muted">{{item.at}}</text>
+          </view>
+          <view class="i-body muted">{{item.body}}</view>
+        </view>
+        <view wx:if="{{!item.read}}" class="red-dot"/>
+      </view>
+    </view>
+    <view class="clear-all" bindtap="clearAll">清空全部消息</view>
+  </block>
+</view>
