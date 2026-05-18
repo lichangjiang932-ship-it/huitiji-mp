@@ -1,28 +1,144 @@
 // eraseHandwriting: 试卷擦除 (去手迹)
-// 入参: { fileID }  出参: { ok, erasedFileID, tempURL }
+// 入参: { fileID }  出参: { ok, erasedFileID, tempURL/erasedURL, pending? }
 //
-// TODO: 接入图像处理服务 (任选其一):
-//   - 百度智能云 image-process /erasePaper
-//   - OpenAI vision + inpainting
-//   - OpenCV/Jimp 纯算法 (仅擦红蓝墨水)
-// 当前为占位实现, 返回 ok=false, 前端会友好提示 "功能开发中"
+// 三档 provider (按 ERASE_PROVIDER 环境变量):
+//   - jimp:   纯算法去红蓝墨水 (默认, 零成本, 适合圆珠笔批改)
+//   - baidu:  百度智能云 image-process erasePaper (需 BAIDU_API_KEY/SECRET_KEY)
+//   - openai: OpenAI vision + 文本掩膜 (需 OPENAI_API_KEY)
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
-const PROVIDER = process.env.ERASE_PROVIDER || '';  // baidu | openai | jimp
+const PROVIDER = (process.env.ERASE_PROVIDER || 'jimp').toLowerCase();
 
 exports.main = async (event) => {
   const { fileID } = event;
   if (!fileID) return { ok: false, msg: '缺 fileID' };
 
-  if (!PROVIDER) {
-    return {
-      ok: false,
-      msg: '试卷擦除服务未启用, 请联系管理员在云函数环境变量配置 ERASE_PROVIDER',
-      pending: true
-    };
+  // 下载原图
+  let imgBuf;
+  try {
+    const r = await cloud.downloadFile({ fileID });
+    imgBuf = r.fileContent;
+  } catch (e) {
+    return { ok: false, msg: '下载原图失败: ' + (e.errMsg || e.message) };
   }
 
-  // 占位: 真实接入时按 PROVIDER 分支调用
-  return { ok: false, msg: '尚未实现: ' + PROVIDER, pending: true };
+  let outBuf;
+  try {
+    if (PROVIDER === 'baidu')        outBuf = await eraseByBaidu(imgBuf);
+    else if (PROVIDER === 'openai')  outBuf = await eraseByOpenAI(imgBuf);
+    else                             outBuf = await eraseByJimp(imgBuf);
+  } catch (e) {
+    return { ok: false, msg: '擦除失败: ' + (e.message || e), provider: PROVIDER };
+  }
+  if (!outBuf) return { ok: false, msg: '擦除返回空', provider: PROVIDER, pending: true };
+
+  // 上传擦除后的图
+  const cloudPath = `erased/${Date.now()}_${Math.random().toString(36).slice(2,8)}.jpg`;
+  let erasedFileID;
+  try {
+    const up = await cloud.uploadFile({ cloudPath, fileContent: outBuf });
+    erasedFileID = up.fileID;
+  } catch (e) {
+    return { ok: false, msg: '上传擦除图失败: ' + e.message };
+  }
+
+  // 拿临时 URL 给前端直接显示
+  let erasedURL = '';
+  try {
+    const t = await cloud.getTempFileURL({ fileList: [erasedFileID] });
+    erasedURL = (t.fileList && t.fileList[0] && t.fileList[0].tempFileURL) || '';
+  } catch (e) { /* 静默 */ }
+
+  return { ok: true, erasedFileID, erasedURL, tempURL: erasedURL, provider: PROVIDER };
 };
+
+// ============= Provider 1: jimp 纯算法 =============
+// 思路: 红蓝墨水的 R/B 通道值远高于 G; 把这类像素拉成接近白色
+async function eraseByJimp(buf) {
+  let Jimp;
+  try { Jimp = require('jimp'); }
+  catch (e) { throw new Error('jimp 未安装, 请在云函数 package.json 加 jimp 依赖并重新部署'); }
+
+  const img = await Jimp.read(buf);
+  const W = img.bitmap.width, H = img.bitmap.height;
+  const d = img.bitmap.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i+1], b = d[i+2];
+    // 红墨水: R >> G,B 且 R 较高
+    const isRed  = r > 130 && r - g > 30 && r - b > 30;
+    // 蓝墨水: B >> R,G
+    const isBlue = b > 110 && b - r > 30 && b - g > 20;
+    if (isRed || isBlue) {
+      // 拉成纸面白
+      d[i] = d[i+1] = d[i+2] = 248;
+    }
+  }
+  // 轻微对比度增强, 让印刷字更黑
+  img.contrast(0.15);
+  return await img.getBufferAsync(Jimp.MIME_JPEG);
+}
+
+// ============= Provider 2: 百度智能云 =============
+// 文档: https://ai.baidu.com/ai-doc/IMAGEPROCESS/Sk4i6n3ka
+async function eraseByBaidu(buf) {
+  const ak = process.env.BAIDU_API_KEY;
+  const sk = process.env.BAIDU_SECRET_KEY;
+  if (!ak || !sk) throw new Error('未配置 BAIDU_API_KEY / BAIDU_SECRET_KEY');
+
+  const fetch = getFetch();
+  // 1. 拿 access_token
+  const tokRes = await fetch(
+    `https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id=${ak}&client_secret=${sk}`
+  );
+  const tok = await tokRes.json();
+  if (!tok.access_token) throw new Error('百度 token 失败: ' + JSON.stringify(tok));
+
+  // 2. 调 image-process - 试卷擦除接口
+  const body = 'image=' + encodeURIComponent(buf.toString('base64'));
+  const r = await fetch(
+    `https://aip.baidubce.com/rest/2.0/image-process/v1/test_paper_correct?access_token=${tok.access_token}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    }
+  );
+  const j = await r.json();
+  if (j.error_code) throw new Error('百度返回错误: ' + j.error_msg);
+  if (!j.image) throw new Error('百度返回空 image');
+  return Buffer.from(j.image, 'base64');
+}
+
+// ============= Provider 3: OpenAI =============
+// 备注: OpenAI 没有现成"擦试卷"接口, 这里走 image edit + 全图 mask
+//   实际效果一般, 主要用于演示, 真生产建议用 baidu
+async function eraseByOpenAI(buf) {
+  const key = process.env.OPENAI_API_KEY;
+  const base = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+  if (!key) throw new Error('未配置 OPENAI_API_KEY');
+
+  const fetch = getFetch();
+  const FormData = require('form-data');
+  const form = new FormData();
+  form.append('image', buf, { filename: 'in.png', contentType: 'image/png' });
+  form.append('prompt', 'Remove all red and blue handwriting marks, keep the printed text and tables clean and white background.');
+  form.append('size', '1024x1024');
+  form.append('model', 'gpt-image-1');
+
+  const r = await fetch(`${base}/images/edits`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + key, ...form.getHeaders() },
+    body: form
+  });
+  const j = await r.json();
+  if (j.error) throw new Error('OpenAI: ' + (j.error.message || JSON.stringify(j.error)));
+  const b64 = j.data && j.data[0] && j.data[0].b64_json;
+  if (!b64) throw new Error('OpenAI 返回空');
+  return Buffer.from(b64, 'base64');
+}
+
+function getFetch() {
+  try { return require('node-fetch'); }
+  catch (e) { throw new Error('node-fetch 未安装, 请在云函数 package.json 加 node-fetch ^2 依赖'); }
+}
