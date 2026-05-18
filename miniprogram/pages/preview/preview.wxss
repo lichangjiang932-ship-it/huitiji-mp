@@ -181,3 +181,42 @@
   background: rgba(0,0,0,0.7); color: #fff;
   font-size: 18rpx; padding: 2rpx 6rpx; border-radius: 6rpx;
 }
+
+/* === 导出 sheet === */
+.export-btn { background:#fff; border:2rpx solid #3ec28f; color:#3ec28f; }
+.export-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: #fff;
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 40rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  z-index: 100;
+}
+.es-grid {
+  display: flex; flex-wrap: wrap;
+  justify-content: space-around;
+  gap: 24rpx 0;
+  padding-bottom: 24rpx;
+  border-bottom: 2rpx solid #f1f3f5;
+}
+.es-item {
+  width: 20%;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 12rpx;
+}
+.es-ic {
+  width: 96rpx; height: 96rpx;
+  border-radius: 24rpx;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 22rpx; font-weight: 700;
+}
+.es-ic.red { background: #e3504e; }
+.es-ic.green { background: #3ec28f; }
+.es-ic.gray { background: #8b95a3; }
+.es-lab { font-size: 24rpx; color: #1f2328; }
+.es-cancel {
+  margin-top: 24rpx;
+  padding: 24rpx 0;
+  text-align: center;
+  font-size: 30rpx;
+  color: #5a606b;
+}

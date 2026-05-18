@@ -122,7 +122,7 @@ Page({
   },
 
   // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
-  // 不需后端, 类“打印机扫描件”观感, 修复拍照偏黄偏暗
+  // 「打印版」= 去手迹 (优先后端真擦除, 失败回退本地灰度增强)
   async togglePrint() {
     if (this.data.printMode) {
       this.setData({ printMode: false, imgSrc: this.data.originalSrc });
@@ -133,7 +133,22 @@ Page({
       return;
     }
     if (!this.data.originalSrc) return;
-    wx.showLoading({ title: '生成打印版...', mask: true });
+    wx.showLoading({ title: '去手迹中...', mask: true });
+    // 1. 先试后端 eraseHandwriting
+    try {
+      const fileID = await C.uploadImage(this.data.originalSrc, 'erase');
+      const r = await C.call('eraseHandwriting', { fileID });
+      if (r && r.ok && (r.erasedURL || r.tempURL)) {
+        const src = r.erasedURL || r.tempURL;
+        wx.hideLoading();
+        this.setData({ printMode: true, printSrc: src, imgSrc: src });
+        return;
+      }
+      // pending / 失败 → 静默回退本地版
+    } catch (e) {
+      // 云函数不存在 / 超时 → 静默回退
+    }
+    // 2. 本地 Canvas 灰度+对比度增强 (扫描件观感)
     try {
       const src = await this._renderPrintVersion(this.data.originalSrc);
       wx.hideLoading();
@@ -386,5 +401,43 @@ Page({
         try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (e) {}
       }
     } catch (e) { /* OCR 失败不影响正常使用 */ }
+  },
+
+  // === 「导出」菜单 ===
+  openExport() { this.setData({ showExportSheet: true }); },
+  closeExport() { this.setData({ showExportSheet: false }); },
+
+  exportPdf() {
+    this.setData({ showExportSheet: false });
+    wx.showModal({ title: 'PDF 分享', content: '请到错题本选错题后生成 PDF', showCancel: false });
+  },
+
+  exportSave() {
+    this.setData({ showExportSheet: false });
+    if (!this.data.imgSrc) { wx.showToast({ title: '没有图片', icon: 'none' }); return; }
+    wx.saveImageToPhotosAlbum({
+      filePath: this.data.imgSrc,
+      success: () => wx.showToast({ title: '已保存到相册' }),
+      fail: (e) => {
+        if (e.errMsg && e.errMsg.includes('auth deny')) {
+          wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
+        } else { wx.showToast({ title: '取消', icon: 'none' }); }
+      }
+    });
+  },
+
+  exportCollect() {
+    this.setData({ showExportSheet: false, mode: 'select' });
+    wx.showToast({ title: '请在图上拖框选错题', icon: 'none' });
+  },
+
+  exportPrint() {
+    this.setData({ showExportSheet: false });
+    wx.showModal({ title: '打印', content: '请先保存到相册, 用手机连打印机打印', showCancel: false });
+  },
+
+  exportMail() {
+    this.setData({ showExportSheet: false });
+    wx.showToast({ title: '邮箱发送开发中', icon: 'none' });
   }
 });

@@ -95,8 +95,38 @@
   <!-- 底栏 -->
   <view class="bottom-bar">
     <view class="bb-secondary" bindtap="addMore">再加一题</view>
+    <view class="bb-secondary export-btn" bindtap="openExport">导出</view>
     <view wx:if="{{rects.length === 0}}" class="bb-primary disabled">保存(0)</view>
     <view wx:else class="bb-primary" bindtap="next">保存({{rects.length}})</view>
+  </view>
+
+  <!-- 导出 sheet (贴视频: 5 个按钮) -->
+  <view wx:if="{{showExportSheet}}" class="mask" bindtap="closeExport">
+    <view class="export-sheet" catchtap="">
+      <view class="es-grid">
+        <view class="es-item" bindtap="exportPdf">
+          <view class="es-ic red">PDF</view>
+          <view class="es-lab">PDF分享</view>
+        </view>
+        <view class="es-item" bindtap="exportSave">
+          <view class="es-ic green">IMG</view>
+          <view class="es-lab">保存图片</view>
+        </view>
+        <view class="es-item" bindtap="exportCollect">
+          <view class="es-ic red">错</view>
+          <view class="es-lab">收集错题</view>
+        </view>
+        <view class="es-item" bindtap="exportPrint">
+          <view class="es-ic gray">PR</view>
+          <view class="es-lab">打印</view>
+        </view>
+        <view class="es-item" bindtap="exportMail">
+          <view class="es-ic green">@</view>
+          <view class="es-lab">邮箱</view>
+        </view>
+      </view>
+      <view class="es-cancel" bindtap="closeExport">取消</view>
+    </view>
   </view>
 
   <!-- 标签输入 -->

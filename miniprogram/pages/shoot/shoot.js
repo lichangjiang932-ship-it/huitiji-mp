@@ -68,6 +68,13 @@ Page({
       wx.showToast({ title: `已收集 ${pages.length} 页`, icon: 'none', duration: 800 });
       return;
     }
+    // 试卷擦除模式跳 erase 页，错题收集跳 preview 页
+    if (this.data.mode === 'erase') {
+      wx.navigateTo({
+        url: '/pages/erase/erase?src=' + encodeURIComponent(tempPath)
+      });
+      return;
+    }
     wx.navigateTo({
       url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '')
     });
