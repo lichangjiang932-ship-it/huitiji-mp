@@ -15,6 +15,7 @@ Page({
   },
   onLoad() {
     const u = wx.getStorageSync('user') || {};
+    if (u.vipExpireAt) this.setData({ expireAt: u.vipExpireAt });
     this.setData({ user: u });
   },
   back() { wx.navigateBack(); },

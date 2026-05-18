@@ -1,4 +1,6 @@
 const C = require('../../utils/cloud.js');
+const Img = require('../../utils/image-cache.js');
+
 Page({
   data: {
     id: '',
@@ -12,7 +14,12 @@ Page({
     await C.ready();
     try {
       const r = await C.db().collection('wrongs').doc(q.id).get();
-      this.setData({ item: r.data, practiced: r.data.practiced || 0 });
+      const item = r.data;
+      // 预缓存图片
+      if (item.imageFileID) {
+        item.localImg = await Img.localOf(item.imageFileID);
+      }
+      this.setData({ item, practiced: item.practiced || 0 });
     } catch (e) {
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === q.id);
       this.setData({ item: local });

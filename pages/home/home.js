@@ -57,7 +57,11 @@ Page({
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
   },
   goWrong() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },
-  goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
+  goVip() {
+    const u = wx.getStorageSync('user') || {};
+    if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }
+    wx.navigateTo({ url: '/pages/vip/vip' });
+  },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
   goCompose() { wx.navigateTo({ url: '/pages/compose/compose' }); },
   goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },

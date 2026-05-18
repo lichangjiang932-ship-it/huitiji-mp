@@ -13,7 +13,8 @@
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
     <view class="img-wrap">
-      <image wx:if="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img"/>
+      <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img"/>
+      <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img"/>
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img"/>
       <view wx:else class="no-img muted">无图片</view>
     </view>
