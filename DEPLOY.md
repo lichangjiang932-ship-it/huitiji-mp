@@ -142,34 +142,62 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 依赖云函数：`quickstart / addWrong / bookOps / listMine`（增强：`ocrImage / aiAnalyzeWrong`）。
 
+**以竟品视频为准的正确交互：**
+
 ```
-1. 首页 → 点底部「拍」按钮（或「错题收集」入口）
-   → 进 pages/shoot 相机页
+1. 首页点「拍」→ pages/shoot
+   - 顶部 tab：高清 / 普通(默认) / 演示
+   - 中间提示「为保证图片质量, 请正对文档拍摄」
+   - 底部模式：整页拍摄 / 跨页拍摄
+   - 底部功能 tab：**错题收集**(绿色选中) / 试卷擦除
+   - 左下相册图标 + 圆形快门
 
-2. 授权相机 → 正对错题拍照
-   或点左下「相册」从图库选
-   → 拍后跳 pages/preview
+2. 拍照 或 点相册选图 → pages/preview
+   - 顶部：返回 + toggle「打印版 / 原图」 + 右上「保存」
+   - 下方一行：拍摄参数（设备 + 镜头 + 时间）+ 「原图对比」
+   - 底部工具栏：裁剪 / 画笔 / **框选错题** / 旋转 / 删除
+   - 右下绿色「导出」 + 「剩 N 次体验」
 
-3. preview 页操作：
-   a. 顶部 toggle 切「原图 / 打印版」（打印版本地 Canvas 灰度+对比度，纯前端）
-   b. 在图上拖框圈出每道错题（支持多框 → 一张图入多条记录）
-   c. 多页模式：底部缩略图切页，每页 rects 独立缓存
-   d. 底部输入标题（可选） + 选学科 + 选年级 + 选错题本
-      - 学科 11 项：语文/数学/英语/物理/化学/生物/政治/历史/地理/信息技术/其他
-      - 本子选「全科」= bookId 留空，进虚拟「全科错题本」
-   e. 点「保存」
+3. 两条路径进「框选错题」页：
+   A. 直接点底部「框选错题」工具
+   B. 点「导出」→ 弹 sheet (打印版/原图/预览PDF + 缩略图选择 + 5 按钮) → 点红色「收集错题」
 
-4. 后端链路：
-   ├─ wx.cloud.uploadFile  上传裁切后的图到云存储 cloud://.../wrongs/openid/
-   ├─ addWrong 云函数      每个 rect 写一条 wrongs 文档 (含 imageFileID + rect + subject + grade + bookId)
-   ├─ bookOps op:syncCount 后台异步更新本子计数 (不阻塞)
-   └─ ocrImage 云函数      后台异步 OCR 写 ocrText (装了才有, 没装静默失败)
+4. pages/wrong-select（框选错题页）：
+   - 顶部：返回 + 标题「框选错题」 + 右上「原图 / 去手迹」切换
+   - 图上拖动画蓝色选框（可多框）
+   - 底部：「错题标签(选填)」输入框 + 左「再加一题」 + 右「下一步」或「保存(N)」
 
-5. 跳 pages/success：
-   - 标题「<学科><年级>错题试卷」 + 题数 + 双按钮
-   - 「继续收集错题›」回 shoot 页继续拍
-   - 「查看错题本›」跳对应 book 详情
+5. 点「下一步」→ 弹「选择科目和年级」底部 sheet：
+   - 科目：语文/数学/英语/物理/化学/生物/政治/历史/地理/信息技术/其他
+   - 年级：初二/初三/高一/高二/高三
+   - 学期：上学期/下学期
+   - 点「确定」→ 弹「加载中…」
+
+6. 后端链路（与视频同步）：
+   ├─ wx.cloud.uploadFile  裁切后的 rect 图上传云存储
+   ├─ addWrong 云函数    每个 rect 一条 wrongs 文档
+   │                       (含 imageFileID + rect + subject + grade + bookId + title)
+   ├─ books 集合         按 「<科目><年级>错题试卷」自动创建/匹配本子
+   ├─ bookOps syncCount    后台异步更新 books.count
+   └─ ocrImage             后台异步 OCR（装了才有）
+
+7. 跳 pages/book（错题试卷详情）：
+   - 顶部标题「政治高一上学期错题试卷」
+   - 下方一行「科目年级：政治/高一 上▾」可点重选
+   - 入库后的错题图在列表中
+   - 空状态提示「本试卷还没收集错题」+ 绿色「去收集错题›」按钮
+   - 底部：导出 / 添加 / 全部删除
+   - 右上红色「剩 N 次体验」
 ```
+
+**与当前代码的 GAP**（未按视频实现的部分）：
+- shoot 页现在没有「高清 / 普通 / 演示」顶部 tab
+- shoot 底部还没有「错题收集 / 试卷擦除」二选一 tab（现是两个独立入口）
+- preview 没有「裁剪 / 画笔 / 旋转 / 删除」工具栏，也没有「导出 sheet」
+- 摆台在 preview，没拆出独立的「框选错题」页
+- 学科/年级 现在是 preview 页底部直接选器，不是保存后弹 sheet
+- 本子现在是手动选 + 「全科」虚拟本，**视频里是自动按「<科目><年级>错题试卷」命名 + 自建**
+- success 页不存在，视频是直接跳 book 详情页（空列表状态）
 
 **坑位**
 - preview 选图后必须至少画 1 个框，否则保存按钮无响应
@@ -178,37 +206,43 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 ## 8.2 试卷擦除步骤（增强功能，可选）
 
-依赖云函数：`eraseHandwriting`（**必须装 + 配 .env**，否则只能看原图，点擦除会弹「功能开发中」）。
+依赖云函数：`eraseHandwriting`（**必须装 + 配 .env**，否则点「去手迹」会弹「功能开发中」）。
+
+**以竟品视频为准的正确交互：**
 
 ```
-1. 首页/工具栏 → 「试卷擦除」入口
-   → 进 pages/erase
+竟品中没有独立「试卷擦除」页，是作为 shoot 底部 tab 与「错题收集」并列：
 
-2. 授权相机 → 正对试卷拍
-   或点「相册」选已有图
-   → 显示在画布
+1. shoot 页底部 点「试卷擦除」 tab
+   → 拍照郻动转为「试卷擦除」模式 (绿色选中)
 
-3. 点「开始擦除」：
-   ├─ 前端 wx.cloud.uploadFile  上传原图到云存储 erase/openid/
-   ├─ eraseHandwriting 云函数   按 ERASE_PROVIDER 路由
-   │    ├─ baidu   → 百度智能云「图像内容擦除」API
-   │    ├─ openai  → vision 识别手迹位置 + inpainting (实验)
-   │    └─ jimp    → 纯算法 (颜色阈值, 仅能擦深色手写)
-   └─ 返回 erasedFileID + tempURL
+2. 正对试卷拍 / 相册选图 → 跳 preview
+   - 顶部 toggle：「打印版(默认选中) / 原图」 ← 这就是「去手迹」效果
+   - 「打印版」= 后端调 eraseHandwriting 返回的擦除后图
+   - 「原图」= 拍摄原图
+   - 其他与「错题收集」一致（底部工具栏 + 导出按钮）
 
-4. 切换查看：
-   - 顶部 toggle「原图 / 已擦除」(本地缓存 erasedSrc, 切来切去不重发请求)
+3. 点右上「保存」或「导出」：
+   - 「保存」→ 保存到手机相册
+   - 「导出」→ 弹 sheet 选 PDF分享 / 保存图片 / 打印 / 邮箱
 
-5. 点「保存到相册」→ wx.saveImageToPhotosAlbum
+后端链路：
+├─ wx.cloud.uploadFile  上传原图到云存储 erase/openid/
+├─ eraseHandwriting 云函数  按 ERASE_PROVIDER 路由
+│    ├─ baidu   → 百度智能云「图像内容擦除」API
+│    ├─ openai  → vision 识别手迹位置 + inpainting (实验)
+│    └─ jimp    → 纯算法 (颜色阈值)
+└─ 返回 erasedFileID + tempURL → preview 页「打印版」显示
 ```
 
-**当前状态**
-- `cloudfunctions/eraseHandwriting/index.js` **是占位实现**：未填 `ERASE_PROVIDER` 时返回 `{ok:false, pending:true}`，前端弹「功能开发中」友好提示，不崩
-- 选型决定后只需补 provider 路由代码 + .env，不动前端
+**与当前代码的 GAP**（未按视频实现的部分）：
+- 现在 `pages/erase` 是独立页，视频中是 shoot 底部 tab 切换 → 需重构成 shoot 页的一个模式
+- 现在 preview 页的「打印版」是**本地 Canvas 灰度+对比度**，视频中它是后端真擦除 → 需改为调 eraseHandwriting
+- 现在没有「导出 sheet」（PDF分享 / 保存图片 / 打印 / 邮箱）
 
 **坑位**
 - 相机权限被拒 → 点「重拍」会再次触发授权
-- 擦除接口最长 30s，超时前端会自动 hideLoading 并提示「擦除失败」
+- 擦除接口最长 30s，超时前端会自动 hideLoading 并提示失败
 - 保存到相册需要 `scope.writePhotosAlbum` 权限，第一次会弹授权框
 
 ## 9. 二次开发常用命令
