@@ -22,17 +22,21 @@
 .func-card {
   flex: 1; height: 180rpx;
   border-radius: 20rpx;
-  padding: 28rpx 20rpx;
+  padding: 20rpx 20rpx 24rpx;
   color: #fff;
   position: relative;
-  display: flex; flex-direction: column; justify-content: space-between;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: space-between;
   box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.06);
 }
 .func-card.blue   { background: linear-gradient(135deg, #5ba8f5, #3d8bdc); }
 .func-card.green  { background: linear-gradient(135deg, #5fcf9f, #3ec28f); }
 .func-card.orange { background: linear-gradient(135deg, #ffb46e, #f59047); }
-.fc-icon { font-size: 44rpx; opacity: 0.95; }
-.fc-name { font-size: 28rpx; font-weight: 600; }
+.fc-icon {
+  font-size: 80rpx; opacity: 0.95;
+  flex: 1; display: flex; align-items: center; justify-content: center;
+}
+.fc-name { font-size: 28rpx; font-weight: 600; text-align: center; }
 
 /* 提示横幅 */
 .hint {

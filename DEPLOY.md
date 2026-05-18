@@ -29,7 +29,7 @@ cd bucao-mp
 
 工具左上角「云开发」→「开通」→ 新建环境（按量付费）→ 复制环境 ID。
 
-编辑 `app.js`（项目根下），把 `env: 'xxx-xxxxx'` 改成你的 envId。
+编辑 `miniprogram/app.js`，把 `env: 'xxx-xxxxx'` 改成你的 envId。
 
 ## 4. 配置云函数环境变量（全部可选）
 
@@ -78,34 +78,27 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 工具左侧「云开发」面板 → 选你的环境 → **逐个右键云函数目录 → 「上传并部署：云端安装依赖」**。
 
-### 5.1 最小可跑集（必装 8 个，不需要任何 .env）
+### 5.1 云函数清单 (14 个)
 
-部署完这 8 个，无需任何 API key，主流程就能跑通：
+| 序 | 云函数 | 必装 | 说明 |
+|---|---|---|---|
+| 1 | `quickstart` | 是 | 获取 openid，初始化用户档案 |
+| 2 | `addWrong` | 是 | 新增错题 |
+| 3 | `delWrong` | 是 | 删除错题 |
+| 4 | `bookOps` | 是 | 错题本增删改名排序 |
+| 5 | `composeAndSave` | 是 | 组卷保存 |
+| 6 | `generatePaper` | 是 | 生成 PDF 链接 |
+| 7 | `listMine` | 是 | 首页/文档页统计 |
+| 8 | `moveWrong` | 是 | 移动错题到别的本 |
+| 9 | `searchWrongs` | 是 | 搜索 |
+| 10 | `updateWrong` | 是 | 改写错题字段（练习+1 等）|
+| 11 | `markRead` | 是 | 消息已读 |
+| 12 | `aiAnalyzeWrong` | 可选 | AI 讲题 (需 `OPENAI_API_KEY`) |
+| 13 | `ocrImage` | 可选 | OCR 辅助搜索 (需 `TENCENT_SECRET_ID/KEY`) |
+| 14 | `eraseHandwriting` | 可选 | 试卷擦除/去手迹 (需 `ERASE_PROVIDER` + 提供方 key) |
 
-| 序 | 云函数 | 说明 |
-|---|---|---|
-| 1 | `bookOps` | 错题本增/删/改名/排序 |
-| 2 | `composeAndSave` | 组卷保存 |
-| 3 | `generatePaper` | 生成 PDF 链接 |
-| 4 | `listMine` | 首页/文档页统计 |
-| 5 | `moveWrong` | 移动错题 |
-| 6 | `searchWrongs` | 搜索（只能按标题，没 OCR 时搜不到题干文字）|
-| 7 | `updateWrong` | 改错题字段（练习+1 等）|
-| 8 | `markRead` | 消息已读 |
-
-### 5.2 增强集（可选，要什么时候要什么时候装）
-
-| 云函数 | 装了才能用的功能 | 需要 .env |
-|---|---|---|
-| `aiAnalyzeWrong` | 错题详情「AI 讲题」按钮 | `OPENAI_API_KEY` |
-| `ocrImage` | 拍照入库后台自动 OCR → 搜索能按题干文字查 | `TENCENT_SECRET_ID/KEY` |
-| `eraseHandwriting` | 试卷擦除 / 框选页「去手迹」| `ERASE_PROVIDER` + 提供方 key |
-
-> 没部署这 3 个不会崩：前端调不到 → 静默处理，或弹「功能开发中」。
-
-### 5.3 以前版本遗留的孤儿云函数（勿部署）
-
-`addWrong / delWrong / quickstart / statsAggregate` —— 前端从不调用，已从仓库删除。本地有残留也不用上传。
+> **最小可跑**：装前 11 个, 不需任何 .env, 主流程 (拍照→错题本→组卷→PDF) 就能跑通。
+> 后 3 个增强可选，不装不会崩 (前端会弹"功能开发中")。
 
 ## 6. 建数据库集合
 

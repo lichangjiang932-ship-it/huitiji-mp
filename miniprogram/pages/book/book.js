@@ -5,7 +5,7 @@ Page({
     bookId: '',
     bookName: '全科错题本',
     cover: 'beige',
-    subjects: ['语文','数学','英语','物理','化学','生物'],
+    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
     activeSub: '语文',
     list: [],
     loading: true,

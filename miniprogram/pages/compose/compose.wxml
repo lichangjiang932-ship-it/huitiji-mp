@@ -1,0 +1,4 @@
+<!-- 占位:原 compose 页已迁到 /pages/wrong/wrong?compose=1。
+     保留此文件是为消除 WeChat 开发者工具的编译缓存残留报错,
+     清完 IDE 缓存后可整目录删除。 -->
+<view/>
