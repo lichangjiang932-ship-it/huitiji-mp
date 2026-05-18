@@ -43,4 +43,27 @@
   </view>
 
   <view class="fab" bindtap="goShoot"><view class="icon icon-camera"/></view>
+
+  <!-- 年级选择弹层 -->
+  <view wx:if="{{gradeSheetVisible}}" class="grade-mask" catchtap="closeGradeSheet">
+    <view class="grade-sheet" catchtap="noop">
+      <view class="gs-title">选择年级/学期</view>
+      <view class="gs-tabs">
+        <view wx:for="{{stages}}" wx:key="*this"
+              class="gs-tab {{gradeStage===item?'active':''}}"
+              data-stage="{{item}}" bindtap="switchStage">
+          <text>{{item}}</text>
+          <view wx:if="{{gradeStage===item}}" class="gs-tab-bar"></view>
+        </view>
+      </view>
+      <scroll-view scroll-y class="gs-list">
+        <view wx:for="{{gradeList}}" wx:key="*this"
+              class="gs-item {{grade===item?'sel':''}}"
+              data-g="{{item}}" bindtap="pickGradeItem">
+          <text class="gs-item-txt">{{item}}</text>
+          <text wx:if="{{grade===item}}" class="gs-check">✓</text>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 </view>
