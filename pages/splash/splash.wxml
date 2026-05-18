@@ -1,0 +1,8 @@
+<view class="page">
+  <view class="logo">
+    <view class="logo-icon">布</view>
+    <view class="logo-text">布抄</view>
+  </view>
+  <view class="slogan">让错题变成进步</view>
+  <view class="brand-foot">BUCHAO · v0.3</view>
+</view>

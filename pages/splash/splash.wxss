@@ -1,0 +1,38 @@
+.page {
+  width: 100vw; height: 100vh;
+  background: linear-gradient(180deg, #fff5e0 0%, #ffffff 60%);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  position: relative;
+}
+.logo { display: flex; flex-direction: column; align-items: center; gap: 32rpx; }
+.logo-icon {
+  width: 200rpx; height: 200rpx;
+  background: linear-gradient(135deg, #3ec28f, #5fcf9f);
+  border-radius: 48rpx;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 100rpx; font-weight: 700;
+  box-shadow: 0 20rpx 48rpx rgba(62,194,143,0.35);
+  animation: pop .6s ease-out;
+}
+.logo-text {
+  font-size: 52rpx; font-weight: 700; letter-spacing: 8rpx;
+  color: #1f2328;
+}
+.slogan {
+  margin-top: 48rpx;
+  font-size: 28rpx; color: #5a606b;
+  letter-spacing: 4rpx;
+  opacity: 0; animation: fadeIn .8s ease-out .3s forwards;
+}
+.brand-foot {
+  position: absolute; bottom: 80rpx;
+  font-size: 22rpx; color: #b6bcc6; letter-spacing: 4rpx;
+}
+@keyframes pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
