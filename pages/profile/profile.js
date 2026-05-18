@@ -25,7 +25,6 @@ Page({
     if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }
     if (k === 'faq')      { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
     if (k === 'method')   { wx.navigateTo({ url: '/pages/hint/hint' }); return; }
-    wx.showToast({ title: '该模块开发中', icon: 'none' });
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }
