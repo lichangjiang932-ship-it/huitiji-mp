@@ -2,6 +2,8 @@
   <!-- 封皮头 -->
   <view class="hero {{cover}}">
     <view class="back" bindtap="back">‹</view>
+    <view wx:if="{{!manageMode}}" class="manage" bindtap="enterManage">管理</view>
+    <view wx:else class="manage" bindtap="exitManage">完成</view>
     <view class="hero-en">Buchao</view>
     <view class="hero-name">{{bookName}}</view>
     <view class="hero-motto">Good good study, day day up</view>
@@ -25,16 +27,45 @@
   </block>
   <block wx:else>
     <view class="list">
-      <view wx:for="{{list}}" wx:key="id" class="item" data-id="{{item._id||item.id}}" bindtap="openItem">
-        <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
-        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+      <view wx:for="{{list}}" wx:key="id" class="item {{manageMode?'mng':''}}" data-id="{{item._id||item.id}}" bindtap="openItem">
+        <view wx:if="{{manageMode}}" class="check {{selected[item._id||item.id]?'on':''}}">{{selected[item._id||item.id]?'✓':''}}</view>
+        <view class="i-text">
+          <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
+          <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+        </view>
       </view>
     </view>
   </block>
 
   <!-- 底栏 -->
-  <view class="bottom-bar">
-    <view class="bb-btn outline" bindtap="share">分享</view>
-    <view class="btn-primary bb-btn" bindtap="goShoot">添加错题</view>
+  <block wx:if="{{manageMode}}">
+    <view class="bottom-bar">
+      <view class="link" bindtap="selAll">全选</view>
+      <view class="link" bindtap="clearSel">清空</view>
+      <view class="sel-count">已选 <text class="num">{{selCount}}</text></view>
+      <view class="bb-btn outline" bindtap="openMoveSheet">移动</view>
+      <view class="bb-btn danger" bindtap="batchDel">删除</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="bottom-bar">
+      <view class="bb-btn outline" bindtap="share">分享</view>
+      <view class="btn-primary bb-btn" bindtap="goShoot">添加错题</view>
+    </view>
+  </block>
+
+  <!-- 移动到哪个错题本 -->
+  <view wx:if="{{showMoveSheet}}" class="sheet-mask" bindtap="closeMoveSheet">
+    <view class="sheet" catchtap="">
+      <view class="sheet-title">移动到哪个错题本？</view>
+      <scroll-view scroll-y class="book-opts">
+        <view wx:for="{{booksForMove}}" wx:key="_id"
+              class="book-opt" data-id="{{item._id||item.id}}" bindtap="moveTo">
+          <view class="bo-name">{{item.name}}</view>
+          <text class="arrow">›</text>
+        </view>
+      </scroll-view>
+      <view class="sheet-cancel" bindtap="closeMoveSheet">取消</view>
+    </view>
   </view>
 </view>
