@@ -12,7 +12,6 @@
   margin-bottom: 24rpx;
 }
 .a-title { font-size: 30rpx; font-weight: 600; }
-.a-date { font-size: 22rpx; }
 
 .a-stats {
   background: #fff;

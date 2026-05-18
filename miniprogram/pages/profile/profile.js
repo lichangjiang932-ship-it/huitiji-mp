@@ -5,7 +5,7 @@ Page({
     shareVisible: false,
     serviceVisible: false,
     user: {},
-    showNickInput: false,
+    loginFormVisible: false,
     tempAvatar: '',
     tempNickname: '',
     menu: [
@@ -19,24 +19,23 @@ Page({
     ]
   },
   onShow() { this.setData({ user: wx.getStorageSync('user') || {} }); },
-  // 一键登录：不依赖 chooseAvatar，点击后直接 wx.login 拿 openid、再弹昵称头像开录（可跳过）
+  // 一键登录:静默 wx.login 拿 openid，再切换到登录表单(内联,非弹窗)
   async quickLogin() {
     wx.showLoading({ title: '登录中', mask: true });
     try { await Auth.wxLogin(); } catch (e) { /* 不阻塞 */ }
     wx.hideLoading();
-    this.setData({ showNickInput: true, tempAvatar: '', tempNickname: '' });
+    this.setData({ loginFormVisible: true, tempAvatar: '', tempNickname: '' });
   },
-  // 用户还是愿意选头像走官方 chooseAvatar也兼容
-  async onChooseAvatar(e) {
+  // 头像选择回调(微信原生选择器默认展示用户微信头像)
+  onChooseAvatar(e) {
     const avatarUrl = (e && e.detail && e.detail.avatarUrl) || '';
-    this.setData({ tempAvatar: avatarUrl, showNickInput: true });
-    try { await Auth.wxLogin(); } catch (_) {}
+    if (avatarUrl) this.setData({ tempAvatar: avatarUrl });
   },
   onNickname(e) {
     this.setData({ tempNickname: (e.detail && e.detail.value) || '' });
   },
-  cancelNick() {
-    this.setData({ showNickInput: false, tempAvatar: '', tempNickname: '' });
+  cancelLogin() {
+    this.setData({ loginFormVisible: false, tempAvatar: '', tempNickname: '' });
   },
   finishLogin() {
     const u = wx.getStorageSync('user') || {};
@@ -59,7 +58,7 @@ Page({
     wx.setStorageSync('user', merged);
     this.setData({
       user: merged,
-      showNickInput: false,
+      loginFormVisible: false,
       tempAvatar: '',
       tempNickname: ''
     });

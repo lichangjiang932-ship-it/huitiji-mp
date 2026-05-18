@@ -1,7 +1,7 @@
 App({
   globalData: {
     version: '0.2.0-B',
-    subjects: ['语文','数学','英语','物理','化学','生物'],
+    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
     env: '__ENV_ID__',
     openid: '',
     cloudReady: false
@@ -24,24 +24,13 @@ App({
       console.error('请使用 2.2.3 以上基础库以使用云能力');
       return;
     }
-    if (!this.globalData.env || this.globalData.env === '__ENV_ID__') {
-      console.warn('[云开发] 未配置环境ID，已跳过云能力初始化。请按 CLOUD_SETUP.md 在 app.js 把 env 改成你自己的环境ID（形如 cloud1-xxxxxxx）。');
-      // 本地兜底建一个用户档案
-      const u = wx.getStorageSync('user') || {};
-      wx.setStorageSync('user', {
-        nickname: u.nickname || '布抄秘密基地',
-        id: u.id || '131680',
-        region: u.region || '河南',
-        vip: u.vip || false,
-        bindPhone: u.bindPhone || false,
-        bindWechat: true
-      });
-      return;
+    const initOptions = { traceUser: true };
+    if (this.globalData.env && this.globalData.env !== '__ENV_ID__') {
+      initOptions.env = this.globalData.env;
+    } else {
+      console.warn('[云开发] 未配置环境ID，将尝试使用默认环境初始化。若后续云函数调用失败，再补充 envId。');
     }
-    wx.cloud.init({
-      env: this.globalData.env,
-      traceUser: true
-    });
+    wx.cloud.init(initOptions);
     this.globalData.cloudReady = true;
 
     // 拉 openid（可选，做用户区分用）

@@ -43,7 +43,10 @@
   "libVersion": "2.32.3",
   "appid": "touristappid",
   "projectname": "bucao-mp",
-  "miniprogramRoot": "./",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionTemplateRoot": "cloudfunctionTemplate/",
+  "simulatorType": "wechat",
+  "condition": {},
   "simulatorPluginLibVersion": {},
   "editorSetting": {}
 }

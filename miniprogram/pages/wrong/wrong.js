@@ -30,7 +30,7 @@ Page({
   },
   async onShow() {
     this.setData({
-      subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物'],
+      subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
       loading: true
     });
     await this.refresh();

@@ -16,9 +16,9 @@
 - 第一次点会让你创建环境，按提示走
 - 环境创建好后会有一个 **环境 ID**（形如 `cloud1-xxxxxxx`）
 
-## 4. 把环境 ID 填进 app.js
+## 4. 环境 ID
 
-打开 `app.js`，把：
+如果你已经有环境 ID，打开 `miniprogram/app.js`，把：
 
 ```js
 env: '__ENV_ID__',
@@ -30,13 +30,25 @@ env: '__ENV_ID__',
 env: 'cloud1-xxxxxxx',  // 你的环境 ID
 ```
 
+如果这里暂时留空，程序也会先尝试用默认环境初始化，不会直接跳过云能力。
+
 ## 5. 上传云函数
 
-`cloudfunctions/` 目录下有 3 个函数，每个都要上传：
+`cloudfunctions/` 目录下的函数都要上传。当前项目至少会直接调用：
 
-- 右键 `quickstart` 文件夹 → 「上传并部署：云端安装依赖」
-- 右键 `addWrong` 同上
-- 右键 `listMine` 同上
+- `quickstart`
+- `addWrong`
+- `delWrong`
+- `bookOps`
+- `composeAndSave`
+- `generatePaper`
+- `listMine`
+- `markRead`
+- `moveWrong`
+- `ocrImage`
+- `searchWrongs`
+- `updateWrong`
+- `aiAnalyzeWrong`
 
 ## 6. 建数据库集合（首次运行会自动建，手动建也行）
 

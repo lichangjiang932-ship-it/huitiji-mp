@@ -15,7 +15,7 @@ Component({
       const map = {
         main:    '/pages/home/home',
         erase:   '/pages/erase/erase',
-        compose: '/pages/compose/compose'
+        compose: '/pages/wrong/wrong?compose=1'
       };
       if (k === 'main') return;
       wx.navigateTo({ url: map[k] });

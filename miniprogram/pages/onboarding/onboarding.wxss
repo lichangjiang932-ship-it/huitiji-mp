@@ -4,7 +4,10 @@
   width: 100%; height: 100%;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  padding: 0 80rpx;
+  /* 底部留出 dots(240rpx) + next 按钮(~170rpx) 的空间,
+     让内容在"可视区"(屏幕去掉底部按钮带)垂直居中 */
+  padding: 0 80rpx 240rpx;
+  box-sizing: border-box;
   text-align: center;
 }
 .illu {

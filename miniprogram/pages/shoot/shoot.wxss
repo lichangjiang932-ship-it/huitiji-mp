@@ -31,37 +31,37 @@
 .q.on { background: #3a3a3a; color: #fff; font-weight: 600; }
 
 .tip {
-  margin: 24rpx 32rpx;
+  margin: 8rpx 32rpx;
   background: rgba(255,255,255,0.1);
   border-radius: 12rpx;
-  padding: 16rpx 24rpx;
+  padding: 10rpx 24rpx;
   text-align: center;
-  font-size: 24rpx;
+  font-size: 22rpx;
 }
 
 .viewfinder {
   flex: 1;
-  margin: 16rpx 32rpx;
-  background: #2a2a2a;
-  border-radius: 16rpx;
+  margin: 8rpx 0;
+  background: #000;
+  border-radius: 0;
   position: relative;
   display: flex; align-items: center; justify-content: center;
 }
 .corner {
   position: absolute;
-  width: 40rpx; height: 40rpx;
+  width: 48rpx; height: 48rpx;
   border-color: #fff;
 }
-.corner.tl { top: 16rpx; left: 16rpx; border-top: 4rpx solid #fff; border-left: 4rpx solid #fff; }
-.corner.tr { top: 16rpx; right: 16rpx; border-top: 4rpx solid #fff; border-right: 4rpx solid #fff; }
-.corner.bl { bottom: 16rpx; left: 16rpx; border-bottom: 4rpx solid #fff; border-left: 4rpx solid #fff; }
-.corner.br { bottom: 16rpx; right: 16rpx; border-bottom: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+.corner.tl { top: 20rpx; left: 20rpx; border-top: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.tr { top: 20rpx; right: 20rpx; border-top: 4rpx solid #fff; border-right: 4rpx solid #fff; }
+.corner.bl { bottom: 20rpx; left: 20rpx; border-bottom: 4rpx solid #fff; border-left: 4rpx solid #fff; }
+.corner.br { bottom: 20rpx; right: 20rpx; border-bottom: 4rpx solid #fff; border-right: 4rpx solid #fff; }
 .vf-hint { color: #6a6a6a; font-size: 24rpx; }
-.cam { width: 100%; height: 100%; border-radius: 16rpx; }
+.cam { width: 100%; height: 100%; border-radius: 0; }
 
 .page-modes {
   display: flex; justify-content: center; gap: 16rpx;
-  padding: 16rpx 0;
+  padding: 12rpx 0;
 }
 .pm {
   padding: 12rpx 28rpx;
@@ -74,7 +74,7 @@
 
 .shutter-row {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 24rpx 80rpx 16rpx;
+  padding: 16rpx 80rpx 8rpx;
 }
 .album-btn, .placeholder { width: 80rpx; height: 80rpx; }
 .album-btn {
@@ -92,7 +92,7 @@
 
 .bottom-modes {
   display: flex; justify-content: center; gap: 60rpx;
-  padding: 32rpx 0 calc(40rpx + env(safe-area-inset-bottom));
+  padding: 16rpx 0 calc(20rpx + env(safe-area-inset-bottom));
   font-size: 28rpx;
 }
 .bm { color: #8a8f99; }

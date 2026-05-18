@@ -29,7 +29,7 @@ cd bucao-mp
 
 工具左上角「云开发」→「开通」→ 新建环境（按量付费）→ 复制环境 ID。
 
-编辑 `app.js`（项目根下），把 `env: 'xxx-xxxxx'` 改成你的 envId。
+编辑 `miniprogram/app.js`，把 `env: 'xxx-xxxxx'` 改成你的 envId。
 
 ## 4. 配置云函数环境变量（AI / OCR Key）
 
@@ -70,18 +70,19 @@ TENCENT_SECRET_KEY=xxxxxxxxxxxxxxxxxxxx
 
 | 顺序 | 云函数 | 说明 |
 |---|---|---|
-| 1 | `ocrImage` | aiAnalyzeWrong 依赖它 |
-| 2 | `aiAnalyzeWrong` | DeepSeek 讲题 |
-| 3 | `generatePaper` | 出 PDF |
-| 4 | `composeAndSave` | 组卷 |
-| 5 | `bookOps` | 错题本增删改名排序 |
-| 6 | `listMine` | 文档页 / 首页统计 |
-| 7 | `searchWrongs` | 搜索 |
-| 8 | `moveWrong` | 移动错题到别的本 |
-| 9 | `updateWrong` | 改写错题字段（练习+1 等）|
-| 10 | `markRead` | 消息已读 |
-
-> 已删除的孤儿云函数：`addWrong / delWrong / quickstart / statsAggregate`，无需部署。
+| 1 | `quickstart` | 获取 openid，初始化用户档案 |
+| 2 | `addWrong` | 新增错题 |
+| 3 | `delWrong` | 删除错题 |
+| 4 | `ocrImage` | aiAnalyzeWrong 依赖它 |
+| 5 | `aiAnalyzeWrong` | AI 讲题 |
+| 6 | `generatePaper` | 出 PDF |
+| 7 | `composeAndSave` | 组卷 |
+| 8 | `bookOps` | 错题本增删改名排序 |
+| 9 | `listMine` | 文档页 / 首页统计 |
+| 10 | `searchWrongs` | 搜索 |
+| 11 | `moveWrong` | 移动错题到别的本 |
+| 12 | `updateWrong` | 改写错题字段（练习+1 等）|
+| 13 | `markRead` | 消息已读 |
 
 ## 6. 建数据库集合
 
