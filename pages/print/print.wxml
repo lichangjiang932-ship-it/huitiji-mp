@@ -4,53 +4,83 @@
     <view class="title">组卷打印</view>
   </view>
 
-  <view class="mock-paper">
-    <view class="mp-title">练习卷</view>
-    <view class="mp-meta">姓名：________ &nbsp; 日期：________</view>
-    <view wx:for="{{[1,2,3]}}" wx:key="*this" class="mp-q">
-      <view class="mp-q-title">{{index+1}}. 错题示例题目</view>
-      <view class="mp-q-blank"></view>
-      <view class="mp-q-blank"></view>
-    </view>
-    <view class="mp-more muted">... 共 {{count}} 道</view>
-  </view>
+  <view wx:if="{{loading}}" class="empty muted">加载中...</view>
 
-  <view class="panel">
-    <view class="row">
-      <text class="lab">纸张</text>
-      <view class="seg">
-        <view class="seg-item on">A4</view>
-        <view class="seg-item">B5</view>
+  <block wx:else>
+    <!-- 试卷预览（前 3 道真实题目） -->
+    <view class="mock-paper">
+      <view class="mp-title">{{paper.title || '错题练习卷'}}</view>
+      <view class="mp-meta">
+        姓名：________ &nbsp; 得分：________ &nbsp; 日期：________
       </view>
-    </view>
-    <view class="row">
-      <text class="lab">分栏</text>
-      <view class="seg">
-        <view class="seg-item {{column===1?'on':''}}" data-v="1" bindtap="setCol">单栏</view>
-        <view class="seg-item {{column===2?'on':''}}" data-v="2" bindtap="setCol">双栏</view>
-      </view>
-    </view>
-    <view class="row">
-      <text class="lab">字号</text>
-      <view class="seg">
-        <view class="seg-item {{fontSize==='小'?'on':''}}" data-v="小" bindtap="setSize">小</view>
-        <view class="seg-item {{fontSize==='中'?'on':''}}" data-v="中" bindtap="setSize">中</view>
-        <view class="seg-item {{fontSize==='大'?'on':''}}" data-v="大" bindtap="setSize">大</view>
-      </view>
-    </view>
-    <view class="row">
-      <text class="lab">显示答案</text>
-      <switch checked="{{showAnswer}}" bindchange="toggleAns" color="#3ec28f"/>
-    </view>
-    <view class="row">
-      <text class="lab">追加答题卡</text>
-      <switch checked="{{addAnswerSheet}}" bindchange="toggleSheet" color="#3ec28f"/>
-    </view>
-  </view>
+      <view wx:if="{{withScoreLine}}" class="mp-scoreline"></view>
 
-  <view class="bar">
-    <view class="bb out" bindtap="preview">预览</view>
-    <view class="bb out" bindtap="share">分享</view>
-    <view class="btn-primary bb" bindtap="download">下载 PDF</view>
-  </view>
+      <view wx:if="{{previewQs.length === 0}}" class="muted mp-empty">（没有可预览的题目）</view>
+
+      <view wx:for="{{previewQs}}" wx:key="_id" class="mp-q">
+        <view class="mp-q-title">{{index+1}}. {{item.title || ('错题 #' + (item._id||item.id))}}</view>
+        <view class="mp-q-meta muted">{{item.subject || ''}}<text wx:if="{{item.grade}}"> · {{item.grade}}</text></view>
+        <view class="mp-q-blank"></view>
+        <view class="mp-q-blank"></view>
+        <view wx:if="{{showAnswer && answerPos==='题后' && item.answer}}" class="mp-ans">
+          【答案】{{item.answer}}
+        </view>
+      </view>
+
+      <view wx:if="{{count > previewQs.length}}" class="mp-more muted">
+        ... 共 {{count}} 道题，此处仅展示前 {{previewQs.length}} 道
+      </view>
+
+      <view wx:if="{{showAnswer && answerPos==='卷末' && wrongs.length}}" class="mp-tail-ans">
+        <view class="mp-tail-title">参考答案</view>
+        <view wx:for="{{wrongs}}" wx:key="_id" class="mp-tail-line">
+          {{index+1}}. {{item.answer || '—'}}
+        </view>
+      </view>
+    </view>
+
+    <view class="panel">
+      <view class="row">
+        <text class="lab">纸张</text>
+        <view class="seg">
+          <view class="seg-item {{size==='A4'?'on':''}}" data-v="A4" bindtap="setSize">A4</view>
+          <view class="seg-item {{size==='A5'?'on':''}}" data-v="A5" bindtap="setSize">A5</view>
+          <view class="seg-item {{size==='B5'?'on':''}}" data-v="B5" bindtap="setSize">B5</view>
+        </view>
+      </view>
+      <view class="row">
+        <text class="lab">分栏</text>
+        <view class="seg">
+          <view class="seg-item {{cols===1?'on':''}}" data-v="1" bindtap="setCol">单栏</view>
+          <view class="seg-item {{cols===2?'on':''}}" data-v="2" bindtap="setCol">双栏</view>
+        </view>
+      </view>
+      <view class="row">
+        <text class="lab">答案位置</text>
+        <view class="seg">
+          <view class="seg-item {{answerPos==='题后'?'on':''}}" data-v="题后" bindtap="setAnswer">题后</view>
+          <view class="seg-item {{answerPos==='卷末'?'on':''}}" data-v="卷末" bindtap="setAnswer">卷末</view>
+          <view class="seg-item {{answerPos==='不显示'?'on':''}}" data-v="不显示" bindtap="setAnswer">不显示</view>
+        </view>
+      </view>
+      <view class="row">
+        <text class="lab">写分线</text>
+        <switch checked="{{withScoreLine}}" bindchange="toggleScoreLine" color="#3ec28f"/>
+      </view>
+      <view class="row">
+        <text class="lab">打印份数</text>
+        <view class="stepper">
+          <view class="step-btn" bindtap="copiesMinus">−</view>
+          <input class="step-input" type="number" value="{{copies}}" bindinput="onCopiesInput"/>
+          <view class="step-btn" bindtap="copiesPlus">+</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="bar">
+      <view class="bb out" bindtap="preview">预览</view>
+      <view class="bb out" bindtap="share">分享</view>
+      <view class="btn-primary bb" bindtap="download">下载 PDF</view>
+    </view>
+  </block>
 </view>

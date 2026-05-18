@@ -15,6 +15,7 @@ const GRADE_MAP = {
 };
 
 function detectStage(g) {
+  if (!g || g === '不限年级' || g === '全部') return '小学';
   for (const k of STAGES) {
     if ((GRADE_MAP[k] || []).indexOf(g) >= 0) return k;
   }
@@ -23,6 +24,7 @@ function detectStage(g) {
   if (/^[七八九]年级|^初[一二三]/.test(g)) return '中学';
   if (/^高[一二三]/.test(g)) return '高中';
   if (/^大[一二三四]/.test(g)) return '大学';
+  if (/^考|^司法|^注册/.test(g)) return '其他';
   return '小学';
 }
 

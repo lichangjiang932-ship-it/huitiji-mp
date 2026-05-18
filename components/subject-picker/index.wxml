@@ -4,23 +4,34 @@
       <view class="title">选择科目和年级</view>
       <view class="close" bindtap="close">×</view>
     </view>
-    <view class="sub muted">请选择相应分类</view>
 
+    <!-- 学科横滚 -->
+    <scroll-view scroll-x class="sub-row">
+      <view wx:for="{{subjects}}" wx:key="*this"
+            class="sub-chip {{pickedSub===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickSub">{{item}}</view>
+    </scroll-view>
+
+    <!-- 学段 tabs -->
+    <view class="stage-row">
+      <view wx:for="{{stages}}" wx:key="*this"
+            class="stage-tab {{pickedStage===item?'on':''}}"
+            data-v="{{item}}" bindtap="pickStage">
+        <text>{{item}}</text>
+        <view wx:if="{{pickedStage===item}}" class="stage-bar"></view>
+      </view>
+    </view>
+
+    <!-- 年级 + 学期 -->
     <view class="cols">
-      <scroll-view scroll-y class="col">
-        <view wx:for="{{subjects}}" wx:key="*this"
-              class="opt {{pickedSub===item?'on':''}}"
-              data-v="{{item}}" bindtap="pickSub">{{item}}</view>
-      </scroll-view>
       <scroll-view scroll-y class="col">
         <view wx:for="{{grades}}" wx:key="*this"
               class="opt {{pickedGrade===item?'on':''}}"
               data-v="{{item}}" bindtap="pickGrade">{{item}}</view>
       </scroll-view>
-      <scroll-view scroll-y class="col">
-        <view wx:for="{{terms}}" wx:key="*this"
-              class="opt {{pickedTerm===item?'on':''}}"
-              data-v="{{item}}" bindtap="pickTerm">{{item}}</view>
+      <scroll-view wx:if="{{needTerm}}" scroll-y class="col term">
+        <view class="opt {{pickedTerm==='上学期'?'on':''}}" data-v="上学期" bindtap="pickTerm">上学期</view>
+        <view class="opt {{pickedTerm==='下学期'?'on':''}}" data-v="下学期" bindtap="pickTerm">下学期</view>
       </scroll-view>
     </view>
 

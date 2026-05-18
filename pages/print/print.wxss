@@ -9,11 +9,29 @@
   box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.05);
 }
 .mp-title { font-size: 36rpx; font-weight: 700; text-align: center; margin-bottom: 16rpx; }
-.mp-meta { font-size: 22rpx; color: #5a606b; margin-bottom: 32rpx; }
+.mp-meta { font-size: 22rpx; color: #5a606b; margin-bottom: 16rpx; }
+.mp-scoreline { height: 2rpx; background: #1f2328; margin: 8rpx 0 24rpx; }
+.mp-empty { text-align: center; padding: 40rpx 0; }
 .mp-q { margin-bottom: 28rpx; }
-.mp-q-title { font-size: 26rpx; margin-bottom: 16rpx; }
+.mp-q-title { font-size: 26rpx; margin-bottom: 6rpx; }
+.mp-q-meta { font-size: 22rpx; margin-bottom: 12rpx; }
 .mp-q-blank { height: 2rpx; background: #d8dce3; margin: 16rpx 0; }
+.mp-ans { font-size: 24rpx; color: #3ec28f; margin-top: 8rpx; }
 .mp-more { text-align: center; margin-top: 24rpx; font-size: 24rpx; }
+.mp-tail-ans { margin-top: 32rpx; padding-top: 24rpx; border-top: 2rpx dashed #d8dce3; }
+.mp-tail-title { font-size: 28rpx; font-weight: 700; margin-bottom: 12rpx; }
+.mp-tail-line { font-size: 22rpx; color: #5a606b; padding: 4rpx 0; }
+
+.empty { padding: 160rpx 0; text-align: center; }
+
+.stepper { display: flex; align-items: center; gap: 12rpx; }
+.step-btn {
+  width: 56rpx; height: 56rpx; line-height: 56rpx;
+  text-align: center; border-radius: 28rpx;
+  background: #f4f6f8; color: #1a1a1a;
+  font-size: 28rpx; font-weight: 600;
+}
+.step-input { width: 72rpx; text-align: center; font-size: 26rpx; padding: 4rpx 0; }
 
 .panel { background: #fff; margin: 24rpx; border-radius: 16rpx; padding: 8rpx 28rpx; }
 .row {

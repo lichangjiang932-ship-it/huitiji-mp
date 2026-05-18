@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page {{selectMode?'select-on':''}}">
   <!-- 学科 tabs -->
   <scroll-view scroll-x class="subjects">
     <view
@@ -6,6 +6,12 @@
       class="subject {{activeSubject===item?'on':''}}"
       data-s="{{item}}" bindtap="pickSubject">{{item}}</view>
   </scroll-view>
+
+  <!-- 选择模式头条 -->
+  <view wx:if="{{selectMode}}" class="select-header">
+    <view class="sh-info">已选 <text class="sh-num">{{selectedCount}}</text> 道</view>
+    <view class="sh-link cancel" bindtap="exitSelect">取消</view>
+  </view>
 
   <!-- 筛选条 -->
   <view class="filters">
@@ -33,29 +39,45 @@
   <block wx:else>
     <view class="list">
       <view
-        wx:for="{{list}}" wx:key="id"
-        class="item {{selected[item.id]?'on':''}}"
-        data-id="{{item.id}}" bindtap="toggleItem">
-        <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
-        <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+        wx:for="{{list}}" wx:key="*this"
+        class="item {{selected[item._id||item.id]?'on':''}}"
+        data-id="{{item._id||item.id}}" bindtap="toggleItem">
+        <view wx:if="{{selectMode}}" class="check {{selected[item._id||item.id]?'on':''}}">
+          <view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/>
+        </view>
+        <view class="i-body">
+          <view class="item-title">{{item.title || '错题 #' + (item._id||item.id)}}</view>
+          <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+        </view>
       </view>
     </view>
   </block>
 
   <!-- 底部操作 -->
   <view class="bottom-bar">
-    <view class="btn-primary bb-btn" bindtap="goCompose">
-      {{selectMode ? '完成选择并组卷' : '选择错题并组卷'}}
-    </view>
+    <block wx:if="{{selectMode}}">
+      <view class="bb-link" bindtap="toggleAll">
+        {{selectedCount===list.length && list.length>0 ? '取消全选' : '全选'}}
+      </view>
+      <view class="btn-primary bb-confirm {{selectedCount?'':'disabled'}}" bindtap="openPaperSettings">
+        确认并生成（{{selectedCount}}）
+      </view>
+    </block>
+    <view wx:else class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>
   </view>
 
-  <!-- FAB -->
-  <view class="fab" bindtap="goShoot">+</view>
+  <!-- FAB（非选择模式才显示） -->
+  <view wx:if="{{!selectMode}}" class="fab" bindtap="goShoot">+</view>
 
+  <!-- 年级 -->
   <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
                 bind:pick="onGradePick" bind:close="onGradeClose"/>
 
-  <!-- 筛选 popover -->
+  <!-- 试卷设置 -->
+  <paper-settings visible="{{psVisible}}" count="{{selectedCount}}"
+                  bind:confirm="onPsConfirm" bind:close="onPsClose"/>
+
+  <!-- 来源/时间/练习次数 popover -->
   <view wx:if="{{popKey}}" class="pop-mask" bindtap="closePop">
     <view class="pop-sheet" catchtap="">
       <view

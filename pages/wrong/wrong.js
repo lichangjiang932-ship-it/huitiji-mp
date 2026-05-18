@@ -9,20 +9,35 @@ Page({
     source: '错题来源',
     time: '收集时间',
     practice: '练习次数',
+    rawList: [],
     list: [],
     loading: true,
+
+    // 选择模式
     selectMode: false,
     selected: {},
+    selectedCount: 0,
+
+    // 弹层
     popKey: '',
     popOptions: [],
-    gpVisible: false
+    gpVisible: false,
+    psVisible: false
+  },
+  onLoad(q) {
+    if (q && q.compose === '1') this._autoCompose = true;
   },
   async onShow() {
     this.setData({
-      subjects: app.globalData.subjects,
+      subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物'],
       loading: true
     });
     await this.refresh();
+    if (this._autoCompose) {
+      this._autoCompose = false;
+      if (this.data.list.length) this.setData({ selectMode: true });
+      else wx.showToast({ title: '还没有错题哦', icon: 'none' });
+    }
   },
   async refresh() {
     await C.ready();
@@ -41,24 +56,21 @@ Page({
     let list = [...(this.data.rawList || [])];
     const { grade, source, time, practice } = this.data;
 
-    // 年级：兼容 "高三 下学期" / "高三下" / "高三" / "不限年级" / "全部"
     if (grade && grade !== '不限年级' && grade !== '全部' && grade !== '年级') {
       const key = grade.replace(/\s+/g, '').replace('上学期','上').replace('下学期','下');
-      const stem = key.replace(/[上下]$/, ''); // 去掉末尾上/下 -> "高三"
+      const stem = key.replace(/[上下]$/, '');
       list = list.filter(x => {
         if (!x.grade) return false;
         const g = String(x.grade).replace(/\s+/g, '');
         return g === key || g.startsWith(key) || g.startsWith(stem);
       });
     }
-    // 来源
     if (source && source !== '错题来源' && source !== '全部') {
       list = list.filter(x => x.source === source);
     }
-    // 时间
     if (time && time !== '收集时间' && time !== '全部') {
       const now = Date.now();
-      const day = 24 * 3600 * 1000;
+      const day = 86400 * 1000;
       const span = { '今日': day, '7天内': 7*day, '本周': 7*day, '本月': 30*day }[time];
       if (span) {
         list = list.filter(x => {
@@ -67,7 +79,6 @@ Page({
         });
       }
     }
-    // 练习次数
     if (practice && practice !== '练习次数' && practice !== '全部') {
       list = list.filter(x => {
         const p = x.practiced || 0;
@@ -78,12 +89,21 @@ Page({
         return true;
       });
     }
-    this.setData({ list, loading: false });
+
+    // 选择态保留：被筛掉的自动去掉
+    const ids = new Set(list.map(x => x._id || x.id));
+    const sel = {};
+    Object.entries(this.data.selected).forEach(([k, v]) => {
+      if (v && ids.has(k)) sel[k] = true;
+    });
+    this.setData({ list, loading: false, selected: sel, selectedCount: Object.keys(sel).length });
   },
+
   pickSubject(e) {
     this.setData({ activeSubject: e.currentTarget.dataset.s, loading: true });
     this.refresh();
   },
+
   openPop(e) {
     const k = e.currentTarget.dataset.k;
     if (k === 'grade') { this.setData({ gpVisible: true }); return; }
@@ -98,6 +118,7 @@ Page({
     this.setData({ grade: e.detail.value, gpVisible: false }, () => this.applyFilter());
   },
   onGradeClose() { this.setData({ gpVisible: false }); },
+
   optionsFor(k) {
     return {
       source:   ['全部','默认错题本','随堂测验','单元测试','期中考试','期末考试','课后练习','校外辅导'],
@@ -105,16 +126,68 @@ Page({
       practice: ['全部','练习0次','练习1次','练习2次','练习2次+']
     }[k] || [];
   },
+
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
-  goCompose() {
+
+  // 进入/退出选择模式
+  enterSelect() {
     if (!this.data.list.length) { wx.showToast({ title: '还没有错题哦', icon: 'none' }); return; }
-    this.setData({ selectMode: !this.data.selectMode });
+    this.setData({ selectMode: true });
   },
+  exitSelect() { this.setData({ selectMode: false, selected: {}, selectedCount: 0 }); },
+
   toggleItem(e) {
-    if (!this.data.selectMode) return;
     const id = e.currentTarget.dataset.id;
+    if (!this.data.selectMode) {
+      // 非选择模式: 取消静默, 提示【详情页待接入】
+      wx.showToast({ title: '错题详情待接入', icon: 'none' });
+      return;
+    }
     const sel = { ...this.data.selected };
-    sel[id] = !sel[id];
-    this.setData({ selected: sel });
+    if (sel[id]) delete sel[id]; else sel[id] = true;
+    this.setData({ selected: sel, selectedCount: Object.keys(sel).length });
+  },
+  toggleAll() {
+    const allChecked = this.data.list.length > 0 && this.data.selectedCount === this.data.list.length;
+    if (allChecked) {
+      this.setData({ selected: {}, selectedCount: 0 });
+    } else {
+      const sel = {};
+      this.data.list.forEach(x => { sel[x._id || x.id] = true; });
+      this.setData({ selected: sel, selectedCount: this.data.list.length });
+    }
+  },
+
+  // 试卷设置弹层
+  openPaperSettings() {
+    if (!this.data.selectedCount) {
+      wx.showToast({ title: '请先选择错题', icon: 'none' });
+      return;
+    }
+    this.setData({ psVisible: true });
+  },
+  onPsClose() { this.setData({ psVisible: false }); },
+  async onPsConfirm(e) {
+    const settings = e.detail;
+    const ids = Object.keys(this.data.selected);
+    wx.showLoading({ title: '生成中...' });
+    let paperId = '';
+    try {
+      const r = await C.call('composeAndSave', { wrongIds: ids, settings });
+      paperId = r && r.paperId;
+    } catch (err) {
+      const list = wx.getStorageSync('paperList') || [];
+      paperId = 'p' + Date.now();
+      list.unshift({
+        _id: paperId, wrongIds: ids, count: ids.length, settings,
+        createdAt: new Date().toISOString()
+      });
+      wx.setStorageSync('paperList', list);
+    }
+    wx.hideLoading();
+    this.setData({ psVisible: false, selectMode: false, selected: {}, selectedCount: 0 });
+    wx.navigateTo({
+      url: '/pages/print/print?count=' + ids.length + '&paperId=' + paperId + '&copies=' + (settings.copies || 1)
+    });
   }
 });

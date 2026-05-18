@@ -25,7 +25,12 @@ exports.main = async (event) => {
       settings: {
         cols: settings.cols || 2,
         size: settings.size || 'A4',
-        withAnswer: !!settings.withAnswer
+        answerPos: settings.answerPos || (settings.withAnswer === false ? '不显示' : '题后'),
+        withAnswer: settings.answerPos
+          ? settings.answerPos !== '不显示'
+          : !!settings.withAnswer,
+        withScoreLine: settings.withScoreLine !== false,
+        copies: Math.max(1, Math.min(99, parseInt(settings.copies) || 1))
       },
       exportUrl: '',
       createdAt: db.serverDate()

@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "错题本", "usingComponents": { "skeleton": "/components/skeleton/index", "grade-picker": "/components/grade-picker/index" } }
+{ "navigationBarTitleText": "错题本", "usingComponents": { "skeleton": "/components/skeleton/index", "grade-picker": "/components/grade-picker/index", "paper-settings": "/components/paper-settings/index" } }

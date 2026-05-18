@@ -20,7 +20,6 @@
     "pages/preview/preview",
     "pages/success/success",
     "pages/analysis/analysis",
-    "pages/compose/compose",
     "pages/print/print",
     "pages/erase/erase",
     "pages/hint/hint",
@@ -44,9 +43,24 @@
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/home/home",       "text": "错题本", "iconPath": "assets/tab/home.png", "selectedIconPath": "assets/tab/home-on.png" },
-      { "pagePath": "pages/docs/docs",       "text": "文档",   "iconPath": "assets/tab/docs.png", "selectedIconPath": "assets/tab/docs-on.png" },
-      { "pagePath": "pages/profile/profile", "text": "我的",   "iconPath": "assets/tab/me.png",   "selectedIconPath": "assets/tab/me-on.png" }
+      {
+        "pagePath": "pages/home/home",
+        "text": "错题本",
+        "iconPath": "assets/tab/home.png",
+        "selectedIconPath": "assets/tab/home-on.png"
+      },
+      {
+        "pagePath": "pages/docs/docs",
+        "text": "文档",
+        "iconPath": "assets/tab/docs.png",
+        "selectedIconPath": "assets/tab/docs-on.png"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的",
+        "iconPath": "assets/tab/me.png",
+        "selectedIconPath": "assets/tab/me-on.png"
+      }
     ]
   },
   "style": "v2",

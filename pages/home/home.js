@@ -71,7 +71,7 @@ Page({
     wx.navigateTo({ url: '/pages/vip/vip' });
   },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
-  goCompose() { wx.navigateTo({ url: '/pages/compose/compose' }); },
+  goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
   goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
   goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
   goErase() { wx.navigateTo({ url: '/pages/erase/erase' }); },
