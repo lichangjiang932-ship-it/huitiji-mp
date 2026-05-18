@@ -38,7 +38,7 @@ Page({
     };
     try {
       await C.ready();
-      await C.db().collection('books').add({ data: { ...book, createdAt: C.db().serverDate() } });
+      await C.call('bookOps', { op: 'add', name: book.name, cover: book.cover });
       wx.showToast({ title: '已创建' });
     } catch (e) {
       // 回退本地

@@ -72,9 +72,7 @@ Page({
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '删除中...' });
     try {
-      for (const id of ids) {
-        await C.db().collection('wrongs').doc(id).remove();
-      }
+      await C.call('delWrong', { ids });
     } catch (e) {
       const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
       wx.setStorageSync('wrongList', list);
@@ -103,9 +101,7 @@ Page({
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '移动中...' });
     try {
-      for (const id of ids) {
-        await C.db().collection('wrongs').doc(id).update({ data: { bookId: targetId } });
-      }
+      await C.call('moveWrong', { ids, targetBookId: targetId });
     } catch (e) {
       const list = (wx.getStorageSync('wrongList') || []).map(x =>
         ids.includes(x._id || x.id) ? { ...x, bookId: targetId } : x
