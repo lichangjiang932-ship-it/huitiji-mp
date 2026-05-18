@@ -10,7 +10,7 @@
   </view>
 
   <block wx:if="{{loading}}">
-    <view class="empty muted">加载中...</view>
+    <skeleton type="list" rows="{{5}}"/>
   </block>
   <block wx:elif="{{list.length === 0}}">
     <view class="empty">
