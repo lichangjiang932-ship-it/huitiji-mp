@@ -131,6 +131,10 @@ Page({
         else if (p === 3) bucket = '完全懂';
         else if (p === 4) bucket = '举一反三';
         else bucket = '信手拈来';
+        // 修正: “练了多次但最近一次仍错” → 上限拉回“基本懂”
+        if (p >= 2 && w.lastCorrect === false) {
+          bucket = '基本懂';
+        }
       }
       masteryCnt[bucket] = (masteryCnt[bucket] || 0) + 1;
     });

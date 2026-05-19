@@ -48,12 +48,12 @@ function cleanString(v, max = 1000) {
 function cleanRect(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
   const pick = (k) => Number.isFinite(Number(rect[k])) ? Number(rect[k]) : 0;
+  // 不再在 rect 内冗余存 label；label 已被 top-level title 存下
   return {
     x: pick('x'),
     y: pick('y'),
     w: Math.max(0, pick('w')),
-    h: Math.max(0, pick('h')),
-    label: cleanString(rect.label, 120)
+    h: Math.max(0, pick('h'))
   };
 }
 

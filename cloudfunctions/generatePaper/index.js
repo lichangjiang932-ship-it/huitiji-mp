@@ -130,7 +130,7 @@ exports.main = async (event) => {
     wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? (urlMap[w.imageFileID] || '') : '' }));
     // 保持与 wrongIds 顺序一致
     const idx = new Map(wrongIds.map((id, i) => [id, i]));
-    wrongs.sort((a, b) => (idx.get(a._id) ?? 999) - (idx.get(b._id) ?? 999));
+    wrongs.sort((a, b) => (idx.get(a._id) ?? wrongIds.length) - (idx.get(b._id) ?? wrongIds.length));
   }
 
   // 3. 渲染 HTML 并上传

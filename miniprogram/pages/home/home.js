@@ -75,7 +75,8 @@ Page({
     // 拉组卷记录
     try {
       let pq = C.db().collection('papers');
-      if (where) pq = pq.where(where);
+      const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
+      if (paperWhere) pq = pq.where(paperWhere);
       const p = await pq.orderBy('createdAt','desc').limit(5).get();
       this.setData({ papers: this._decoratePapers(p.data) });
     } catch (e) {
