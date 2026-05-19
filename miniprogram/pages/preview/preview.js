@@ -29,6 +29,7 @@ Page({
     pickerGrade: '',
     pickerTerm: '',
     bookId: '',
+    showExportCanvas: false,
     multiPages: [],
     currentPageIdx: 0,
     isMulti: false,
@@ -349,10 +350,12 @@ Page({
     const destW = Math.round(sw * outputScale);
     const destH = Math.round(sh * outputScale);
     wx.showLoading({ title: '裁剪中...', mask: true });
-    const query = wx.createSelectorQuery();
-    query.select('#export-canvas').fields({ node: true, size: true }).exec((res) => {
+    this.setData({ showExportCanvas: true }, () => {
+      const query = wx.createSelectorQuery();
+      query.select('#export-canvas').fields({ node: true, size: true }).exec((res) => {
       if (!res || !res[0] || !res[0].node) {
         wx.hideLoading();
+        this.setData({ showExportCanvas: false });
         wx.showToast({ title: '裁剪失败', icon: 'none' });
         return;
       }
@@ -367,6 +370,7 @@ Page({
           fileType: 'jpg', quality: 0.92,
           success: (r) => {
             wx.hideLoading();
+            this.setData({ showExportCanvas: false });
             this.setData({
               imgSrc: r.tempFilePath,
               originalSrc: r.tempFilePath,
@@ -375,14 +379,20 @@ Page({
             });
             this.completeCropFlow();
           },
-          fail: () => { wx.hideLoading(); wx.showToast({ title: '裁剪失败', icon: 'none' }); }
+          fail: () => {
+            wx.hideLoading();
+            this.setData({ showExportCanvas: false });
+            wx.showToast({ title: '裁剪失败', icon: 'none' });
+          }
         });
       };
       img.onerror = () => {
         wx.hideLoading();
+        this.setData({ showExportCanvas: false });
         wx.showToast({ title: '图片加载失败', icon: 'none' });
       };
       img.src = this.data.imgSrc;
+      });
     });
   },
 

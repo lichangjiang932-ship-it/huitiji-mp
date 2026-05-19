@@ -166,5 +166,5 @@
                   bindclose="closePicker"
                   bindpick="onPicked"/>
 
-  <canvas type="2d" id="export-canvas" style="position:fixed; left:-9999px; top:-9999px; width:100px; height:100px"/>
+  <canvas wx:if="{{showExportCanvas}}" type="2d" id="export-canvas" class="export-canvas"/>
 </view>

@@ -19,7 +19,7 @@
       <view class="filter" data-for="mastery" catchtap="openSubjectSheet">{{activeSubject}} ▾</view>
     </view>
     <view class="sub muted">总错题 {{totalWrong}} 道</view>
-    <canvas type="2d" id="c-mastery" class="chart"/>
+    <canvas wx:if="{{chartsReady}}" type="2d" id="c-mastery" class="chart"/>
   </view>
 
   <view class="card">
@@ -27,7 +27,7 @@
       <text>组卷次数</text>
       <view class="filter" data-for="compose" catchtap="openSubjectSheet">{{composeSubject}} ▾</view>
     </view>
-    <canvas type="2d" id="c-compose" class="chart"/>
+    <canvas wx:if="{{chartsReady}}" type="2d" id="c-compose" class="chart"/>
   </view>
 
   <view class="card">
@@ -35,7 +35,7 @@
       <text>练习正确率</text>
       <view class="filter" data-for="accuracy" catchtap="openSubjectSheet">{{accuracySubject}} ▾</view>
     </view>
-    <canvas type="2d" id="c-accuracy" class="chart"/>
+    <canvas wx:if="{{chartsReady}}" type="2d" id="c-accuracy" class="chart"/>
   </view>
 
   <!-- 日期 picker 弹层 -->

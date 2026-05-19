@@ -19,7 +19,6 @@
       <view wx:else class="no-img muted">无图片</view>
       <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
     </view>
-    </view>
     <view class="stat">
       <view class="s">
         <view class="s-num">{{practiced}}</view>
@@ -47,6 +46,10 @@
           <view wx:if="{{item.knowledge && item.knowledge.length}}" class="ans-line">
             <text class="k">知识点:</text>
             <text wx:for="{{item.knowledge}}" wx:key="*this" class="chip">{{item}}</text>
+          </view>
+          <view wx:if="{{item.aiPlan && item.aiPlan.length}}" class="ans-line">
+            <text class="k">复习计划:</text>
+            <view wx:for="{{item.aiPlan}}" wx:key="*this" class="step">{{index+1}}. {{item}}</view>
           </view>
         </block>
         <view wx:else class="muted">还未解析, 点下方 "AI 讲题" 让智能助手帮你解题</view>

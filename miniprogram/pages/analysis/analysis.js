@@ -53,6 +53,7 @@ Page({
     composeData: [],
     accuracyData: [],
     totalWrong: 0,
+    chartsReady: false,
 
     // 缓存原始数据用于切科目重算 (不走 setData, 避免序列化开销)
     // _wrongs / _papers 直接挂在 this
@@ -173,12 +174,11 @@ Page({
       val: d._total ? Math.round(d._right / d._total * 100) : 0
     }));
 
-    this.setData({ masteryData, composeData, accuracyData });
-    setTimeout(() => {
+    this.setData({ masteryData, composeData, accuracyData, chartsReady: true }, () => setTimeout(() => {
       this.drawLine('c-mastery', masteryData, '#3ec28f');
       this.drawLine('c-compose', composeData, '#5ba8f5');
       this.drawLine('c-accuracy', accuracyData, '#e2a04a', '%');
-    }, 80);
+    }, 80));
   },
 
   back() { wx.navigateBack(); },

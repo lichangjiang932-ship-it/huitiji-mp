@@ -70,19 +70,25 @@ Page({
     try {
       const r = await C.call('aiAnalyzeWrong', {
         fileID: item.imageFileID,
-        ocrText: item.ocrText || '',
         hint: item.title || ''
       });
       wx.hideLoading();
       if (!r || !r.ok) {
-        wx.showToast({ title: (r && r.msg) || 'AI 解析失败', icon: 'none' });
+        const msg = (r && r.msg) || 'AI 解析失败';
+        console.warn('AI 解析失败', r);
+        wx.showModal({
+          title: 'AI 解析失败',
+          content: String(msg).slice(0, 500),
+          showCancel: false
+        });
         this.setData({ analyzing: false });
         return;
       }
       const SUBJECTS_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
-        aiSteps: r.steps, knowledge: r.knowledge
+        aiSteps: r.steps, aiPlan: r.plan,
+        knowledge: r.knowledge
       };
       // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
       if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
@@ -99,6 +105,7 @@ Page({
             aiAnswer: patch.aiAnswer,
             aiExplain: patch.aiExplain,
             aiSteps: patch.aiSteps,
+            aiPlan: patch.aiPlan,
             knowledge: patch.knowledge,
             aiHint: r.explain,
             tags: r.knowledge,
@@ -132,7 +139,13 @@ Page({
       wx.showToast({ title: '解析完成' });
     } catch (e) {
       wx.hideLoading();
-      wx.showToast({ title: 'AI 调用失败', icon: 'none' });
+      const msg = (e && (e.errMsg || e.message)) || 'AI 调用失败';
+      console.error('AI 调用失败', e);
+      wx.showModal({
+        title: 'AI 调用失败',
+        content: String(msg).slice(0, 500),
+        showCancel: false
+      });
       this.setData({ analyzing: false });
     }
   },

@@ -9,7 +9,7 @@ const _ = db.command;
 const ALLOWED = [
   'title', 'tags', 'aiHint', 'ocrText', 'bookId',
   'subject', 'grade', 'gradeBase', 'term',
-  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps'
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
 ];
 
 function cleanString(v, max = 1000) {
@@ -22,7 +22,7 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
           .map(x => cleanString(x, maxLen)).filter(Boolean).slice(0, maxItems);
 }
 function cleanField(k, v) {
-  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps') return cleanStringArray(v);
+  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') return cleanStringArray(v);
   if (['title', 'subject', 'grade', 'gradeBase', 'term', 'bookId'].includes(k)) return cleanString(v, 120);
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) return cleanString(v, 12000);
   return undefined;

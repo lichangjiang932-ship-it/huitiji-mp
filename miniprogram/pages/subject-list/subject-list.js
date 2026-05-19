@@ -4,7 +4,8 @@ Page({
   data: {
     subject: '',
     type: 'paper',  // paper | wrong
-    grade: '一年级上',
+    grade: '不限年级',
+    gradeLabel: '年级',
     list: [],
     loading: true
   },
@@ -12,19 +13,25 @@ Page({
     if (q) {
       this.setData({
         subject: q.subject || '语文',
-        type: q.type || 'paper',
-        grade: q.grade || G.getGrade()
+        type: q.type || 'paper'
       });
     }
     wx.setNavigationBarTitle({ title: this.data.subject });
+  },
+  async onShow() {
+    // 每次返回都重读全局年级,跟随其他页同步
+    const grade = G.getGrade();
+    this.setData({ grade, gradeLabel: G.shortLabel(grade) });
     await this.refresh();
   },
   async refresh() {
     this.setData({ loading: true });
     await C.ready();
+    const isPaper = this.data.type === 'paper';
     try {
-      const col = this.data.type === 'paper' ? 'papers' : 'wrongs';
-      const gradeWhere = G.whereClause(this.data.grade);
+      const col = isPaper ? 'papers' : 'wrongs';
+      // 试卷集合走 wherePapersClause(支持混合卷 gradeBases 数组匹配)
+      const gradeWhere = isPaper ? G.wherePapersClause(this.data.grade) : G.whereClause(this.data.grade);
       const _ = C._();
       const where = gradeWhere
         ? _.and([{ subject: this.data.subject }, gradeWhere])
@@ -32,7 +39,7 @@ Page({
       const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
       this.setData({ list: r.data, loading: false });
     } catch (e) {
-      const local = this.data.type === 'paper'
+      const local = isPaper
         ? (wx.getStorageSync('paperList') || [])
         : (wx.getStorageSync('wrongList') || []).filter(x => x.subject === this.data.subject);
       this.setData({ list: G.filterList(local, this.data.grade), loading: false });
@@ -41,8 +48,9 @@ Page({
   back() { wx.navigateBack(); },
   pickGrade() { this.setData({ gpVisible: true }); },
   onGradePick(e) {
-    G.setGrade(e.detail.value);
-    this.setData({ grade: e.detail.value, gpVisible: false });
+    const v = e.detail.value;
+    G.setGrade(v);
+    this.setData({ grade: v, gradeLabel: G.shortLabel(v), gpVisible: false });
     this.refresh();
   },
   onGradeClose() { this.setData({ gpVisible: false }); },

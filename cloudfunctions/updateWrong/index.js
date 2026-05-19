@@ -8,7 +8,7 @@ const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText', 'bookId',
   'subject', 'grade', 'gradeBase', 'term',
-  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps'
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
 ];
 
 function cleanString(v, max = 1000) {
@@ -30,7 +30,7 @@ function cleanField(k, v) {
     return Number(v) || 0;
   }
   if (k === 'lastCorrect') return !!v;
-  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps') {
+  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') {
     return cleanStringArray(v);
   }
   if (['title', 'subject', 'grade', 'gradeBase', 'term', 'bookId'].includes(k)) {

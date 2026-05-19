@@ -69,6 +69,8 @@ globalData: {
 
 - `_openid:1, grade:1, subject:1, createdAt:-1`
 - `_openid:1, grade:1, bookId:1, createdAt:-1`
+- `_openid:1, bookId:1, createdAt:-1`   ← book 详情页 fetch by bookId
+- `_openid:1, subject:1, createdAt:-1`  ← wrong 页 fetch by subject(年级在内存过滤)
 - `_openid:1, gradeBase:1, createdAt:-1`
 - `_openid:1, lastPracticeAt:-1`
 
@@ -93,6 +95,10 @@ globalData: {
 ### `vipOrders`
 
 - `_openid:1, status:1, createdAt:-1`
+
+### 一键创建(微信开发者工具控制台)
+
+如果云开发提示 "建议建立索引",会给出一条 `cloud://createindex?...` 链接。点开链接,在云开发控制台一键创建即可,不用手动配每个字段。
 
 ## 6. 部署云函数
 
