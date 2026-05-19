@@ -1,7 +1,7 @@
 <view class="page">
   <!-- 顶 -->
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
   </view>
 
   <!-- Hero -->

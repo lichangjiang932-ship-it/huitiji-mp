@@ -179,3 +179,43 @@ await db.collection('wrongs').where({ grade: '初一上' })
 ### 新增云函数
 
 - `cloudfunctions/updateWrongMany/` — 必须随 F1 部署
+
+---
+
+## Batch G · 第四轮 4-lens（commit pending）
+
+新视角：视障 / 离线 7 天 / 微信审核员 / 6 个月后的新工程师
+
+### 修复
+
+| # | 修复 |
+|---|---|
+| G1 | 21 个 wxml 文件的图标按钮加 `aria-label`，视障用户可读 |
+| G2 | home 增加消息入口（铃铛 + 未读红点 + `.sr-only` 文本），未读数终于有 UI 绑定（F10 漏修补完） |
+| G5 | app.js 启动 3s 后自动 `flushPendingReports`，离线举报队列重传 |
+| G6 | vip.js 加合规警告注释：上架前必须接 `wx.requestPayment` |
+| G9 | 新增 `cloudfunctions/README.md`，列全 18 个函数职责/入参/出参/校验 |
+| G11 | app.js env 字段注释切环境约定 |
+
+### 新增工具
+
+- `cloudfunctions/migrateGrade/` — 一次性数据迁移
+  - 老 `'初一/初二/初三'` → `'七年级/八年级/九年级'`，补 gradeBase
+  - **部署前必须把管理员 openid 加进 `ADMIN_OPENIDS`** 否则任何人都不能跑（安全默认）
+  - 用法：控制台「云函数测试」`{ "op": "dry" }` 看 hit；`{ "op": "run" }` 真跑
+- `miniprogram/utils/perf.js` — 性能埋点
+  - dev/trial 自动 install，release 自动 noop
+  - 拦截 `wx.cloud.callFunction` + `wx.setStorageSync` 计耗时
+  - settings 长按版本号弹 Top12 报表
+- `tests/E2E_CHECKLIST.md` — 真机回归清单（15 章节）
+
+### 部署
+
+```bash
+export CB_ENV_ID=cloud1-7g56gaj702c99bfd
+./scripts/redeploy-cloudfunctions.sh  # 现在含 updateWrongMany + migrateGrade
+```
+
+### 测试
+
+新增 `tests/g-perspective.test.js`，全部 **18/18 通过**。

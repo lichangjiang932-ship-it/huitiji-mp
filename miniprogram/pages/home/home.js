@@ -183,6 +183,7 @@ Page({
       }
     });
   },
+  goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   goVip() {
     const u = wx.getStorageSync('user') || {};
     if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }

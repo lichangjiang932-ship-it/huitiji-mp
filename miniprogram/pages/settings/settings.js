@@ -1,5 +1,6 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
+const Perf = require('../../utils/perf.js');
 Page({
   data: {
     user: {},
@@ -79,5 +80,20 @@ Page({
       });
       return;
     }
+  },
+  // dev 工具：长按版本号 1.5s 弹 perf 报表
+  showPerf() {
+    const r = Perf.report();
+    if (!r.length) { wx.showToast({ title: '暂无 perf 数据', icon: 'none' }); return; }
+    const lines = r.slice(0, 12).map(x => `${x.key}\nn=${x.count} avg=${x.avg}ms max=${x.max} p95=${x.p95}`).join('\n\n');
+    wx.showModal({
+      title: 'Perf Top12',
+      content: lines.slice(0, 800),
+      confirmText: '清空',
+      cancelText: '关闭',
+      success(m) { if (m.confirm) { Perf.clear(); wx.showToast({ title: '已清空' }); } }
+    });
+    console.table(r);
   }
+
 });

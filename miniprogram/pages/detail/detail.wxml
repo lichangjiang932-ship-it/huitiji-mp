@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">错题详情</view>
     <view class="act" bindtap="remove">删除</view>
   </view>

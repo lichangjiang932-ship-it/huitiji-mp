@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="topbar-right">
       <view class="icon-btn" bindtap="openSort" aria-label="排序">⇅</view>
       <view class="icon-btn" bindtap="close"><view class="icon icon-close"/></view>

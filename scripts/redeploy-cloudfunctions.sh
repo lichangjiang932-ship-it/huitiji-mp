@@ -25,6 +25,7 @@ FUNCS=(
   searchWrongs      # #7 #10
   updateWrong       # #2 patch 字段新增
   updateWrongMany   # F1 (新增)
+  migrateGrade      # G batch (一次性, 部署后控制台调 op:dry/run)
   vipOrder          # #27
 )
 

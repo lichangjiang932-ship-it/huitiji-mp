@@ -29,6 +29,9 @@ Page({
     this.setData({ paying: true });
     wx.showLoading({ title: '支付中...', mask: true });
     try {
+      // ⚠️ 合规：当前为 mock 支付演示。上架前必须接入 wx.requestPayment(realPrepayId)
+      // 并保证「展示金额 === 后端 prepay 金额 === 用户实际扣款」三者一致，否则
+      // 微信审核会拒（虚假宣传 / 价格不符）。
       // 1. 后端创建订单（防止前端直接篡改 VIP 状态）
       const r1 = await C.call('vipOrder', { op: 'create', planId: this.data.pickId });
       if (!r1 || !r1.ok) throw new Error(r1 && r1.msg);
