@@ -3,6 +3,7 @@
 // 出参: { ok, title, subject, knowledge[], answer, explain, steps[] }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
 const fetch = require('node-fetch');
 
 const API_KEY = process.env.OPENAI_API_KEY || '';
@@ -26,12 +27,26 @@ JSON 结构:
   "steps": ["第1步", "第2步", "第3步"]
 }`;
 
+function cleanString(v, max = 12000) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).slice(0, max);
+}
+
 exports.main = async (event) => {
-  const { fileID, ocrText = '', hint = '' } = event;
+  const fileID = cleanString(event && event.fileID, 300);
+  const ocrText = cleanString(event && event.ocrText, 12000);
+  const hint = cleanString(event && event.hint, 500);
+  const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   if (!fileID) return { ok: false, msg: '缺 fileID' };
   if (!API_KEY) {
     return { ok: false, configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 OPENAI_API_KEY' };
   }
+  const own = await db.collection('wrongs')
+    .where({ _openid: openid, imageFileID: fileID })
+    .limit(1)
+    .get();
+  if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
 
   // 1. 下载图片转 base64 (OpenAI vision 接受 data URI)
   let dataUri;

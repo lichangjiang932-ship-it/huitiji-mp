@@ -4,5 +4,10 @@
     "side-drawer": "/components/side-drawer/index",
     "privacy-modal": "/components/privacy-modal/index",
     "skeleton": "/components/skeleton/index"
+  },
+  "componentPlaceholder": {
+    "side-drawer": "view",
+    "privacy-modal": "view",
+    "skeleton": "view"
   }
 }

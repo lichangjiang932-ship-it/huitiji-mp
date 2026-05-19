@@ -35,26 +35,51 @@ function normalizeGradeMeta(grade, term) {
   return { grade: combined, gradeBase: base, term: termFromGrade(combined) };
 }
 
+function cleanString(v, max = 1000) {
+  if (v == null) return '';
+  return String(v).slice(0, max);
+}
+
+function cleanRect(rect) {
+  if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
+  const pick = (k) => Number.isFinite(Number(rect[k])) ? Number(rect[k]) : 0;
+  return {
+    x: pick('x'),
+    y: pick('y'),
+    w: Math.max(0, pick('w')),
+    h: Math.max(0, pick('h')),
+    label: cleanString(rect.label, 120)
+  };
+}
+
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
-  const {
-    bookId = '',
-    subject = '',
-    grade = '',
-    term = '',
-    imageFileID = '',
-    title = '',
-    source = '框选',
-    rect = null
-  } = event || {};
+  const raw = event || {};
+  const bookId = cleanString(raw.bookId, 80);
+  const subject = cleanString(raw.subject, 40);
+  const grade = cleanString(raw.grade, 40);
+  const term = cleanString(raw.term, 20);
+  const imageFileID = cleanString(raw.imageFileID, 300);
+  const title = cleanString(raw.title, 200);
+  const source = cleanString(raw.source || '框选', 40);
+  const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
   const gradeMeta = normalizeGradeMeta(grade, term);
+  const realBookId = bookId === 'all' ? '' : bookId;
+  if (realBookId) {
+    try {
+      const b = await db.collection('books').doc(realBookId).get();
+      if (!b.data || b.data._openid !== openid) return { ok: false, msg: '无权限' };
+    } catch (e) {
+      return { ok: false, msg: '错题本不存在' };
+    }
+  }
 
   const r = await db.collection('wrongs').add({
     data: {
       _openid: openid,
-      bookId: bookId === 'all' ? '' : bookId,
+      bookId: realBookId,
       subject,
       grade: gradeMeta.grade,
       gradeBase: gradeMeta.gradeBase,

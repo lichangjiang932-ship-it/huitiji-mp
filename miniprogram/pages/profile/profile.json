@@ -3,5 +3,9 @@
   "usingComponents": {
     "share-sheet": "/components/share-sheet/index",
     "service-sheet": "/components/service-sheet/index"
+  },
+  "componentPlaceholder": {
+    "share-sheet": "view",
+    "service-sheet": "view"
   }
 }

@@ -38,6 +38,11 @@ function highlight(text, kw) {
   return parts.join('');
 }
 
+function cleanString(v, max = 100) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).slice(0, max);
+}
+
 function normalizeGrade(g) {
   if (!g) return '';
   const s = String(g).replace(/\s+/g, '');
@@ -46,13 +51,15 @@ function normalizeGrade(g) {
 }
 
 exports.main = async (event) => {
-  const { q = '', page = 1, size = 20, subject, grade } = event;
+  event = event || {};
   const openid = cloud.getWXContext().OPENID;
-  const kw = q.trim();
+  const kw = cleanString(event.q, 50).trim();
+  const page = Math.max(1, Math.min(100, parseInt(event.page, 10) || 1));
+  const size = Math.max(1, Math.min(100, parseInt(event.size, 10) || 20));
+  const subject = cleanString(event.subject, 40);
+  const grade = cleanString(event.grade, 40);
   if (!kw) return { ok: true, list: [], total: 0 };
   if (kw.length > 50) return { ok: false, msg: '搜索关键词过长' };
-  if (page < 1 || page > 100) return { ok: false, msg: '页码超出范围' };
-  if (size < 1 || size > 100) return { ok: false, msg: '分页大小超出范围' };
 
   const safe = escapeReg(kw);
   const re = db.RegExp({ regexp: safe, options: 'i' });

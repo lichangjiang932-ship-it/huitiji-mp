@@ -49,6 +49,7 @@ App({
         // 兜底建一个用户档案，本地缓存一份
         const u = wx.getStorageSync('user') || {};
         const merged = {
+          ...u,
           nickname: u.nickname || '布抄秘密基地',
           id: (this.globalData.openid || '').slice(-6) || '131680',
           region: u.region || '河南',

@@ -1,9 +1,5 @@
 const C = require('../../utils/cloud.js');
 const { normalizeGradeMeta } = require('../../utils/grade.js');
-const {
-  hitCropHandle,
-  updateCropFromGesture
-} = require('../../utils/rect-geometry.js');
 
 Page({
   data: {
@@ -19,8 +15,6 @@ Page({
     pendingRect: null,
     annotations: [],  // [{type: 'pen', points: [[x,y],...]}]
     crop: null,       // {x,y,w,h}
-    cropGesture: '',
-    cropStart: null,
     drawing: false,
     startX: 0, startY: 0,
     curRect: null,
@@ -71,15 +65,37 @@ Page({
   },
 
   switchPage(e) {
-    const i = e.currentTarget.dataset.i;
+    const i = Number(e.currentTarget.dataset.i);
+    if (!Number.isInteger(i)) return;
     if (i === this.data.currentPageIdx) return;
-    // 保存当前页的 rects
-    const cache = { ...this.data.multiPageRects, [this.data.currentPageIdx]: this.data.rects };
+    // 保存当前页编辑态，避免多页切换丢失未保存的框选/标注
+    const cache = {
+      ...this.data.multiPageRects,
+      [this.data.currentPageIdx]: {
+        rects: this.data.rects,
+        pendingRect: this.data.pendingRect,
+        pendingIsFull: this.data.pendingIsFull,
+        annotations: this.data.annotations,
+        crop: this.data.crop,
+        printMode: this.data.printMode,
+        erasedSrc: this.data.erasedSrc,
+        printSrc: this.data.printSrc
+      }
+    };
+    const saved = cache[i] || {};
+    const savedRects = Array.isArray(saved) ? saved : (saved.rects || []);
     this.setData({
       currentPageIdx: i,
       imgSrc: this.data.multiPages[i],
       originalSrc: this.data.multiPages[i],
-      rects: cache[i] || [],
+      rects: savedRects,
+      pendingRect: saved.pendingRect || null,
+      pendingIsFull: !!saved.pendingIsFull,
+      annotations: saved.annotations || [],
+      crop: saved.crop || null,
+      printMode: !!saved.printMode,
+      erasedSrc: saved.erasedSrc || '',
+      printSrc: saved.printSrc || '',
       multiPageRects: cache
     });
   },
@@ -310,12 +326,20 @@ Page({
     const c = this.data.crop;
     const cw = this.data.canvasW;
     const ch = this.data.canvasH;
+    if (!cw || !ch || !this.data.imgW || !this.data.imgH) {
+      wx.showToast({ title: '图片尺寸异常，请重试', icon: 'none' });
+      return;
+    }
     const scaleX = this.data.imgW / cw;
     const scaleY = this.data.imgH / ch;
     const sx = Math.max(0, c.x * scaleX);
     const sy = Math.max(0, c.y * scaleY);
     const sw = Math.min(this.data.imgW - sx, c.w * scaleX);
     const sh = Math.min(this.data.imgH - sy, c.h * scaleY);
+    if (!sw || !sh || sw <= 0 || sh <= 0) {
+      wx.showToast({ title: '裁剪区域无效', icon: 'none' });
+      return;
+    }
     // 限制输出尺寸,防止大图导致内存崩溃 / 让 canvas 处理更快
     const maxOutput = 2000;
     const outputScale = Math.min(1, maxOutput / Math.max(sw, sh));
@@ -361,6 +385,10 @@ Page({
 
   onImgLoad(e) {
     const { width, height } = e.detail;
+    if (!width || !height) {
+      wx.showToast({ title: '图片尺寸异常', icon: 'none' });
+      return;
+    }
     const cw = this.data.canvasW;
     const ch = Math.round(cw * height / width);
     const patch = { imgW: width, imgH: height, canvasH: ch };
@@ -377,6 +405,10 @@ Page({
       this._editorOpened = true;
       this.openNativeCrop({ returnMode: this.data.flow === 'erase' ? 'editor' : 'select' });
     }
+  },
+
+  onImgError() {
+    wx.showToast({ title: '图片加载失败', icon: 'none' });
   },
 
   // 微信原生图片编辑器:长方形边框 + 4 角拖动 + 旋转,体验和微信聊天里编辑图片一致
@@ -460,7 +492,6 @@ Page({
     // crop 和 select 统一逻辑:手指落点 → 开始画矩形,松开生效
     this.setData({
       drawing: true,
-      cropGesture: '',
       startX: t.x, startY: t.y,
       curRect: { x: t.x, y: t.y, w: 0, h: 0 }
     });
@@ -471,17 +502,6 @@ Page({
     if (this.data.mode === 'annotate') {
       const s = { ...this.data.curStroke, points: [...this.data.curStroke.points, [t.x, t.y]] };
       this.setData({ curStroke: s });
-      return;
-    }
-    if (this.data.mode === 'crop' && this.data.cropGesture) {
-      const crop = updateCropFromGesture(
-        this.data.cropStart,
-        this.data.cropGesture,
-        t.x - this.data.startX,
-        t.y - this.data.startY,
-        { w: this.data.canvasW, h: this.data.canvasH }
-      );
-      this.setData({ crop });
       return;
     }
     const x = Math.min(this.data.startX, t.x);
@@ -504,15 +524,6 @@ Page({
       return;
     }
     const r = this.data.curRect;
-    if (this.data.mode === 'crop' && this.data.cropGesture) {
-      this.setData({
-        drawing: false,
-        cropGesture: '',
-        cropStart: null,
-        curRect: null
-      });
-      return;
-    }
     this.setData({ drawing: false, curRect: null });
     if (!r || r.w < 24 || r.h < 24) return;
     if (this.data.mode === 'crop') {
@@ -524,7 +535,8 @@ Page({
   },
 
   delRect(e) {
-    const i = e.currentTarget.dataset.i;
+    const i = Number(e.currentTarget.dataset.i);
+    if (!Number.isInteger(i)) return;
     const rects = this.data.rects.filter((_, idx) => idx !== i);
     this.setData({ rects });
   },
@@ -571,7 +583,8 @@ Page({
     this.setData({ rects, pendingRect: null, labelText: '' });
   },
   editRect(e) {
-    const i = e.currentTarget.dataset.i;
+    const i = Number(e.currentTarget.dataset.i);
+    if (!Number.isInteger(i)) return;
     const rect = this.data.rects[i];
     if (!rect) return;
     const rects = this.data.rects.filter((_, idx) => idx !== i);
@@ -589,6 +602,8 @@ Page({
   closePicker() { this.setData({ showPicker: false }); },
 
   async onPicked(e) {
+    if (this._isSaving) return;
+    this._isSaving = true;
     const { subject, grade, term } = e.detail;
     this.setData({ showPicker: false, pickerSubject: subject, pickerGrade: grade, pickerTerm: term });
     wx.showLoading({ title: '保存中...' });
@@ -716,6 +731,8 @@ Page({
       const savedCount = pages ? pages.length : this.data.rects.length;
       const q = `?count=${savedCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr2)}`;
       wx.redirectTo({ url: '/pages/success/success' + q });
+    } finally {
+      this._isSaving = false;
     }
   },
 
@@ -747,9 +764,12 @@ Page({
       filePath: this.data.imgSrc,
       success: () => wx.showToast({ title: '已保存到相册' }),
       fail: (e) => {
-        if (e.errMsg && e.errMsg.includes('auth deny')) {
+        const msg = e && e.errMsg || '';
+        if (msg.includes('auth deny') || msg.includes('authorize')) {
           wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
-        } else { wx.showToast({ title: '取消', icon: 'none' }); }
+        } else if (msg.includes('cancel')) {
+          wx.showToast({ title: '已取消', icon: 'none' });
+        } else { wx.showToast({ title: '保存失败', icon: 'none' }); }
       }
     });
   },

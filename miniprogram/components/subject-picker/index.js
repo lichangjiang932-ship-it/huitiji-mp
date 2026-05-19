@@ -52,11 +52,19 @@ Component({
       const si = Math.max(0, SUBJECTS.indexOf(sub));
       const gi = Math.max(0, GRADES.indexOf(grade));
       const ti = Math.max(0, TERMS.indexOf(term));
-      this.setData({ pvValue: [si, gi, ti] });
+      this.setData({
+        pvValue: [si, gi, ti],
+        needTerm: !NO_TERM_GRADES.has(GRADES[gi])
+      });
     },
     onPvChange(e) {
       // picker-view 滚动结束触发 → 把当前 value 存下来
-      this.setData({ pvValue: e.detail.value });
+      const value = e.detail.value || this.data.pvValue;
+      const grade = GRADES[value[1]] || '';
+      this.setData({
+        pvValue: value,
+        needTerm: !NO_TERM_GRADES.has(grade)
+      });
     },
     close() { this.triggerEvent('close'); },
     confirm() {

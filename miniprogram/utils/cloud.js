@@ -53,22 +53,13 @@ module.exports = { ready, db, _, call, callRaw, uploadImage, getAll };
 async function getAll(query, maxTotal = 500, pageSize = 20) {
   const all = [];
   let skip = 0;
-  const concurrency = 5; // 小程序并发请求上限 10，留余量
   while (all.length < maxTotal) {
-    const need = Math.min(concurrency, Math.ceil((maxTotal - all.length) / pageSize));
-    const promises = [];
-    for (let i = 0; i < need; i++) {
-      promises.push(query.skip(skip + i * pageSize).limit(pageSize).get());
-    }
-    const results = await Promise.all(promises);
-    let hitEnd = false;
-    for (const r of results) {
-      const batch = r.data || [];
-      all.push(...batch);
-      if (batch.length < pageSize) hitEnd = true;
-    }
-    if (hitEnd) break;
-    skip += need * pageSize;
+    const limit = Math.min(pageSize, maxTotal - all.length);
+    const r = await query.skip(skip).limit(limit).get();
+    const batch = r.data || [];
+    all.push(...batch);
+    if (batch.length < limit) break;
+    skip += batch.length;
   }
   return all.slice(0, maxTotal);
 }

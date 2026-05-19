@@ -61,7 +61,17 @@ Page({
         aiSteps: r.steps, knowledge: r.knowledge
       };
       try {
-        await C.call('updateWrong', { id: this.data.id, patch: { aiHint: r.explain, tags: r.knowledge } });
+        await C.call('updateWrong', {
+          id: this.data.id,
+          patch: {
+            aiAnswer: patch.aiAnswer,
+            aiExplain: patch.aiExplain,
+            aiSteps: patch.aiSteps,
+            knowledge: patch.knowledge,
+            aiHint: r.explain,
+            tags: r.knowledge
+          }
+        });
       } catch (e) {
         wx.showToast({ title: '解析结果暂存失败，刷新后可能丢失', icon: 'none', duration: 2500 });
       }

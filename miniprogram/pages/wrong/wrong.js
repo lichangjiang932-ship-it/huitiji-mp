@@ -86,7 +86,10 @@ Page({
     // 年级:走 user-grade 统一过滤
     list = G.filterList(list, grade);
     // 来源
-    if (source && source !== '错题来源' && source !== '全部' && source !== '默认错题本') {
+    if (source === '默认错题本') {
+      const defaultSources = new Set(['', '默认错题本', '框选', '跨页']);
+      list = list.filter(x => defaultSources.has(x.source || ''));
+    } else if (source && source !== '错题来源' && source !== '全部') {
       list = list.filter(x => x.source === source);
     }
     // 时间
@@ -132,7 +135,7 @@ Page({
       selected: sel,
       selectedCount: Object.keys(sel).length,
       gradeLabel: G.shortLabel(grade),
-      sourceLabel: source === '默认错题本' ? '错题来源' : source,
+      sourceLabel: source === '全部' ? '错题来源' : source,
       timeLabel: time === '全部' ? '收集时间' : time,
       practiceLabel: practice === '全部' ? '练习次数' : practice
     });

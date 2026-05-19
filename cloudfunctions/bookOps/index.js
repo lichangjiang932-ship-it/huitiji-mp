@@ -29,8 +29,32 @@ function normalizeGradeMeta(grade, term) {
   return { grade: combined, gradeBase: base, term: termFromGrade(combined) };
 }
 
+function cleanString(v, max = 100) {
+  if (v == null) return '';
+  return String(v).slice(0, max);
+}
+
+function cleanStringArray(v, maxItems = 30, maxLen = 50) {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter(x => x != null && typeof x !== 'object')
+    .map(x => cleanString(x, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
 exports.main = async (event) => {
-  const { op, id, name, cover, grade, term, subject } = event;
+  event = event || {};
+  const op = cleanString(event.op, 30);
+  const id = cleanString(event.id, 80);
+  const name = cleanString(event.name, 80);
+  const cover = cleanString(event.cover, 40);
+  const grade = cleanString(event.grade, 40);
+  const term = cleanString(event.term, 20);
+  const subject = cleanString(event.subject, 40);
+  const hasSubject = Object.prototype.hasOwnProperty.call(event, 'subject');
+  const hasGrade = Object.prototype.hasOwnProperty.call(event, 'grade');
+  const hasTerm = Object.prototype.hasOwnProperty.call(event, 'term');
   const openid = cloud.getWXContext().OPENID;
 
   if (op === 'add') {
@@ -56,7 +80,7 @@ exports.main = async (event) => {
         gradeBase: gradeMeta.gradeBase,
         term: gradeMeta.term,
         subject: subject || '',
-        subjects: Array.isArray(event.subjects) ? event.subjects : [],
+        subjects: cleanStringArray(event.subjects),
         count: 0,
         sort: nextSort,
         createdAt: db.serverDate(),
@@ -96,21 +120,21 @@ exports.main = async (event) => {
     } catch (e) { return { ok: false, msg: '本子不存在' }; }
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
-    if (subject != null) patch.subject = subject || '';
-    if (grade != null || term != null) {
+    if (hasSubject) patch.subject = subject || '';
+    if (hasGrade || hasTerm) {
       const gradeMeta = normalizeGradeMeta(grade, term);
       patch.grade = gradeMeta.grade;
       patch.gradeBase = gradeMeta.gradeBase;
       patch.term = gradeMeta.term;
     }
-    if (Array.isArray(event.subjects)) patch.subjects = event.subjects;
+    if (Array.isArray(event.subjects)) patch.subjects = cleanStringArray(event.subjects);
     await db.collection('books').doc(id).update({ data: patch });
     return { ok: true };
   }
 
   if (op === 'reorder') {
     // event.order = [id1, id2, id3, ...] 按期望顺序
-    const order = Array.isArray(event.order) ? event.order : [];
+    const order = cleanStringArray(event.order, 200, 80);
     if (!order.length) return { ok: false, msg: '缺 order' };
     // 一次拉本人所有 books 做归属校验, 避免 N 次 doc.get
     const own = await db.collection('books').where({ _openid: openid }).field({ _id: true }).get();

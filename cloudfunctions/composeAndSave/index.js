@@ -4,8 +4,41 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+function cleanString(v, max = 200) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).slice(0, max);
+}
+
+function cleanIdList(v, maxItems = 200) {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter(x => x != null && typeof x !== 'object')
+    .map(x => cleanString(x, 80))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function cleanSettings(settings = {}) {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return {};
+  const hasAnswerPos = settings.answerPos != null;
+  const answerPos = cleanString(settings.answerPos || (settings.withAnswer === false ? '不显示' : '题后'), 20);
+  return {
+    cols: Math.max(1, Math.min(4, parseInt(settings.cols, 10) || 2)),
+    size: cleanString(settings.size || 'A4', 20),
+    answerPos,
+    withAnswer: hasAnswerPos
+      ? answerPos !== '不显示'
+      : !!settings.withAnswer,
+    withScoreLine: settings.withScoreLine !== false,
+    copies: Math.max(1, Math.min(99, parseInt(settings.copies, 10) || 1))
+  };
+}
+
 exports.main = async (event) => {
-  const { wrongIds = [], settings = {}, title } = event;
+  event = event || {};
+  const wrongIds = cleanIdList(event.wrongIds);
+  const settings = cleanSettings(event.settings);
+  const title = cleanString(event.title, 120);
   const openid = cloud.getWXContext().OPENID;
   if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
 
@@ -47,16 +80,7 @@ exports.main = async (event) => {
       grade: mainGrade,
       grades,
       gradeBases,
-      settings: {
-        cols: settings.cols || 2,
-        size: settings.size || 'A4',
-        answerPos: settings.answerPos || (settings.withAnswer === false ? '不显示' : '题后'),
-        withAnswer: settings.answerPos != null
-          ? settings.answerPos !== '不显示'
-          : !!settings.withAnswer,
-        withScoreLine: settings.withScoreLine !== false,
-        copies: Math.max(1, Math.min(99, parseInt(settings.copies) || 1))
-      },
+      settings,
       createdAt: db.serverDate()
     }
   });

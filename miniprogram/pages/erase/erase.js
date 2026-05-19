@@ -128,10 +128,13 @@ Page({
       filePath: this.data.imgSrc,
       success: () => wx.showToast({ title: '已保存到相册' }),
       fail: (e) => {
-        if (e.errMsg && e.errMsg.includes('auth deny')) {
+        const msg = e && e.errMsg || '';
+        if (msg.includes('auth deny') || msg.includes('authorize')) {
           wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
+        } else if (msg.includes('cancel')) {
+          wx.showToast({ title: '已取消', icon: 'none' });
         } else {
-          wx.showToast({ title: '取消', icon: 'none' });
+          wx.showToast({ title: '保存失败', icon: 'none' });
         }
       }
     });

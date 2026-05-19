@@ -11,15 +11,55 @@ const ALLOWED = [
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps'
 ];
 
+function cleanString(v, max = 1000) {
+  if (v == null) return '';
+  return String(v).slice(0, max);
+}
+
+function cleanStringArray(v, maxItems = 30, maxLen = 100) {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter(x => x != null && typeof x !== 'object')
+    .map(x => cleanString(x, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function cleanField(k, v) {
+  if (['practiced', 'mastery', 'lastPracticeAt'].includes(k)) {
+    return Number(v) || 0;
+  }
+  if (k === 'lastCorrect') return !!v;
+  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps') {
+    return cleanStringArray(v);
+  }
+  if (['title', 'subject', 'grade', 'gradeBase', 'term', 'bookId'].includes(k)) {
+    return cleanString(v, 120);
+  }
+  if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
+    return cleanString(v, 12000);
+  }
+  return undefined;
+}
+
 exports.main = async (event) => {
-  const { id, patch = {}, inc } = event;
+  event = event || {};
+  const patch = event.patch && typeof event.patch === 'object' && !Array.isArray(event.patch)
+    ? event.patch
+    : {};
+  const inc = event.inc && typeof event.inc === 'object' && !Array.isArray(event.inc)
+    ? event.inc
+    : null;
+  const id = cleanString(event && event.id, 80);
   if (!id) return { ok: false, msg: '缺 id' };
   const openid = cloud.getWXContext().OPENID;
 
   // 白名单字段
   const data = {};
   for (const k of Object.keys(patch)) {
-    if (ALLOWED.includes(k)) data[k] = patch[k];
+    if (!ALLOWED.includes(k)) continue;
+    const val = cleanField(k, patch[k]);
+    if (val !== undefined) data[k] = val;
   }
   if (inc && typeof inc === 'object') {
     for (const k of Object.keys(inc)) {
@@ -28,16 +68,8 @@ exports.main = async (event) => {
   }
   data.updatedAt = db.serverDate();
 
-  // 校验归属：只更新当前 openid 自己的
-  try {
-    const doc = await db.collection('wrongs').doc(id).get();
-    if (doc.data._openid && doc.data._openid !== openid) {
-      return { ok: false, msg: '无权限' };
-    }
-  } catch (e) {
-    return { ok: false, msg: '记录不存在' };
-  }
-
-  const r = await db.collection('wrongs').doc(id).update({ data });
+  // 原子校验归属：只更新当前 openid 自己的，避免 get 后再 update 的竞态
+  const r = await db.collection('wrongs').where({ _id: id, _openid: openid }).update({ data });
+  if (!r.stats || !r.stats.updated) return { ok: false, msg: '记录不存在或无权限' };
   return { ok: true, stats: r.stats };
 };

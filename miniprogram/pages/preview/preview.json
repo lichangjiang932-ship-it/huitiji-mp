@@ -2,5 +2,8 @@
   "navigationStyle": "custom",
   "usingComponents": {
     "subject-picker": "/components/subject-picker/index"
+  },
+  "componentPlaceholder": {
+    "subject-picker": "view"
   }
 }

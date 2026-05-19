@@ -2,17 +2,30 @@
 // 入参: { fileID }  出参: { ok, text, blocks }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
 const tencentcloud = require('tencentcloud-sdk-nodejs');
 
 const SecretId = process.env.TENCENT_SECRET_ID || '';
 const SecretKey = process.env.TENCENT_SECRET_KEY || '';
 
+function cleanString(v, max = 300) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).slice(0, max);
+}
+
 exports.main = async (event) => {
-  const { fileID } = event;
+  const fileID = cleanString(event && event.fileID);
+  const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   if (!fileID) return { ok: false, msg: '缺 fileID' };
   if (!SecretId || !SecretKey) {
     return { ok: false, configured: false, msg: 'OCR 未配置，已跳过文字识别' };
   }
+  const own = await db.collection('wrongs')
+    .where({ _openid: openid, imageFileID: fileID })
+    .limit(1)
+    .get();
+  if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
 
   // 1. 从云存储下载图片 Buffer
   let buf;

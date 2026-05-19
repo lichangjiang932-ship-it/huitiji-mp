@@ -20,15 +20,16 @@
   <view class="canvas-stage {{mode}}">
     <view class="canvas-wrap" style="height:{{canvasH}}px">
       <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
-             bindload="onImgLoad"/>
+             bindload="onImgLoad" binderror="onImgError"/>
 
       <block wx:if="{{mode === 'select'}}">
-        <view wx:for="{{rects}}" wx:key="x" class="selected-rect"
+        <view wx:for="{{rects}}" wx:key="index" class="selected-rect"
               style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
           <view class="selected-check"><view class="icon icon-check"/></view>
           <view class="selected-edit" catchtap="editRect" data-i="{{index}}">
             <view class="icon icon-edit"/>
           </view>
+          <view class="selected-del" catchtap="delRect" data-i="{{index}}">×</view>
         </view>
         <view wx:if="{{pendingRect && !pendingIsFull}}" class="pending-rect"
               style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px"/>

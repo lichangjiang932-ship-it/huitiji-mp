@@ -1,1 +1,9 @@
-{ "navigationBarTitleText": "文档", "usingComponents": { "grade-picker": "/components/grade-picker/index" } }
+{
+  "navigationBarTitleText": "文档",
+  "usingComponents": {
+    "grade-picker": "/components/grade-picker/index"
+  },
+  "componentPlaceholder": {
+    "grade-picker": "view"
+  }
+}

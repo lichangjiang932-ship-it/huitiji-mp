@@ -4,11 +4,16 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+function cleanString(v, max = 80) {
+  if (v == null || typeof v === 'object') return '';
+  return String(v).slice(0, max);
+}
+
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   const list = Array.isArray(event && event.ids)
-    ? event.ids.filter(Boolean)
-    : (event && event.id ? [event.id] : []);
+    ? event.ids.map(x => cleanString(x)).filter(Boolean)
+    : (event && event.id ? [cleanString(event.id)].filter(Boolean) : []);
 
   if (!list.length) return { ok: false, msg: '缺 id/ids' };
 

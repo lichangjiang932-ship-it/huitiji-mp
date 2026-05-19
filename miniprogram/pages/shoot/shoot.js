@@ -69,8 +69,10 @@ Page({
       wx.showToast({ title: `已收集 ${pages.length} 页`, icon: 'none', duration: 800 });
       return;
     }
+    this.setData({ uploading: true });
     wx.navigateTo({
-      url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '') + '&flow=' + this.data.mode
+      url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '') + '&flow=' + this.data.mode,
+      complete: () => this.setData({ uploading: false })
     });
   },
 
