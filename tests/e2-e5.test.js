@@ -27,7 +27,7 @@ const da = fs.readFileSync(path.join(__dirname, '../cloudfunctions/deleteAccount
 assert.ok(/erasedFileID:\s*true/.test(da), 'deleteAccount should also collect erased files');
 
 const det = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/detail/detail.js'), 'utf8');
-assert.ok(/item\.erasedFileID \|\| item\.imageFileID/.test(det),
+assert.ok(/erasedLocal\s*\|\|\s*originalLocal/.test(det) || /item\.erasedFileID \|\| item\.imageFileID/.test(det),
   'detail should prefer erasedFileID');
 
 // E5 messages + listMine

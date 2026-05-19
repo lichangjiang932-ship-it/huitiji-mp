@@ -7,7 +7,11 @@ Page({
     item: null,
     showAnswer: false,
     practiced: 0,
-    analyzing: false
+    analyzing: false,
+    // 原图 / 擦除切换：'erased' 默认看擦除后，'original' 看原图
+    imgMode: 'erased',
+    originalLocal: '',
+    erasedLocal: ''
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -18,11 +22,17 @@ Page({
       const item = r.data;
       // 预缓存图片
       // 优先使用擦除后的图（如果有）
-      const displayFileID = item.erasedFileID || item.imageFileID;
-      if (displayFileID) {
-        item.localImg = await Img.localOf(displayFileID);
-      }
-      this.setData({ item, practiced: item.practiced || 0 });
+      const hasErased = !!item.erasedFileID;
+      const originalLocal = item.imageFileID ? await Img.localOf(item.imageFileID) : '';
+      const erasedLocal = hasErased ? await Img.localOf(item.erasedFileID) : '';
+      item.localImg = erasedLocal || originalLocal;
+      this.setData({
+        item,
+        practiced: item.practiced || 0,
+        originalLocal,
+        erasedLocal,
+        imgMode: hasErased ? 'erased' : 'original'
+      });
     } catch (e) {
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === q.id);
       this.setData({ item: local });
@@ -30,6 +40,17 @@ Page({
   },
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+  // 原图 / 擦除图 切换
+  toggleImgMode() {
+    if (!this.data.erasedLocal) {
+      wx.showToast({ title: '该错题未做过擦除', icon: 'none' });
+      return;
+    }
+    const next = this.data.imgMode === 'erased' ? 'original' : 'erased';
+    const url = next === 'erased' ? this.data.erasedLocal : this.data.originalLocal;
+    const item = { ...this.data.item, localImg: url };
+    this.setData({ imgMode: next, item });
+  },
   // 点击图片 → 全屏预览(可双指放大、保存到相册)
   previewImage() {
     const it = this.data.item || {};

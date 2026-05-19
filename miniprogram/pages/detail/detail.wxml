@@ -17,6 +17,8 @@
       <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" bindtap="previewImage"/>
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" bindtap="previewImage"/>
       <view wx:else class="no-img muted">无图片</view>
+      <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
+    </view>
     </view>
     <view class="stat">
       <view class="s">
