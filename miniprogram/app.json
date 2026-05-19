@@ -65,5 +65,15 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "preloadRule": {
+    "pages/home/home": {
+      "network": "all",
+      "packages": ["__APP__"]
+    },
+    "pages/book/book": {
+      "network": "all",
+      "packages": ["__APP__"]
+    }
+  }
 }

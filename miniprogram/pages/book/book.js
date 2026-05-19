@@ -34,21 +34,38 @@ Page({
     this.setData({ loading: true, grade, gradeLabel: G.shortLabel(grade) });
     await C.ready();
     try {
-      let query = C.db().collection('wrongs');
+      // 服务端把 bookId 和 grade 都过滤掉,减小返回 payload 和分页 RTT
+      const gradeWhere = G.whereClause(grade);
+      const conds = [];
       if (this.data.bookId && this.data.bookId !== 'all') {
-        query = query.where({ bookId: this.data.bookId });
+        conds.push({ bookId: this.data.bookId });
       }
-      // 小程序端 db .get() 单次上限 20, 走分页
-      let list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
-      // 按当前年级过滤 (留 rawList，由 applyFilter 再按 activeSub 过滤)
-      list = G.filterList(list, grade);
-      this.setData({ rawList: list }, () => this.applyFilter());
+      if (gradeWhere) conds.push(gradeWhere);
+
+      let query = C.db().collection('wrongs');
+      if (conds.length === 1) query = query.where(conds[0]);
+      else if (conds.length > 1) query = query.where(C._().and(conds));
+
+      const list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      // 一次 setData 同时更新 rawList + list + loading,减少一次渲染
+      const sub = this.data.activeSub;
+      this.setData({
+        rawList: list,
+        list: list.filter(x => (x.subject || '') === sub),
+        loading: false
+      });
     } catch (e) {
       const raw = wx.getStorageSync('wrongList') || [];
       const scoped = (this.data.bookId && this.data.bookId !== 'all')
         ? raw.filter(x => x.bookId === this.data.bookId)
         : raw;
-      this.setData({ rawList: G.filterList(scoped, grade) }, () => this.applyFilter());
+      const filtered = G.filterList(scoped, grade);
+      const sub = this.data.activeSub;
+      this.setData({
+        rawList: filtered,
+        list: filtered.filter(x => (x.subject || '') === sub),
+        loading: false
+      });
     }
   },
   applyFilter() {
