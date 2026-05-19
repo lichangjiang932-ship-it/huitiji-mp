@@ -7,21 +7,26 @@ Page({
     list: []
   },
   async onShow() {
-    // 先从云读, 失败回本地
-    let list = [];
+    // 云读成功 → 以云为准（为空则显示空列表，不再压本地 mock）。
+    // 云调用异常 → 才走本地兑底（未入库/离线场景）。
+    let list = null;
+    let cloudOk = false;
     try {
       await C.ready();
       const r = await C.db().collection('messages').orderBy('createdAt', 'desc').limit(50).get();
-      list = r.data.map(x => ({
+      cloudOk = true;
+      list = (r.data || []).map(x => ({
         id: x._id, type: x.type || '系统', title: x.title,
         body: x.body, at: this.fmt(x.createdAt), read: !!x.read
       }));
-    } catch (e) { /* fallback */ }
-    if (!list.length) {
+    } catch (e) {
+      cloudOk = false;
+    }
+    if (!cloudOk) {
       list = wx.getStorageSync('messages') || this.defaultMessages();
       if (!wx.getStorageSync('messages')) wx.setStorageSync('messages', list);
     }
-    this.setData({ list });
+    this.setData({ list: list || [] });
   },
   fmt(d) {
     if (!d) return '';

@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 
 Page({
   data: {
+    paying: false,
     plans: [
       { id: 'half',    name: '1年半会员', price: '138', monthly: '7.7', tag: '新人专享', original: '258' },
       { id: 'year',    name: '1年会员',   price: '168', monthly: '14',  tag: '推荐',     original: '288' },
@@ -22,7 +23,9 @@ Page({
   pickPay(e) { this.setData({ payMethod: e.currentTarget.dataset.m }); },
   toggleAgree() { this.setData({ agreed: !this.data.agreed }); },
   async pay() {
+    if (this.data.paying) return;
     if (!this.data.agreed) { wx.showToast({ title: '请先同意会员服务协议', icon: 'none' }); return; }
+    this.setData({ paying: true });
     wx.showLoading({ title: '支付中...', mask: true });
     try {
       // 1. 后端创建订单（防止前端直接篡改 VIP 状态）
@@ -41,6 +44,8 @@ Page({
     } catch (e) {
       wx.hideLoading();
       wx.showToast({ title: e.message || '支付失败', icon: 'none' });
+    } finally {
+      this.setData({ paying: false });
     }
   },
   back() {

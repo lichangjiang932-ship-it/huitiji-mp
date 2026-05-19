@@ -44,20 +44,41 @@ exports.main = async (event = {}) => {
     bookTotal = r.total || 0;
   } catch (e) {}
 
-  // 算正确率: 分页拉所有错题 (云函数单页上限 1000)
+  // 算正确率: 优先走 aggregate.match.group，避免全表拉取被 10k 截断
   try {
-    let skip = 0, batch = 0;
-    do {
-      const wr = await db.collection('wrongs').where(where).skip(skip).limit(1000).get();
-      (wr.data || []).forEach(w => {
-        if (!w.lastPracticeAt) return;
-        practiced++;
-        if (w.lastCorrect) correct++;
-      });
-      batch = (wr.data || []).length;
-      skip += batch;
-    } while (batch === 1000 && skip < 10000);  // 安全上限 10k
-  } catch (e) {}
+    const $ = db.command.aggregate;
+    const matchStage = gradeKey
+      ? { _openid: openid, lastPracticeAt: _.exists(true), $or: [{ grade: gradeKey }, { gradeBase: gradeKey }] }
+      : { _openid: openid, lastPracticeAt: _.exists(true) };
+    // aggregate 不能直接用 _.and/_.or，手写 $or
+    const agg = await db.collection('wrongs')
+      .aggregate()
+      .match(matchStage)
+      .group({
+        _id: null,
+        practiced: $.sum(1),
+        correct: $.sum($.cond({ if: $.eq(['$lastCorrect', true]), then: 1, else: 0 }))
+      })
+      .end();
+    const row = (agg.list && agg.list[0]) || {};
+    practiced = row.practiced || 0;
+    correct = row.correct || 0;
+  } catch (e) {
+    // aggregate 不可用则回退到分页拉取，但取消 10k 上限（最多到安全上限 50k）
+    try {
+      let skip = 0, batch = 0;
+      do {
+        const wr = await db.collection('wrongs').where(where).field({ lastPracticeAt: true, lastCorrect: true }).skip(skip).limit(1000).get();
+        (wr.data || []).forEach(w => {
+          if (!w.lastPracticeAt) return;
+          practiced++;
+          if (w.lastCorrect) correct++;
+        });
+        batch = (wr.data || []).length;
+        skip += batch;
+      } while (batch === 1000 && skip < 50000);
+    } catch (_) {}
+  }
 
   const accuracy = practiced ? Math.round(correct / practiced * 100) : 0;
 

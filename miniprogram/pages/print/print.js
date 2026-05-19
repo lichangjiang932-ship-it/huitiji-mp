@@ -41,16 +41,23 @@ Page({
       }
     }
 
-    // 2. 拉错题正文（按 wrongIds）
+    // 2. 拉错题正文（按 wrongIds，分批 100，拉完后按 wrongIds 原顺序排序）
     if (paper && paper.wrongIds && paper.wrongIds.length) {
+      const ids = paper.wrongIds;
       try {
         const _ = C.db().command;
-        const r = await C.db().collection('wrongs').where({ _id: _.in(paper.wrongIds) }).get();
-        wrongs = r.data || [];
+        const buckets = [];
+        for (let i = 0; i < ids.length; i += 100) {
+          const slice = ids.slice(i, i + 100);
+          const r = await C.db().collection('wrongs').where({ _id: _.in(slice) }).get();
+          buckets.push(...(r.data || []));
+        }
+        const map = new Map(buckets.map(w => [w._id, w]));
+        wrongs = ids.map(id => map.get(id)).filter(Boolean);
       } catch (e) {
         const local = wx.getStorageSync('wrongList') || [];
-        const set = new Set(paper.wrongIds);
-        wrongs = local.filter(w => set.has(w._id || w.id));
+        const map = new Map(local.map(w => [w._id || w.id, w]));
+        wrongs = ids.map(id => map.get(id)).filter(Boolean);
       }
     }
 

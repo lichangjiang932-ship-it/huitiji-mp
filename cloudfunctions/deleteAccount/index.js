@@ -25,13 +25,16 @@ async function collectFileIDs(openid) {
   while (skip < 100000) {
     const r = await db.collection('wrongs')
       .where({ _openid: openid })
-      .field({ imageFileID: true })
+      .field({ imageFileID: true, erasedFileID: true })
       .skip(skip)
       .limit(1000)
       .get();
     const batch = r.data || [];
     if (!batch.length) break;
-    batch.forEach(d => { if (d.imageFileID) ids.push(d.imageFileID); });
+    batch.forEach(d => {
+      if (d.imageFileID) ids.push(d.imageFileID);
+      if (d.erasedFileID) ids.push(d.erasedFileID);
+    });
     if (batch.length < 1000) break;
     skip += batch.length;
   }

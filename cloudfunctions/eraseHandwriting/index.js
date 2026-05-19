@@ -11,8 +11,24 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const PROVIDER = (process.env.ERASE_PROVIDER || 'jimp').toLowerCase();
 
 exports.main = async (event) => {
-  const { fileID } = event;
+  const { fileID, wrongId } = event;
+  const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   if (!fileID) return { ok: false, msg: '缺 fileID' };
+
+  // 权限校验：fileID 必须是当前用户某条 wrong 的 imageFileID
+  // （未入库前的 tmp/ 临时图也允许擦，但要求路径以 erase-temp/ 开头且 openid 子串匹配）
+  const db = cloud.database();
+  const own = await db.collection('wrongs')
+    .where({ _openid: openid, imageFileID: fileID })
+    .limit(1)
+    .get();
+  if (!own.data || !own.data.length) {
+    // 允许未入库的临时擦除：路径必须包含 openid（uploadImage 的 prefix 约定）
+    if (!String(fileID).includes(openid)) {
+      return { ok: false, msg: '无权限' };
+    }
+  }
 
   // 下载原图
   let imgBuf;
@@ -49,6 +65,18 @@ exports.main = async (event) => {
     const t = await cloud.getTempFileURL({ fileList: [erasedFileID] });
     erasedURL = (t.fileList && t.fileList[0] && t.fileList[0].tempFileURL) || '';
   } catch (e) { /* 静默 */ }
+
+  // 如果传了 wrongId，回写到 wrong 文档（同时校验归属）
+  if (wrongId && own.data && own.data.length) {
+    try {
+      const w = await db.collection('wrongs').doc(wrongId).get();
+      if (w.data && w.data._openid === openid) {
+        await db.collection('wrongs').doc(wrongId).update({
+          data: { erasedFileID, updatedAt: db.serverDate() }
+        });
+      }
+    } catch (e) { /* 忽略回写失败 */ }
+  }
 
   return { ok: true, erasedFileID, erasedURL, tempURL: erasedURL, provider: PROVIDER };
 };

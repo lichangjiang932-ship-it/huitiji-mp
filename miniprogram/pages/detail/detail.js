@@ -17,8 +17,10 @@ Page({
       const r = await C.db().collection('wrongs').doc(q.id).get();
       const item = r.data;
       // 预缓存图片
-      if (item.imageFileID) {
-        item.localImg = await Img.localOf(item.imageFileID);
+      // 优先使用擦除后的图（如果有）
+      const displayFileID = item.erasedFileID || item.imageFileID;
+      if (displayFileID) {
+        item.localImg = await Img.localOf(displayFileID);
       }
       this.setData({ item, practiced: item.practiced || 0 });
     } catch (e) {

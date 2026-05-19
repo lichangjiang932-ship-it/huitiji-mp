@@ -24,10 +24,11 @@ exports.main = async (event) => {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
       .where({ _id: _.in(slice), _openid: openid })
-      .field({ imageFileID: true, bookId: true })
+      .field({ imageFileID: true, bookId: true, erasedFileID: true })
       .get();
     (r.data || []).forEach(d => {
       if (d.imageFileID) fileIDs.push(d.imageFileID);
+      if (d.erasedFileID) fileIDs.push(d.erasedFileID);
       if (d.bookId) bookIdSet.add(d.bookId);
     });
   }
