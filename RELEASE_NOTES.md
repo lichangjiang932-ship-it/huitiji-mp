@@ -139,3 +139,43 @@ await db.collection('wrongs').where({ grade: '初一上' })
 // 同理 '初二上' / '初三上' / '初一下' / '初二下' / '初三下' / '初一' / '初二' / '初三'
 // books 集合同样处理
 ```
+
+---
+
+## Batch F · 第三轮 13 项（commit `89d5d2d`）
+
+第二轮 perspective-taking 复盘后再扫，分 3 个子批。
+
+### F-α 安全 + 数据一致性
+
+| # | 描述 |
+|---|---|
+| F2 | detail.js AI 解析云写失败时本地 wrongList 同步补副本 |
+| F6 | generatePaper 上传前清旧 exportFileID（云存储孤儿） |
+| F7 | generatePaper 严格 `paper._openid === openid`，拒匿名 |
+| F8 | addWrong 校验 imageFileID 路径含调用者 openid 或 tmp/，防链式越权读图 |
+| F13 | composeAndSave 拒匿名 |
+
+配套：`utils/cloud.uploadImage` 改 cloudPath 嵌 openid + `readyOpenid` 等首次 quickstart。
+
+### F-α 性能
+
+| # | 描述 |
+|---|---|
+| F1 | 新增 `updateWrongMany` 云函数，preview.bgOcr N 次串行 → 1 次 |
+| F3 | image-cache 内存层 + 200ms debounce flush，setStorageSync → 异步 setStorage |
+| F4 | home/profile/vip-privilege onShow 不再阻塞等 vipOrder.status |
+| F5 | 新增 `utils/vip-cache.js` 5min TTL；vip.pay 成功后 clearVipCache |
+
+### F-β 体验 + 假象清理
+
+| # | 描述 |
+|---|---|
+| F9 | scan 删"查看批改"假饼按钮 |
+| F10 | home 未读数同步云端 `messages.count({read:false})` |
+| F11 | report 真写入 `reports` 集合 + 图片上传；失败本地 `__reports_pending` 兜底 |
+| F12 | newbook 删死值 `trialLeft: 2` 假 UI |
+
+### 新增云函数
+
+- `cloudfunctions/updateWrongMany/` — 必须随 F1 部署

@@ -24,6 +24,7 @@ FUNCS=(
   moveWrong         # #11
   searchWrongs      # #7 #10
   updateWrong       # #2 patch 字段新增
+  updateWrongMany   # F1 (新增)
   vipOrder          # #27
 )
 
