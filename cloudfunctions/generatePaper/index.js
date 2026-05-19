@@ -102,13 +102,15 @@ function renderHTML(paper, wrongs) {
 exports.main = async (event) => {
   const { paperId } = event;
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   if (!paperId) return { ok: false, msg: '缺 paperId' };
 
   // 1. 拉 paper
   const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
   const paper = pr && pr.data;
   if (!paper) return { ok: false, msg: 'paper 不存在' };
-  if (paper._openid && paper._openid !== openid) return { ok: false, msg: '无权限' };
+  // 严格归属校验：不接受 _openid 缺失的老文档被距读
+  if (paper._openid !== openid) return { ok: false, msg: '无权限' };
 
   // 2. 拉错题（带 imageUrl 转换：把 imageFileID 换成 temp URL 给 HTML 用）
   //    _.in 数组单次上限 100, getTempFileURL 单次上限 50, 都要分批
@@ -130,18 +132,28 @@ exports.main = async (event) => {
     wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? (urlMap[w.imageFileID] || '') : '' }));
     // 保持与 wrongIds 顺序一致
     const idx = new Map(wrongIds.map((id, i) => [id, i]));
-    wrongs.sort((a, b) => (idx.get(a._id) ?? 999) - (idx.get(b._id) ?? 999));
+    wrongs.sort((a, b) => (idx.get(a._id) ?? wrongIds.length) - (idx.get(b._id) ?? wrongIds.length));
   }
 
-  // 3. 渲染 HTML 并上传
+  // 3. 渲染 HTML 并上传前先清同 paper 的旧 HTML（避免孤儿）
+  try {
+    const dir = `papers/${openid}/`;
+    // 云存储无原生 list 接口，用数据库阅历：记录上次生成的 fileID 在 paper.exportFileID
+    if (paper.exportFileID) {
+      await cloud.deleteFile({ fileList: [paper.exportFileID] }).catch(() => {});
+    }
+  } catch (e) { /* 清理失败不阻断 */ }
+
   const html = renderHTML(paper, wrongs);
   const ts = Date.now();
-  const cloudPath = `papers/${openid || 'anon'}/${paperId}-${ts}.html`;
+  const cloudPath = `papers/${openid}/${paperId}-${ts}.html`;
   const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
   const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
   const tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
 
-  // 4. 不再回写 paper.exportUrl (tempURL 仅 2h 有效, 存下来下次读是死链)
-  //    如需复用, 调用方每次调 generatePaper 现生。
+  // 4. 回写 paper.exportFileID（仅供下次清理用，不侜赖 tempURL）
+  try {
+    await db.collection('papers').doc(paperId).update({ data: { exportFileID: up.fileID, exportAt: db.serverDate() } });
+  } catch (e) { /* 回写失败不影响本次返回 */ }
   return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length };
 };

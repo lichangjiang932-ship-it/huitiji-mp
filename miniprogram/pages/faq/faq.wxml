@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">常见问题</view>
   </view>
   <view class="list">

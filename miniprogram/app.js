@@ -2,11 +2,14 @@ App({
   globalData: {
     version: '0.2.0-B',
     subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
+    // 切环境只改这里。其他文件都走 app.globalData.env 或 cloud.DYNAMIC_CURRENT_ENV
     env: 'cloud1-7g56gaj702c99bfd',
     openid: '',
     cloudReady: false
   },
   onLaunch() {
+    // 性能埋点：dev/trial 版自动开启，release 自动 noop
+    try { require('./utils/perf.js').install(); } catch (e) {}
     // 全局未捕获异常上报
     wx.onError && wx.onError((err) => {
       const list = wx.getStorageSync('__err_log') || [];
@@ -74,5 +77,31 @@ App({
       },
       fail: (e) => console.warn('quickstart fail', e)
     });
+
+    // G5: 离线举报队列后台重传（每次启动尝试一次）
+    setTimeout(() => this.flushPendingReports(), 3000);
+  },
+
+  async flushPendingReports() {
+    const queue = wx.getStorageSync('__reports_pending') || [];
+    if (!queue.length || !this.globalData.cloudReady) return;
+    const db = wx.cloud.database();
+    const remain = [];
+    for (const item of queue) {
+      try {
+        await db.collection('reports').add({
+          data: {
+            reason: item.reason, desc: item.desc,
+            imageCount: item.imageCount || 0,
+            createdAt: item.createdAt,
+            offlineSubmit: true,
+            serverAt: db.serverDate()
+          }
+        });
+      } catch (e) {
+        remain.push(item);
+      }
+    }
+    wx.setStorageSync('__reports_pending', remain);
   }
 });

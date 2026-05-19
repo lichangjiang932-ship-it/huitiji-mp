@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
-const { normalizeGradeMeta } = require('../../utils/grade.js');
+const { normalizeGradeMeta, gradeStem } = require('../../utils/grade.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -57,6 +58,8 @@ Page({
     }
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     if (q && q.flow) this.setData({ flow: q.flow });
+    // 初始化 picker：有 bookId 优先拿 book 的 subject/grade/term，否则用全局年级
+    this.initPickerDefaults(q && q.bookId);
     const sys = wx.getSystemInfoSync();
     const sideGap = Math.round(sys.windowWidth * 48 / 750);
     const cw = sys.windowWidth - sideGap;
@@ -601,6 +604,38 @@ Page({
 
   closePicker() { this.setData({ showPicker: false }); },
 
+  // 拉 book 默认值注入 picker 初值；无 bookId 或查询失败时走全局年级兑底
+  async initPickerDefaults(bookId) {
+    let subject = '', grade = '', term = '';
+    if (bookId && bookId !== 'all') {
+      try {
+        await C.ready();
+        const r = await C.db().collection('books').doc(bookId).get();
+        const b = r && r.data;
+        if (b) {
+          subject = b.subject || '';
+          // book.grade 是已规范化的 "七年级上" 这种；picker 需要拆回 stem + term
+          grade = b.gradeBase || gradeStem(b.grade || '');
+          term = b.term || '';
+        }
+      } catch (e) { /* 静默 */ }
+    }
+    if (!grade) {
+      const g = G.getGrade();
+      // g 可能是 '七年级 上学期' / '大二' / '不限年级'
+      if (g && g !== '不限年级' && g !== '全部') {
+        const parts = String(g).replace(/\s+/g, ' ').trim().split(' ');
+        grade = parts[0] || '';
+        term = parts[1] || '';
+      }
+    }
+    this.setData({
+      pickerSubject: subject || this.data.pickerSubject || '',
+      pickerGrade: grade || this.data.pickerGrade || '',
+      pickerTerm: term || this.data.pickerTerm || ''
+    });
+  },
+
   async onPicked(e) {
     if (this._isSaving) return;
     this._isSaving = true;
@@ -741,9 +776,14 @@ Page({
     try {
       const r = await C.call('ocrImage', { fileID });
       if (!r || !r.ok || !r.text) return;
-      // 所有本次新增错题共享这一张图的 OCR 结果
-      for (const id of ids) {
-        try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (e) {}
+      // 一次 RPC 把 OCR 结果批量写到本次新增的所有错题
+      try {
+        await C.call('updateWrongMany', { ids, patch: { ocrText: r.text } });
+      } catch (e) {
+        // 老部署没 updateWrongMany 时退回串行逻辑
+        for (const id of ids) {
+          try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (_) {}
+        }
       }
     } catch (e) { /* OCR 失败不影响正常使用 */ }
   },

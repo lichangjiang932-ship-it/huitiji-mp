@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="search-box">
       <view class="si"><view class="icon icon-search"/></view>
       <input class="si-ipt" value="{{keyword}}" bindinput="onInput"

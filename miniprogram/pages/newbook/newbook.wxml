@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="topbar-right">
       <view class="icon-btn" bindtap="openSort" aria-label="排序">⇅</view>
       <view class="icon-btn" bindtap="close"><view class="icon icon-close"/></view>
@@ -15,7 +15,6 @@
       <view class="pv-name">{{name}}</view>
       <view class="pv-motto">Good good study, day day up</view>
     </view>
-    <view class="trial">剩{{trialLeft}}次体验</view>
   </view>
 
   <!-- 名称 -->

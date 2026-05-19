@@ -7,7 +7,11 @@ Page({
     item: null,
     showAnswer: false,
     practiced: 0,
-    analyzing: false
+    analyzing: false,
+    // 原图 / 擦除切换：'erased' 默认看擦除后，'original' 看原图
+    imgMode: 'erased',
+    originalLocal: '',
+    erasedLocal: ''
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -17,10 +21,18 @@ Page({
       const r = await C.db().collection('wrongs').doc(q.id).get();
       const item = r.data;
       // 预缓存图片
-      if (item.imageFileID) {
-        item.localImg = await Img.localOf(item.imageFileID);
-      }
-      this.setData({ item, practiced: item.practiced || 0 });
+      // 优先使用擦除后的图（如果有）
+      const hasErased = !!item.erasedFileID;
+      const originalLocal = item.imageFileID ? await Img.localOf(item.imageFileID) : '';
+      const erasedLocal = hasErased ? await Img.localOf(item.erasedFileID) : '';
+      item.localImg = erasedLocal || originalLocal;
+      this.setData({
+        item,
+        practiced: item.practiced || 0,
+        originalLocal,
+        erasedLocal,
+        imgMode: hasErased ? 'erased' : 'original'
+      });
     } catch (e) {
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === q.id);
       this.setData({ item: local });
@@ -28,6 +40,17 @@ Page({
   },
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+  // 原图 / 擦除图 切换
+  toggleImgMode() {
+    if (!this.data.erasedLocal) {
+      wx.showToast({ title: '该错题未做过擦除', icon: 'none' });
+      return;
+    }
+    const next = this.data.imgMode === 'erased' ? 'original' : 'erased';
+    const url = next === 'erased' ? this.data.erasedLocal : this.data.originalLocal;
+    const item = { ...this.data.item, localImg: url };
+    this.setData({ imgMode: next, item });
+  },
   // 点击图片 → 全屏预览(可双指放大、保存到相册)
   previewImage() {
     const it = this.data.item || {};
@@ -56,10 +79,19 @@ Page({
         this.setData({ analyzing: false });
         return;
       }
+      const SUBJECTS_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
         aiSteps: r.steps, knowledge: r.knowledge
       };
+      // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
+      if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
+        patch.subject = r.subject;
+      }
+      // 标题空时才补，不覆盖用户手写的 label
+      if (r.title && !item.title) {
+        patch.title = r.title;
+      }
       try {
         await C.call('updateWrong', {
           id: this.data.id,
@@ -69,11 +101,28 @@ Page({
             aiSteps: patch.aiSteps,
             knowledge: patch.knowledge,
             aiHint: r.explain,
-            tags: r.knowledge
+            tags: r.knowledge,
+            ...(patch.subject ? { subject: patch.subject } : {}),
+            ...(patch.title ? { title: patch.title } : {})
           }
         });
       } catch (e) {
-        wx.showToast({ title: '解析结果暂存失败，刷新后可能丢失', icon: 'none', duration: 2500 });
+        // 云写失败 → 同步补本地副本，下次进页从本地 fallback 读到 AI 结果
+        try {
+          const list = wx.getStorageSync('wrongList') || [];
+          const idx = list.findIndex(x => (x._id || x.id) === this.data.id);
+          if (idx > -1) {
+            list[idx] = {
+              ...list[idx],
+              ...patch,
+              aiHint: r.explain,
+              tags: r.knowledge,
+              updatedAt: Date.now()
+            };
+            wx.setStorageSync('wrongList', list);
+          }
+        } catch (e2) { /* 本地也失败只能认 */ }
+        wx.showToast({ title: '云端暂存失败，已存本地', icon: 'none', duration: 2500 });
       }
       this.setData({
         item: { ...item, ...patch },

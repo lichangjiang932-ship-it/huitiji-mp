@@ -43,12 +43,18 @@ function cleanString(v, max = 100) {
   return String(v).slice(0, max);
 }
 
+const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
 function normalizeGrade(g) {
   if (!g) return '';
-  const s = String(g).replace(/\s+/g, '');
+  let s = String(g).replace(/\s+/g, '');
   if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  for (const k of Object.keys(GRADE_ALIAS)) {
+    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
+  }
+  return s;
 }
+function gradeStem(g) { return normalizeGrade(g).replace(/[上下]$/, ''); }
 
 exports.main = async (event) => {
   event = event || {};
@@ -74,9 +80,10 @@ exports.main = async (event) => {
       { aiHint: re }
     ])
   ];
-  if (subject) conds.push({ subject });
+  const ANY_SUBJECT = new Set(['', '全部', '全部科目', '科目']);
+  if (subject && !ANY_SUBJECT.has(subject)) conds.push({ subject });
   const gradeKey = normalizeGrade(grade);
-  if (gradeKey) conds.push({ grade: gradeKey });
+  if (gradeKey) conds.push(_.or([{ grade: gradeKey }, { gradeBase: gradeKey }]));
 
   let cursor = db.collection('wrongs').where(_.and(conds));
 

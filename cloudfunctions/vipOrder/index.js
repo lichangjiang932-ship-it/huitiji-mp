@@ -67,17 +67,29 @@ exports.main = async (event) => {
     if (or.data._openid !== openid) return { ok: false, msg: '无权限' };
     if (or.data.status === 'paid') return { ok: false, msg: '订单已支付' };
 
+    // 订单超过 30 分钟未支付不允许 confirm
+    const createdAtMs = or.data.createdAt ? new Date(or.data.createdAt).getTime() : 0;
+    if (createdAtMs && (Date.now() - createdAtMs) > 30 * 60 * 1000) {
+      await db.collection('vipOrders').doc(orderId).update({
+        data: { status: 'cancelled', cancelledAt: db.serverDate() }
+      });
+      return { ok: false, msg: '订单已超时' };
+    }
+
     const plan = PLAN_MAP[or.data.planId];
+    // 续费叠加：以现有未过期 vipExpireAt 为起点，否则从 now 起算
+    const user = await ensureUser();
     const now = new Date();
-    const expire = new Date();
+    const baseExpire = (user.vipExpireAt && new Date(user.vipExpireAt) > now)
+      ? new Date(user.vipExpireAt)
+      : now;
+    const expire = new Date(baseExpire);
     expire.setMonth(expire.getMonth() + plan.months);
 
     await db.collection('vipOrders').doc(orderId).update({
-      data: { status: 'paid', paidAt: db.serverDate() }
+      data: { status: 'paid', paidAt: db.serverDate(), expireAt: expire }
     });
 
-    // 写入/更新 users 档案
-    const user = await ensureUser();
     await db.collection('users').doc(user._id).update({
       data: {
         vip: true,

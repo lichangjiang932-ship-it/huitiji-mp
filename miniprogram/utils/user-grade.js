@@ -52,22 +52,50 @@ function filterList(list, grade) {
   return (list || []).filter(x => matches(x.grade, key));
 }
 
-// 构造 db.where 条件;若年级是"不限"返回 null
+// 构造 db.where 条件；优先以 grade 或 gradeBase 任一命中 ——
+// 修复不同页面写 grade='一年级'、查 grade='一年级上' 会量 0 的问题
 function whereClause(grade) {
   const g = grade != null ? grade : getGrade();
   const key = filterKey(g);
-  return key ? { grade: key } : null;
+  if (!key) return null;
+  try {
+    const cmd = (typeof wx !== 'undefined' && wx.cloud) ? wx.cloud.database().command : null;
+    if (cmd && cmd.or) {
+      return cmd.or([{ grade: key }, { gradeBase: key }]);
+    }
+  } catch (_) {}
+  return { grade: key };
 }
 
 // 给同一年级显示的简短标签:"高三 下学期" → "高三下"
 function shortLabel(grade) {
   if (!grade) return '年级';
+  if (ANY_VALUES.has(grade)) return '年级';
   return String(grade).replace(/\s/g, '').replace('上学期','上').replace('下学期','下');
+}
+
+// papers 集合专用: 混合卷会把 paper.grade='' 但 gradeBases:[...] 存下。
+// 所以添加一个 OR 分支让“任意一道题是该年级”的混合卷也能被检出
+function wherePapersClause(grade) {
+  const g = grade != null ? grade : getGrade();
+  const key = filterKey(g);
+  if (!key) return null;
+  try {
+    const cmd = (typeof wx !== 'undefined' && wx.cloud) ? wx.cloud.database().command : null;
+    if (cmd && cmd.or) {
+      return cmd.or([
+        { grade: key },
+        { gradeBase: key },
+        { gradeBases: key }  // 混合卷：gradeBases 是数组，直接等于某项即包含
+      ]);
+    }
+  } catch (_) {}
+  return { grade: key };
 }
 
 module.exports = {
   getGrade, setGrade,
-  filterKey, matches, filterList, whereClause, normalizeGradeMeta,
+  filterKey, matches, filterList, whereClause, wherePapersClause, normalizeGradeMeta,
   shortLabel,
   NO_TERM_GRADES, DEFAULT_GRADE
 };

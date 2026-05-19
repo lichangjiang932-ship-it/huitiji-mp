@@ -24,9 +24,11 @@ Page({
     await C.ready();
     try {
       const col = this.data.type === 'paper' ? 'papers' : 'wrongs';
-      const where = { subject: this.data.subject };
       const gradeWhere = G.whereClause(this.data.grade);
-      if (gradeWhere) Object.assign(where, gradeWhere);
+      const _ = C._();
+      const where = gradeWhere
+        ? _.and([{ subject: this.data.subject }, gradeWhere])
+        : { subject: this.data.subject };
       const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
       this.setData({ list: r.data, loading: false });
     } catch (e) {

@@ -1,6 +1,6 @@
 <view class="page">
   <view class="topbar">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">{{mode === 'select' ? '框选错题' : ''}}</view>
     <view wx:if="{{mode === 'crop'}}" class="top-spacer"></view>
     <view wx:elif="{{mode === 'select'}}" class="mini-seg">

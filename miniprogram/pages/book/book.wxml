@@ -1,7 +1,7 @@
 <view class="page">
   <!-- 封皮头 -->
   <view class="hero {{cover}}">
-    <view class="back" bindtap="back">‹</view>
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view wx:if="{{!manageMode}}" class="manage" bindtap="enterManage">管理</view>
     <view wx:else class="manage" bindtap="exitManage">完成</view>
     <view class="hero-en">Buchao</view>

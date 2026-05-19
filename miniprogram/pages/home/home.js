@@ -1,6 +1,7 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/user-grade.js');
+const VipCache = require('../../utils/vip-cache.js');
 
 Page({
   data: {
@@ -27,17 +28,20 @@ Page({
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
     const unread = msgs.filter(m => !m.read).length;
-    // 同步云端 VIP 状态（防止本地篡改）
-    try {
-      await C.ready();
-      const r = await C.call('vipOrder', { op: 'status' });
-      if (r && r.ok) {
-        user.vip = r.vip;
-        if (r.expireAt) user.vipExpireAt = r.expireAt;
-        wx.setStorageSync('user', user);
-      }
-    } catch (e) { /* 离线时不阻塞 */ }
+    // F4/F5: VipCache 带 5min TTL，立即返回本地，后台 sync 后二次 setData
+    user = VipCache.getVipQuick((freshUser) => {
+      this.setData({ user: freshUser });
+    });
     this.setData({ user, unreadCount: unread });
+    // F10: 后台拉云端 messages 未读总数（含云端比本地新的）
+    (async () => {
+      try {
+        await C.ready();
+        const r = await C.db().collection('messages').where({ read: false }).count();
+        const cloudUnread = (r && r.total) || 0;
+        if (cloudUnread !== this.data.unreadCount) this.setData({ unreadCount: cloudUnread });
+      } catch (e) { /* 离线维持本地数 */ }
+    })();
     await C.ready();
     let books = [];
     let wrongCount = 0;
@@ -75,7 +79,8 @@ Page({
     // 拉组卷记录
     try {
       let pq = C.db().collection('papers');
-      if (where) pq = pq.where(where);
+      const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
+      if (paperWhere) pq = pq.where(paperWhere);
       const p = await pq.orderBy('createdAt','desc').limit(5).get();
       this.setData({ papers: this._decoratePapers(p.data) });
     } catch (e) {
@@ -178,6 +183,7 @@ Page({
       }
     });
   },
+  goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   goVip() {
     const u = wx.getStorageSync('user') || {};
     if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }

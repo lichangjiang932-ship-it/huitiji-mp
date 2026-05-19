@@ -9,11 +9,16 @@ const NO_TERM_GRADES = new Set([
   '考研', '考公务员', '考教师证', '司法考试', '注册会计师', '其他', '其他年级'
 ]);
 
+const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
 function normalizeGrade(g) {
   if (!g) return '';
-  const s = String(g).replace(/\s+/g, '');
+  let s = String(g).replace(/\s+/g, '');
   if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  for (const k of Object.keys(GRADE_ALIAS)) {
+    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
+  }
+  return s;
 }
 function gradeStem(g) { return normalizeGrade(g).replace(/[上下]$/, ''); }
 function termFromGrade(g) {
@@ -59,8 +64,16 @@ exports.main = async (event) => {
 
   if (op === 'add') {
     if (!name) return { ok: false, msg: '缺 name' };
-    // 同名趋同主可重用 (避免 「政治高一上错题试卷」被重复创建)
-    const dup = await db.collection('books').where({ _openid: openid, name }).limit(1).get();
+    const gradeMeta = normalizeGradeMeta(grade, term);
+    // 三元 key 去重: (name, subject, grade) 完全一致才复用旧本，
+    // 避免跨年级/跨学科同名本互相覆盖
+    const dupQuery = {
+      _openid: openid,
+      name,
+      subject: subject || '',
+      grade: gradeMeta.grade || ''
+    };
+    const dup = await db.collection('books').where(dupQuery).limit(1).get();
     if (dup.data && dup.data.length) {
       return { ok: true, _id: dup.data[0]._id, reused: true };
     }
@@ -71,7 +84,6 @@ exports.main = async (event) => {
       if (typeof x.sort === 'number' && x.sort > maxSort) maxSort = x.sort;
     });
     const nextSort = maxSort + 1;
-    const gradeMeta = normalizeGradeMeta(grade, term);
     const r = await db.collection('books').add({
       data: {
         _openid: openid,
@@ -114,9 +126,10 @@ exports.main = async (event) => {
   if (op === 'rename') {
     if (!id || !name) return { ok: false, msg: '缺 id/name' };
     // 校验归属
+    let oldDoc;
     try {
-      const d = await db.collection('books').doc(id).get();
-      if (d.data._openid !== openid) return { ok: false, msg: '无权限' };
+      oldDoc = await db.collection('books').doc(id).get();
+      if (oldDoc.data._openid !== openid) return { ok: false, msg: '无权限' };
     } catch (e) { return { ok: false, msg: '本子不存在' }; }
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
@@ -128,6 +141,16 @@ exports.main = async (event) => {
       patch.term = gradeMeta.term;
     }
     if (Array.isArray(event.subjects)) patch.subjects = cleanStringArray(event.subjects);
+    // 重名三元冲突检查: (name, subject, grade) 与其他本重复则拒绝
+    const finalSubject = hasSubject ? (subject || '') : (oldDoc.data.subject || '');
+    const finalGrade = (hasGrade || hasTerm) ? (patch.grade || '') : (oldDoc.data.grade || '');
+    const conflict = await db.collection('books').where({
+      _openid: openid, name, subject: finalSubject, grade: finalGrade,
+      _id: _.neq(id)
+    }).limit(1).get();
+    if (conflict.data && conflict.data.length) {
+      return { ok: false, msg: '已存在同名同学科同年级的本子' };
+    }
     await db.collection('books').doc(id).update({ data: patch });
     return { ok: true };
   }

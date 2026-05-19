@@ -6,9 +6,9 @@ Page({
     bookId: '',
     bookName: '全科错题本',
     cover: 'beige',
-    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
+    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
     activeSub: '语文',
-    list: [],
+    rawList: [],
     loading: true,
     manageMode: false,
     selected: {},
@@ -40,19 +40,26 @@ Page({
       }
       // 小程序端 db .get() 单次上限 20, 走分页
       let list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
-      // 按当前年级过滤
+      // 按当前年级过滤 (留 rawList，由 applyFilter 再按 activeSub 过滤)
       list = G.filterList(list, grade);
-      this.setData({ list, loading: false });
+      this.setData({ rawList: list }, () => this.applyFilter());
     } catch (e) {
       const raw = wx.getStorageSync('wrongList') || [];
       const scoped = (this.data.bookId && this.data.bookId !== 'all')
         ? raw.filter(x => x.bookId === this.data.bookId)
         : raw;
-      this.setData({ list: G.filterList(scoped, grade), loading: false });
+      this.setData({ rawList: G.filterList(scoped, grade) }, () => this.applyFilter());
     }
   },
+  applyFilter() {
+    const sub = this.data.activeSub;
+    const list = (this.data.rawList || []).filter(x => (x.subject || '') === sub);
+    this.setData({ list, loading: false });
+  },
   back() { wx.navigateBack(); },
-  pickSub(e) { this.setData({ activeSub: e.currentTarget.dataset.s }); },
+  pickSub(e) {
+    this.setData({ activeSub: e.currentTarget.dataset.s }, () => this.applyFilter());
+  },
   openItem(e) {
     if (this.data.manageMode) { this.toggleSel(e); return; }
     const id = e.currentTarget.dataset.id;

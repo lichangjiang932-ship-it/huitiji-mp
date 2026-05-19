@@ -1,5 +1,6 @@
 const Auth = require('../../utils/auth.js');
 const C = require('../../utils/cloud.js');
+const VipCache = require('../../utils/vip-cache.js');
 
 Page({
   data: {
@@ -19,18 +20,11 @@ Page({
       { key: 'faq',      label: '常见问题' }
     ]
   },
-  async onShow() {
-    let user = wx.getStorageSync('user') || {};
-    // 同步云端 VIP 状态（防止本地篡改）
-    try {
-      await C.ready();
-      const r = await C.call('vipOrder', { op: 'status' });
-      if (r && r.ok) {
-        user.vip = r.vip;
-        if (r.expireAt) user.vipExpireAt = r.expireAt;
-        wx.setStorageSync('user', user);
-      }
-    } catch (e) { /* 离线时不阻塞 */ }
+  onShow() {
+    // F4/F5: 立即用本地缓存，VipCache 后台 sync 完二次 setData
+    const user = VipCache.getVipQuick((freshUser) => {
+      this.setData({ user: freshUser });
+    });
     this.setData({ user });
   },
   // 一键登录:静默 wx.login 拿 openid，再切换到登录表单(内联,非弹窗)

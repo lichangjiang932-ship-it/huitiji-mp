@@ -5,8 +5,15 @@
 const CACHE_KEY = '__img_cache_v1';
 const MAX_CACHE_ITEMS = 200;
 
+// 内存层缓存：首次读 storage 后不再反复 setStorageSync 阻塞主线程
+let _mem = null;
+let _dirty = false;
+let _flushTimer = null;
+
 function getCache() {
-  return wx.getStorageSync(CACHE_KEY) || {};
+  if (_mem) return _mem;
+  _mem = wx.getStorageSync(CACHE_KEY) || {};
+  return _mem;
 }
 function setCache(m) {
   // LRU 简单实现: 超 200 条删一半
@@ -16,7 +23,16 @@ function setCache(m) {
     const drop = sorted.slice(0, Math.floor(MAX_CACHE_ITEMS / 2));
     drop.forEach(k => { delete m[k]; });
   }
-  wx.setStorageSync(CACHE_KEY, m);
+  _mem = m;
+  _dirty = true;
+  if (_flushTimer) return;
+  // 200ms 后批量 flush；连续 setCache 只 flush 一次。改用异步 setStorage，不阻塞主线程
+  _flushTimer = setTimeout(() => {
+    _flushTimer = null;
+    if (!_dirty) return;
+    _dirty = false;
+    try { wx.setStorage({ key: CACHE_KEY, data: _mem }); } catch (e) {}
+  }, 200);
 }
 
 // 输入: 一个 cloud:// 的 fileID 或 https URL
@@ -55,6 +71,9 @@ async function localOf(idOrUrl) {
 }
 
 function clearCache() {
+  _mem = {};
+  _dirty = false;
+  if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; }
   wx.removeStorageSync(CACHE_KEY);
 }
 

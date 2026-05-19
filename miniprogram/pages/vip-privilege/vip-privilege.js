@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const VipCache = require('../../utils/vip-cache.js');
 
 Page({
   data: {
@@ -15,17 +16,14 @@ Page({
       { icon: 'gift',        name: '专属客服', desc: '问题 1V1 解答',      on: true }
     ]
   },
-  async onLoad() {
-    let u = wx.getStorageSync('user') || {};
-    try {
-      await C.ready();
-      const r = await C.call('vipOrder', { op: 'status' });
-      if (r && r.ok) {
-        u.vip = r.vip;
-        if (r.expireAt) u.vipExpireAt = r.expireAt;
-        wx.setStorageSync('user', u);
-      }
-    } catch (e) { /* 离线兼容 */ }
+  onLoad() {
+    // F4/F5: VipCache 带缓存，离线/慢网立即出 UI
+    const u = VipCache.getVipQuick((freshUser) => {
+      this.setData({
+        user: freshUser,
+        expireAt: freshUser.vipExpireAt || this.data.expireAt
+      });
+    });
     if (u.vipExpireAt) this.setData({ expireAt: u.vipExpireAt });
     this.setData({ user: u });
   },

@@ -2,7 +2,14 @@
   <!-- 顶部 -->
   <view class="top">
     <view class="brand" bindtap="openDrawer">布抄 ▾</view>
-    <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
+    <view class="top-right">
+      <view class="msg-btn" bindtap="goMessages" aria-label="消息">
+        <view class="icon icon-bell"/>
+        <view wx:if="{{unreadCount > 0}}" class="msg-badge">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
+        <view wx:if="{{unreadCount > 0}}" class="sr-only">{{unreadCount}}条未读</view>
+      </view>
+      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
+    </view>
   </view>
 
   <!-- 三张彩色功能卡 -->
