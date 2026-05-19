@@ -4,36 +4,22 @@
       <view class="title">选择科目和年级</view>
       <view class="close" bindtap="close">×</view>
     </view>
+    <view class="subtitle">上下滚动,把目标项滚到中间线即为选中</view>
 
-    <!-- 学科横滚 -->
-    <scroll-view scroll-x class="sub-row">
-      <view wx:for="{{subjects}}" wx:key="*this"
-            class="sub-chip {{pickedSub===item?'on':''}}"
-            data-v="{{item}}" bindtap="pickSub">{{item}}</view>
-    </scroll-view>
-
-    <!-- 学段 tabs -->
-    <view class="stage-row">
-      <view wx:for="{{stages}}" wx:key="*this"
-            class="stage-tab {{pickedStage===item?'on':''}}"
-            data-v="{{item}}" bindtap="pickStage">
-        <text>{{item}}</text>
-        <view wx:if="{{pickedStage===item}}" class="stage-bar"></view>
-      </view>
-    </view>
-
-    <!-- 年级 + 学期 -->
-    <view class="cols">
-      <scroll-view scroll-y class="col">
-        <view wx:for="{{grades}}" wx:key="*this"
-              class="opt {{pickedGrade===item?'on':''}}"
-              data-v="{{item}}" bindtap="pickGrade">{{item}}</view>
-      </scroll-view>
-      <scroll-view wx:if="{{needTerm}}" scroll-y class="col term">
-        <view class="opt {{pickedTerm==='上学期'?'on':''}}" data-v="上学期" bindtap="pickTerm">上学期</view>
-        <view class="opt {{pickedTerm==='下学期'?'on':''}}" data-v="下学期" bindtap="pickTerm">下学期</view>
-      </scroll-view>
-    </view>
+    <!-- 微信原生滚轮:中间高亮一条线就是选中项,上下滑动选择 -->
+    <picker-view class="picker" indicator-class="indicator"
+                 value="{{pvValue}}" bindchange="onPvChange">
+      <picker-view-column>
+        <view wx:for="{{subjects}}" wx:key="*this" class="opt">{{item}}</view>
+      </picker-view-column>
+      <picker-view-column>
+        <view wx:for="{{grades}}" wx:key="*this" class="opt">{{item}}</view>
+      </picker-view-column>
+      <picker-view-column wx:if="{{needTerm}}">
+        <view class="opt">上学期</view>
+        <view class="opt">下学期</view>
+      </picker-view-column>
+    </picker-view>
 
     <view class="confirm" bindtap="confirm">确定</view>
   </view>

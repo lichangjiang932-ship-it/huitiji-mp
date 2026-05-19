@@ -1,59 +1,67 @@
 <view class="page">
-  <!-- 顶栏 -->
   <view class="topbar">
     <view class="back" bindtap="back">‹</view>
-    <view class="title">{{mode === 'crop' ? '裁剪' : (mode === 'annotate' ? '标注' : '框选错题')}}</view>
+    <view class="title">{{mode === 'select' ? '框选错题' : ''}}</view>
+    <view wx:if="{{mode === 'crop'}}" class="top-spacer"></view>
+    <view wx:elif="{{mode === 'select'}}" class="mini-seg">
+      <view class="mini-seg-item {{!printMode?'on':''}}" bindtap="setPrintOff">原图</view>
+      <view class="mini-seg-item {{printMode?'on':''}}" bindtap="setPrintOn">去手迹</view>
+    </view>
+    <view wx:else class="save" bindtap="openExport">保存</view>
+  </view>
+
+  <view wx:if="{{mode === 'editor' || mode === 'annotate'}}" class="seg-wrap">
     <view class="seg">
       <view class="seg-item {{printMode?'on':''}}" bindtap="setPrintOn">打印版</view>
       <view class="seg-item {{!printMode?'on':''}}" bindtap="setPrintOff">原图</view>
     </view>
   </view>
 
-  <!-- 图 + 画布 -->
-  <view class="canvas-wrap" style="height:{{canvasH}}px">
-    <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
-           style="transform: rotate({{rotation}}deg);"
-           bindload="onImgLoad"/>
+  <view class="canvas-stage {{mode}}">
+    <view class="canvas-wrap" style="height:{{canvasH}}px">
+      <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
+             bindload="onImgLoad"/>
 
-    <!-- 已有矩形（仅 select 模式显示） -->
-    <block wx:if="{{mode === 'select'}}">
-      <view wx:for="{{rects}}" wx:key="x" class="rect"
-            style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
-        <view class="rect-del" catchtap="delRect" data-i="{{index}}">×</view>
+      <block wx:if="{{mode === 'select'}}">
+        <view wx:for="{{rects}}" wx:key="x" class="selected-rect"
+              style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
+          <view class="selected-check"><view class="icon icon-check"/></view>
+          <view class="selected-edit" catchtap="editRect" data-i="{{index}}">
+            <view class="icon icon-edit"/>
+          </view>
+        </view>
+        <view wx:if="{{pendingRect && !pendingIsFull}}" class="pending-rect"
+              style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px"/>
+      </block>
+
+      <view wx:if="{{mode === 'crop' && crop}}" class="crop-rect"
+            style="left:{{crop.x}}px;top:{{crop.y}}px;width:{{crop.w}}px;height:{{crop.h}}px"/>
+
+      <!-- 裁剪模式还没画框时的提示 -->
+      <view wx:if="{{mode === 'crop' && !crop && !curRect}}" class="crop-hint">手指拖动画一个框</view>
+
+      <view wx:if="{{curRect}}" class="drawing-rect"
+            style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
+
+      <view wx:if="{{mode === 'annotate' || annotations.length}}" class="anno-layer">
+        <view wx:for="{{annotations}}" wx:for-item="stroke" wx:key="*this">
+          <view wx:for="{{stroke.points}}" wx:for-item="p" wx:key="*this"
+                class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
+        </view>
+        <view wx:if="{{curStroke}}">
+          <view wx:for="{{curStroke.points}}" wx:for-item="p" wx:key="*this"
+                class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
+        </view>
       </view>
-    </block>
 
-    <!-- 裁剪框 -->
-    <view wx:if="{{mode === 'crop' && crop}}" class="rect crop-rect"
-          style="left:{{crop.x}}px;top:{{crop.y}}px;width:{{crop.w}}px;height:{{crop.h}}px"/>
+      <view class="touch-layer"
+            bindtouchstart="tStart" bindtouchmove="tMove" bindtouchend="tEnd"/>
 
-    <!-- 当前正在画 -->
-    <view wx:if="{{curRect}}" class="rect drawing"
-          style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
-
-    <!-- 标注 SVG 层 -->
-    <view wx:if="{{mode === 'annotate' || annotations.length}}" class="anno-layer">
-      <view wx:for="{{annotations}}" wx:for-item="stroke" wx:key="*this">
-        <view wx:for="{{stroke.points}}" wx:for-item="p" wx:key="*this"
-              class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
-      </view>
-      <view wx:if="{{curStroke}}">
-        <view wx:for="{{curStroke.points}}" wx:for-item="p" wx:key="*this"
-              class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
-      </view>
+      <view wx:if="{{mode === 'select' && !pendingRect && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
+      <view wx:if="{{mode !== 'crop'}}" class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
     </view>
-
-    <!-- 触摸捕获 -->
-    <view class="touch-layer"
-          bindtouchstart="tStart" bindtouchmove="tMove" bindtouchend="tEnd"/>
-
-    <!-- 未框选提示 -->
-    <view wx:if="{{mode === 'select' && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
-    <view wx:if="{{mode === 'select' && rects.length === 0 && !showHintToast}}" class="empty-illu"><view class="icon icon-mascot"/></view>
-    <view class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
   </view>
 
-  <!-- 跨页: 页面切换条 -->
   <view wx:if="{{isMulti}}" class="page-switcher">
     <scroll-view scroll-x class="ps-scroll">
       <view wx:for="{{multiPages}}" wx:key="*this"
@@ -65,85 +73,97 @@
     </scroll-view>
   </view>
 
-  <!-- 工具栏 -->
-  <view class="tool-bar">
-    <view class="tool {{mode==='select'?'on':''}}"   data-m="select"   bindtap="setMode">
-      <view class="ti"><view class="icon icon-frame"/></view><view class="tn">框选</view>
-    </view>
-    <view class="tool {{mode==='crop'?'on':''}}"     data-m="crop"     bindtap="setMode">
+  <view wx:if="{{mode === 'editor' || mode === 'annotate'}}" class="compare-pill">◧ 原图对比</view>
+
+  <view wx:if="{{mode === 'editor' || mode === 'annotate'}}" class="editor-dock">
+    <view class="tool" data-m="crop" bindtap="setMode">
       <view class="ti"><view class="icon icon-crop"/></view><view class="tn">裁剪</view>
+    </view>
+    <view class="tool" data-m="annotate" bindtap="setMode">
+      <view class="ti"><view class="icon icon-edit"/></view><view class="tn">画笔</view>
+    </view>
+    <view class="tool" data-m="select" bindtap="setMode">
+      <view class="ti"><view class="icon icon-frame"/></view><view class="tn">框选错题</view>
     </view>
     <view class="tool" bindtap="rotate">
       <view class="ti"><view class="icon icon-rotate-cw"/></view><view class="tn">旋转</view>
     </view>
-    <view class="tool {{mode==='annotate'?'on':''}}" data-m="annotate" bindtap="setMode">
-      <view class="ti"><view class="icon icon-edit"/></view><view class="tn">标注</view>
-    </view>
     <view class="tool" bindtap="reset">
-      <view class="ti"><view class="icon icon-rotate-ccw"/></view><view class="tn">重置</view>
+      <view class="ti"><view class="icon icon-close"/></view><view class="tn">删除</view>
+    </view>
+    <view class="export-wrap">
+      <view class="trial-badge">剩1次体验</view>
+      <view class="export-btn" bindtap="openExport">导出</view>
     </view>
   </view>
 
-  <!-- 子工具条 -->
-  <view wx:if="{{mode === 'crop'}}" class="sub-bar">
-    <view class="sb-btn" bindtap="applyCrop">应用裁剪</view>
-  </view>
-  <view wx:if="{{mode === 'annotate'}}" class="sub-bar">
-    <view class="sb-btn" bindtap="undoAnnotate">撤销一笔</view>
-  </view>
-
-  <!-- 底栏 -->
-  <view class="bottom-bar">
-    <view class="bb-secondary" bindtap="addMore">再加一题</view>
-    <view class="bb-secondary export-btn" bindtap="openExport">导出</view>
-    <view wx:if="{{rects.length === 0}}" class="bb-primary disabled">保存(0)</view>
-    <view wx:else class="bb-primary" bindtap="next">保存({{rects.length}})</view>
+  <view wx:if="{{mode === 'select' && pendingRect}}" class="label-dock">
+    <view class="label-input-wrap">
+      <view class="plus">＋</view>
+      <input class="label-input" placeholder="错题标签（选填）" value="{{labelText}}" bindinput="onLabel"/>
+    </view>
+    <view class="next-btn" bindtap="commitAndSave">下一步</view>
   </view>
 
-  <!-- 导出 sheet (贴视频: 5 个按钮) -->
+  <!-- 已经有积累的框但当前没在框选 → 露一个浮动保存按钮,避免锁死无入口 -->
+  <view wx:if="{{mode === 'select' && !pendingRect && rects.length > 0}}" class="floating-save" bindtap="next">
+    保存({{rects.length}})
+  </view>
+
+  <view wx:if="{{mode === 'crop'}}" class="crop-done" bindtap="finishCrop">完成</view>
+
   <view wx:if="{{showExportSheet}}" class="mask" bindtap="closeExport">
     <view class="export-sheet" catchtap="">
+      <view class="export-head">
+        <view class="sheet-tab on">打印版</view>
+        <view class="sheet-tab muted">原图</view>
+        <view class="preview-pdf" bindtap="exportPdf">预览 PDF</view>
+      </view>
+
+      <view class="sheet-select-row">
+        <view class="circle-check"><view class="icon icon-check"/></view>
+        <view class="sheet-select-title">全选</view>
+        <view class="sheet-select-count">已选择{{isMulti ? multiPages.length : 1}}张图片</view>
+      </view>
+
+      <view class="thumb-row">
+        <view class="thumb-card">
+          <image src="{{imgSrc}}" mode="aspectFill" class="thumb-img"/>
+          <view class="thumb-check"><view class="icon icon-check"/></view>
+        </view>
+      </view>
+
       <view class="es-grid">
         <view class="es-item" bindtap="exportPdf">
-          <view class="es-ic red">PDF</view>
+          <view class="es-ic red"><view class="icon icon-document"/></view>
           <view class="es-lab">PDF分享</view>
         </view>
         <view class="es-item" bindtap="exportSave">
-          <view class="es-ic green">IMG</view>
+          <view class="es-ic lime"><view class="icon icon-album"/></view>
           <view class="es-lab">保存图片</view>
         </view>
         <view class="es-item" bindtap="exportCollect">
-          <view class="es-ic red">错</view>
+          <view class="es-ic coral"><view class="icon icon-frame"/></view>
           <view class="es-lab">收集错题</view>
         </view>
         <view class="es-item" bindtap="exportPrint">
-          <view class="es-ic gray">PR</view>
+          <view class="es-ic gray"><view class="icon icon-printer"/></view>
           <view class="es-lab">打印</view>
         </view>
         <view class="es-item" bindtap="exportMail">
-          <view class="es-ic green">@</view>
+          <view class="es-ic mint">✉</view>
           <view class="es-lab">邮箱</view>
         </view>
       </view>
-      <view class="es-cancel" bindtap="closeExport">取消</view>
     </view>
   </view>
 
-  <!-- 标签输入 -->
-  <view wx:if="{{showLabelInput}}" class="mask" bindtap="cancelLabel">
-    <view class="dialog" catchtap="">
-      <view class="d-title">错题标签（选填）</view>
-      <input class="d-input" placeholder="如：知识点 / 易错点"
-             value="{{labelText}}" bindinput="onLabel"/>
-      <view class="d-row">
-        <view class="d-btn" bindtap="cancelLabel">取消</view>
-        <view class="d-btn primary" bindtap="confirmLabel">下一步</view>
-      </view>
-    </view>
-  </view>
+  <subject-picker visible="{{showPicker}}"
+                  initial-subject="{{pickerSubject}}"
+                  initial-grade="{{pickerGrade}}"
+                  initial-term="{{pickerTerm}}"
+                  bindclose="closePicker"
+                  bindpick="onPicked"/>
 
-  <subject-picker visible="{{showPicker}}" bind:close="closePicker" bind:pick="onPicked"/>
-
-  <!-- 离屏 canvas 用于裁剪导出 -->
   <canvas type="2d" id="export-canvas" style="position:fixed; left:-9999px; top:-9999px; width:100px; height:100px"/>
 </view>

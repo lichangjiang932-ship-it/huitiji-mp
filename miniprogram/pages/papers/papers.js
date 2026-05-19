@@ -1,3 +1,5 @@
+const G = require('../../utils/user-grade.js');
+
 Page({
   data: {
     grade: '不限年级',
@@ -15,8 +17,12 @@ Page({
       { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
     ]
   },
+  onShow() { this.setData({ grade: G.getGrade() }); },
   pickGrade() { this.setData({ gpVisible: true }); },
-  onGradePick(e) { this.setData({ grade: e.detail.value, gpVisible: false }); },
+  onGradePick(e) {
+    G.setGrade(e.detail.value);
+    this.setData({ grade: e.detail.value, gpVisible: false });
+  },
   onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;

@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -32,12 +33,12 @@ Page({
     await C.ready();
     let results = [];
     try {
-      const r = await C.call('searchWrongs', { q: k, page: 1, size: 30 });
+      const r = await C.call('searchWrongs', { q: k, page: 1, size: 30, grade: G.getGrade() });
       results = (r && r.list) || [];
     } catch (e) {
       // 本地兑底
       const reg = new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      results = (wx.getStorageSync('wrongList') || []).filter(x =>
+      results = G.filterList(wx.getStorageSync('wrongList') || [], G.getGrade()).filter(x =>
         reg.test(x.title || '') || reg.test(x.subject || '') || reg.test(x.ocrText || '')
       ).map(x => ({
         _id: x._id || x.id, subject: x.subject, grade: x.grade,

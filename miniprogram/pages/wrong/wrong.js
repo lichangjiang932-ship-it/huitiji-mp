@@ -1,32 +1,23 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
-const { normalizeGrade, gradeStem } = require('../../utils/grade.js');
-
-// 年级弹窗的分类数据（按视频）
-const GRADE_GROUPS = {
-  '小学': ['一年级 上学期','一年级 下学期','二年级 上学期','二年级 下学期','三年级 上学期','三年级 下学期','四年级 上学期','四年级 下学期','五年级 上学期','五年级 下学期','六年级 上学期','六年级 下学期'],
-  '中学': ['初一 上学期','初一 下学期','初二 上学期','初二 下学期','初三 上学期','初三 下学期'],
-  '高中': ['高一 上学期','高一 下学期','高二 上学期','高二 下学期','高三 上学期','高三 下学期'],
-  '大学': ['大一','大二','大三','大四','研究生'],
-  '其他': ['考研','考公务员','考教师证','司法考试','注册会计师','其他年级']
-};
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
     subjects: [],
     activeSubject: '语文',
 
-    // 4 个筛选默认值（贴视频）
-    grade: '高三 下学期',
-    source: '单元测试',
-    time: '7天内',
+    // 年级:全局 (来自 G.getGrade()),其他三个是本页内部状态
+    grade: '不限年级',
+    source: '全部',
+    time: '全部',
     timeOrder: '由近及远',
     practice: '全部',
 
     // 显示在筛选条上的短文案
-    gradeLabel: '高三下',
-    sourceLabel: '单元测试',
-    timeLabel: '7天内',
+    gradeLabel: '年级',
+    sourceLabel: '错题来源',
+    timeLabel: '收集时间',
     practiceLabel: '练习次数',
 
     rawList: [],
@@ -40,10 +31,6 @@ Page({
 
     // 4 个弹窗 (只显示一个)
     popKey: '',
-    // 年级弹窗
-    gradeGroups: ['小学','中学','高中','大学','其他'],
-    activeGradeGroup: '高中',
-    gradeList: GRADE_GROUPS['高中'],
     // 来源弹窗
     sourceOptions: ['默认错题本','随堂测验','单元测试','期中考试','期末考试','课后练习','校外辅导'],
     // 时间弹窗
@@ -61,9 +48,13 @@ Page({
   },
 
   async onShow() {
+    // 每次进入页面都同步全局年级,保证多页一致
+    const grade = G.getGrade();
     this.setData({
       subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
-      loading: true
+      loading: true,
+      grade,
+      gradeLabel: G.shortLabel(grade)
     });
     await this.refresh();
     if (this._autoCompose) {
@@ -92,16 +83,8 @@ Page({
     let list = [...(this.data.rawList || [])];
     const { grade, source, time, timeOrder, practice } = this.data;
 
-    // 年级
-    if (grade && grade !== '不限年级' && grade !== '全部') {
-      const key = normalizeGrade(grade);
-      const stem = gradeStem(grade);
-      list = list.filter(x => {
-        if (!x.grade) return false;
-        const g = normalizeGrade(x.grade);
-        return g === key || g.startsWith(key) || g.startsWith(stem);
-      });
-    }
+    // 年级:走 user-grade 统一过滤
+    list = G.filterList(list, grade);
     // 来源
     if (source && source !== '错题来源' && source !== '全部' && source !== '默认错题本') {
       list = list.filter(x => x.source === source);
@@ -148,17 +131,11 @@ Page({
       loading: false,
       selected: sel,
       selectedCount: Object.keys(sel).length,
-      gradeLabel: this._shortGrade(grade),
+      gradeLabel: G.shortLabel(grade),
       sourceLabel: source === '默认错题本' ? '错题来源' : source,
       timeLabel: time === '全部' ? '收集时间' : time,
       practiceLabel: practice === '全部' ? '练习次数' : practice
     });
-  },
-
-  // "高三 下学期" → "高三下"
-  _shortGrade(g) {
-    if (!g) return '年级';
-    return g.replace(/\s/g, '').replace('上学期','上').replace('下学期','下');
   },
 
   pickSubject(e) {
@@ -173,13 +150,10 @@ Page({
   },
   closePop() { this.setData({ popKey: '' }); },
 
-  // 年级弹窗 - 切分类
-  switchGradeGroup(e) {
-    const g = e.currentTarget.dataset.g;
-    this.setData({ activeGradeGroup: g, gradeList: GRADE_GROUPS[g] || [] });
-  },
-  pickGrade(e) {
-    const v = e.currentTarget.dataset.v;
+  // 年级弹窗 - 走 grade-picker 组件;选完写入全局,其他页同步
+  onGradePick(e) {
+    const v = (e.detail && e.detail.value) || '';
+    G.setGrade(v);
     this.setData({ grade: v, popKey: '' }, () => this.applyFilter());
   },
 
@@ -251,7 +225,7 @@ Page({
   onPsClose() { this.setData({ psVisible: false }); },
   async onPsConfirm(e) {
     const settings = e.detail;
-    const ids = Object.keys(this.data.selected);
+    const ids = Object.entries(this.data.selected).filter(([, v]) => v).map(([id]) => id);
     wx.showLoading({ title: '生成中...' });
     let paperId = '';
     try {

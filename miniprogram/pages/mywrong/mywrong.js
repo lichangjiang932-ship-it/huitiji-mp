@@ -1,6 +1,9 @@
+const G = require('../../utils/user-grade.js');
+
 Page({
   data: {
     grade: '不限年级',
+    gradeLabel: '年级',
     subjects: [
       { key: 'chinese', name: '语文', iconText: '文', color: '#a78bfa' },
       { key: 'math',    name: '数学', iconText: '+', color: '#f59e0b' },
@@ -15,12 +18,21 @@ Page({
       { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
     ]
   },
+  onShow() {
+    const grade = G.getGrade();
+    this.setData({ grade, gradeLabel: G.shortLabel(grade) });
+  },
   pickGrade() { this.setData({ gpVisible: true }); },
-  onGradePick(e) { this.setData({ grade: e.detail.value, gpVisible: false }); },
+  onGradePick(e) {
+    const v = e.detail.value;
+    G.setGrade(v);
+    this.setData({ grade: v, gradeLabel: G.shortLabel(v), gpVisible: false });
+  },
   onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;
-    wx.navigateTo({ url: '/pages/subject-list/subject-list?type=wrong&subject=' + name + '&grade=' + this.data.grade });
+    // 不再把 grade 拼到 url, subject-list 自己从 user-grade 读
+    wx.navigateTo({ url: '/pages/subject-list/subject-list?type=wrong&subject=' + name });
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); }
 });

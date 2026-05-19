@@ -1,23 +1,53 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
     stats: { wrong: 0, paper: 0, accuracy: 0 },
-    grade: '一年级 下学期',
+    grade: '不限年级',
     gpVisible: false
   },
   async onShow() {
     await C.ready();
-    const cached = wx.getStorageSync('docs_grade');
-    if (cached) this.setData({ grade: cached });
+    this.setData({ grade: G.getGrade() });
+    await this.refreshStats();
+  },
+
+  async refreshStats() {
+    const where = G.whereClause(this.data.grade);
     try {
-      const r = await C.call('listMine');
-      if (r.result && r.result.stats) this.setData({ stats: r.result.stats });
+      // 试卷数 + 正确率走云函数(不依赖年级)
+      let paper = 0, accuracy = 0;
+      try {
+        const r = await C.call('listMine', { grade: this.data.grade });
+        if (r && r.stats) {
+          paper = r.stats.paper || 0;
+          accuracy = r.stats.accuracy || 0;
+        }
+      } catch (_) {}
+
+      // 错题数:按当前年级 count
+      const q = where
+        ? C.db().collection('wrongs').where(where)
+        : C.db().collection('wrongs');
+      const wRes = await q.count();
+
+      this.setData({
+        'stats.wrong': wRes.total || 0,
+        'stats.paper': paper,
+        'stats.accuracy': accuracy
+      });
     } catch (e) {
+      // 云开发不可用 → 走本地 wrongList
       const list = wx.getStorageSync('wrongList') || [];
-      this.setData({ 'stats.wrong': list.length });
+      const paperList = wx.getStorageSync('paperList') || [];
+      this.setData({
+        'stats.wrong': G.filterList(list, this.data.grade).length,
+        'stats.paper': paperList.length
+      });
     }
   },
+
   goAnalysis() { wx.navigateTo({ url: '/pages/analysis/analysis' }); },
   goPapers() { wx.navigateTo({ url: '/pages/papers/papers' }); },
   goMyWrong() { wx.navigateTo({ url: '/pages/mywrong/mywrong' }); },
@@ -26,7 +56,8 @@ Page({
   onGradePick(e) {
     const v = e.detail.value;
     this.setData({ grade: v, gpVisible: false });
-    wx.setStorageSync('docs_grade', v);
+    G.setGrade(v);  // 写入全局,其他页 onShow 时即用
+    this.refreshStats();
   },
   onGradeClose() { this.setData({ gpVisible: false }); }
 });

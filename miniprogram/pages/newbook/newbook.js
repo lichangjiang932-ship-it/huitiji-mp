@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -48,6 +49,7 @@ Page({
     const book = {
       name: this.data.name.trim(),
       cover: this.data.pickedCover,
+      grade: G.filterKey(G.getGrade()),
       subjects: this.data.selectedSubjects,
       createdAt: new Date().toISOString()
     };
@@ -57,6 +59,7 @@ Page({
         op: 'add',
         name: book.name,
         cover: book.cover,
+        grade: book.grade,
         subjects: book.subjects
       });
       wx.showToast({ title: '已创建' });

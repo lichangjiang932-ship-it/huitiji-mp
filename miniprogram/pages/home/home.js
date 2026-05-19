@@ -1,5 +1,6 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -40,21 +41,31 @@ Page({
     await C.ready();
     let books = [];
     let wrongCount = 0;
+    const grade = G.getGrade();
+    const where = G.whereClause(grade);
     try {
+      let bookQuery = C.db().collection('books');
+      let wrongQuery = C.db().collection('wrongs');
+      if (where) {
+        bookQuery = bookQuery.where(where);
+        wrongQuery = wrongQuery.where(where);
+      }
       // 优先按 sort 升序, 同 sort 按 createdAt 降序
       const [bData, cnt] = await Promise.all([
         C.getAll(
-          C.db().collection('books').orderBy('sort','asc').orderBy('createdAt','desc'),
+          bookQuery.orderBy('sort','asc').orderBy('createdAt','desc'),
           200
         ),
-        C.db().collection('wrongs').count()
+        wrongQuery.count()
       ]);
       books = bData || [];
       wrongCount = cnt.total || 0;
     } catch (e) {
       books = wx.getStorageSync('books') || [];
       books.sort((a,b) => (a.sort||0) - (b.sort||0));
-      wrongCount = (wx.getStorageSync('wrongList') || []).length;
+      const wrongs = G.filterList(wx.getStorageSync('wrongList') || [], grade);
+      books = G.filterList(books, grade);
+      wrongCount = wrongs.length;
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
     books = await this._withCount(books);
@@ -63,10 +74,12 @@ Page({
     this.setData({ books: [allBook, ...books], wrongCount });
     // 拉组卷记录
     try {
-      const p = await C.db().collection('papers').orderBy('createdAt','desc').limit(5).get();
+      let pq = C.db().collection('papers');
+      if (where) pq = pq.where(where);
+      const p = await pq.orderBy('createdAt','desc').limit(5).get();
       this.setData({ papers: this._decoratePapers(p.data) });
     } catch (e) {
-      const list = (wx.getStorageSync('paperList') || []).slice(0, 5);
+      const list = G.filterList(wx.getStorageSync('paperList') || [], grade).slice(0, 5);
       this.setData({ papers: this._decoratePapers(list) });
     }
   },
@@ -174,7 +187,7 @@ Page({
   goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
   goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
   goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
-  goErase() { wx.navigateTo({ url: '/pages/erase/erase' }); },
+  goErase() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' }); },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },

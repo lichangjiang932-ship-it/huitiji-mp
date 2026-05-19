@@ -1,79 +1,52 @@
 .mask {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.5);
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.52);
   z-index: 300;
-  display: flex; align-items: flex-end;
+  display: flex; align-items: center; justify-content: center;
 }
 .sheet {
-  background: #fff; width: 100%;
-  border-radius: 28rpx 28rpx 0 0;
-  padding: 32rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
-  max-height: 90vh;
+  background: #fff; width: 620rpx;
+  border-radius: 32rpx;
+  padding: 38rpx 28rpx 34rpx;
+  max-height: 78vh;
+  border: 2rpx solid #111;
 }
-.head { display: flex; align-items: center; margin-bottom: 16rpx; }
-.title { flex: 1; font-size: 32rpx; font-weight: 700; }
-.close { font-size: 44rpx; color: #b6bcc6; line-height: 1; padding: 0 8rpx; }
+.head { position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 12rpx; }
+.title { font-size: 36rpx; font-weight: 600; }
+.close {
+  position: absolute; right: -2rpx; top: -82rpx;
+  width: 46rpx; height: 46rpx; line-height: 42rpx;
+  text-align: center; border-radius: 50%;
+  border: 2rpx solid #111;
+  font-size: 34rpx; color: #111;
+}
+.subtitle { text-align: center; font-size: 28rpx; color: #9aa0aa; margin-bottom: 34rpx; }
 
-/* 学科 chips */
-.sub-row {
-  white-space: nowrap;
-  padding: 8rpx 0 16rpx;
-  border-bottom: 2rpx solid #f1f3f5;
-}
-.sub-chip {
-  display: inline-block;
-  padding: 10rpx 22rpx;
-  margin-right: 12rpx;
-  border-radius: 28rpx;
-  background: #f4f6f8;
-  font-size: 26rpx; color: #5a606b;
-}
-.sub-chip.on { background: #eaf6ef; color: #3ec28f; font-weight: 600; }
-
-/* 学段 tabs */
-.stage-row {
-  display: flex; justify-content: space-around;
+/* 微信原生 picker-view: 滚到中间高亮线那项即为选中 */
+.picker {
+  width: 100%;
+  height: 480rpx;
   margin-top: 8rpx;
-  border-bottom: 2rpx solid #f1f3f5;
 }
-.stage-tab {
-  position: relative;
-  padding: 20rpx 8rpx;
-  font-size: 28rpx; color: #9aa0aa;
+.indicator {
+  height: 64rpx;
+  border-top: 2rpx solid #111;
+  border-bottom: 2rpx solid #111;
 }
-.stage-tab.on { color: #1a1a1a; font-weight: 700; }
-.stage-bar {
-  position: absolute; left: 50%; bottom: 0;
-  transform: translateX(-50%);
-  width: 40rpx; height: 6rpx; border-radius: 3rpx;
-  background: #3ec28f;
-}
-
-/* 年级 + 学期 */
-.cols {
-  display: flex; gap: 16rpx;
-  height: 420rpx;
-  margin-top: 16rpx;
-}
-.col {
-  flex: 2;
-  background: #f4f6f8;
-  border-radius: 12rpx;
-  padding: 8rpx 0;
-}
-.col.term { flex: 1; }
 .opt {
-  padding: 20rpx 16rpx;
+  height: 64rpx;
+  line-height: 64rpx;
   text-align: center;
-  font-size: 26rpx;
-  color: #5a606b;
+  font-size: 30rpx;
+  color: #1f2328;
 }
-.opt.on { color: #3ec28f; font-weight: 600; background: #fff; }
 
 .confirm {
-  margin-top: 24rpx;
+  margin: 28rpx auto 0;
+  width: 420rpx;
   height: 88rpx; line-height: 88rpx; text-align: center;
-  background: linear-gradient(135deg, #3ec28f, #5fcf9f);
-  color: #fff; font-weight: 600;
+  background: #fff;
+  color: #111; font-weight: 600;
+  border: 2rpx solid #111;
   border-radius: 48rpx; font-size: 30rpx;
 }

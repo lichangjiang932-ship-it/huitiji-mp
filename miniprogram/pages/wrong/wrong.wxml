@@ -75,25 +75,9 @@
 
   <!-- ==== 4 个底部筛选 sheet ==== -->
 
-  <!-- 年级 sheet -->
-  <view wx:if="{{popKey==='grade'}}" class="pop-mask" bindtap="closePop">
-    <view class="pop-sheet grade-sheet" catchtap="">
-      <view class="ps-title">选择年级/学期</view>
-      <view class="grade-groups">
-        <view wx:for="{{gradeGroups}}" wx:key="*this"
-              class="gg-tab {{activeGradeGroup===item?'on':''}}"
-              data-g="{{item}}" bindtap="switchGradeGroup">{{item}}</view>
-      </view>
-      <scroll-view scroll-y class="grade-list">
-        <view wx:for="{{gradeList}}" wx:key="*this"
-              class="pop-item {{grade===item?'on':''}}"
-              data-v="{{item}}" bindtap="pickGrade">
-          {{item}}
-          <view wx:if="{{grade===item}}" class="dot"/>
-        </view>
-      </scroll-view>
-    </view>
-  </view>
+  <!-- 年级 sheet:使用 grade-picker 组件(切学段不会关闭弹窗,只有点具体年级才关) -->
+  <grade-picker visible="{{popKey==='grade'}}" current="{{grade}}" includeAll="{{true}}"
+                bind:pick="onGradePick" bind:close="closePop"/>
 
   <!-- 来源 sheet -->
   <view wx:if="{{popKey==='source'}}" class="pop-mask" bindtap="closePop">

@@ -94,9 +94,9 @@ Page({
       wx.showLoading({ title: '擦除中...', mask: true });
       const r = await C.call('eraseHandwriting', { fileID });
       wx.hideLoading();
-      const ok = r && r.result && r.result.ok;
-      const msg = (r && r.result && r.result.msg) || '擦除失败';
-      const pending = r && r.result && r.result.pending;
+      const ok = r && r.ok;
+      const msg = (r && r.msg) || '擦除失败';
+      const pending = r && r.pending;
       if (!ok) {
         wx.showModal({
           title: pending ? '功能开发中' : '擦除失败',
@@ -108,7 +108,7 @@ Page({
         return;
       }
       // 下载 tempURL 到本地以便预览
-      const dl = await wx.cloud.downloadFile({ fileID: r.result.erasedFileID });
+      const dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
       this.setData({ erasedSrc: dl.tempFilePath, imgSrc: dl.tempFilePath });
       wx.showToast({ title: '擦除完成' });
     } catch (e) {

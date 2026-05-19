@@ -34,9 +34,11 @@ exports.main = async (event) => {
 
   // 异步清理云存储图片（失败不影响主流程）
   if (fileIDs.length) {
-    try {
-      await cloud.deleteFile({ fileList: fileIDs });
-    } catch (e) { /* 忽略清理失败 */ }
+    for (let i = 0; i < fileIDs.length; i += 50) {
+      try {
+        await cloud.deleteFile({ fileList: fileIDs.slice(i, i + 50) });
+      } catch (e) { /* 忽略清理失败 */ }
+    }
   }
 
   return { ok: true, removed };

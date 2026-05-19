@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 // 6 档掌握程度（对齐视频）
 const MASTERY = ['完全不懂','略懂','基本懂','完全懂','举一反三','信手拈来'];
@@ -108,8 +109,9 @@ Page({
   },
 
   recompute() {
-    const wrongs = this._wrongs || [];
-    const papers = this._papers || [];
+    const grade = G.getGrade();
+    const wrongs = G.filterList(this._wrongs || [], grade);
+    const papers = G.filterList(this._papers || [], grade);
     const { dates, composeSubject, accuracySubject, activeSubject } = this.data;
     const start = parseISO(this.data.startDate);
     const end = addDays(parseISO(this.data.endDate), 1);  // 含 endDate

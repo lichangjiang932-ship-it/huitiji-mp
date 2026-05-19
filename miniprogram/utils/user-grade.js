@@ -1,0 +1,73 @@
+// utils/user-grade.js
+// 全局"当前年级"单一来源。所有展示错题列表/计数的页面都从这里读,
+// 任何一处切换年级都会同步到其他页面(下次 onShow 时生效)。
+const { normalizeGrade, gradeStem, normalizeGradeMeta, NO_TERM_GRADES } = require('./grade.js');
+
+const STORAGE_KEY = 'current_grade';
+const FALLBACK_KEY = 'docs_grade'; // 兼容旧 docs 页之前用的 key
+const DEFAULT_GRADE = '不限年级';
+
+const ANY_VALUES = new Set(['', '不限年级', '全部']);
+
+function getGrade() {
+  let g = '';
+  try { g = wx.getStorageSync(STORAGE_KEY); } catch (_) {}
+  if (!g) {
+    try { g = wx.getStorageSync(FALLBACK_KEY); } catch (_) {}
+  }
+  return g || DEFAULT_GRADE;
+}
+
+function setGrade(g) {
+  try {
+    wx.setStorageSync(STORAGE_KEY, g);
+    wx.setStorageSync(FALLBACK_KEY, g);
+  } catch (_) {}
+}
+
+// 把 picker 输出的人类可读年级 ("大二 上学期" / "一年级 下学期")
+// 转成 wrongs.grade 在 DB 里的存储格式 ("大二" / "一年级下")。
+// 不限年级 → 空字符串,代表不过滤。
+function filterKey(grade) {
+  if (!grade || ANY_VALUES.has(grade)) return '';
+  const norm = normalizeGrade(grade);
+  const stem = gradeStem(grade);
+  return NO_TERM_GRADES.has(stem) ? stem : norm;
+}
+
+// 单条错题的 grade 字段是否匹配过滤键
+function matches(wrongGrade, key) {
+  if (!key) return true;
+  if (!wrongGrade) return false;
+  const xKey = normalizeGrade(wrongGrade);
+  const xStem = gradeStem(wrongGrade);
+  return xKey === key || xStem === key;
+}
+
+// 在内存列表上按年级过滤(本地降级 / 内存数据用)
+function filterList(list, grade) {
+  const g = grade != null ? grade : getGrade();
+  const key = filterKey(g);
+  if (!key) return list || [];
+  return (list || []).filter(x => matches(x.grade, key));
+}
+
+// 构造 db.where 条件;若年级是"不限"返回 null
+function whereClause(grade) {
+  const g = grade != null ? grade : getGrade();
+  const key = filterKey(g);
+  return key ? { grade: key } : null;
+}
+
+// 给同一年级显示的简短标签:"高三 下学期" → "高三下"
+function shortLabel(grade) {
+  if (!grade) return '年级';
+  return String(grade).replace(/\s/g, '').replace('上学期','上').replace('下学期','下');
+}
+
+module.exports = {
+  getGrade, setGrade,
+  filterKey, matches, filterList, whereClause, normalizeGradeMeta,
+  shortLabel,
+  NO_TERM_GRADES, DEFAULT_GRADE
+};

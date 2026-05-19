@@ -19,10 +19,14 @@ const db = () => wx.cloud.database();
 const _ = () => wx.cloud.database().command;
 
 async function call(name, data = {}) {
+  const r = await callRaw(name, data);
+  return r && r.result;
+}
+
+async function callRaw(name, data = {}) {
   await ready();
   try {
-    const r = await wx.cloud.callFunction({ name, data });
-    return r;
+    return await wx.cloud.callFunction({ name, data });
   } catch (e) {
     reportLocal('call:' + name, e);
     throw e;
@@ -41,7 +45,7 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   }
 }
 
-module.exports = { ready, db, _, call, uploadImage, getAll };
+module.exports = { ready, db, _, call, callRaw, uploadImage, getAll };
 
 // 分页拉全表 (小程序端 db 单次 .get() 上限 20)
 // query: db().collection('x').where(...).orderBy(...)

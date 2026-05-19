@@ -1,5 +1,9 @@
 const C = require('../../utils/cloud.js');
-const { normalizeGrade } = require('../../utils/grade.js');
+const { normalizeGradeMeta } = require('../../utils/grade.js');
+const {
+  hitCropHandle,
+  updateCropFromGesture
+} = require('../../utils/rect-geometry.js');
 
 Page({
   data: {
@@ -9,10 +13,14 @@ Page({
     imgW: 0, imgH: 0,
     canvasW: 0, canvasH: 0,
     rotation: 0,      // 0/90/180/270
-    mode: 'select',   // select | crop | rotate | annotate
+    mode: 'crop',     // crop | editor | select | annotate
+    flow: 'wrong',
     rects: [],        // 选区
+    pendingRect: null,
     annotations: [],  // [{type: 'pen', points: [[x,y],...]}]
     crop: null,       // {x,y,w,h}
+    cropGesture: '',
+    cropStart: null,
     drawing: false,
     startX: 0, startY: 0,
     curRect: null,
@@ -22,13 +30,18 @@ Page({
     showLabelInput: false,
     labelText: '',
     showPicker: false,
+    pickerSubject: '',
+    pickerGrade: '',
+    pickerTerm: '',
     bookId: '',
     multiPages: [],
     currentPageIdx: 0,
     isMulti: false,
     multiPageRects: {},
     printMode: false,
-    printSrc: ''
+    printSrc: '',
+    firstCropDone: false,
+    cropReturnMode: ''
   },
 
   onLoad(q) {
@@ -49,8 +62,10 @@ Page({
       this.setData({ imgSrc: s, originalSrc: s });
     }
     if (q && q.bookId) this.setData({ bookId: q.bookId });
+    if (q && q.flow) this.setData({ flow: q.flow });
     const sys = wx.getSystemInfoSync();
-    const cw = sys.windowWidth;
+    const sideGap = Math.round(sys.windowWidth * 48 / 750);
+    const cw = sys.windowWidth - sideGap;
     this.setData({ canvasW: cw, canvasH: Math.round(cw * 4 / 3) });
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
@@ -72,7 +87,32 @@ Page({
   back() { wx.navigateBack(); },
   setMode(e) {
     const m = e.currentTarget.dataset.m;
-    this.setData({ mode: m, curRect: null, curStroke: null });
+    if (m === 'crop') {
+      // 直接调原生图片编辑器,完成后回到 editor 模式
+      this.openNativeCrop({ returnMode: 'editor' });
+      return;
+    }
+    this.setData({ mode: m, cropReturnMode: '', curRect: null, curStroke: null });
+  },
+  finishCrop() {
+    if (this.data.crop) {
+      this.applyCrop();
+      return;
+    }
+    this.completeCropFlow();
+  },
+  completeCropFlow() {
+    if (this.data.firstCropDone && this.data.cropReturnMode) {
+      this.setData({ mode: this.data.cropReturnMode, cropReturnMode: '' });
+      return;
+    }
+    const mode = this.data.flow === 'erase' ? 'editor' : 'select';
+    this.setData({
+      mode,
+      firstCropDone: true,
+      cropReturnMode: '',
+      printMode: true
+    });
   },
   // 原图 / 去手迹 切换: 首次点会上传并调云函数 eraseHandwriting,
   // 拿到擦除后的图缓存到 erasedSrc, 下次点仅本地切换
@@ -94,16 +134,16 @@ Page({
       wx.showLoading({ title: '擦除中...', mask: true });
       const r = await C.call('eraseHandwriting', { fileID });
       wx.hideLoading();
-      const ok = r && r.result && r.result.ok;
-      const pending = r && r.result && r.result.pending;
+      const ok = r && r.ok;
+      const pending = r && r.pending;
       if (!ok) {
         wx.showToast({
-          title: pending ? '去手迹功能开发中' : ((r && r.result && r.result.msg) || '擦除失败'),
+          title: pending ? '去手迹功能开发中' : ((r && r.msg) || '擦除失败'),
           icon: 'none', duration: 2000
         });
         return;
       }
-      const dl = await wx.cloud.downloadFile({ fileID: r.result.erasedFileID });
+      const dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
       this.setData({
         erasedSrc: dl.tempFilePath,
         imgSrc: dl.tempFilePath,
@@ -115,10 +155,64 @@ Page({
     }
   },
 
-  // 旋转
-  rotate() {
-    const r = (this.data.rotation + 90) % 360;
-    this.setData({ rotation: r, rects: [], annotations: [], crop: null });
+  // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
+  async rotate() {
+    wx.showLoading({ title: '旋转中...', mask: true });
+    try {
+      const r = await this._rotateImage(this.data.originalSrc);
+      this.setData({
+        imgSrc: r.tempFilePath,
+        originalSrc: r.tempFilePath,
+        rotation: 0,
+        rects: [],
+        annotations: [],
+        crop: null,
+        erasedSrc: '',
+        printSrc: ''
+      });
+    } catch (e) {
+      wx.showToast({ title: '旋转失败', icon: 'none' });
+    } finally {
+      wx.hideLoading();
+    }
+  },
+
+  _rotateImage(src) {
+    return new Promise((resolve, reject) => {
+      wx.getImageInfo({
+        src,
+        success: (info) => {
+          const W = info.width;
+          const H = info.height;
+          const maxSide = 2400;
+          const scale = Math.min(1, maxSide / Math.max(W, H));
+          const sW = Math.round(W * scale);
+          const sH = Math.round(H * scale);
+          // 顺时针 90°：新画布宽高互换
+          const canvasW = sH;
+          const canvasH = sW;
+          try {
+            const canvas = wx.createOffscreenCanvas({ type: '2d', width: canvasW, height: canvasH });
+            const ctx = canvas.getContext('2d');
+            const img = canvas.createImage();
+            img.onload = () => {
+              ctx.translate(canvasW, 0);
+              ctx.rotate(Math.PI / 2);
+              ctx.drawImage(img, 0, 0, sW, sH);
+              wx.canvasToTempFilePath({
+                canvas, x: 0, y: 0, width: canvasW, height: canvasH,
+                destWidth: canvasW, destHeight: canvasH, fileType: 'jpg', quality: 0.92,
+                success: (r) => resolve({ tempFilePath: r.tempFilePath }),
+                fail: reject
+              });
+            };
+            img.onerror = reject;
+            img.src = src;
+          } catch (e) { reject(e); }
+        },
+        fail: reject
+      });
+    });
   },
 
   // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
@@ -205,7 +299,8 @@ Page({
   reset() {
     this.setData({
       imgSrc: this.data.originalSrc,
-      rotation: 0, rects: [], annotations: [], crop: null
+      rotation: 0, rects: [], annotations: [], crop: null,
+      erasedSrc: '', printSrc: '', printMode: false
     });
   },
 
@@ -221,27 +316,44 @@ Page({
     const sy = Math.max(0, c.y * scaleY);
     const sw = Math.min(this.data.imgW - sx, c.w * scaleX);
     const sh = Math.min(this.data.imgH - sy, c.h * scaleY);
-    wx.showLoading({ title: '裁剪中...' });
+    // 限制输出尺寸,防止大图导致内存崩溃 / 让 canvas 处理更快
+    const maxOutput = 2000;
+    const outputScale = Math.min(1, maxOutput / Math.max(sw, sh));
+    const destW = Math.round(sw * outputScale);
+    const destH = Math.round(sh * outputScale);
+    wx.showLoading({ title: '裁剪中...', mask: true });
     const query = wx.createSelectorQuery();
     query.select('#export-canvas').fields({ node: true, size: true }).exec((res) => {
+      if (!res || !res[0] || !res[0].node) {
+        wx.hideLoading();
+        wx.showToast({ title: '裁剪失败', icon: 'none' });
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      canvas.width = sw; canvas.height = sh;
+      canvas.width = destW; canvas.height = destH;
       const img = canvas.createImage();
       img.onload = () => {
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, destW, destH);
         wx.canvasToTempFilePath({
-          canvas, x: 0, y: 0, width: sw, height: sh, destWidth: sw, destHeight: sh,
+          canvas, x: 0, y: 0, width: destW, height: destH, destWidth: destW, destHeight: destH,
+          fileType: 'jpg', quality: 0.92,
           success: (r) => {
             wx.hideLoading();
             this.setData({
               imgSrc: r.tempFilePath,
-              crop: null, mode: 'select',
-              imgW: sw, imgH: sh
+              originalSrc: r.tempFilePath,
+              crop: null,
+              imgW: destW, imgH: destH
             });
+            this.completeCropFlow();
           },
           fail: () => { wx.hideLoading(); wx.showToast({ title: '裁剪失败', icon: 'none' }); }
         });
+      };
+      img.onerror = () => {
+        wx.hideLoading();
+        wx.showToast({ title: '图片加载失败', icon: 'none' });
       };
       img.src = this.data.imgSrc;
     });
@@ -251,7 +363,87 @@ Page({
     const { width, height } = e.detail;
     const cw = this.data.canvasW;
     const ch = Math.round(cw * height / width);
-    this.setData({ imgW: width, imgH: height, canvasH: ch });
+    const patch = { imgW: width, imgH: height, canvasH: ch };
+    // 微信原生剪裁后,整张图就是错题 → 自动塞一个铺满 canvas 的 pendingRect,
+    // 让 label-dock 立刻出现,跳过手动框选
+    if (this._autoFullRect) {
+      patch.pendingRect = { x: 0, y: 0, w: cw, h: ch, label: '' };
+      patch.pendingIsFull = true;
+      this._autoFullRect = false;
+    }
+    this.setData(patch);
+    // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
+    if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
+      this._editorOpened = true;
+      this.openNativeCrop({ returnMode: this.data.flow === 'erase' ? 'editor' : 'select' });
+    }
+  },
+
+  // 微信原生图片编辑器:长方形边框 + 4 角拖动 + 旋转,体验和微信聊天里编辑图片一致
+  openNativeCrop({ returnMode } = {}) {
+    const advance = (newSrc) => {
+      const patch = { firstCropDone: true, printMode: true, cropReturnMode: '' };
+      if (newSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; patch.printSrc = ''; }
+      if (returnMode) patch.mode = returnMode;
+      // 错题流程下,微信剪裁完成 → 整张图当一个错题,跳过框选,直接进入"标签+下一步"
+      if (returnMode === 'select') this._autoFullRect = true;
+      this.setData(patch);
+    };
+    if (typeof wx.editImage !== 'function') {
+      // 老版本基础库兜底:不弹编辑器,直接进入下一步
+      wx.showToast({ title: '当前微信版本太旧,跳过裁剪', icon: 'none' });
+      advance();
+      return;
+    }
+    // 跨页模式:逐张走微信原生编辑器
+    if (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1) {
+      this._editMultiPages(returnMode);
+      return;
+    }
+    wx.editImage({
+      src: this.data.imgSrc,
+      success: (res) => advance(res && res.tempFilePath),
+      fail: () => advance()   // 用户点取消 / 系统不支持 → 用原图继续
+    });
+  },
+
+  // 多页:对 multiPages 中每一张都弹一次微信原生图片编辑器,完成后整体进入下一步
+  async _editMultiPages(returnMode) {
+    const pages = this.data.multiPages.slice();
+    const edited = [];
+    for (let i = 0; i < pages.length; i++) {
+      // 先 toast 告诉用户当前在编辑第几张,免得糊涂
+      wx.showToast({ title: `第 ${i + 1}/${pages.length} 张`, icon: 'none', duration: 600 });
+      await new Promise(r => setTimeout(r, 650));
+      try {
+        const res = await new Promise((resolve, reject) => {
+          wx.editImage({
+            src: pages[i],
+            success: resolve,
+            fail: reject
+          });
+        });
+        edited.push((res && res.tempFilePath) || pages[i]);
+      } catch (e) {
+        // 用户在某一张点了取消 → 保留原图,不影响其他页
+        edited.push(pages[i]);
+      }
+    }
+    const firstSrc = edited[0];
+    const patch = {
+      multiPages: edited,
+      imgSrc: firstSrc,
+      originalSrc: firstSrc,
+      currentPageIdx: 0,
+      firstCropDone: true,
+      printMode: true,
+      cropReturnMode: '',
+      erasedSrc: '',
+      printSrc: ''
+    };
+    if (returnMode) patch.mode = returnMode;
+    if (returnMode === 'select') this._autoFullRect = true;
+    this.setData(patch);
   },
 
   // 触摸逻辑 (根据 mode 走不同分支)
@@ -264,9 +456,11 @@ Page({
       });
       return;
     }
-    // select / crop 都是画矩形
+    if (this.data.mode !== 'crop' && this.data.mode !== 'select') return;
+    // crop 和 select 统一逻辑:手指落点 → 开始画矩形,松开生效
     this.setData({
       drawing: true,
+      cropGesture: '',
       startX: t.x, startY: t.y,
       curRect: { x: t.x, y: t.y, w: 0, h: 0 }
     });
@@ -277,6 +471,17 @@ Page({
     if (this.data.mode === 'annotate') {
       const s = { ...this.data.curStroke, points: [...this.data.curStroke.points, [t.x, t.y]] };
       this.setData({ curStroke: s });
+      return;
+    }
+    if (this.data.mode === 'crop' && this.data.cropGesture) {
+      const crop = updateCropFromGesture(
+        this.data.cropStart,
+        this.data.cropGesture,
+        t.x - this.data.startX,
+        t.y - this.data.startY,
+        { w: this.data.canvasW, h: this.data.canvasH }
+      );
+      this.setData({ crop });
       return;
     }
     const x = Math.min(this.data.startX, t.x);
@@ -299,13 +504,22 @@ Page({
       return;
     }
     const r = this.data.curRect;
+    if (this.data.mode === 'crop' && this.data.cropGesture) {
+      this.setData({
+        drawing: false,
+        cropGesture: '',
+        cropStart: null,
+        curRect: null
+      });
+      return;
+    }
     this.setData({ drawing: false, curRect: null });
     if (!r || r.w < 24 || r.h < 24) return;
     if (this.data.mode === 'crop') {
       this.setData({ crop: r });
     } else {
-      const rects = [...this.data.rects, { ...r, label: '' }];
-      this.setData({ rects });
+      // 用户手动框选了一个真实区域 → 取消"整图作为单题"标志
+      this.setData({ pendingRect: { ...r, label: '' }, labelText: '', pendingIsFull: false });
     }
   },
 
@@ -320,7 +534,21 @@ Page({
     this.setData({ annotations: a });
   },
 
-  addMore() { wx.navigateBack(); },
+  addMore() {
+    this.setData({ pendingRect: null, labelText: '' });
+  },
+
+  // 框 + 标签 一次成型:写入 rects 后立即弹科目选择器开始保存
+  commitAndSave() {
+    if (!this.data.pendingRect) return;
+    const rects = [
+      ...this.data.rects,
+      { ...this.data.pendingRect, label: this.data.labelText || '' }
+    ];
+    this.setData({ rects, pendingRect: null, labelText: '' }, () => {
+      this.setData({ showPicker: true });
+    });
+  },
 
   // strokes 转 SVG path d 属性
   strokeD(stroke) {
@@ -333,11 +561,26 @@ Page({
       wx.showToast({ title: '请先框选错题', icon: 'none' });
       return;
     }
-    // 贴视频: 不弹标签弹窗, 直接开 subject-picker
     this.setData({ showPicker: true });
   },
 
   onLabel(e) { this.setData({ labelText: e.detail.value }); },
+  commitPendingRect() {
+    if (!this.data.pendingRect) return;
+    const rects = [...this.data.rects, { ...this.data.pendingRect, label: this.data.labelText || '' }];
+    this.setData({ rects, pendingRect: null, labelText: '' });
+  },
+  editRect(e) {
+    const i = e.currentTarget.dataset.i;
+    const rect = this.data.rects[i];
+    if (!rect) return;
+    const rects = this.data.rects.filter((_, idx) => idx !== i);
+    this.setData({
+      rects,
+      pendingRect: { ...rect },
+      labelText: rect.label || ''
+    });
+  },
   cancelLabel() { this.setData({ showLabelInput: false, labelText: '' }); },
   confirmLabel() {
     this.setData({ showLabelInput: false, showPicker: true });
@@ -347,25 +590,53 @@ Page({
 
   async onPicked(e) {
     const { subject, grade, term } = e.detail;
-    this.setData({ showPicker: false });
+    this.setData({ showPicker: false, pickerSubject: subject, pickerGrade: grade, pickerTerm: term });
     wx.showLoading({ title: '保存中...' });
 
     try {
-      const fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
-      const gradeStr = normalizeGrade(grade + (term ? term : ''));
+      const gradeMeta = normalizeGradeMeta(grade, term);
+      const gradeStr = gradeMeta.grade;
       const ids = [];
-      const bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
-      for (const r of this.data.rects) {
-        const rsp = await C.call('addWrong', {
-          bookId,
-          subject,
-          grade: gradeStr,
-          imageFileID: fileID,
-          title: this.data.labelText || '',
-          source: '框选',
-          rect: r
-        });
-        if (rsp && rsp.id) ids.push(rsp.id);
+      let bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
+      // 多页:每张图各上传一次,每张图作为一个独立错题(共享标签);单图:走原 rects 循环
+      const pages = (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1)
+        ? this.data.multiPages
+        : null;
+      let fileID = '';
+      if (pages) {
+        const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
+        for (let i = 0; i < pages.length; i++) {
+          const fid = await C.uploadImage(pages[i], 'wrong');
+          if (!fileID) fileID = fid;
+          const rsp = await C.call('addWrong', {
+            bookId,
+            subject,
+            grade: gradeStr,
+            gradeBase: gradeMeta.gradeBase,
+            term: gradeMeta.term,
+            imageFileID: fid,
+            title: sharedLabel ? (pages.length > 1 ? `${sharedLabel}(${i + 1}/${pages.length})` : sharedLabel) : '',
+            source: '跨页',
+            rect: { x: 0, y: 0, w: 0, h: 0 }
+          });
+          if (rsp && rsp.id) ids.push(rsp.id);
+        }
+      } else {
+        fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
+        for (const r of this.data.rects) {
+          const rsp = await C.call('addWrong', {
+            bookId,
+            subject,
+            grade: gradeStr,
+            gradeBase: gradeMeta.gradeBase,
+            term: gradeMeta.term,
+            imageFileID: fileID,
+            title: r.label || '',
+            source: '框选',
+            rect: r
+          });
+          if (rsp && rsp.id) ids.push(rsp.id);
+        }
       }
       // 同步 books.count (最多后台跳个云函数, 不阻塞)
       if (bookId) {
@@ -374,7 +645,15 @@ Page({
         // 未指定本子时 → 按「<科目><年级>错题试卷」ensure 一个 (贴视频)
         try {
           const bookName = `${subject}${gradeStr}错题试卷`;
-          const cr = await C.call('bookOps', { op: 'add', name: bookName, subjects: [subject] });
+          const cr = await C.call('bookOps', {
+            op: 'add',
+            name: bookName,
+            subject,
+            subjects: [subject],
+            grade: gradeStr,
+            gradeBase: gradeMeta.gradeBase,
+            term: gradeMeta.term
+          });
           if (cr && (cr._id || cr.id)) {
             bookId = cr._id || cr.id;
             // 把这一批 wrongs 补写 bookId
@@ -400,19 +679,42 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      // 本地降级
+      // 本地降级 —— 多页时把每页都存进去
       const list = wx.getStorageSync('wrongList') || [];
-      this.data.rects.forEach((r, i) => {
-        list.unshift({
-          id: 'w' + Date.now() + '-' + i,
-          subject, grade: normalizeGrade(grade + (term ? term : '')),
-          tempPath: this.data.imgSrc,
-          title: this.data.labelText,
-          createdAt: new Date().toLocaleString()
+      const gradeMeta2 = normalizeGradeMeta(grade, term);
+      const gradeStr2 = gradeMeta2.grade;
+      const pages = (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1)
+        ? this.data.multiPages
+        : null;
+      if (pages) {
+        const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
+        pages.forEach((src, i) => {
+          list.unshift({
+            id: 'w' + Date.now() + '-p' + i,
+            subject, grade: gradeStr2,
+            gradeBase: gradeMeta2.gradeBase,
+            term: gradeMeta2.term,
+            tempPath: src,
+            title: sharedLabel ? `${sharedLabel}(${i + 1}/${pages.length})` : '',
+            createdAt: new Date().toLocaleString()
+          });
         });
-      });
-      wx.setStorageSync('wrongList', list.slice(0, 500));  // 限 500 防爆缓存
-      const q = `?count=${this.data.rects.length}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(normalizeGrade(grade + (term ? term : '')))}`;
+      } else {
+        this.data.rects.forEach((r, i) => {
+          list.unshift({
+            id: 'w' + Date.now() + '-' + i,
+            subject, grade: gradeStr2,
+            gradeBase: gradeMeta2.gradeBase,
+            term: gradeMeta2.term,
+            tempPath: this.data.imgSrc,
+            title: r.label || '',
+            createdAt: new Date().toLocaleString()
+          });
+        });
+      }
+      wx.setStorageSync('wrongList', list.slice(0, 500));
+      const savedCount = pages ? pages.length : this.data.rects.length;
+      const q = `?count=${savedCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr2)}`;
       wx.redirectTo({ url: '/pages/success/success' + q });
     }
   },

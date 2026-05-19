@@ -11,7 +11,7 @@ exports.main = async (event) => {
   const { fileID } = event;
   if (!fileID) return { ok: false, msg: '缺 fileID' };
   if (!SecretId || !SecretKey) {
-    return { ok: false, msg: '云函数未配 OCR key, 请在 cloudfunctions/ocrImage/.env 填 TENCENT_SECRET_ID/KEY' };
+    return { ok: false, configured: false, msg: 'OCR 未配置，已跳过文字识别' };
   }
 
   // 1. 从云存储下载图片 Buffer

@@ -6,7 +6,7 @@
       <view class="q {{quality==='普通'?'on':''}}" data-q="普通" bindtap="setQuality">普通</view>
       <view class="q {{quality==='演示'?'on':''}}" data-q="演示" bindtap="setQuality">演示</view>
     </view>
-    <view class="flash"><view class="icon icon-flash"/></view>
+    <view class="flash"></view>
   </view>
 
   <view class="tip">{{tip}}</view>
@@ -14,37 +14,27 @@
   <view class="viewfinder">
     <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="{{quality==='演示'?'off':'auto'}}" frame-size="{{quality==='高清'?'large':'medium'}}" binderror="camError"></camera>
     <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
-    <view class="corner tl"></view>
-    <view class="corner tr"></view>
-    <view class="corner bl"></view>
-    <view class="corner br"></view>
+    <view class="page-modes">
+      <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
+      <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
+    </view>
   </view>
 
-  <view class="page-modes">
-    <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
-    <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
-  </view>
-
-  <!-- 跨页: 已收集页预览条 -->
-  <view wx:if="{{pageMode === '跨页拍摄' && multiPages.length}}" class="multi-strip">
-    <scroll-view scroll-x class="ms-scroll">
-      <view wx:for="{{multiPages}}" wx:key="*this" class="ms-item">
-        <image src="{{item}}" mode="aspectFill" class="ms-img"/>
-        <view class="ms-num">{{index + 1}}</view>
-        <view class="ms-del" data-i="{{index}}" catchtap="delPage">×</view>
-      </view>
-    </scroll-view>
-    <view class="ms-finish" bindtap="finishMulti">完成({{multiPages.length}})</view>
-  </view>
+  <view class="capture-label">{{mode === 'erase' ? '试卷擦除' : '错题收集'}}</view>
 
   <view class="shutter-row">
-    <view class="album-btn" bindtap="album"><view class="icon icon-album"/></view>
+    <view class="side-slot album-btn" bindtap="album">
+      <view class="icon icon-album"/>
+      <view class="album-label">相册</view>
+    </view>
     <view class="shutter" bindtap="shoot"></view>
-    <view class="placeholder"></view>
-  </view>
-
-  <view class="bottom-modes">
-    <view class="bm {{mode==='wrong'?'on':''}}" data-m="wrong" bindtap="setMode">错题收集</view>
-    <view class="bm {{mode==='erase'?'on':''}}" data-m="erase" bindtap="setMode">试卷擦除</view>
+    <view class="queue-slot {{pageMode==='跨页拍摄' && multiPages.length < 2 ? 'queue-pending' : ''}}" bindtap="finishMulti">
+      <view wx:if="{{multiPages.length}}" class="queue-card">
+        <image src="{{lastPage}}" mode="aspectFill" class="queue-img"/>
+        <view class="queue-count">{{multiPages.length}}</view>
+      </view>
+      <view wx:if="{{multiPages.length >= 2}}" class="queue-arrow">›</view>
+      <view wx:elif="{{pageMode==='跨页拍摄' && multiPages.length === 1}}" class="queue-hint">还差 1 张</view>
+    </view>
   </view>
 </view>

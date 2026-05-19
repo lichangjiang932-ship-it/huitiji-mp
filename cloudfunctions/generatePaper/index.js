@@ -117,7 +117,7 @@ exports.main = async (event) => {
   if (wrongIds.length) {
     for (let i = 0; i < wrongIds.length; i += 100) {
       const slice = wrongIds.slice(i, i + 100);
-      const r = await db.collection('wrongs').where({ _id: _.in(slice) }).get();
+      const r = await db.collection('wrongs').where({ _id: _.in(slice), _openid: openid }).get();
       wrongs.push(...(r.data || []));
     }
     const fids = [...new Set(wrongs.map(w => w.imageFileID).filter(Boolean))];

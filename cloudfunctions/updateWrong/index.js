@@ -4,7 +4,12 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const ALLOWED = ['practiced', 'mastery', 'lastCorrect', 'lastPracticeAt', 'title', 'tags', 'aiHint', 'ocrText', 'bookId', 'subject', 'grade'];
+const ALLOWED = [
+  'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
+  'title', 'tags', 'aiHint', 'ocrText', 'bookId',
+  'subject', 'grade', 'gradeBase', 'term',
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps'
+];
 
 exports.main = async (event) => {
   const { id, patch = {}, inc } = event;

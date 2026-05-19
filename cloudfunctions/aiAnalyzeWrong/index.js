@@ -30,7 +30,7 @@ exports.main = async (event) => {
   const { fileID, ocrText = '', hint = '' } = event;
   if (!fileID) return { ok: false, msg: '缺 fileID' };
   if (!API_KEY) {
-    return { ok: false, msg: '云函数未配 OPENAI_API_KEY, 请在 cloudfunctions/aiAnalyzeWrong/.env 填' };
+    return { ok: false, configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 OPENAI_API_KEY' };
   }
 
   // 1. 下载图片转 base64 (OpenAI vision 接受 data URI)

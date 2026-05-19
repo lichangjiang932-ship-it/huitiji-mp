@@ -3,12 +3,20 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-exports.main = async () => {
+function normalizeGrade(g) {
+  if (!g) return '';
+  const s = String(g).replace(/\s+/g, '');
+  if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
+  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+}
+
+exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) {
     return { stats: { wrong: 0, paper: 0, book: 0, accuracy: 0, practiced: 0 } };
   }
-  const where = { _openid: openid };
+  const gradeKey = normalizeGrade(event.grade);
+  const where = gradeKey ? { _openid: openid, grade: gradeKey } : { _openid: openid };
 
   let wrongTotal = 0, paperTotal = 0, bookTotal = 0;
   let practiced = 0, correct = 0;

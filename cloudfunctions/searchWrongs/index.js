@@ -38,6 +38,13 @@ function highlight(text, kw) {
   return parts.join('');
 }
 
+function normalizeGrade(g) {
+  if (!g) return '';
+  const s = String(g).replace(/\s+/g, '');
+  if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
+  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+}
+
 exports.main = async (event) => {
   const { q = '', page = 1, size = 20, subject, grade } = event;
   const openid = cloud.getWXContext().OPENID;
@@ -61,7 +68,8 @@ exports.main = async (event) => {
     ])
   ];
   if (subject) conds.push({ subject });
-  if (grade) conds.push({ grade });
+  const gradeKey = normalizeGrade(grade);
+  if (gradeKey) conds.push({ grade: gradeKey });
 
   let cursor = db.collection('wrongs').where(_.and(conds));
 
@@ -76,6 +84,8 @@ exports.main = async (event) => {
     _id: w._id,
     subject: w.subject,
     grade: w.grade,
+    gradeBase: w.gradeBase,
+    term: w.term,
     bookId: w.bookId,
     createdAt: w.createdAt,
     imageFileID: w.imageFileID,

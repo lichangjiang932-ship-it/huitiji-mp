@@ -1,82 +1,210 @@
-# 云开发开通指南（5 步）
+# 布抄小程序云开发配置指南
 
-## 1. 准备你自己的 AppID
+这份文档只讲“微信云开发怎么配”。目标是：**不配置 AI/OCR API，也能正常完成拍照、保存错题、错题本、搜索、组卷和预览；配置增强 API 后再启用 OCR、AI 讲题、更强试卷擦除。**
 
-- 微信公众平台 → 注册一个小程序（个人就行）
-- 拿到 AppID，填到 `project.config.json` 的 `"appid": "你的AppID"`
+## 1. 准备 AppID
 
-## 2. 在微信开发者工具里导入项目
+1. 登录微信公众平台：<https://mp.weixin.qq.com>
+2. 注册/进入你的小程序。
+3. 在「设置 → 开发设置」复制 AppID。
+4. 打开项目根目录的 `project.config.json`，确认：
 
-- 文件 → 导入项目 → 选 `bucao-mp/` 目录
-- 一定要选你自己的 AppID（不要选「测试号」，云开发不支持）
-
-## 3. 开通云开发
-
-- 工具栏点「云开发」按钮（橙色云朵图标）
-- 第一次点会让你创建环境，按提示走
-- 环境创建好后会有一个 **环境 ID**（形如 `cloud1-xxxxxxx`）
-
-## 4. 环境 ID
-
-如果你已经有环境 ID，打开 `miniprogram/app.js`，把：
-
-```js
-env: '__ENV_ID__',
+```json
+{
+  "appid": "你的 AppID"
+}
 ```
 
-改成：
+> 不要用测试号。测试号不能正常开通云开发。
+
+## 2. 导入项目并开通云开发
+
+1. 打开微信开发者工具。
+2. 「导入项目」→ 选择 `bucao-mp` 项目根目录。
+3. AppID 使用你自己的小程序 AppID。
+4. 点击开发者工具左上角「云开发」。
+5. 新建云环境，复制环境 ID，形如：`cloud1-xxxxxxx`。
+
+然后打开 `miniprogram/app.js`，确认：
 
 ```js
-env: 'cloud1-xxxxxxx',  // 你的环境 ID
+env: 'cloud1-xxxxxxx'
 ```
 
-如果这里暂时留空，程序也会先尝试用默认环境初始化，不会直接跳过云能力。
+如果暂时没有填写环境 ID，代码会尝试使用默认云环境初始化；但正式上线前必须填成自己的环境 ID。
 
-## 5. 上传云函数
+## 3. 数据库集合
 
-`cloudfunctions/` 目录下的函数都要上传。当前项目至少会直接调用：
+在「云开发 → 数据库」中新建以下集合：
+
+| 集合 | 用途 | 权限 |
+|---|---|---|
+| `wrongs` | 错题记录 | 仅创建者可读写 |
+| `books` | 错题本 | 仅创建者可读写 |
+| `papers` | 组卷记录 | 仅创建者可读写 |
+| `users` | 用户档案/VIP 状态 | 仅创建者可读写 |
+| `messages` | 消息中心 | 仅创建者可读写 |
+| `vipOrders` | VIP 订单占位 | 仅创建者可读写 |
+
+云存储权限也建议设置为：**仅创建者可读写**。
+
+## 4. 推荐索引
+
+在对应集合的「索引」页面新建这些组合索引。
+
+### `wrongs`
+
+| 索引名建议 | 字段 |
+|---|---|
+| `idx_owner_grade_subject_time` | `_openid:1, grade:1, subject:1, createdAt:-1` |
+| `idx_owner_grade_book_time` | `_openid:1, grade:1, bookId:1, createdAt:-1` |
+| `idx_owner_grade_base_time` | `_openid:1, gradeBase:1, createdAt:-1` |
+| `idx_owner_practice_time` | `_openid:1, lastPracticeAt:-1` |
+
+### `books`
+
+| 索引名建议 | 字段 |
+|---|---|
+| `idx_owner_grade_sort_time` | `_openid:1, grade:1, sort:1, createdAt:-1` |
+| `idx_owner_name` | `_openid:1, name:1` |
+
+### `papers`
+
+| 索引名建议 | 字段 |
+|---|---|
+| `idx_owner_grade_time` | `_openid:1, grade:1, createdAt:-1` |
+| `idx_owner_subject_time` | `_openid:1, subject:1, createdAt:-1` |
+
+### 其他集合
+
+| 集合 | 字段 |
+|---|---|
+| `messages` | `_openid:1, read:1, createdAt:-1` |
+| `users` | `_openid:1` |
+| `vipOrders` | `_openid:1, status:1, createdAt:-1` |
+
+## 5. 必部署云函数
+
+在开发者工具里展开 `cloudfunctions/`，右键以下目录，选择：
+
+**上传并部署：云端安装依赖**
+
+必须部署：
 
 - `quickstart`
 - `addWrong`
 - `delWrong`
+- `updateWrong`
+- `moveWrong`
 - `bookOps`
+- `listMine`
+- `searchWrongs`
 - `composeAndSave`
 - `generatePaper`
-- `listMine`
 - `markRead`
-- `moveWrong`
-- `ocrImage`
-- `searchWrongs`
-- `updateWrong`
-- `aiAnalyzeWrong`
+- `deleteAccount`
+- `vipOrder`
+- `eraseHandwriting`
 
-## 6. 建数据库集合（首次运行会自动建，手动建也行）
+说明：
 
-云开发控制台 → 数据库 → 新建集合：
+- `common` 是共享代码目录，不需要作为云函数单独部署。
+- `ocrImage` 和 `aiAnalyzeWrong` 是增强能力，可以后面再部署。
 
-| 集合名 | 说明 | 权限建议 |
+## 6. 可选增强能力
+
+### OCR：`ocrImage`
+
+不配置也能正常使用主流程。配置后，错题入库后可以自动识别题干文字，搜索会更强。
+
+云函数环境变量：
+
+```env
+TENCENT_SECRET_ID=你的腾讯云 SecretId
+TENCENT_SECRET_KEY=你的腾讯云 SecretKey
+```
+
+### AI 讲题：`aiAnalyzeWrong`
+
+不配置也能正常使用主流程。配置后，详情页可以使用 AI 讲题。
+
+云函数环境变量：
+
+```env
+OPENAI_API_KEY=你的 API Key
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+```
+
+如果你使用 OpenAI 兼容代理，把 `OPENAI_BASE_URL` 改成你的代理地址即可。
+
+### 试卷擦除：`eraseHandwriting`
+
+默认使用 `jimp` 基础擦除，不配置第三方 API 也能运行。
+
+如需更强效果，可配置百度智能云：
+
+```env
+ERASE_PROVIDER=baidu
+BAIDU_API_KEY=你的百度 API Key
+BAIDU_SECRET_KEY=你的百度 Secret Key
+```
+
+## 7. 年级字段规则
+
+新保存的错题会写入：
+
+| 字段 | 示例 | 用途 |
 |---|---|---|
-| `books`  | 错题本 | 仅创建者可读写 |
-| `wrongs` | 错题   | 仅创建者可读写 |
-| `papers` | 试卷   | 仅创建者可读写 |
+| `grade` | `高一上` | 精确过滤 |
+| `gradeBase` | `高一` | 年级聚合 |
+| `term` | `上学期` | 展示/归档 |
 
-权限：每个集合点右上角「权限设置」→ 选「仅创建者可读写」
+大学、考研、公务员等没有学期语义的分类，会保存成：
 
-## 7. 完成
+```json
+{
+  "grade": "大二",
+  "gradeBase": "大二",
+  "term": ""
+}
+```
 
-编译 → 真机预览。
+用户在任一页面切换年级后，首页数量、错题本、文档页、搜索、组卷、分析都会按这个全局年级过滤。
 
-- 拍照会自动上传到云存储，元数据写 `wrongs`
-- 新建错题本写 `books`
-- 文档页统计走云函数 `listMine`
-- 多设备同步自动生效（同 openid）
+## 8. 最小上线验证
 
-## 失败兜底
+不配置 OCR/AI 的情况下，至少确认这些流程可用：
 
-代码做了降级：如果云开发未开通 / 集合不存在 / 网络失败，会自动退回 `wx.setStorageSync`，UI 不会崩。Toast 会显示「云未开通，已存本地」之类的提示。
+1. 打开小程序，能正常进入首页。
+2. 拍照或从相册选图。
+3. 框选错题。
+4. 选择科目、年级、学期。
+5. 保存后进入对应错题本。
+6. 切换年级后，首页数量和错题列表同步变化。
+7. 搜索当前年级错题。
+8. 勾选错题并组卷。
+9. 生成预览链接。
+10. 注销账号能清理用户数据。
 
-## 不做的事
+## 9. 常见问题
 
-- OCR 识别（要 C 档接腾讯/百度 OCR）
-- 微信支付（个人号开不了，要企业号）
-- 自动组卷 PDF 导出（要后端渲染）
+### 云开发按钮点不开
+
+通常是项目结构或 AppID 问题。确认：
+
+- `project.config.json` 里有 `"miniprogramRoot": "miniprogram/"`
+- `project.config.json` 里有 `"cloudfunctionRoot": "cloudfunctions/"`
+- 使用的 AppID 是正式小程序 AppID，不是测试号。
+
+### AI/OCR 提示未配置
+
+这是正常的。未配置 API Key 时，主流程不会受影响，只是增强功能不可用。
+
+### 搜索不到 OCR 文字
+
+只有配置并部署 `ocrImage` 后，后台才会写入 `ocrText`。不配置时，搜索主要匹配标题、科目、标签等字段。
+
+### 生成的链接过期
+
+云存储临时链接有有效期。过期后重新点击生成即可。

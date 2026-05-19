@@ -12,28 +12,41 @@ exports.main = async (event) => {
   // wrongIds 超 100 要分批 (_.in 上限 100)
   let foundCount = 0;
   const subjSet = new Set();
+  const gradeSet = new Set();
+  const gradeBaseSet = new Set();
   for (let i = 0; i < wrongIds.length; i += 100) {
     const slice = wrongIds.slice(i, i + 100);
     const r = await db.collection('wrongs')
       .where({ _id: _.in(slice), _openid: openid })
-      .field({ subject: true })
+      .field({ subject: true, grade: true, gradeBase: true })
       .get();
     foundCount += (r.data || []).length;
-    (r.data || []).forEach(x => x.subject && subjSet.add(x.subject));
+    (r.data || []).forEach(x => {
+      if (x.subject) subjSet.add(x.subject);
+      if (x.grade) gradeSet.add(x.grade);
+      if (x.gradeBase) gradeBaseSet.add(x.gradeBase);
+    });
   }
   if (foundCount !== wrongIds.length) {
     return { ok: false, msg: '部分错题不存在或无权限' };
   }
   const subjects = [...subjSet];
   const mainSubject = subjects.length === 1 ? subjects[0] : '';
+  const grades = [...gradeSet];
+  const gradeBases = [...gradeBaseSet];
+  const mainGrade = grades.length === 1 ? grades[0] : '';
 
   const r = await db.collection('papers').add({
     data: {
+      _openid: openid,
       title: title || `组卷 ${new Date().toLocaleDateString()}`,
       wrongIds,
       count: wrongIds.length,
       subject: mainSubject,    // 单一学科徫入, 混合为 ''
       subjects,                 // 所有涵盖学科
+      grade: mainGrade,
+      grades,
+      gradeBases,
       settings: {
         cols: settings.cols || 2,
         size: settings.size || 'A4',

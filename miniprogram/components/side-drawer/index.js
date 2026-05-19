@@ -14,7 +14,7 @@ Component({
       this.triggerEvent('close');
       const map = {
         main:    '/pages/home/home',
-        erase:   '/pages/erase/erase',
+        erase:   '/pages/shoot/shoot?mode=erase',
         compose: '/pages/wrong/wrong?compose=1'
       };
       if (k === 'main') return;

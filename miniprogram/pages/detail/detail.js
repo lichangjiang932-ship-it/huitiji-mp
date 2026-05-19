@@ -28,6 +28,13 @@ Page({
   },
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+  // 点击图片 → 全屏预览(可双指放大、保存到相册)
+  previewImage() {
+    const it = this.data.item || {};
+    const url = it.localImg || it.imageFileID || it.tempPath;
+    if (!url) return;
+    wx.previewImage({ current: url, urls: [url] });
+  },
   async aiAnalyze() {
     if (this.data.analyzing) return;
     const item = this.data.item;

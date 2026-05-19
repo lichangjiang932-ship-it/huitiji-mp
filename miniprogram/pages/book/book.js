@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -13,7 +14,10 @@ Page({
     selected: {},
     selCount: 0,
     showMoveSheet: false,
-    booksForMove: []
+    booksForMove: [],
+    // 全局当前年级 (只读,显示用)
+    grade: '不限年级',
+    gradeLabel: '年级'
   },
   onLoad(q) {
     if (q && q.id) this.setData({ bookId: q.id });
@@ -26,7 +30,8 @@ Page({
     }
   },
   async onShow() {
-    this.setData({ loading: true });
+    const grade = G.getGrade();
+    this.setData({ loading: true, grade, gradeLabel: G.shortLabel(grade) });
     await C.ready();
     try {
       let query = C.db().collection('wrongs');
@@ -34,10 +39,16 @@ Page({
         query = query.where({ bookId: this.data.bookId });
       }
       // 小程序端 db .get() 单次上限 20, 走分页
-      const list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      let list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      // 按当前年级过滤
+      list = G.filterList(list, grade);
       this.setData({ list, loading: false });
     } catch (e) {
-      this.setData({ list: wx.getStorageSync('wrongList') || [], loading: false });
+      const raw = wx.getStorageSync('wrongList') || [];
+      const scoped = (this.data.bookId && this.data.bookId !== 'all')
+        ? raw.filter(x => x.bookId === this.data.bookId)
+        : raw;
+      this.setData({ list: G.filterList(scoped, grade), loading: false });
     }
   },
   back() { wx.navigateBack(); },

@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const G = require('../../utils/user-grade.js');
 Page({
   data: {
     subject: '',
@@ -12,7 +13,7 @@ Page({
       this.setData({
         subject: q.subject || '语文',
         type: q.type || 'paper',
-        grade: q.grade || '一年级上'
+        grade: q.grade || G.getGrade()
       });
     }
     wx.setNavigationBarTitle({ title: this.data.subject });
@@ -23,18 +24,22 @@ Page({
     await C.ready();
     try {
       const col = this.data.type === 'paper' ? 'papers' : 'wrongs';
-      const r = await C.db().collection(col).where({ subject: this.data.subject }).orderBy('createdAt','desc').limit(50).get();
+      const where = { subject: this.data.subject };
+      const gradeWhere = G.whereClause(this.data.grade);
+      if (gradeWhere) Object.assign(where, gradeWhere);
+      const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
       this.setData({ list: r.data, loading: false });
     } catch (e) {
       const local = this.data.type === 'paper'
         ? (wx.getStorageSync('paperList') || [])
         : (wx.getStorageSync('wrongList') || []).filter(x => x.subject === this.data.subject);
-      this.setData({ list: local, loading: false });
+      this.setData({ list: G.filterList(local, this.data.grade), loading: false });
     }
   },
   back() { wx.navigateBack(); },
   pickGrade() { this.setData({ gpVisible: true }); },
   onGradePick(e) {
+    G.setGrade(e.detail.value);
     this.setData({ grade: e.detail.value, gpVisible: false });
     this.refresh();
   },
