@@ -15,7 +15,6 @@
       <view class="pv-name">{{name}}</view>
       <view class="pv-motto">Good good study, day day up</view>
     </view>
-    <view class="trial">剩{{trialLeft}}次体验</view>
   </view>
 
   <!-- 名称 -->

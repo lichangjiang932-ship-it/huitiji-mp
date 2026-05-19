@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const VipCache = require('../../utils/vip-cache.js');
 
 Page({
   data: {
@@ -40,6 +41,8 @@ Page({
       u.vip = true;
       u.vipExpireAt = r2.expireAt;
       wx.setStorageSync('user', u);
+      // F5: 支付成功后立即清 VIP 缓存，下次 home/profile 刷新会重拉
+      VipCache.clearVipCache();
       wx.redirectTo({ url: '/pages/vip-privilege/vip-privilege' });
     } catch (e) {
       wx.hideLoading();

@@ -59,6 +59,7 @@ function cleanRect(rect) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   const raw = event || {};
   const bookId = cleanString(raw.bookId, 80);
   const subject = cleanString(raw.subject, 40);
@@ -70,6 +71,13 @@ exports.main = async (event) => {
   const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
+  // 防越权：fileID 路径必须含调用者 openid，或以 tmp/ 开头
+  // 云存储 fileID 格式: cloud://<env-id>.<bucket>/<path>
+  // 上传时 utils/cloud.uploadImage 会把 openid 拼到路径里或放到 tmp/
+  const pathMatch = imageFileID.match(/cloud:\/\/[^/]+\/(.+)/);
+  const filePath = pathMatch ? pathMatch[1] : '';
+  const ownsPath = filePath.includes(openid) || /^tmp\//.test(filePath);
+  if (!ownsPath) return { ok: false, msg: 'fileID 不属于当前用户' };
   let gradeMeta = normalizeGradeMeta(grade, term);
   let finalSubject = subject;
   const realBookId = bookId === 'all' ? '' : bookId;

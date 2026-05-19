@@ -1,0 +1,32 @@
+// Batch F-β 体验/假象清理测试
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
+
+// F9: scan 不再画"查看批改"假饼
+const scan = read('miniprogram/pages/scan/scan.js');
+assert.ok(!/查看批改/.test(scan), 'scan should remove fake 查看批改 button');
+assert.ok(/我知道了/.test(scan), 'scan should show 我知道了');
+assert.ok(!/需后端批改接口/.test(scan), 'scan should not toast 需后端批改接口');
+
+// F12: newbook trialLeft 死值已删
+const nb = read('miniprogram/pages/newbook/newbook.js');
+const nbxml = read('miniprogram/pages/newbook/newbook.wxml');
+assert.ok(!/trialLeft/.test(nb), 'newbook.js should remove trialLeft hardcode');
+assert.ok(!/trialLeft|剩.*次体验/.test(nbxml), 'newbook.wxml should remove 剩X次体验 fake');
+
+// F10: home unreadCount 接云端 messages.count
+const home = read('miniprogram/pages/home/home.js');
+assert.ok(/collection\('messages'\)\.where\(\{ read: false \}\)\.count/.test(home),
+  'home should fetch unread count from cloud messages');
+
+// F11: report 真写入云端 reports + 失败本地兜底
+const rep = read('miniprogram/pages/report/report.js');
+assert.ok(/collection\('reports'\)\.add/.test(rep), 'report should add to cloud reports');
+assert.ok(/__reports_pending/.test(rep), 'report should fallback to local queue');
+assert.ok(!/setTimeout\(\(\) => \{\s*wx\.hideLoading\(\);\s*wx\.showToast\(\{ title: '已收到/.test(rep),
+  'report should remove fake 600ms setTimeout');
+
+console.log('F-β ux ok');

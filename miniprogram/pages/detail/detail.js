@@ -107,7 +107,22 @@ Page({
           }
         });
       } catch (e) {
-        wx.showToast({ title: '解析结果暂存失败，刷新后可能丢失', icon: 'none', duration: 2500 });
+        // 云写失败 → 同步补本地副本，下次进页从本地 fallback 读到 AI 结果
+        try {
+          const list = wx.getStorageSync('wrongList') || [];
+          const idx = list.findIndex(x => (x._id || x.id) === this.data.id);
+          if (idx > -1) {
+            list[idx] = {
+              ...list[idx],
+              ...patch,
+              aiHint: r.explain,
+              tags: r.knowledge,
+              updatedAt: Date.now()
+            };
+            wx.setStorageSync('wrongList', list);
+          }
+        } catch (e2) { /* 本地也失败只能认 */ }
+        wx.showToast({ title: '云端暂存失败，已存本地', icon: 'none', duration: 2500 });
       }
       this.setData({
         item: { ...item, ...patch },

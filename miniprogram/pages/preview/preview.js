@@ -776,9 +776,14 @@ Page({
     try {
       const r = await C.call('ocrImage', { fileID });
       if (!r || !r.ok || !r.text) return;
-      // 所有本次新增错题共享这一张图的 OCR 结果
-      for (const id of ids) {
-        try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (e) {}
+      // 一次 RPC 把 OCR 结果批量写到本次新增的所有错题
+      try {
+        await C.call('updateWrongMany', { ids, patch: { ocrText: r.text } });
+      } catch (e) {
+        // 老部署没 updateWrongMany 时退回串行逻辑
+        for (const id of ids) {
+          try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (_) {}
+        }
       }
     } catch (e) { /* OCR 失败不影响正常使用 */ }
   },

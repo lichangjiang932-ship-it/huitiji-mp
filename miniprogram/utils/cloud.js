@@ -15,6 +15,20 @@ function ready() {
   });
 }
 
+// 等 openid 拉到（quickstart 的异步），最多 3s
+function readyOpenid() {
+  return new Promise((resolve) => {
+    if (app.globalData.openid) return resolve(app.globalData.openid);
+    let n = 0;
+    const t = setInterval(() => {
+      if (app.globalData.openid || ++n > 30) {
+        clearInterval(t);
+        resolve(app.globalData.openid || '');
+      }
+    }, 100);
+  });
+}
+
 const db = () => wx.cloud.database();
 const _ = () => wx.cloud.database().command;
 
@@ -35,7 +49,11 @@ async function callRaw(name, data = {}) {
 
 async function uploadImage(tempFilePath, prefix = 'wrong') {
   await ready();
-  const cloudPath = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  // 路径带 openid 片段，供后端 addWrong/eraseHandwriting/ocrImage 做归属校验
+  // 首次冷启动 quickstart 还没返回时等一等
+  const oid = await readyOpenid();
+  const pathKey = oid || 'anon';
+  const cloudPath = `${prefix}/${pathKey}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
   try {
     const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
     return r.fileID;
@@ -45,7 +63,7 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   }
 }
 
-module.exports = { ready, db, _, call, callRaw, uploadImage, getAll };
+module.exports = { ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll };
 
 // 分页拉全表 (小程序端 db 单次 .get() 上限 20)
 // query: db().collection('x').where(...).orderBy(...)

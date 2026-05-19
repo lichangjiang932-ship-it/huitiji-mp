@@ -40,6 +40,7 @@ exports.main = async (event) => {
   const settings = cleanSettings(event.settings);
   const title = cleanString(event.title, 120);
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
   if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
 
   // wrongIds 超 100 要分批 (_.in 上限 100)
