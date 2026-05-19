@@ -8,11 +8,16 @@ const NO_TERM_GRADES = new Set([
   '考研', '考公务员', '考教师证', '司法考试', '注册会计师', '其他', '其他年级'
 ]);
 
+const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
 function normalizeGrade(g) {
   if (!g) return '';
-  const s = String(g).replace(/\s+/g, '');
+  let s = String(g).replace(/\s+/g, '');
   if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  for (const k of Object.keys(GRADE_ALIAS)) {
+    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
+  }
+  return s;
 }
 
 function gradeStem(g) {
@@ -65,12 +70,22 @@ exports.main = async (event) => {
   const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
-  const gradeMeta = normalizeGradeMeta(grade, term);
+  let gradeMeta = normalizeGradeMeta(grade, term);
+  let finalSubject = subject;
   const realBookId = bookId === 'all' ? '' : bookId;
   if (realBookId) {
     try {
       const b = await db.collection('books').doc(realBookId).get();
       if (!b.data || b.data._openid !== openid) return { ok: false, msg: '无权限' };
+      // 以 book 为准：防止错题的 subject/grade 与 book 不一致导致“物理题被归入语文本”类的问题
+      if (b.data.subject) finalSubject = b.data.subject;
+      if (b.data.grade || b.data.gradeBase) {
+        gradeMeta = {
+          grade: b.data.grade || '',
+          gradeBase: b.data.gradeBase || '',
+          term: b.data.term || ''
+        };
+      }
     } catch (e) {
       return { ok: false, msg: '错题本不存在' };
     }
@@ -80,7 +95,7 @@ exports.main = async (event) => {
     data: {
       _openid: openid,
       bookId: realBookId,
-      subject,
+      subject: finalSubject,
       grade: gradeMeta.grade,
       gradeBase: gradeMeta.gradeBase,
       term: gradeMeta.term,

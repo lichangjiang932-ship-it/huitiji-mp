@@ -9,11 +9,16 @@ const NO_TERM_GRADES = new Set([
   '考研', '考公务员', '考教师证', '司法考试', '注册会计师', '其他', '其他年级'
 ]);
 
+const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
 function normalizeGrade(g) {
   if (!g) return '';
-  const s = String(g).replace(/\s+/g, '');
+  let s = String(g).replace(/\s+/g, '');
   if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  return s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
+  for (const k of Object.keys(GRADE_ALIAS)) {
+    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
+  }
+  return s;
 }
 function gradeStem(g) { return normalizeGrade(g).replace(/[上下]$/, ''); }
 function termFromGrade(g) {

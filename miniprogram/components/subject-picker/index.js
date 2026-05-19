@@ -8,8 +8,8 @@
 const GRADES = [
   // 小学
   '一年级','二年级','三年级','四年级','五年级','六年级',
-  // 中学
-  '初一','初二','初三',
+  // 中学（七/八/九年级，与 grade-picker / 教育部口径一致）
+  '七年级','八年级','九年级',
   // 高中
   '高一','高二','高三',
   // 大学
@@ -34,7 +34,7 @@ Component({
     grades: GRADES,
     needTerm: true,
     // [subjectIndex, gradeIndex, termIndex]
-    pvValue: [SUBJECTS.indexOf('政治'), GRADES.indexOf('高一'), 0]
+    pvValue: [SUBJECTS.indexOf('语文'), GRADES.indexOf('七年级'), 0]
   },
   lifetimes: {
     attached() { this.applyInitials(); }
@@ -46,8 +46,8 @@ Component({
   },
   methods: {
     applyInitials() {
-      const sub = this.properties.initialSubject || '政治';
-      const grade = this.properties.initialGrade || '高一';
+      const sub = this.properties.initialSubject || '语文';
+      const grade = this.properties.initialGrade || '七年级';
       const term = this.properties.initialTerm || '上学期';
       const si = Math.max(0, SUBJECTS.indexOf(sub));
       const gi = Math.max(0, GRADES.indexOf(grade));

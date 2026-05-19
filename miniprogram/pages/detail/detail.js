@@ -56,10 +56,19 @@ Page({
         this.setData({ analyzing: false });
         return;
       }
+      const SUBJECTS_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
         aiSteps: r.steps, knowledge: r.knowledge
       };
+      // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
+      if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
+        patch.subject = r.subject;
+      }
+      // 标题空时才补，不覆盖用户手写的 label
+      if (r.title && !item.title) {
+        patch.title = r.title;
+      }
       try {
         await C.call('updateWrong', {
           id: this.data.id,
@@ -69,7 +78,9 @@ Page({
             aiSteps: patch.aiSteps,
             knowledge: patch.knowledge,
             aiHint: r.explain,
-            tags: r.knowledge
+            tags: r.knowledge,
+            ...(patch.subject ? { subject: patch.subject } : {}),
+            ...(patch.title ? { title: patch.title } : {})
           }
         });
       } catch (e) {
