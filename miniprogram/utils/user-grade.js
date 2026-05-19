@@ -52,11 +52,19 @@ function filterList(list, grade) {
   return (list || []).filter(x => matches(x.grade, key));
 }
 
-// 构造 db.where 条件;若年级是"不限"返回 null
+// 构造 db.where 条件；优先以 grade 或 gradeBase 任一命中 ——
+// 修复不同页面写 grade='一年级'、查 grade='一年级上' 会量 0 的问题
 function whereClause(grade) {
   const g = grade != null ? grade : getGrade();
   const key = filterKey(g);
-  return key ? { grade: key } : null;
+  if (!key) return null;
+  try {
+    const cmd = (typeof wx !== 'undefined' && wx.cloud) ? wx.cloud.database().command : null;
+    if (cmd && cmd.or) {
+      return cmd.or([{ grade: key }, { gradeBase: key }]);
+    }
+  } catch (_) {}
+  return { grade: key };
 }
 
 // 给同一年级显示的简短标签:"高三 下学期" → "高三下"

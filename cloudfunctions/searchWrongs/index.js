@@ -80,9 +80,10 @@ exports.main = async (event) => {
       { aiHint: re }
     ])
   ];
-  if (subject) conds.push({ subject });
+  const ANY_SUBJECT = new Set(['', '全部', '全部科目', '科目']);
+  if (subject && !ANY_SUBJECT.has(subject)) conds.push({ subject });
   const gradeKey = normalizeGrade(grade);
-  if (gradeKey) conds.push({ grade: gradeKey });
+  if (gradeKey) conds.push(_.or([{ grade: gradeKey }, { gradeBase: gradeKey }]));
 
   let cursor = db.collection('wrongs').where(_.and(conds));
 

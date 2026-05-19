@@ -2,6 +2,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const _ = db.command;
 
 const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
 function normalizeGrade(g) {
@@ -22,7 +23,10 @@ exports.main = async (event = {}) => {
     return { stats: { wrong: 0, paper: 0, book: 0, accuracy: 0, practiced: 0 } };
   }
   const gradeKey = normalizeGrade(event.grade);
-  const where = gradeKey ? { _openid: openid, grade: gradeKey } : { _openid: openid };
+  const baseWhere = { _openid: openid };
+  const where = gradeKey
+    ? _.and([baseWhere, _.or([{ grade: gradeKey }, { gradeBase: gradeKey }])])
+    : baseWhere;
 
   let wrongTotal = 0, paperTotal = 0, bookTotal = 0;
   let practiced = 0, correct = 0;

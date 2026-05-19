@@ -17,15 +17,19 @@ exports.main = async (event) => {
 
   if (!list.length) return { ok: false, msg: '缺 id/ids' };
 
-  // 先拉取要删除的文档，拿到 imageFileID
+  // 先拉取要删除的文档，拿到 imageFileID + bookId(用于后续同步计数)
   let fileIDs = [];
+  const bookIdSet = new Set();
   for (let i = 0; i < list.length; i += 100) {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
       .where({ _id: _.in(slice), _openid: openid })
-      .field({ imageFileID: true })
+      .field({ imageFileID: true, bookId: true })
       .get();
-    (r.data || []).forEach(d => { if (d.imageFileID) fileIDs.push(d.imageFileID); });
+    (r.data || []).forEach(d => {
+      if (d.imageFileID) fileIDs.push(d.imageFileID);
+      if (d.bookId) bookIdSet.add(d.bookId);
+    });
   }
 
   let removed = 0;
@@ -44,6 +48,14 @@ exports.main = async (event) => {
         await cloud.deleteFile({ fileList: fileIDs.slice(i, i + 50) });
       } catch (e) { /* 忽略清理失败 */ }
     }
+  }
+
+  // 同步受影响本子的 count（仅处理本次删除涉及的 bookIds）
+  for (const bookId of bookIdSet) {
+    try {
+      const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
+      await db.collection('books').doc(bookId).update({ data: { count: c.total } });
+    } catch (e) { /* 忽略 */ }
   }
 
   return { ok: true, removed };

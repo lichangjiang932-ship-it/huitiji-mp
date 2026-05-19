@@ -1,0 +1,32 @@
+// 校验 whereClause / bookOps 三元 key / delWrong sync
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ug = fs.readFileSync(path.join(__dirname, '../miniprogram/utils/user-grade.js'), 'utf8');
+assert.ok(/cmd\.or\(\[\{\s*grade:\s*key\s*\},\s*\{\s*gradeBase:\s*key/.test(ug),
+  'whereClause should use OR(grade, gradeBase)');
+
+const bo = fs.readFileSync(path.join(__dirname, '../cloudfunctions/bookOps/index.js'), 'utf8');
+assert.ok(/_openid:\s*openid,[\s\S]{0,80}name,[\s\S]{0,80}subject:\s*subject\s*\|\|\s*'',\s*[\s\S]{0,80}grade:\s*gradeMeta\.grade/.test(bo),
+  'bookOps add should dedup by (name, subject, grade)');
+assert.ok(/_id:\s*_\.neq\(id\)/.test(bo), 'bookOps rename should reject 3-tuple conflict');
+
+const dw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/delWrong/index.js'), 'utf8');
+assert.ok(/bookIdSet/.test(dw) && /books'\)\.doc\(bookId\)\.update/.test(dw),
+  'delWrong should resync affected books count');
+
+const mw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/moveWrong/index.js'), 'utf8');
+assert.ok(/sourceBookSet/.test(mw) && /books'\)\.doc\(bookId\)\.update/.test(mw),
+  'moveWrong should resync source+target books count');
+
+const sw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/searchWrongs/index.js'), 'utf8');
+assert.ok(/ANY_SUBJECT/.test(sw), 'searchWrongs should ignore subject=全部');
+assert.ok(/_\.or\(\[\{\s*grade:\s*gradeKey\s*\},\s*\{\s*gradeBase:\s*gradeKey/.test(sw),
+  'searchWrongs grade filter should use OR');
+
+const lm = fs.readFileSync(path.join(__dirname, '../cloudfunctions/listMine/index.js'), 'utf8');
+assert.ok(/_\.or\(\[\{\s*grade:\s*gradeKey\s*\},\s*\{\s*gradeBase:\s*gradeKey/.test(lm),
+  'listMine grade filter should use OR');
+
+console.log('where + bookOps + sync ok');
