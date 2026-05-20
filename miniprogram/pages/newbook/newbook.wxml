@@ -10,7 +10,7 @@
   <!-- 封皮预览 -->
   <view class="preview-wrap">
     <view class="preview {{pickedCover}}">
-      <view class="pv-en">Huitiji</view>
+      <view class="pv-en">汇题辑</view>
       <view class="pv-line"></view>
       <view class="pv-name">{{name}}</view>
       <view class="pv-motto">Good good study, day day up</view>

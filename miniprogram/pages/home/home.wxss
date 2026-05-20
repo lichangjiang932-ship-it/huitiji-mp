@@ -93,7 +93,7 @@
   font-size: 18rpx; padding: 4rpx 10rpx;
   border-radius: 8rpx;
 }
-.book-en { font-size: 32rpx; font-weight: 700; font-style: italic; }
+.book-en { font-size: 32rpx; font-weight: 700;  }
 .book-line { height: 2rpx; background: currentColor; margin: 16rpx 0; opacity: 0.4; }
 .book-name { font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
