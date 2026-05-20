@@ -31,13 +31,14 @@ assert.ok(/fileID 不属于当前用户/.test(aw) && /pathMatch/.test(aw),
 
 // 配套: utils/cloud.js uploadImage 路径带 openid
 const uc = read('miniprogram/utils/cloud.js');
-assert.ok(/readyOpenid/.test(uc) && /\$\{prefix\}\/\$\{pathKey\}\//.test(uc),
+assert.ok(/readyOpenid/.test(uc) && /\$\{prefix\}\/\$\{oid\}\//.test(uc),
   'uploadImage should embed openid in cloudPath');
 
-// F1: updateWrongMany 云函数 + preview.js 调用
+// 用户已明确不用 OCR：preview 保存流不应后台调用 ocrImage/updateWrongMany
 assert.ok(fs.existsSync(path.join(__dirname, '../cloudfunctions/updateWrongMany/index.js')),
-  'updateWrongMany cloudfn should exist');
+  'updateWrongMany cloudfn can remain for future batch updates');
 const prev = read('miniprogram/pages/preview/preview.js');
-assert.ok(/updateWrongMany/.test(prev), 'preview.bgOcr should call updateWrongMany');
+assert.ok(!/ocrImage|bgOcr|updateWrongMany/.test(prev),
+  'preview save flow should not trigger OCR background writes');
 
 console.log('F-α security/data ok');

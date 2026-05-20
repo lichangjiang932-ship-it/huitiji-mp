@@ -1,6 +1,6 @@
 # 汇题辑小程序云开发配置指南
 
-这份文档只讲“微信云开发怎么配”。目标是：**不配置 AI/OCR API，也能正常完成拍照、保存错题、错题本、搜索、组卷和预览；配置增强 API 后再启用 OCR、AI 讲题、更强试卷擦除。**
+这份文档只讲“微信云开发怎么配”。目标是：**不配置 AI API、不配置 OCR，也能正常完成拍照、保存错题、错题本、搜索、组卷和预览；配置增强 API 后再启用 AI 讲题、更强试卷擦除。**
 
 ## 1. 准备 AppID
 
@@ -109,20 +109,16 @@ env: 'cloud1-xxxxxxx'
 说明：
 
 - `common` 是共享代码目录，不需要作为云函数单独部署。
-- `ocrImage` 和 `aiAnalyzeWrong` 是增强能力，可以后面再部署。
+- `aiAnalyzeWrong` 是增强能力，可以后面再部署。
+- 当前项目不使用 OCR，`ocrImage` 不需要部署。
 
 ## 6. 可选增强能力
 
-### OCR：`ocrImage`
+### OCR
 
-不配置也能正常使用主流程。配置后，错题入库后可以自动识别题干文字，搜索会更强。
+当前项目不使用 OCR：保存错题后不会调用 `ocrImage`，也不会写入新的 `ocrText`。
 
-云函数环境变量：
-
-```env
-TENCENT_SECRET_ID=你的腾讯云 SecretId
-TENCENT_SECRET_KEY=你的腾讯云 SecretKey
-```
+因此不需要配置腾讯云 OCR 密钥，不需要部署 `ocrImage`。搜索仍会匹配标题、科目、标签、AI 讲题结果；旧数据里已有的 `ocrText` 会继续兼容。
 
 ### AI 讲题：`aiAnalyzeWrong`
 
@@ -174,7 +170,7 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 ## 8. 最小上线验证
 
-不配置 OCR/AI 的情况下，至少确认这些流程可用：
+不配置 OCR，仅可选配置 AI 的情况下，至少确认这些流程可用：
 
 1. 打开小程序，能正常进入首页。
 2. 拍照或从相册选图。
@@ -197,13 +193,13 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 - `project.config.json` 里有 `"cloudfunctionRoot": "cloudfunctions/"`
 - 使用的 AppID 是正式小程序 AppID，不是测试号。
 
-### AI/OCR 提示未配置
+### AI 提示未配置
 
-这是正常的。未配置 API Key 时，主流程不会受影响，只是增强功能不可用。
+这是正常的。未配置 API Key 时，主流程不会受影响，只是 AI 讲题不可用。OCR 当前不使用。
 
-### 搜索不到 OCR 文字
+### 搜索不到题干文字
 
-只有配置并部署 `ocrImage` 后，后台才会写入 `ocrText`。不配置时，搜索主要匹配标题、科目、标签等字段。
+当前项目不使用 OCR。搜索主要匹配标题、科目、标签、AI 讲题结果。
 
 ### 生成的链接过期
 

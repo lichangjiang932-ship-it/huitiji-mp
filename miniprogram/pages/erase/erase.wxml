@@ -27,9 +27,6 @@
     </block>
   </view>
 
-  <!-- 提示语 -->
-  <view class="tip">{{tip}}</view>
-
   <!-- 底部控制栏 -->
   <view class="ctrl">
     <!-- 相机模式：拍照 + 相册 + 占位 -->

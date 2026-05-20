@@ -57,11 +57,16 @@ async function callRaw(name, data = {}) {
 
 async function uploadImage(tempFilePath, prefix = 'wrong') {
   await ready();
-  // 路径带 openid 片段，供后端 addWrong/eraseHandwriting/ocrImage 做归属校验
+  // 路径带 openid 片段，供后端 addWrong/eraseHandwriting 做归属校验
   // 首次冷启动 quickstart 还没返回时等一等
   const oid = await readyOpenid();
-  const pathKey = oid || 'anon';
-  const cloudPath = `${prefix}/${pathKey}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  if (!oid) {
+    const err = new Error('云登录未完成，无法上传到云端，请稍后重试或重新登录');
+    err.code = 'OPENID_REQUIRED';
+    reportLocal('upload:openid:' + prefix, err);
+    throw err;
+  }
+  const cloudPath = `${prefix}/${oid}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
   try {
     const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
     return r.fileID;

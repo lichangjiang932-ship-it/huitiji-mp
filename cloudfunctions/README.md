@@ -6,7 +6,7 @@
 | 函数 | 触发 | 入参（关键） | 出参 | 关键校验 |
 |---|---|---|---|---|
 | `addWrong` | preview 入库 | `imageFileID, bookId, subject, grade, term, title, source, rect` | `{ok, id}` | F8: `fileID` 路径含 caller openid 或 `tmp/` |
-| `aiAnalyzeWrong` | detail AI 按钮 | `fileID, ocrText, hint` | `{ok, subject, answer, explain, steps, knowledge, title}` | subject 白名单 |
+| `aiAnalyzeWrong` | detail AI 按钮 | `fileID, hint` | `{ok, subject, answer, explain, steps, knowledge, title, plan}` | subject 白名单 |
 | `bookOps` | book 增删改 | `{op:'add'/'rename'/'del'/'list', id?, name?}` | `{ok, books?}` | own 校验 |
 | `common` | 工具函数 | — | — | (不直接调用) |
 | `composeAndSave` | compose 组卷 | `{name, wrongIds[], grade?, gradeBases?[]}` | `{ok, paperId}` | F13: 拒匿名 |
@@ -17,11 +17,11 @@
 | `listMine` | 备用，mywrong 不走 | — | wrongs list | 仅返本人 |
 | `markRead` | messages | `{id?, all?:bool}` | `{ok}` | own |
 | `moveWrong` | mywrong 改本 | `{id, bookId}` | `{ok}` | own |
-| `ocrImage` | preview bgOcr | `{fileID}` | `{ok, text}` | F-α: fileID own |
+| `ocrImage` | 当前不用 | `{fileID}` | `{ok, text}` | 保留旧函数，不参与默认流程 |
 | `quickstart` | onLaunch | — | `{openid}` | — |
 | `searchWrongs` | 搜索 | `{q}` | `{ok, list}` | own + 全文 |
 | `updateWrong` | detail 更新单条 | `{id, patch:{...}}` | `{ok}` | own + 字段白名单 ALLOWED |
-| **`updateWrongMany`** | F1 新增；preview.bgOcr 批量写 OCR | `{ids[], patch:{...}}` | `{ok, updated}` | own (`_.in` 分批 100) |
+| **`updateWrongMany`** | 批量更新备用 | `{ids[], patch:{...}}` | `{ok, updated}` | own (`_.in` 分批 100) |
 | `vipOrder` | vip 页 / home VipCache | `{op:'create'/'confirm'/'status', planId?, orderId?}` | `{ok, vip?, expireAt?, orderId?}` | E: 自增 expire；防重复 confirm |
 | **`migrateGrade`** | 一次性数据迁移 | `{op:'dry'/'run', collection?, limit?}` | `{ok, results[]}` | ADMIN_OPENIDS 白名单 |
 

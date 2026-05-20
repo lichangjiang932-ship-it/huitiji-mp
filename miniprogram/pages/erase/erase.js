@@ -10,7 +10,6 @@ Page({
     imgSrc: '',
     originalSrc: '',
     erasedSrc: '',
-    tip: '请正对试卷拍摄，确保画面清晰完整',
     uploading: false
   },
   onLoad(q) {
@@ -65,7 +64,7 @@ Page({
 
   // 重拍
   retake() {
-    this.setData({ imgSrc: '', originalSrc: '', erasedSrc: '', tip: '请正对试卷拍摄，确保画面清晰完整' });
+    this.setData({ imgSrc: '', originalSrc: '', erasedSrc: '' });
     if (!this.data.cameraAuthed) this.requestCam();
   },
 

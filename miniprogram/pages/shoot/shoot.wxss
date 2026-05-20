@@ -32,25 +32,6 @@
 }
 .q.on { background: #3a3a3a; color: #fff; font-weight: 600; }
 
-.tip {
-  margin: 8rpx 32rpx;
-  background: rgba(255,255,255,0.1);
-  border-radius: 12rpx;
-  padding: 10rpx 24rpx;
-  text-align: center;
-  font-size: 22rpx;
-}
-.privacy-tip {
-  margin: 4rpx 32rpx 8rpx;
-  background: rgba(245, 158, 11, 0.18);
-  color: #f59e0b;
-  border-radius: 12rpx;
-  padding: 10rpx 24rpx;
-  text-align: center;
-  font-size: 22rpx;
-  line-height: 1.5;
-}
-
 .viewfinder {
   position: relative;
   flex: 1;

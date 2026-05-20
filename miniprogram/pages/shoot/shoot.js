@@ -1,5 +1,3 @@
-const C = require('../../utils/cloud.js');
-const { friendly } = require('../../utils/err-msg.js');
 const Auth = require('../../utils/auth.js');
 
 Page({
@@ -7,7 +5,6 @@ Page({
     mode: 'wrong',
     quality: '普通',
     pageMode: '整页拍摄',
-    tip: '为了保证图片质量，请正对文档拍摄',
     cameraAuthed: false,
     ctx: null,
     bookId: '',
@@ -31,17 +28,11 @@ Page({
   back() { wx.navigateBack(); },
   setQuality(e) {
     const q = e.currentTarget.dataset.q;
-    const tip = q === '演示'
-      ? '演示模式: 低质量, 适合快速测试'
-      : (q === '高清' ? '高清模式: 高质量, 上传较慢' : '为了保证图片质量，请正对文档拍摄');
-    this.setData({ quality: q, tip });
+    this.setData({ quality: q });
   },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
-    const tip = p === '跨页拍摄'
-      ? '连续拍摄多页，完成后点击继续'
-      : '为了保证图片质量，请正对文档拍摄';
-    this.setData({ pageMode: p, tip });
+    this.setData({ pageMode: p });
     if (p === '整页拍摄') this.setData({ multiPages: [], lastPage: '' });
   },
   setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },

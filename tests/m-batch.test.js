@@ -61,10 +61,9 @@ assert.ok(/14 周岁/.test(modalWxml) || /14周岁/.test(modalWxml),
   'P2: privacy-modal wxml must mention age threshold');
 assert.ok(/监护人/.test(modalWxml), 'P2: privacy-modal wxml must mention guardian');
 
-// P11: 拍照页他人隐私提示
+// 用户决策: 拍照页图片上的提示文字全部移除
 const shootWxml = read('miniprogram/pages/shoot/shoot.wxml');
-assert.ok(/privacy-tip/.test(shootWxml), 'P11: shoot must show privacy-tip block');
-assert.ok(/请勿上传含他人/.test(shootWxml),
-  'P11: shoot privacy tip must include explicit warning');
+assert.ok(!/privacy-tip|请勿上传含他人/.test(shootWxml),
+  'shoot camera page should not render image overlay privacy tip');
 
 console.log('M batch (multi-perspective audit) ok');

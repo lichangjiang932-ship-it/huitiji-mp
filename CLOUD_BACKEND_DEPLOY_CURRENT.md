@@ -150,12 +150,13 @@ vipOrder
 eraseHandwriting
 ```
 
-可选增强，但建议也部署：
+可选增强：
 
 ```text
-ocrImage
 aiAnalyzeWrong
 ```
+
+当前项目不使用 OCR，`ocrImage` 不需要部署。
 
 一次性迁移函数：
 
@@ -173,13 +174,7 @@ migrateGrade
 
 用途：批量更新错题。
 
-当前主要用于：
-
-```text
-OCR 后把 ocrText 批量写回多道错题
-```
-
-你需要部署它，否则 OCR 后台写回可能失败。
+当前作为批量更新备用函数保留；默认错题保存链路已经不再调用 OCR，也不会通过它写入 `ocrText`。
 
 ---
 
@@ -307,18 +302,11 @@ BAIDU_SECRET_KEY=你的百度SecretKey
 
 ---
 
-### 6.3 `ocrImage` 腾讯云 OCR
+### 6.3 OCR
 
-不配置时：拍照保存错题仍然正常，只是不会自动识别文字。
+当前项目不使用 OCR：拍照保存错题后不会调用 `ocrImage`，也不会写入新的 `ocrText`。
 
-要启用 OCR，在 `ocrImage` 云函数环境变量里填：
-
-```env
-TENCENT_SECRET_ID=你的腾讯云SecretId
-TENCENT_SECRET_KEY=你的腾讯云SecretKey
-```
-
-注意：这里是腾讯云 API 密钥，不是微信云开发环境 ID。
+因此不需要配置腾讯云 OCR 密钥，不需要部署 `ocrImage`。旧数据里已有的 `ocrText` 会继续兼容搜索。
 
 ---
 
@@ -410,7 +398,7 @@ _openid 升序, createdAt 降序
 6. 部署所有基础云函数。
 7. 部署 `eraseHandwriting`。
 8. 部署 `updateWrongMany`。
-9. 可选部署 `ocrImage`、`aiAnalyzeWrong`。
+9. 可选部署 `aiAnalyzeWrong`。
 10. 如果有旧数据，再配置并执行 `migrateGrade`。
 11. 建索引。
 12. 开发者工具点“编译”，测试完整链路。
@@ -419,7 +407,7 @@ _openid 升序, createdAt 降序
 
 ## 9. 最小可用测试
 
-不配置 OCR / AI 的情况下，应该能完成：
+不配置 OCR，仅可选配置 AI 的情况下，应该能完成：
 
 ```text
 拍照 → 裁剪/框选 → 选科目年级 → 保存 → 错题本显示 → 搜索 → 组卷 → 预览/生成
@@ -462,11 +450,9 @@ _openid 升序, createdAt 降序
 
 ---
 
-### Q3：OCR 没有文字？
+### Q3：为什么没有 OCR 文字？
 
-如果 `ocrImage` 没配置腾讯云密钥，会自动跳过。
-
-基础保存错题不受影响。
+当前项目不使用 OCR。搜索主要匹配标题、科目、标签、AI 讲题结果；基础保存错题不受影响。
 
 ---
 

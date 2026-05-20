@@ -1,6 +1,6 @@
 # 汇题辑小程序部署指南
 
-这份文档是从零部署清单。按顺序做完后，项目可以在**不配置 AI/OCR API** 的情况下正常上线运营；AI 讲题、OCR、增强擦除属于后续增强。
+这份文档是从零部署清单。按顺序做完后，项目可以在**不配置 AI API、不配置 OCR** 的情况下正常上线运营；AI 讲题、增强擦除属于后续增强。
 
 ## 1. 本地准备
 
@@ -127,8 +127,9 @@ globalData: {
 
 可选部署：
 
-- `ocrImage`
 - `aiAnalyzeWrong`
+
+当前项目不使用 OCR，`ocrImage` 不需要部署。
 
 不要把 `common` 当成云函数部署，它是共享代码目录。
 
@@ -146,12 +147,9 @@ OPENAI_MODEL=gpt-4o-mini
 
 ### OCR
 
-云函数：`ocrImage`
+当前项目不使用 OCR：保存错题后不会调用 `ocrImage`，也不会写入新的 `ocrText`。
 
-```env
-TENCENT_SECRET_ID=你的腾讯云 SecretId
-TENCENT_SECRET_KEY=你的腾讯云 SecretKey
-```
+因此不需要配置腾讯云 OCR 密钥，不需要部署 `ocrImage`。
 
 ### 增强试卷擦除
 
@@ -167,7 +165,7 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 ## 8. 上线前功能验证
 
-### 主流程，不依赖 AI/OCR
+### 主流程，不依赖 AI，不使用 OCR
 
 - [ ] 首页能打开。
 - [ ] 首次进入能创建用户档案。
@@ -185,7 +183,6 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 ### 增强流程，配置后验证
 
-- [ ] 配置 `ocrImage` 后，保存错题会写入 `ocrText`。
 - [ ] 配置 `aiAnalyzeWrong` 后，详情页 AI 讲题可用。
 - [ ] 配置百度擦除后，试卷擦除效果优于默认基础擦除。
 
@@ -243,9 +240,9 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 检查 `wrongs` 是否写入了 `grade` 字段。旧数据如果没有 `grade`，不会出现在具体年级过滤结果里。
 
-### AI/OCR 不可用
+### AI 不可用
 
-这是可选增强。未配置环境变量时，主流程仍然可用。
+AI 是可选增强。未配置环境变量时，主流程仍然可用。OCR 当前不使用。
 
 ### 临时链接打不开
 

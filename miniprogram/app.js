@@ -3,7 +3,7 @@ App({
     version: '0.2.0-B',
     subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
     // 切环境只改这里。其他文件都走 app.globalData.env 或 cloud.DYNAMIC_CURRENT_ENV
-    env: '__ENV_ID__',
+    env: 'cloud1-7g56gaj702c99bfd',
     openid: '',
     cloudReady: false
   },

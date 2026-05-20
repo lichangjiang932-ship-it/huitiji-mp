@@ -725,8 +725,6 @@ Page({
         } catch (e) { /* 静默 */ }
       }
       wx.hideLoading();
-      // 后台异步 OCR (不阻塞跳转)
-      this.bgOcr(fileID, ids);
       // 贴视频: 保存后直接跳 book 详情页 (不走 success 过渡页)
       if (bookId) {
         const bookName = `${subject}${gradeStr}错题试卷`;
@@ -739,63 +737,15 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      // 本地降级 —— 多页时把每页都存进去
-      const list = wx.getStorageSync('wrongList') || [];
-      const gradeMeta2 = normalizeGradeMeta(grade, term);
-      const gradeStr2 = gradeMeta2.grade;
-      const pages = (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1)
-        ? this.data.multiPages
-        : null;
-      if (pages) {
-        const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
-        pages.forEach((src, i) => {
-          list.unshift({
-            id: 'w' + Date.now() + '-p' + i,
-            subject, grade: gradeStr2,
-            gradeBase: gradeMeta2.gradeBase,
-            term: gradeMeta2.term,
-            tempPath: src,
-            title: sharedLabel ? `${sharedLabel}(${i + 1}/${pages.length})` : '',
-            createdAt: new Date().toLocaleString()
-          });
-        });
-      } else {
-        this.data.rects.forEach((r, i) => {
-          list.unshift({
-            id: 'w' + Date.now() + '-' + i,
-            subject, grade: gradeStr2,
-            gradeBase: gradeMeta2.gradeBase,
-            term: gradeMeta2.term,
-            tempPath: this.data.imgSrc,
-            title: r.label || '',
-            createdAt: new Date().toLocaleString()
-          });
-        });
-      }
-      wx.setStorageSync('wrongList', list.slice(0, 500));
-      const savedCount = pages ? pages.length : this.data.rects.length;
-      const q = `?count=${savedCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr2)}`;
-      wx.redirectTo({ url: '/pages/success/success' + q });
+      const msg = (err && (err.message || err.errMsg)) || '请检查网络和云开发配置后重试';
+      wx.showModal({
+        title: '保存失败',
+        content: `错题需要上传云端后才能保存。本次没有写入本地假数据。\n\n${msg}`,
+        showCancel: false
+      });
     } finally {
       this._isSaving = false;
     }
-  },
-
-  async bgOcr(fileID, ids) {
-    if (!fileID || !ids.length) return;
-    try {
-      const r = await C.call('ocrImage', { fileID });
-      if (!r || !r.ok || !r.text) return;
-      // 一次 RPC 把 OCR 结果批量写到本次新增的所有错题
-      try {
-        await C.call('updateWrongMany', { ids, patch: { ocrText: r.text } });
-      } catch (e) {
-        // 老部署没 updateWrongMany 时退回串行逻辑
-        for (const id of ids) {
-          try { await C.call('updateWrong', { id, patch: { ocrText: r.text } }); } catch (_) {}
-        }
-      }
-    } catch (e) { /* OCR 失败不影响正常使用 */ }
   },
 
   // === 「导出」菜单 ===

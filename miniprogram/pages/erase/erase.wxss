@@ -45,16 +45,6 @@
 .corner.bl { bottom: 20rpx; left: 20rpx; border-bottom: 4rpx solid #fff; border-left: 4rpx solid #fff; }
 .corner.br { bottom: 20rpx; right: 20rpx; border-bottom: 4rpx solid #fff; border-right: 4rpx solid #fff; }
 
-/* 提示语 */
-.tip {
-  margin: 8rpx 32rpx;
-  background: rgba(255,255,255,0.1);
-  border-radius: 12rpx;
-  padding: 10rpx 24rpx;
-  text-align: center;
-  font-size: 22rpx;
-}
-
 /* 底部控制栏 */
 .ctrl {
   padding: 16rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));

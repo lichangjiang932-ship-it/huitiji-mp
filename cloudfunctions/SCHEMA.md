@@ -1,16 +1,17 @@
 # bucao 云开发集合手册
 
 > 首次部署时必须在云开发控制台 → 数据库 → 添加集合，按下表逐项建好。
-> 老用户首次访问时若集合不存在，函数走 `catch(() => null)` 降级，不会崩，但部分功能（VIP / 配额）失效。
+> 老用户首次访问时若集合不存在，部分功能（VIP / AI 配额）会提示失败。错题保存必须写入云端，不再落本地假数据。
 
 ## 必建集合（首次部署一次性）
 
 | 集合 | 用途 | 必备索引 | 谁会写入 |
 |---|---|---|---|
-| `wrongs` | 错题主表 | `_openid + grade`, `_openid + bookId` | addWrong / updateWrong / delWrong |
-| `books` | 错题本 | `_openid + subject` | bookOps |
+| `wrongs` | 错题主表 | `_openid + grade`, `_openid + bookId`, `_openid + subject` | addWrong / updateWrong / delWrong |
+| `books` | 错题本 | `_openid + grade`, `_openid + name` | bookOps |
 | `users` | 用户档案 + VIP 状态 + region | `_openid` | quickstart / vipOrder / profile-edit |
-| `papers` | 组卷快照 | `_openid + createdAt desc` | composeAndSave / generatePaper |
+| `papers` | 组卷快照 | `_openid + grade + createdAt desc` | composeAndSave / generatePaper |
+| `messages` | 消息中心 | `_openid + read + createdAt desc` | markRead / 前端 |
 | `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
 | `ai_quota` | AI 讲题每日配额（I3 新增） | `_openid + date` 或 `_id = openid_YYYY-MM-DD` | aiAnalyzeWrong |
 
@@ -20,6 +21,9 @@
 db.collection('wrongs').createIndex({ _openid: 1, grade: 1 });
 db.collection('wrongs').createIndex({ _openid: 1, bookId: 1 });
 db.collection('wrongs').createIndex({ _openid: 1, createdAt: -1 });
+db.collection('books').createIndex({ _openid: 1, grade: 1, sort: 1, createdAt: -1 });
+db.collection('papers').createIndex({ _openid: 1, grade: 1, createdAt: -1 });
+db.collection('messages').createIndex({ _openid: 1, read: 1, createdAt: -1 });
 db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 ```
 
@@ -41,17 +45,17 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 
 | 函数 | 变量 | 必填 |
 |---|---|---|
-| `aiAnalyzeWrong` | `XIAOMI_MIMO_API_KEY` (或 `OPENAI_API_KEY`) | 是 |
+| `aiAnalyzeWrong` | `XIAOMI_MIMO_API_KEY` (或 `OPENAI_API_KEY`) | 否；不填则 AI 讲题不可用，主流程可用 |
 | `aiAnalyzeWrong` | `XIAOMI_MIMO_BASE_URL` (或 `OPENAI_BASE_URL`) | 否（小米默认） |
 | `aiAnalyzeWrong` | `XIAOMI_MIMO_MODEL` | 否 |
 | `migrateGrade` | `ADMIN_OPENIDS` (逗号分隔) | 是（不填则任何人不能跑） |
-| `eraseHandwriting` | `JIMP_PROVIDER` / `BAIDU_*` / `OPENAI_API_KEY` | 至少一档 |
+| `eraseHandwriting` | `ERASE_PROVIDER=baidu` + `BAIDU_*` | 否；不填默认走 jimp 基础擦除 |
 
 ## 部署顺序（新环境）
 
 1. 控制台建上述 6 个集合，按权限规则配置
-2. 控制台 → 开发管理 → 接口设置 → 开 imgSecCheck / msgSecCheck
-3. 云函数填环境变量
+2. 控制台 → 开发管理 → 接口设置 → 上架前开 imgSecCheck / msgSecCheck
+3. 如需 AI，给 `aiAnalyzeWrong` 填小米 MiMo 环境变量
 4. `./scripts/redeploy-cloudfunctions.sh` 推所有函数
 5. 控制台建索引（脚本里手敲）
 6. 控制台调一次 `migrateGrade { op: "dry" }` 验证白名单
@@ -64,7 +68,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `_openid` | string | 自动 | wx 平台 |
 | `imageFileID` | string | 原图 fileID（路径含 openid） | addWrong |
 | `erasedFileID` | string | eraseHandwriting 产物 | eraseHandwriting |
-| `ocrText` | string | OCR 结果，注销时随 wrongs 一并删 (P12) | ocrImage |
+| `ocrText` | string | 旧数据兼容字段；当前项目不使用 OCR，不再新增写入 | 旧 ocrImage |
 | `subject` / `grade` / `gradeBase` / `term` | string | normalizeGradeMeta 归一 | addWrong / updateWrong |
 | `bookId` | string | 所属错题本 | addWrong / preview.next |
 | `title` / `source` / `answer` / `knowledge` / `steps` / `explain` / `plan` | mixed | AI/手工编辑 | updateWrong / aiAnalyzeWrong |
@@ -126,9 +130,10 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 
 **注意**：`wrongs.ocrText` 是字段不是文件，随集合 doc 一并 remove；但**云开发可能存在自动备份**，备份保留期需在控制台关闭或确认 30 天内过期。
 
-## 上架前必改环境变量
+## 上架前必改事项
 
-| 函数 | 变量 | 用途 |
-|---|---|---|
-| `vipOrder` | `PAYMENT_LIVE=1` | 真接微信支付后开启；未开启时 mock confirm 仅 ADMIN_OPENIDS 可调（P4） |
-| `vipOrder` | `ADMIN_OPENIDS` | 测试用 openid，逗号分隔 |
+| 模块 | 事项 |
+|---|---|
+| `vipOrder` | 当前是 mock 支付体验链路；接入真微信支付后，`confirm` 必须只信微信支付回调 |
+| `aiAnalyzeWrong` | 配置 `XIAOMI_MIMO_API_KEY / XIAOMI_MIMO_BASE_URL / XIAOMI_MIMO_MODEL=mimo-v2.5` |
+| OCR | 当前不用 OCR，`ocrImage` 不需要部署 |
