@@ -40,3 +40,17 @@
   border-top: 2rpx solid #f1f3f5;
   color: #1f2328; font-size: 30rpx;
 }
+
+/* J6/J8: 微信原生 button 复用 row 样式 */
+.btn-flat {
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 100%;
+  margin: 0;
+  line-height: normal;
+  text-align: left;
+  display: flex;
+  align-items: center;
+}
+.btn-flat::after { border: none; }

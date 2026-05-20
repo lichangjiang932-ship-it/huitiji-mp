@@ -816,17 +816,23 @@ Page({
   exportSave() {
     this.setData({ showExportSheet: false });
     if (!this.data.imgSrc) { wx.showToast({ title: '没有图片', icon: 'none' }); return; }
-    wx.saveImageToPhotosAlbum({
-      filePath: this.data.imgSrc,
-      success: () => wx.showToast({ title: '已保存到相册' }),
-      fail: (e) => {
-        const msg = e && e.errMsg || '';
-        if (msg.includes('auth deny') || msg.includes('authorize')) {
-          wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
-        } else if (msg.includes('cancel')) {
-          wx.showToast({ title: '已取消', icon: 'none' });
-        } else { wx.showToast({ title: '保存失败', icon: 'none' }); }
-      }
+    // J3: 保存前先加水印 (失败不阻断，退化原图)
+    const Wm = require('../../utils/watermark.js');
+    wx.showLoading({ title: '添加水印中', mask: true });
+    Wm.addWatermark(this.data.imgSrc).then(out => {
+      wx.hideLoading();
+      wx.saveImageToPhotosAlbum({
+        filePath: out,
+        success: () => wx.showToast({ title: '已保存到相册' }),
+        fail: (e) => {
+          const msg = e && e.errMsg || '';
+          if (msg.includes('auth deny') || msg.includes('authorize')) {
+            wx.showModal({ title: '需要权限', content: '请允许保存到相册', showCancel: false });
+          } else if (msg.includes('cancel')) {
+            wx.showToast({ title: '已取消', icon: 'none' });
+          } else { wx.showToast({ title: '保存失败', icon: 'none' }); }
+        }
+      });
     });
   },
 

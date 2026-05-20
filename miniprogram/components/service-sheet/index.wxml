@@ -1,24 +1,35 @@
 <view wx:if="{{visible}}" class="mask" bindtap="close">
   <view class="sheet" catchtap="">
-    <view class="title">联系客服</view>
+    <view class="title">联系我们</view>
     <view class="sub muted">工作时间 周一至周五 9:00 - 18:00</view>
+
+    <!-- J6: 微信原生客服按钮，进官方 IM -->
+    <button class="row btn-flat" open-type="contact" session-from="profile_contact">
+      <view class="row-icon wx"><view class="icon icon-wechat"/></view>
+      <view class="info">
+        <view class="lab">微信客服（推荐）</view>
+        <view class="val muted">点这里直接进微信客服会话</view>
+      </view>
+      <view class="action">进入</view>
+    </button>
+
+    <!-- J8: 真实的反馈入口（微信原生意见反馈页） -->
+    <button class="row btn-flat" open-type="feedback">
+      <view class="row-icon tel"><view class="icon icon-frame"/></view>
+      <view class="info">
+        <view class="lab">意见反馈 / 报 Bug</view>
+        <view class="val muted">微信内置反馈页，开发者可直接看到</view>
+      </view>
+      <view class="action">前往</view>
+    </button>
 
     <view class="row" bindtap="copyId">
       <view class="row-icon wx"><view class="icon icon-wechat"/></view>
       <view class="info">
-        <view class="lab">微信客服</view>
+        <view class="lab">备用微信号</view>
         <view class="val">{{wechatId}}</view>
       </view>
       <view class="action">复制</view>
-    </view>
-
-    <view class="row" bindtap="callPhone">
-      <view class="row-icon tel"><view class="icon icon-phone"/></view>
-      <view class="info">
-        <view class="lab">客服电话</view>
-        <view class="val">400-000-0000</view>
-      </view>
-      <view class="action">拨打</view>
     </view>
 
     <view class="cancel" bindtap="close">取消</view>

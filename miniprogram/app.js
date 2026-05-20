@@ -8,6 +8,8 @@ App({
     cloudReady: false
   },
   onLaunch() {
+    // J9: storage 架构迁移 (老用户升级不崩)
+    try { require('./utils/migrate.js').runMigrations(); } catch (e) { console.warn('[migrate] init failed', e); }
     // 性能埋点：dev/trial 版自动开启，release 自动 noop
     try { require('./utils/perf.js').install(); } catch (e) {}
     // 全局未捕获异常上报

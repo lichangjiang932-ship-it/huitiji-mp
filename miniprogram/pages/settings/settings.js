@@ -74,8 +74,17 @@ Page({
       return;
     }
     if (k === 'logout') {
+      // J14: 检查本地是否有未同步数据
+      const localWrong = (wx.getStorageSync('wrongList') || []).length;
+      const pendingReports = (wx.getStorageSync('__pending_reports') || []).length;
+      const warn = (localWrong || pendingReports)
+        ? `本地还有 ${localWrong} 道未同步错题 / ${pendingReports} 条未发送反馈。退出后永久丢失。`
+        : '退出后本地缓存会被清除。';
       wx.showModal({
         title: '退出登录？',
+        content: warn,
+        confirmText: '确认退出',
+        confirmColor: '#e3504e',
         success: (r) => { if (r.confirm) { wx.clearStorageSync(); app.onLaunch(); this.onShow(); wx.showToast({ title: '已退出' }); } }
       });
       return;
