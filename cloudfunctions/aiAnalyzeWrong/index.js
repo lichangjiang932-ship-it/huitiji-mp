@@ -138,12 +138,19 @@ exports.main = async (event) => {
     console.warn('quota check failed', e);
   }
 
+  // J12: 下载一次，水印 / 内容安全 / dataUri 全走这一份 buffer
+  let imgBuf;
+  try {
+    imgBuf = await cloud.downloadFile({ fileID });
+  } catch (e) {
+    return { ok: false, msg: '图片下载失败: ' + e.message };
+  }
+
   // I7: 图片内容安全 (微信内容安全 v2 - 未配置云调用能力时跳过)
   // 生产环境必须在微信公众平台开通 security.msgSecCheck / security.imgSecCheck
   try {
     const sec = await cloud.openapi && cloud.openapi.security && cloud.openapi.security.imgSecCheck;
     if (sec) {
-      const imgBuf = await cloud.downloadFile({ fileID });
       await sec({ media: { contentType: 'image/jpeg', value: imgBuf.fileContent }, version: 2, scene: 1, openid });
       // 不抛错即为通过
     }
@@ -154,15 +161,14 @@ exports.main = async (event) => {
     // 未开通能力或其他错误不阻断 (开发环境充许)
   }
 
-  // 1. 下载图片转 base64 (OpenAI vision 接受 data URI)
+  // 1. 图片转 base64 (OpenAI vision 接受 data URI) 复用上面 imgBuf
   let dataUri;
   try {
-    const r = await cloud.downloadFile({ fileID });
     const ext = (fileID.match(/\.(\w+)$/) || [, 'jpeg'])[1].toLowerCase();
     const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
-    dataUri = `data:${mime};base64,${r.fileContent.toString('base64')}`;
+    dataUri = `data:${mime};base64,${imgBuf.fileContent.toString('base64')}`;
   } catch (e) {
-    return { ok: false, msg: '图片下载失败: ' + e.message };
+    return { ok: false, msg: '图片处理失败: ' + e.message };
   }
 
   // 2. 调 OpenAI-compatible vision（小米 MiMo 也走这里）
