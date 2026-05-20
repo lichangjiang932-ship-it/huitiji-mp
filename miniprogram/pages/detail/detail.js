@@ -16,7 +16,7 @@ Page({
   },
   async onLoad(q) {
     if (!q || !q.id) return;
-    this.setData({ id: q.id });
+    this.setData({ id: q.id, analyzing: false }); // I4: 全新进页必重置 analyzing
     await C.ready();
     try {
       const r = await C.db().collection('wrongs').doc(q.id).get();
@@ -173,7 +173,7 @@ Page({
       }
     }
     wx.showToast({
-      title: correct ? '已记 · 做对了' : '已记 · 再练练',
+      title: correct ? '记上了·会了' : '记上了·下次再来',
       icon: 'none'
     });
   },

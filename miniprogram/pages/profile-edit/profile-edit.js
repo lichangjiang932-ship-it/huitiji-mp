@@ -38,6 +38,18 @@ Page({
   async save() {
     if (this.data.saving) return;
     this.setData({ saving: true });
+    // I9: 昵称内容安全检测
+    try {
+      const nick = (this.data.edit && this.data.edit.nickname) || '';
+      if (nick) {
+        const sec = await C.call('secCheck', { type: 'text', value: nick }).catch(() => null);
+        if (sec && sec.ok && sec.safe === false) {
+          this.setData({ saving: false });
+          wx.showModal({ title: '昵称不合适', content: '昵称含不适宜内容，请修改后重试', showCancel: false });
+          return;
+        }
+      }
+    } catch (e) { /* 检测出错不阻断 */ }
     wx.setStorageSync('user', this.data.edit);
     // 同步到云（可选）：按 openid 查现有档案，有则更新，无则新增
     try {

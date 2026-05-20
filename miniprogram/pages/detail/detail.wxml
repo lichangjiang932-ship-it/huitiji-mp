@@ -66,7 +66,7 @@
 
   <view class="bar">
     <view class="btn-ai" bindtap="aiAnalyze">{{analyzing ? 'AI 解析中...' : 'AI 讲题'}}</view>
-    <view class="btn-wrong" bindtap="markWrong" aria-label="又做错了">又错了</view>
-    <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">做对了</view>
+    <view class="btn-wrong" bindtap="markWrong" aria-label="这道还没掌握">还要练</view>
+    <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
   </view>
 </view>

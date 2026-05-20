@@ -32,5 +32,5 @@
   </view>
 
   <view class="logout" bindtap="tap" data-k="logout">退出登录</view>
-  <view class="icp muted">备案号：本地演示版 · 非生产环境</view>
+  <view class="icp muted">本作品为开发演示版 · 上架前需填入真实主体资质与微信公众平台备案号</view>
 </view>
