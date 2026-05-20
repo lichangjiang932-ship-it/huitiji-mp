@@ -39,6 +39,14 @@ async function call(name, data = {}) {
 
 async function callRaw(name, data = {}) {
   await ready();
+  // P3: 伪 oid (local_xxx) 严禁调云，避免数据丢掉后恢复不了
+  const app = getApp();
+  const oid = (app && app.globalData && app.globalData.openid) || '';
+  if (oid && /^local_/.test(oid)) {
+    const err = new Error('访客身份不能执行此操作，请重新登录');
+    err.code = 'GUEST_BLOCK';
+    throw err;
+  }
   try {
     return await wx.cloud.callFunction({ name, data });
   } catch (e) {

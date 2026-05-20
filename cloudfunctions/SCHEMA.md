@@ -55,3 +55,80 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 4. `./scripts/redeploy-cloudfunctions.sh` 推所有函数
 5. 控制台建索引（脚本里手敲）
 6. 控制台调一次 `migrateGrade { op: "dry" }` 验证白名单
+
+## 字段速查（P9 补充）
+
+### `wrongs`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `_openid` | string | 自动 | wx 平台 |
+| `imageFileID` | string | 原图 fileID（路径含 openid） | addWrong |
+| `erasedFileID` | string | eraseHandwriting 产物 | eraseHandwriting |
+| `ocrText` | string | OCR 结果，注销时随 wrongs 一并删 (P12) | ocrImage |
+| `subject` / `grade` / `gradeBase` / `term` | string | normalizeGradeMeta 归一 | addWrong / updateWrong |
+| `bookId` | string | 所属错题本 | addWrong / preview.next |
+| `title` / `source` / `answer` / `knowledge` / `steps` / `explain` / `plan` | mixed | AI/手工编辑 | updateWrong / aiAnalyzeWrong |
+| `lastCorrect` | number | mastery 计算用 | updateWrong |
+| `createdAt` | date | serverDate | addWrong |
+
+### `books`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `name` / `cover` | string | 显示 | bookOps |
+| `subject` / `subjects[]` / `grade` / `gradeBase` / `term` | string/string[] | 筛选 key | bookOps（reused 时合并 subjects） |
+| `count` | number | 错题数；syncCount 重算 | bookOps |
+| `sort` | number | 列表排序 | bookOps |
+| `updatedAt` | date | serverDate | bookOps |
+
+### `papers`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `title` / `wrongIds[]` / `count` | mixed | 组卷快照 | composeAndSave |
+| `subject` / `subjects[]` | string | 单一/混合学科 | composeAndSave |
+| `settings` | object | cols/size/withAnswer/copies | composeAndSave |
+| `exportFileID` | string | generatePaper 上传的 HTML，注销时清云存储 | generatePaper |
+| `exportAt` | date | 最近导出 | generatePaper |
+
+### `users`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `vip` / `vipExpireAt` / `vipPlan` | bool/date/string | 会员状态（终态） | vipOrder.confirm |
+| `region` | string | 用户区域 | quickstart / profile-edit |
+| `createdAt` / `updatedAt` | date | — | quickstart / vipOrder |
+
+### `vipOrders`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `planId` / `planName` | string | 套餐 | vipOrder.create |
+| `status` | enum | `pending`/`paid`/`cancelled`（30min 超时自动 cancel） | vipOrder |
+| `paidAt` / `cancelledAt` / `expireAt` | date | 状态时间戳 | vipOrder |
+
+### `ai_quota`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `_id` | `${openid}_${YYYY-MM-DD}` | 每日唯一 key | aiAnalyzeWrong |
+| `count` | number | 当日已用，**原子 inc**（P5） | aiAnalyzeWrong |
+| `date` | string | 'YYYY-MM-DD' | aiAnalyzeWrong |
+
+### `reports`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `kind` | string | `'ai_quota_failure'` / `'user_report'` / ... | aiAnalyzeWrong / 任何 catch | 
+| `msg` / `fn` | string | 出错文本与函数名 | 同上 |
+| `createdAt` | date | serverDate | — |
+
+## 注销时数据清理范围（P11/P12）
+
+`deleteAccount` 清理：
+- `wrongs.imageFileID` + `wrongs.erasedFileID` → cloud.deleteFile
+- `papers.exportFileID` → cloud.deleteFile
+- `wrongs` / `books` / `papers` / `users` / `messages` / `vipOrders` 集合 doc → remove
+
+**注意**：`wrongs.ocrText` 是字段不是文件，随集合 doc 一并 remove；但**云开发可能存在自动备份**，备份保留期需在控制台关闭或确认 30 天内过期。
+
+## 上架前必改环境变量
+
+| 函数 | 变量 | 用途 |
+|---|---|---|
+| `vipOrder` | `PAYMENT_LIVE=1` | 真接微信支付后开启；未开启时 mock confirm 仅 ADMIN_OPENIDS 可调（P4） |
+| `vipOrder` | `ADMIN_OPENIDS` | 测试用 openid，逗号分隔 |

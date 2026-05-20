@@ -23,6 +23,22 @@
 }
 .link { color: #3ec28f; }
 .btns { display: flex; gap: 16rpx; }
+.btns.vertical { flex-direction: column; }
+.check-row {
+  display: flex; align-items: center; gap: 16rpx;
+  padding: 16rpx 0; margin-bottom: 16rpx;
+  font-size: 26rpx; color: #3a3f48;
+}
+.checkbox {
+  width: 36rpx; height: 36rpx;
+  border: 2rpx solid #cfd4dc; border-radius: 8rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24rpx; color: #fff;
+  flex-shrink: 0;
+}
+.checkbox.on {
+  background: #3ec28f; border-color: #3ec28f;
+}
 .btn {
   flex: 1; height: 84rpx; line-height: 84rpx;
   text-align: center; border-radius: 44rpx;

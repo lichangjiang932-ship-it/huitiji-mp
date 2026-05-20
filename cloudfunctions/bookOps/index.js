@@ -92,6 +92,10 @@ exports.main = async (event) => {
     }
     // 先拉本人所有 books 算下一个 sort (兼容老数据无 sort 字段)
     const ownAll = await db.collection('books').where({ _openid: openid }).field({ sort: true }).get();
+    // P7: 限制本人 books 总数 200，防恶意脚本炸集合
+    if ((ownAll.data || []).length >= 200) {
+      return { ok: false, msg: '本子数量已达上限 (200)，请清理后重试' };
+    }
     let maxSort = -1;
     (ownAll.data || []).forEach(x => {
       if (typeof x.sort === 'number' && x.sort > maxSort) maxSort = x.sort;

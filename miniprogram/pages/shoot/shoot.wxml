@@ -10,6 +10,8 @@
   </view>
 
   <view class="tip">{{tip}}</view>
+  <!-- P11: 他人隐私提示 -->
+  <view class="privacy-tip">请勿上传含他人姓名、脸部、联系方式的图片；拍摄同学或老师作品请先取得同意。</view>
 
   <view class="viewfinder">
     <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="{{quality==='演示'?'off':'auto'}}" frame-size="{{quality==='高清'?'large':'medium'}}" binderror="camError"></camera>

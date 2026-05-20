@@ -3,6 +3,13 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
+// P4: 防黑产 mock 支付白嫖 VIP
+// 上架前未接 wx.requestPayment，仅允许测试账号（ADMIN_OPENIDS）走 confirm
+// 生产接入后改为校验微信支付回调凭证。
+const ADMIN_OPENIDS = (process.env.ADMIN_OPENIDS || '')
+  .split(',').map(s => s.trim()).filter(Boolean);
+const PAYMENT_LIVE = String(process.env.PAYMENT_LIVE || '') === '1';
+
 const PLAN_MAP = {
   half:   { months: 18, name: '1年半会员' },
   year:   { months: 12, name: '1年会员' },
@@ -62,6 +69,10 @@ exports.main = async (event) => {
   // 确认支付（mock：前端模拟支付完成后调此接口）
   if (op === 'confirm') {
     if (!orderId) return { ok: false, msg: '缺 orderId' };
+    // P4: 未接入真微信支付前，只允许测试账号走 mock confirm
+    if (!PAYMENT_LIVE && !ADMIN_OPENIDS.includes(openid)) {
+      return { ok: false, msg: '支付能力未开通，请稍后重试' };
+    }
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
     if (!or || !or.data) return { ok: false, msg: '订单不存在' };
     if (or.data._openid !== openid) return { ok: false, msg: '无权限' };

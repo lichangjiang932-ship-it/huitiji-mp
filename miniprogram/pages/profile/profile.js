@@ -49,13 +49,36 @@ Page({
     const u = wx.getStorageSync('user') || {};
     const app = getApp();
     let oid = (app && app.globalData && app.globalData.openid) || u.openid || '';
-    // 未开云或 wx.login 失败时，生一个本地伪 oid，保证登录不被卡死
+    // P3: 云未起来时不再生伪 oid（避免数据被锁死在本地 + 跨设备丢失）
+    // 改为提示重试，并允许临时本地登录态。local_ 前缀的 oid 严禁写云。
     if (!oid) {
-      oid = 'local_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
-      if (app && app.globalData) app.globalData.openid = oid;
+      wx.showModal({
+        title: '登录未完成',
+        content: '未能获取微信授权，请检查网络后重试。如果重试仍失败，可以暂时以本地访客身份浏览，但不会上传任何数据。',
+        confirmText: '重试',
+        cancelText: '以访客身份浏览',
+        success: async (r) => {
+          if (r.confirm) {
+            try { await Auth.wxLogin(); } catch (e) {}
+            return;
+          }
+          // 访客身份：标记 visitor=true，oid 不写（为空串）
+          const guest = Object.assign({}, wx.getStorageSync('user') || {}, {
+            loggedIn: false,
+            visitor: true,
+            avatar: this.data.tempAvatar || '',
+            nickname: this.data.tempNickname || '访客'
+          });
+          wx.setStorageSync('user', guest);
+          this.setData({ user: guest, loginFormVisible: false, tempAvatar: '', tempNickname: '' });
+          wx.showToast({ title: '以访客身份浏览', icon: 'none' });
+        }
+      });
+      return;
     }
     const merged = Object.assign({}, u, {
       loggedIn: true,
+      visitor: false,
       avatar: this.data.tempAvatar || u.avatar || '',
       nickname: this.data.tempNickname || u.nickname || '微信用户',
       openid: oid,

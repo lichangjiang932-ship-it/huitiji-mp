@@ -109,33 +109,72 @@ exports.main = async (event) => {
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
 
-  // I3: 每用户每日配额 (防恶意脚本刷爆 API 费用)
+  // I3 / P5: 每用户每日配额原子化（先扣后判，避免并发穿透）
   // VIP 每日 200 次，普通 20 次。使用 ai_quota 集合（需要手动建）
+  let quotaCharged = false;
+  let quotaKey = '';
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const qKey = `${openid}_${today}`;
-    const qDoc = await db.collection('ai_quota').doc(qKey).get().catch(() => null);
-    const used = (qDoc && qDoc.data && qDoc.data.count) || 0;
+    quotaKey = `${openid}_${today}`;
     const userDoc = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     const isVip = !!(userDoc.data && userDoc.data[0] && userDoc.data[0].vip);
     const limit = isVip ? 200 : 20;
-    if (used >= limit) {
+
+    // 先扣：原子 inc，如果文档不存在先 set(count=1)
+    let after = 0;
+    try {
+      const u1 = await db.collection('ai_quota').doc(quotaKey).update({
+        data: { count: db.command.inc(1), updatedAt: db.serverDate() }
+      });
+      // SDK 不返后值，紧接着 get
+      const q1 = await db.collection('ai_quota').doc(quotaKey).get();
+      after = (q1 && q1.data && q1.data.count) || 1;
+      quotaCharged = true;
+    } catch (eUpd) {
+      // 文档不存在，初化 count=1
+      try {
+        await db.collection('ai_quota').doc(quotaKey).set({
+          data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
+        });
+        after = 1;
+        quotaCharged = true;
+      } catch (eSet) {
+        // 赛跑: 别人刚 set 完，再 inc 一次
+        await db.collection('ai_quota').doc(quotaKey).update({
+          data: { count: db.command.inc(1), updatedAt: db.serverDate() }
+        });
+        const q2 = await db.collection('ai_quota').doc(quotaKey).get();
+        after = (q2 && q2.data && q2.data.count) || 1;
+        quotaCharged = true;
+      }
+    }
+
+    if (after > limit) {
+      // 超限了，回退这一次计数
+      try {
+        await db.collection('ai_quota').doc(quotaKey).update({
+          data: { count: db.command.inc(-1), updatedAt: db.serverDate() }
+        });
+      } catch (_) {}
       return {
         ok: false,
         msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
       };
     }
-    // 使用量+1 (提前额定，避免并发穿透)
-    await db.collection('ai_quota').doc(qKey).set({
-      data: { _openid: openid, date: today, count: used + 1, updatedAt: db.serverDate() }
-    }).catch(async () => {
-      await db.collection('ai_quota').doc(qKey).update({
-        data: { count: db.command.inc(1), updatedAt: db.serverDate() }
-      });
-    });
   } catch (e) {
-    // quota 检查失败不阻断主流程，但写 warning
-    console.warn('quota check failed', e);
+    // P10: quota 检查失败不能静默放行。落 reports + 拒接请求，避免超卖。
+    try {
+      await db.collection('reports').add({
+        data: {
+          _openid: openid,
+          kind: 'ai_quota_failure',
+          msg: String(e && e.message || e).slice(0, 200),
+          fn: 'aiAnalyzeWrong',
+          createdAt: db.serverDate()
+        }
+      });
+    } catch (_) {}
+    return { ok: false, msg: '服务繁忙，请稍后重试' };
   }
 
   // J12: 下载一次，水印 / 内容安全 / dataUri 全走这一份 buffer

@@ -23,9 +23,16 @@ Page({
       return;
     }
     const ag = wx.getStorageSync('privacyAgreed');
-    if (!ag || !ag.v) this.setData({ privacyVisible: true });
+    // P1: 隐私版本号不匹配 → 重弹（需与 privacy-modal 里 POLICY_VERSION 同步）
+    const POLICY_VERSION = 2;
+    if (!ag || !ag.v || ag.v < POLICY_VERSION) this.setData({ privacyVisible: true });
   },
-  onPrivacyAgreed() {
+  onPrivacyAgreed(e) {
+    // P2: 未成年人标记落本地，后续 AI/VIP 可据此限制
+    const ageGroup = (e && e.detail && e.detail.ageGroup) || 'adult';
+    const u = wx.getStorageSync('user') || {};
+    u.ageGroup = ageGroup;
+    wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
   },
   async onShow() {

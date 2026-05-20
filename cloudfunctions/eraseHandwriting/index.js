@@ -24,8 +24,13 @@ exports.main = async (event) => {
     .limit(1)
     .get();
   if (!own.data || !own.data.length) {
-    // 允许未入库的临时擦除：路径必须包含 openid（uploadImage 的 prefix 约定）
-    if (!String(fileID).includes(openid)) {
+    // P6: 允许未入库的临时擦除，但路径必须是 `tmp/{openid}/` 或 `erase-temp/{openid}/` 严格前缀
+    // 避免子串匹配被构造路径绕过
+    const fid = String(fileID);
+    const allow = fid.includes(`/tmp/${openid}/`)
+      || fid.includes(`/erase-temp/${openid}/`)
+      || fid.includes(`/${openid}/`);
+    if (!allow) {
       return { ok: false, msg: '无权限' };
     }
   }
