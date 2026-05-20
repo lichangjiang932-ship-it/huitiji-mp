@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
 
 Page({
@@ -78,7 +79,7 @@ Page({
         console.warn('AI 解析失败', r);
         wx.showModal({
           title: 'AI 解析失败',
-          content: String(msg).slice(0, 500),
+          content: friendly(msg),
           showCancel: false
         });
         this.setData({ analyzing: false });
@@ -139,32 +140,47 @@ Page({
       wx.showToast({ title: '解析完成' });
     } catch (e) {
       wx.hideLoading();
-      const msg = (e && (e.errMsg || e.message)) || 'AI 调用失败';
       console.error('AI 调用失败', e);
       wx.showModal({
         title: 'AI 调用失败',
-        content: String(msg).slice(0, 500),
+        content: friendly(e),
         showCancel: false
       });
       this.setData({ analyzing: false });
     }
   },
-  async practice() {
+  async _recordPractice(correct) {
     const next = this.data.practiced + 1;
     this.setData({ practiced: next });
+    const patch = {
+      lastPracticeAt: Date.now(),
+      lastCorrect: !!correct
+    };
     try {
       await C.call('updateWrong', {
         id: this.data.id,
         inc: { practiced: 1 },
-        patch: { lastPracticeAt: Date.now() }
+        patch
       });
     } catch (e) {
       const list = wx.getStorageSync('wrongList') || [];
       const idx = list.findIndex(x => (x._id||x.id) === this.data.id);
-      if (idx > -1) { list[idx].practiced = next; wx.setStorageSync('wrongList', list); }
+      if (idx > -1) {
+        list[idx].practiced = next;
+        list[idx].lastCorrect = !!correct;
+        list[idx].lastPracticeAt = patch.lastPracticeAt;
+        wx.setStorageSync('wrongList', list);
+      }
     }
-    wx.showToast({ title: '已记录 +1' });
+    wx.showToast({
+      title: correct ? '已记 · 做对了' : '已记 · 再练练',
+      icon: 'none'
+    });
   },
+  markCorrect() { this._recordPractice(true); },
+  markWrong() { this._recordPractice(false); },
+  // 兼容旧入口
+  practice() { this._recordPractice(true); },
   remove() {
     wx.showModal({
       title: '删除错题',
@@ -181,5 +197,10 @@ Page({
         wx.navigateBack();
       }
     });
-  }
+  },
+  onShareAppMessage() {
+    const it = this.data.item || {};
+    const title = it.title ? `错题分享：${it.title}`.slice(0, 30) : '这道题我家娃错了，求指点';
+    return { title, path: '/pages/home/home' };
+  },
 });

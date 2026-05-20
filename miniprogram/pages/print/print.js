@@ -129,6 +129,8 @@ Page({
     let url = '';
     try {
       const r = await C.call('generatePaper', { paperId: this.data.paperId });
+      // H7 注：tempURL 有效期 2 小时。如果以后加「历史导出列表」，
+      // 必须在展示前用 wx.cloud.getTempFileURL(paper.exportFileID) 重签。
       url = r && r.tempURL;
     } catch (e) {
       wx.hideLoading();

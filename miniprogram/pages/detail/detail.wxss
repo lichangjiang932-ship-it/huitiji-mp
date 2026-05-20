@@ -31,7 +31,18 @@
 
 .loading { text-align: center; padding: 200rpx 0; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
-.practice { flex: 1; height: 92rpx; line-height: 92rpx; }
+.practice { flex: 1; height: 92rpx; line-height: 92rpx; background: #3ec28f; color: #fff; border-radius: 46rpx; text-align: center; font-weight: 600; }
+.btn-wrong {
+  flex: 0 0 auto;
+  padding: 0 28rpx;
+  height: 88rpx; line-height: 88rpx;
+  background: #fff5f4;
+  color: #e3504e;
+  border: 2rpx solid #fbd4d2;
+  border-radius: 44rpx;
+  font-size: 28rpx; font-weight: 600;
+  margin-right: 16rpx;
+}
 
 .btn-ai {
   flex: 0 0 auto;

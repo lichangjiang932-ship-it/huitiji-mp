@@ -135,10 +135,6 @@
       </view>
 
       <view class="es-grid">
-        <view class="es-item" bindtap="exportPdf">
-          <view class="es-ic red"><view class="icon icon-document"/></view>
-          <view class="es-lab">PDF分享</view>
-        </view>
         <view class="es-item" bindtap="exportSave">
           <view class="es-ic lime"><view class="icon icon-album"/></view>
           <view class="es-lab">保存图片</view>
@@ -150,10 +146,6 @@
         <view class="es-item" bindtap="exportPrint">
           <view class="es-ic gray"><view class="icon icon-printer"/></view>
           <view class="es-lab">打印</view>
-        </view>
-        <view class="es-item" bindtap="exportMail">
-          <view class="es-ic mint">✉</view>
-          <view class="es-lab">邮箱</view>
         </view>
       </view>
     </view>
