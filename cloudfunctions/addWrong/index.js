@@ -3,6 +3,12 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
+const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+function normalizeSubject(s) {
+  s = String(s || '').trim();
+  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I5
+}
+
 const NO_TERM_GRADES = new Set([
   '大一', '大二', '大三', '大四',
   '考研', '考公务员', '考教师证', '司法考试', '注册会计师', '其他', '其他年级'
@@ -62,7 +68,7 @@ exports.main = async (event) => {
   if (!openid) return { ok: false, msg: '未登录' };
   const raw = event || {};
   const bookId = cleanString(raw.bookId, 80);
-  const subject = cleanString(raw.subject, 40);
+  const subject = normalizeSubject(cleanString(raw.subject, 40));
   const grade = cleanString(raw.grade, 40);
   const term = cleanString(raw.term, 20);
   const imageFileID = cleanString(raw.imageFileID, 300);

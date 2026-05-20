@@ -1,5 +1,6 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
+const { friendly } = require('../../utils/err-msg.js');
 const G = require('../../utils/user-grade.js');
 const VipCache = require('../../utils/vip-cache.js');
 
@@ -161,7 +162,7 @@ Page({
           wx.showToast({ title: '已重命名' });
           this.onShow();
         } catch (e) {
-          wx.showToast({ title: '保存失败', icon: 'none' });
+          wx.showToast({ title: friendly(e) || '暂时保不上，稍后再试', icon: 'none' });
         }
       }
     });
@@ -178,7 +179,7 @@ Page({
           wx.showToast({ title: '已删除' });
           this.onShow();
         } catch (e) {
-          wx.showToast({ title: '删除失败', icon: 'none' });
+          wx.showToast({ title: friendly(e) || '暂时删不掉，稍后再试', icon: 'none' });
         }
       }
     });

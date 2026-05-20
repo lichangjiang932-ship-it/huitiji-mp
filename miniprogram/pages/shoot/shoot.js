@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const { friendly } = require('../../utils/err-msg.js');
 const Auth = require('../../utils/auth.js');
 
 Page({
@@ -57,7 +58,7 @@ Page({
     this.data.ctx.takePhoto({
       quality: this.data.quality === '高清' ? 'high' : (this.data.quality === '演示' ? 'low' : 'normal'),
       success: (res) => this.handleImage(res.tempImagePath),
-      fail: () => wx.showToast({ title: '拍照失败', icon: 'none' })
+      fail: () => wx.showToast({ title: '拍照没成，再拍一张看看', icon: 'none' })
     });
   },
   async handleImage(tempPath) {

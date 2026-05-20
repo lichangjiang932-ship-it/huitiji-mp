@@ -43,6 +43,12 @@ function sanitizeHint(s) {
   return t.slice(0, 200).trim();
 }
 
+const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+function normalizeSubject(v) {
+  const s = cleanString(v, 20).trim();
+  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I6
+}
+
 function cleanString(v, max = 12000) {
   if (v == null || typeof v === 'object') return '';
   return String(v).slice(0, max);
@@ -102,6 +108,51 @@ exports.main = async (event) => {
     .limit(1)
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
+
+  // I3: 每用户每日配额 (防恶意脚本刷爆 API 费用)
+  // VIP 每日 200 次，普通 20 次。使用 ai_quota 集合（需要手动建）
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const qKey = `${openid}_${today}`;
+    const qDoc = await db.collection('ai_quota').doc(qKey).get().catch(() => null);
+    const used = (qDoc && qDoc.data && qDoc.data.count) || 0;
+    const userDoc = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
+    const isVip = !!(userDoc.data && userDoc.data[0] && userDoc.data[0].vip);
+    const limit = isVip ? 200 : 20;
+    if (used >= limit) {
+      return {
+        ok: false,
+        msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
+      };
+    }
+    // 使用量+1 (提前额定，避免并发穿透)
+    await db.collection('ai_quota').doc(qKey).set({
+      data: { _openid: openid, date: today, count: used + 1, updatedAt: db.serverDate() }
+    }).catch(async () => {
+      await db.collection('ai_quota').doc(qKey).update({
+        data: { count: db.command.inc(1), updatedAt: db.serverDate() }
+      });
+    });
+  } catch (e) {
+    // quota 检查失败不阻断主流程，但写 warning
+    console.warn('quota check failed', e);
+  }
+
+  // I7: 图片内容安全 (微信内容安全 v2 - 未配置云调用能力时跳过)
+  // 生产环境必须在微信公众平台开通 security.msgSecCheck / security.imgSecCheck
+  try {
+    const sec = await cloud.openapi && cloud.openapi.security && cloud.openapi.security.imgSecCheck;
+    if (sec) {
+      const imgBuf = await cloud.downloadFile({ fileID });
+      await sec({ media: { contentType: 'image/jpeg', value: imgBuf.fileContent }, version: 2, scene: 1, openid });
+      // 不抛错即为通过
+    }
+  } catch (secErr) {
+    if (secErr && /87014|risky|content/i.test(JSON.stringify(secErr))) {
+      return { ok: false, msg: '图片含不适合内容，拒绝处理' };
+    }
+    // 未开通能力或其他错误不阻断 (开发环境充许)
+  }
 
   // 1. 下载图片转 base64 (OpenAI vision 接受 data URI)
   let dataUri;
@@ -187,7 +238,7 @@ exports.main = async (event) => {
     provider: PROVIDER,
     model: MODEL,
     title: cleanString(parsed.title, 40),
-    subject: cleanString(parsed.subject || '其他', 20),
+    subject: normalizeSubject(parsed.subject),
     knowledge: cleanStringArray(parsed.knowledge, 8, 80),
     answer: cleanString(parsed.answer, 6000),
     explain: cleanString(parsed.explain, 8000),

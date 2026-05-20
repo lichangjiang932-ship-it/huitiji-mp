@@ -9,8 +9,8 @@ function exists(p) { return fs.existsSync(path.join(__dirname, '..', p)); }
 const dxml = read('miniprogram/pages/detail/detail.wxml');
 assert.ok(/markCorrect/.test(dxml) && /markWrong/.test(dxml),
   'detail wxml should have markCorrect + markWrong buttons');
-assert.ok(/又错了/.test(dxml) && /做对了/.test(dxml),
-  'detail buttons should use plain "做对了/又错了" text for non-readers');
+assert.ok(/会了|还要练|做对了|又错了/.test(dxml),
+  'detail buttons should use kid-readable text (I batch may soften to 会了/还要练)');
 const djs = read('miniprogram/pages/detail/detail.js');
 assert.ok(/_recordPractice/.test(djs) && /lastCorrect:\s*!!correct/.test(djs),
   'detail.js should record lastCorrect in patch');

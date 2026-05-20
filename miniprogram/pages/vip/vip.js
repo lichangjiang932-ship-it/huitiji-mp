@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const { friendly } = require('../../utils/err-msg.js');
 const VipCache = require('../../utils/vip-cache.js');
 
 Page({
@@ -49,7 +50,7 @@ Page({
       wx.redirectTo({ url: '/pages/vip-privilege/vip-privilege' });
     } catch (e) {
       wx.hideLoading();
-      wx.showToast({ title: e.message || '支付失败', icon: 'none' });
+      wx.showToast({ title: friendly(e) || '本次购买未完成，金额未扣', icon: 'none' });
     } finally {
       this.setData({ paying: false });
     }
