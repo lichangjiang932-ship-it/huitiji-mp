@@ -45,7 +45,7 @@
           bindtap="goWrong" bindlongpress="longpressBook">
       <view class="book-cover {{item.cover||'beige'}}">
         <view wx:if="{{item.virtual}}" class="book-badge">全科</view>
-        <view class="book-en">Huitiji</view>
+        <view class="book-en">汇题辑</view>
         <view class="book-line"></view>
         <view class="book-name">{{item.name}}</view>
         <view class="book-motto">Good good study</view>
