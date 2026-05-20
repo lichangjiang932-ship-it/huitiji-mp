@@ -75,7 +75,20 @@ exports.main = async (event) => {
     };
     const dup = await db.collection('books').where(dupQuery).limit(1).get();
     if (dup.data && dup.data.length) {
-      return { ok: true, _id: dup.data[0]._id, reused: true };
+      // 同名服用时把新传入的 subjects 合并进去，避免同名本子缺学科使筛选漏题
+      const existed = dup.data[0];
+      const incoming = cleanStringArray(event.subjects);
+      if (incoming.length) {
+        const merged = Array.from(new Set([...(existed.subjects || []), ...incoming]));
+        if (merged.length !== (existed.subjects || []).length) {
+          try {
+            await db.collection('books').doc(existed._id).update({
+              data: { subjects: merged, updatedAt: db.serverDate() }
+            });
+          } catch (_) { /* 不阻断主链路 */ }
+        }
+      }
+      return { ok: true, _id: existed._id, reused: true };
     }
     // 先拉本人所有 books 算下一个 sort (兼容老数据无 sort 字段)
     const ownAll = await db.collection('books').where({ _openid: openid }).field({ sort: true }).get();

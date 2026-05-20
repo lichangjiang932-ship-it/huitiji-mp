@@ -38,6 +38,21 @@ async function collectFileIDs(openid) {
     if (batch.length < 1000) break;
     skip += batch.length;
   }
+  // papers.exportFileID: generatePaper 上传的试卷 HTML，注销时同步清云存储避免残留
+  skip = 0;
+  while (skip < 100000) {
+    const r = await db.collection('papers')
+      .where({ _openid: openid })
+      .field({ exportFileID: true })
+      .skip(skip)
+      .limit(1000)
+      .get();
+    const batch = r.data || [];
+    if (!batch.length) break;
+    batch.forEach(d => { if (d.exportFileID) ids.push(d.exportFileID); });
+    if (batch.length < 1000) break;
+    skip += batch.length;
+  }
   return ids;
 }
 
