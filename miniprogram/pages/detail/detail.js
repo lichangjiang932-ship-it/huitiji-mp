@@ -6,28 +6,37 @@ Page({
   data: {
     id: '',
     item: null,
-    showAnswer: false,
+    showAnswer: true, // K2: 默认展开答案，复习场景快 1 步
     practiced: 0,
     analyzing: false,
     // 原图 / 擦除切换：'erased' 默认看擦除后，'original' 看原图
     imgMode: 'erased',
     originalLocal: '',
-    erasedLocal: ''
+    erasedLocal: '',
+    // K1: 上一道 / 下一道
+    siblings: [],     // 全部 id
+    curIdx: -1,
+    hasPrev: false,
+    hasNext: false
   },
   async onLoad(q) {
     if (!q || !q.id) return;
     this.setData({ id: q.id, analyzing: false }); // I4: 全新进页必重置 analyzing
+    await this._loadItem(q.id);
+    // K1: 试图拉同 bookId 的错题用作 siblings
+    this._loadSiblings(q.bookId || (this.data.item && this.data.item.bookId) || 'all');
+  },
+  async _loadItem(id) {
     await C.ready();
     try {
-      const r = await C.db().collection('wrongs').doc(q.id).get();
+      const r = await C.db().collection('wrongs').doc(id).get();
       const item = r.data;
-      // 预缓存图片
-      // 优先使用擦除后的图（如果有）
       const hasErased = !!item.erasedFileID;
       const originalLocal = item.imageFileID ? await Img.localOf(item.imageFileID) : '';
       const erasedLocal = hasErased ? await Img.localOf(item.erasedFileID) : '';
       item.localImg = erasedLocal || originalLocal;
       this.setData({
+        id,
         item,
         practiced: item.practiced || 0,
         originalLocal,
@@ -35,10 +44,52 @@ Page({
         imgMode: hasErased ? 'erased' : 'original'
       });
     } catch (e) {
-      const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === q.id);
-      this.setData({ item: local });
+      const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === id);
+      this.setData({ id, item: local });
     }
   },
+  async _loadSiblings(bookId) {
+    try {
+      await C.ready();
+      let q = C.db().collection('wrongs');
+      if (bookId && bookId !== 'all') q = q.where({ bookId });
+      const r = await q.orderBy('createdAt', 'desc').limit(200).field({ _id: true }).get();
+      const ids = (r.data || []).map(x => x._id);
+      const idx = ids.indexOf(this.data.id);
+      this.setData({
+        siblings: ids,
+        curIdx: idx,
+        hasPrev: idx > 0,
+        hasNext: idx >= 0 && idx < ids.length - 1
+      });
+    } catch (e) { /* 脱机不阻断 */ }
+  },
+  async goPrev() {
+    if (!this.data.hasPrev) { wx.showToast({ title: '已是第一道', icon: 'none' }); return; }
+    const id = this.data.siblings[this.data.curIdx - 1];
+    await this._loadItem(id);
+    const idx = this.data.curIdx - 1;
+    this.setData({ curIdx: idx, hasPrev: idx > 0, hasNext: true, analyzing: false });
+  },
+  async goNext() {
+    if (!this.data.hasNext) { wx.showToast({ title: '已是最后一道', icon: 'none' }); return; }
+    const id = this.data.siblings[this.data.curIdx + 1];
+    await this._loadItem(id);
+    const idx = this.data.curIdx + 1;
+    this.setData({ curIdx: idx, hasPrev: true, hasNext: idx < this.data.siblings.length - 1, analyzing: false });
+  },
+  // K11: 复制答案到剪贴板
+  copyAnswer() {
+    const it = this.data.item || {};
+    const parts = [];
+    if (it.aiAnswer) parts.push('答案：' + it.aiAnswer);
+    if (it.aiExplain) parts.push('思路：' + it.aiExplain);
+    if (it.aiSteps && it.aiSteps.length) parts.push('步骤：\n' + it.aiSteps.map((s,i) => (i+1)+'. '+s).join('\n'));
+    const text = parts.join('\n\n');
+    if (!text) { wx.showToast({ title: '还没有答案可复制', icon: 'none' }); return; }
+    wx.setClipboardData({ data: text, success: () => wx.showToast({ title: '答案已复制' }) });
+  },
+
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
   // 原图 / 擦除图 切换

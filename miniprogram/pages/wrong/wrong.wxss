@@ -166,3 +166,29 @@
 }
 .grade-list { max-height: 60vh; }
 
+
+/* K6: 快筛 chips */
+.quick-tabs {
+  display: flex;
+  gap: 16rpx;
+  padding: 0 32rpx 16rpx;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.qtab {
+  flex: 0 0 auto;
+  padding: 8rpx 24rpx;
+  font-size: 24rpx;
+  color: #666;
+  background: #f3f4f6;
+  border-radius: 28rpx;
+}
+.qtab.on {
+  background: #3ec28f;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* K5: 批量删 link */
+.bb-link.danger { color: #e3504e; font-weight: 600; }
+.bb-link.disabled { color: #ccc; }

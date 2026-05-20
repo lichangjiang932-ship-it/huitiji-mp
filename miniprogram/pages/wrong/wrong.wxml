@@ -21,6 +21,14 @@
     <view class="filter {{popKey==='practice'?'on':''}}" data-k="practice" bindtap="openPop">{{practiceLabel}} ▾</view>
   </view>
 
+  <!-- K6: 快筛类别 chips (仅非选择模式) -->
+  <view wx:if="{{!selectMode}}" class="quick-tabs">
+    <view class="qtab {{quickFilter==='all'?'on':''}}" data-q="all" bindtap="pickQuick">全部</view>
+    <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick">还要练</view>
+    <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick">会了</view>
+    <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick">未解析</view>
+  </view>
+
   <!-- 加载中 -->
   <block wx:if="{{loading}}">
     <skeleton type="list" rows="{{6}}"/>
@@ -59,8 +67,10 @@
       <view class="bb-link" bindtap="toggleAll">
         {{selectedCount===list.length && list.length>0 ? '取消全选' : '全选'}}
       </view>
+      <!-- K5: 批量删 -->
+      <view class="bb-link danger {{selectedCount?'':'disabled'}}" bindtap="batchDelete">删除({{selectedCount}})</view>
       <view class="btn-primary bb-confirm {{selectedCount?'':'disabled'}}" bindtap="openPaperSettings">
-        确认并生成({{selectedCount}})
+        组卷({{selectedCount}})
       </view>
     </block>
     <view wx:else class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>

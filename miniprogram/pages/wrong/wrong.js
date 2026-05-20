@@ -29,6 +29,9 @@ Page({
     selected: {},
     selectedCount: 0,
 
+    // K6 快筛: all / retry / done / noai
+    quickFilter: 'all',
+
     // 4 个弹窗 (只显示一个)
     popKey: '',
     // 来源弹窗
@@ -122,6 +125,12 @@ Page({
       });
     }
 
+    // K6 快筛
+    const qf = this.data.quickFilter || 'all';
+    if (qf === 'retry') list = list.filter(x => x.lastCorrect === false);
+    else if (qf === 'done') list = list.filter(x => x.lastCorrect === true);
+    else if (qf === 'noai') list = list.filter(x => !x.aiAnswer && !x.aiExplain);
+
     // 选择态保留
     const ids = new Set(list.map(x => x._id || x.id));
     const sel = {};
@@ -189,6 +198,40 @@ Page({
   },
 
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
+
+  // K6 快筛
+  pickQuick(e) {
+    const q = e.currentTarget.dataset.q || 'all';
+    this.setData({ quickFilter: q }, () => this.applyFilter());
+  },
+
+  // K5 批量删
+  batchDelete() {
+    const ids = Object.entries(this.data.selected).filter(([, v]) => v).map(([id]) => id);
+    if (!ids.length) { wx.showToast({ title: '请先选错题', icon: 'none' }); return; }
+    wx.showModal({
+      title: `删除 ${ids.length} 道错题？`,
+      content: '删除后不能恢复，是否继续？',
+      confirmText: '删除',
+      confirmColor: '#e3504e',
+      success: async (r) => {
+        if (!r.confirm) return;
+        wx.showLoading({ title: '删除中', mask: true });
+        try { await C.call('delWrong', { ids }); }
+        catch (e) {
+          // 本地降级
+          const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
+          wx.setStorageSync('wrongList', list);
+        }
+        wx.hideLoading();
+        // 从 rawList 中除掉
+        const raw = (this.data.rawList || []).filter(x => !ids.includes(x._id || x.id));
+        this.setData({ rawList: raw, selectMode: false, selected: {}, selectedCount: 0 });
+        this.applyFilter();
+        wx.showToast({ title: `已删除 ${ids.length} 道` });
+      }
+    });
+  },
 
   // 选择模式
   enterSelect() {

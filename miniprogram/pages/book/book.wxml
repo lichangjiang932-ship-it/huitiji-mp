@@ -4,7 +4,7 @@
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view wx:if="{{!manageMode}}" class="manage" bindtap="enterManage">管理</view>
     <view wx:else class="manage" bindtap="exitManage">完成</view>
-    <view class="hero-en">Buchao</view>
+    <view class="hero-en">Huitiji</view>
     <view class="hero-name">{{bookName}}</view>
     <view class="hero-motto">Good good study, day day up</view>
     <view class="hero-meta">共 {{list.length}} 道错题</view>
