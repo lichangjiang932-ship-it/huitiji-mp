@@ -71,3 +71,40 @@
   line-height: 1.6; white-space: pre-wrap;
   margin-top: 12rpx;
 }
+
+/* K1: 上一道/下一道导航按钮 */
+.nav-prev, .nav-next {
+  flex: 0 0 auto;
+  width: 64rpx; height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 44rpx;
+  color: #3ec28f;
+  background: #e8f7ef;
+  border-radius: 44rpx;
+  margin: 0 8rpx;
+}
+.nav-prev.disabled, .nav-next.disabled { color: #ccc; background: #f3f4f6; }
+.nav-prev { margin-right: 12rpx; }
+.nav-next { margin-left: 12rpx; margin-right: 0; }
+
+/* K11: 复制答案按钮 */
+.copy-btn {
+  margin-left: auto;
+  margin-right: 18rpx;
+  font-size: 24rpx;
+  color: #3ec28f;
+  padding: 4rpx 16rpx;
+  border: 2rpx solid #3ec28f;
+  border-radius: 24rpx;
+}
+
+/* K1: 顶栏上一道/下一道 */
+.title-sub { font-size: 22rpx; font-weight: normal; margin-left: 10rpx; }
+.top-nav { display: flex; align-items: center; margin-right: 12rpx; }
+.top-nav-btn {
+  width: 56rpx; height: 56rpx; line-height: 56rpx;
+  text-align: center; font-size: 34rpx; color: #3ec28f;
+  background: #e8f7ef; border-radius: 28rpx; margin-left: 8rpx;
+}
+.top-nav-btn.disabled { color: #ccc; background: #f3f4f6; }

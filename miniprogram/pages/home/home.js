@@ -12,9 +12,12 @@ Page({
     drawerVisible: false,
     privacyVisible: false,
     papers: [],
-    unreadCount: 0
+    unreadCount: 0,
+    hintDismissed: false // K10
   },
   onLoad() {
+    // K10: 读取提示横幅关闭状态
+    this.setData({ hintDismissed: !!wx.getStorageSync('homeHintDismissed') });
     if (!wx.getStorageSync('onboardingDone')) {
       wx.reLaunch({ url: '/pages/onboarding/onboarding' });
       return;
@@ -193,6 +196,11 @@ Page({
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
   goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
   goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
+  // K10
+  dismissHint() {
+    wx.setStorageSync('homeHintDismissed', true);
+    this.setData({ hintDismissed: true });
+  },
   goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
   goErase() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' }); },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },

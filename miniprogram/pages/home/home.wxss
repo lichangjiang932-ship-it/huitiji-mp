@@ -48,6 +48,7 @@
 }
 .hint-text { font-size: 28rpx; color: #8a6325; font-weight: 500; }
 .hint-arrow { color: #b89055; font-size: 32rpx; }
+.hint-close { color: #b89055; font-size: 32rpx; width: 48rpx; height: 48rpx; text-align: center; line-height: 48rpx; opacity: 0.6; }
 
 .section-title {
   padding: 24rpx 32rpx 12rpx;
@@ -122,12 +123,26 @@
 .step-line { flex: 1; height: 2rpx; background: #e0e4e9; margin: 0 8rpx; margin-bottom: 40rpx; }
 .compose-btn { width: 100%; }
 
-.fab-scan {
+/* K9: 主 FAB - 拍错题 */
+.fab-shoot {
   position: fixed; right: 32rpx; bottom: 140rpx;
-  background: linear-gradient(135deg, #3ec28f, #5fcf9f);
-  color: #fff; font-size: 24rpx; font-weight: 600;
-  padding: 16rpx 24rpx; border-radius: 32rpx;
-  box-shadow: 0 8rpx 24rpx rgba(62,194,143,0.4);
+  width: 132rpx; height: 132rpx; border-radius: 50%;
+  background: #3ec28f;
+  color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: 0 12rpx 32rpx rgba(62,194,143,0.45);
+  z-index: 52;
+}
+.fab-shoot .icon { font-size: 44rpx; margin-bottom: 4rpx; }
+.fab-shoot .fab-text { font-size: 22rpx; font-weight: 600; }
+
+/* 次 FAB - 扫码 */
+.fab-scan {
+  position: fixed; right: 48rpx; bottom: 292rpx;
+  background: #fff;
+  color: #3ec28f; font-size: 22rpx; font-weight: 600;
+  padding: 12rpx 20rpx; border-radius: 24rpx;
+  border: 2rpx solid #3ec28f;
   z-index: 50;
 }
 

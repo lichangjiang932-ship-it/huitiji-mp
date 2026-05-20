@@ -10,7 +10,7 @@
   <!-- 封皮预览 -->
   <view class="preview-wrap">
     <view class="preview {{pickedCover}}">
-      <view class="pv-en">Buchao</view>
+      <view class="pv-en">Huitiji</view>
       <view class="pv-line"></view>
       <view class="pv-name">{{name}}</view>
       <view class="pv-motto">Good good study, day day up</view>
@@ -21,7 +21,7 @@
   <view class="field">
     <view class="f-label">错题本名称</view>
     <view class="f-input-row">
-      <input class="f-input" value="{{name}}" bindinput="onName" maxlength="20"/>
+      <input class="f-input" value="{{name}}" bindinput="onName" maxlength="20" placeholder="例：数学错题本 / 月考错题"/>
       <view class="f-btn" bindtap="finish">完成</view>
     </view>
   </view>

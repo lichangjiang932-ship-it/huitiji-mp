@@ -3,7 +3,7 @@ const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
-    name: 'Buchao',
+    name: '',
     selectedSubjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
     subjectPool: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
     covers: [
