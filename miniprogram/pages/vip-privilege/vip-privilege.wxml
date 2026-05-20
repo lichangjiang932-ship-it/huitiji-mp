@@ -7,7 +7,7 @@
 
   <view class="hero">
     <view class="crown"><view class="icon icon-crown"/></view>
-    <view class="big">布抄 VIP</view>
+    <view class="big">汇题辑 VIP</view>
     <view class="sub">{{user.nickname || '会员用户'}} · 有效期至 {{expireAt}}</view>
     <view class="renew" bindtap="renew">续费会员 ›</view>
   </view>

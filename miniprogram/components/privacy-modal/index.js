@@ -8,7 +8,7 @@ Component({
     disagree() {
       wx.showModal({
         title: '需要您的同意',
-        content: '不同意将无法使用布抄。是否退出小程序？',
+        content: '不同意将无法使用汇题辑。是否退出小程序？',
         confirmText: '退出',
         cancelText: '再看看',
         success: (r) => {

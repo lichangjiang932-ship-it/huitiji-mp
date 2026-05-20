@@ -200,9 +200,9 @@ Page({
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },
   onShareAppMessage() {
-    return { title: '我在用布抄整理错题，比错题本省一半时间', path: '/pages/home/home' };
+    return { title: '我在用汇题辑整理错题，比错题本省一半时间', path: '/pages/home/home' };
   },
   onShareTimeline() {
-    return { title: '布抄 · 拍照即入错题本，自动组卷打印' };
+    return { title: '汇题辑 · 拍照即入错题本，自动组卷打印' };
   },
 });

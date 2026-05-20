@@ -55,7 +55,7 @@ App({
         const u = wx.getStorageSync('user') || {};
         const merged = {
           ...u,
-          nickname: u.nickname || '布抄秘密基地',
+          nickname: u.nickname || '汇题辑秘密基地',
           id: (this.globalData.openid || '').slice(-6) || '131680',
           region: u.region || '河南',
           vip: u.vip || false,

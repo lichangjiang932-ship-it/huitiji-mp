@@ -34,7 +34,7 @@
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#ffffff",
-    "navigationBarTitleText": "布抄",
+    "navigationBarTitleText": "汇题辑",
     "navigationBarTextStyle": "black"
   },
   "tabBar": {

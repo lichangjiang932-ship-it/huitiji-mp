@@ -26,7 +26,7 @@
     </view>
     <view class="row between item" data-k="cancel" bindtap="tap"><text>注销账号</text><text class="arrow">›</text></view>
     <view class="row between item" bindlongpress="showPerf">
-      <text>布抄版本</text>
+      <text>汇题辑版本</text>
       <text class="value">{{version}}</text>
     </view>
   </view>

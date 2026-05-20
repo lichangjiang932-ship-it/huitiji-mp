@@ -2,7 +2,7 @@
   <view class="panel">
     <view class="title">服务协议与隐私保护</view>
     <view class="body">
-      <text>欢迎使用布抄。在使用前，请认真阅读</text>
+      <text>欢迎使用汇题辑。在使用前，请认真阅读</text>
       <text class="link" data-t="terms" bindtap="openAgreement">《用户服务协议》</text>
       <text>和</text>
       <text class="link" data-t="privacy" bindtap="openAgreement">《隐私政策》</text>
