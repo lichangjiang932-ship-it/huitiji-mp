@@ -80,7 +80,7 @@ Page({
   openItem(e) {
     if (this.data.manageMode) { this.toggleSel(e); return; }
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + id + '&bookId=' + (this.data.bookId || '') });
   },
   enterManage() {
     this.setData({ manageMode: true, selected: {}, selCount: 0 });
