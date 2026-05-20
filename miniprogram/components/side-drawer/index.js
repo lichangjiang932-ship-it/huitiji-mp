@@ -2,7 +2,7 @@ Component({
   properties: { visible: { type: Boolean, value: false } },
   data: {
     items: [
-      { key: 'main',    name: '布抄',     desc: '主功能', iconText: '布', active: true  },
+      { key: 'main',    name: '汇题辑',     desc: '主功能', iconText: '布', active: true  },
       { key: 'erase',   name: '试卷擦除', desc: '工具',  icon: 'edit',        active: false },
       { key: 'compose', name: '错题组卷', desc: '工具',  icon: 'paper-stack', active: false }
     ]

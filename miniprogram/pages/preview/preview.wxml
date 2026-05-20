@@ -159,6 +159,4 @@
                   bindpick="onPicked"/>
 
   <canvas wx:if="{{showExportCanvas}}" type="2d" id="export-canvas" class="export-canvas"/>
-  <!-- J3: 水印 canvas (老式 canvas-id, 独立于上面的 type=2d node) -->
-  <canvas canvas-id="__wm_canvas" style="position:fixed;left:-9999px;top:-9999px;width:1200px;height:1600px;"/>
 </view>

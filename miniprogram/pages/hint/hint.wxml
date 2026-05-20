@@ -1,7 +1,7 @@
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
-    <view class="title">布抄能做什么</view>
+    <view class="title">汇题辑能做什么</view>
   </view>
   <view class="hero">
     <view class="big">一个高效错题复习助手</view>

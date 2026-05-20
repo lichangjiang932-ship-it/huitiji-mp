@@ -1,7 +1,7 @@
 <view class="page">
   <!-- 顶部 -->
   <view class="top">
-    <view class="brand" bindtap="openDrawer">布抄 ▾</view>
+    <view class="brand" bindtap="openDrawer">汇题辑 ▾</view>
     <view class="top-right">
       <view class="msg-btn" bindtap="goMessages" aria-label="消息">
         <view class="icon icon-bell"/>
@@ -30,7 +30,7 @@
 
   <!-- 提示横幅 -->
   <view class="hint" bindtap="goHint">
-    <view class="hint-text">布抄能做什么？</view>
+    <view class="hint-text">汇题辑能做什么？</view>
     <view class="hint-arrow">›</view>
   </view>
 

@@ -41,7 +41,7 @@
 
   <!-- 介绍 -->
   <view class="intro-section">
-    <view class="is-title">布抄APP能做什么？</view>
+    <view class="is-title">汇题辑APP能做什么？</view>
     <view class="is-sub">一个高效错题复习助手</view>
     <view class="pain-row">
       <view class="pain"><view class="pain-illu"><view class="icon icon-clock"/></view><view class="pain-text">每次抄写浪费时间！</view></view>

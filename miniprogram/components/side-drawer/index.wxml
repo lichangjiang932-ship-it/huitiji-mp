@@ -1,6 +1,6 @@
 <view wx:if="{{visible}}" class="mask" bindtap="close">
   <view class="drawer" catchtap="">
-    <view class="d-title">布抄功能</view>
+    <view class="d-title">汇题辑功能</view>
     <view class="d-list">
       <view wx:for="{{items}}" wx:key="key"
             class="d-item {{item.active?'on':''}}"

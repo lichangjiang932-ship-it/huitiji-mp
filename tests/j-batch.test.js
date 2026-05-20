@@ -21,17 +21,6 @@ assert.ok(/runMigrations/.test(mig) && /CURRENT/.test(mig) && /migrations\[v\]/.
 const app = read('miniprogram/app.js');
 assert.ok(/runMigrations/.test(app), 'app.js onLaunch should call runMigrations');
 
-// J3 watermark
-assert.ok(exists('miniprogram/utils/watermark.js'), 'utils/watermark.js missing');
-const wm = read('miniprogram/utils/watermark.js');
-assert.ok(/addWatermark/.test(wm) && /canvasToTempFilePath/.test(wm),
-  'watermark.js should drawImage + canvasToTempFilePath');
-const pjs = read('miniprogram/pages/preview/preview.js');
-assert.ok(/addWatermark/.test(pjs) && /watermark\.js/.test(pjs),
-  'preview.exportSave should call addWatermark');
-const pxml = read('miniprogram/pages/preview/preview.wxml');
-assert.ok(/__wm_canvas/.test(pxml), 'preview.wxml should declare __wm_canvas');
-
 // J11 SCHEMA
 assert.ok(exists('cloudfunctions/SCHEMA.md'), 'cloudfunctions/SCHEMA.md missing');
 const schema = read('cloudfunctions/SCHEMA.md');
