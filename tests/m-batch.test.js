@@ -48,6 +48,7 @@ const modal = read('miniprogram/components/privacy-modal/index.js');
 assert.ok(/POLICY_VERSION\s*=\s*\d+/.test(modal),
   'P1: privacy-modal must declare POLICY_VERSION');
 // P1: home.js 仅首次弹隐私 (不按版本号重弹 — 用户决策)
+const home = read('miniprogram/pages/home/home.js');
 assert.ok(/!ag\s*\|\|\s*!ag\.v/.test(home), 'P1: home.js must check ag.v existence');
 assert.ok(!/ag\.v\s*<\s*POLICY_VERSION/.test(home),
   'P1: home.js must NOT re-prompt on version bump (user decision)');
