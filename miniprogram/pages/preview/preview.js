@@ -804,7 +804,13 @@ Page({
 
   exportPdf() {
     this.setData({ showExportSheet: false });
-    wx.showModal({ title: 'PDF 分享', content: '请到错题本选错题后生成 PDF', showCancel: false });
+    wx.showModal({
+      title: '生成 PDF',
+      content: '前往「组卷」选错题后，可一键生成 PDF 并分享',
+      confirmText: '去组卷',
+      cancelText: '取消',
+      success: (r) => { if (r.confirm) wx.switchTab({ url: '/pages/home/home' }); }
+    });
   },
 
   exportSave() {
@@ -834,8 +840,4 @@ Page({
     wx.showModal({ title: '打印', content: '请先保存到相册, 用手机连打印机打印', showCancel: false });
   },
 
-  exportMail() {
-    this.setData({ showExportSheet: false });
-    wx.showToast({ title: '邮箱发送开发中', icon: 'none' });
-  }
 });
