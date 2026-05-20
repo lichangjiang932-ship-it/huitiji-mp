@@ -76,7 +76,7 @@ exports.main = async (event) => {
       title: title || `组卷 ${new Date().toLocaleDateString()}`,
       wrongIds,
       count: wrongIds.length,
-      subject: mainSubject,    // 单一学科徫入, 混合为 ''
+      subject: mainSubject,    // 单一学科写入, 混合为 ''
       subjects,                 // 所有涵盖学科
       grade: mainGrade,
       grades,
