@@ -5,12 +5,11 @@ const path = require('path');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-// P4: vipOrder mock confirm 必须走白名单或 PAYMENT_LIVE
+// P4 已按用户决策回退: 允许普通用户走 mock confirm 体验全功能
+// (上架接真支付前请改回门禁)
 const vip = read('cloudfunctions/vipOrder/index.js');
-assert.ok(/ADMIN_OPENIDS/.test(vip), 'P4: vipOrder needs ADMIN_OPENIDS whitelist');
-assert.ok(/PAYMENT_LIVE/.test(vip), 'P4: vipOrder needs PAYMENT_LIVE flag');
-assert.ok(/op === 'confirm'[\s\S]{0,400}PAYMENT_LIVE/.test(vip),
-  'P4: confirm branch must gate on PAYMENT_LIVE');
+assert.ok(!/ADMIN_OPENIDS/.test(vip), 'P4 rollback: no ADMIN_OPENIDS gate');
+assert.ok(!/PAYMENT_LIVE/.test(vip), 'P4 rollback: no PAYMENT_LIVE gate');
 
 // P5: ai_quota 原子化 (db.command.inc)
 const ai = read('cloudfunctions/aiAnalyzeWrong/index.js');
