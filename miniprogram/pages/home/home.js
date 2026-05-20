@@ -23,9 +23,8 @@ Page({
       return;
     }
     const ag = wx.getStorageSync('privacyAgreed');
-    // P1: 隐私版本号不匹配 → 重弹（需与 privacy-modal 里 POLICY_VERSION 同步）
-    const POLICY_VERSION = 2;
-    if (!ag || !ag.v || ag.v < POLICY_VERSION) this.setData({ privacyVisible: true });
+    // 用户决策: 弹一次就够, 不按版本号重弹
+    if (!ag || !ag.v) this.setData({ privacyVisible: true });
   },
   onPrivacyAgreed(e) {
     // P2: 未成年人标记落本地，后续 AI/VIP 可据此限制

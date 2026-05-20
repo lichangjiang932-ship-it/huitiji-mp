@@ -48,10 +48,10 @@ assert.ok(/visitor/.test(profile), 'P3: profile.js must offer visitor mode');
 const modal = read('miniprogram/components/privacy-modal/index.js');
 assert.ok(/POLICY_VERSION\s*=\s*\d+/.test(modal),
   'P1: privacy-modal must declare POLICY_VERSION');
-const home = read('miniprogram/pages/home/home.js');
-assert.ok(/POLICY_VERSION/.test(home), 'P1: home.js must check POLICY_VERSION');
-assert.ok(/ag\.v\s*<\s*POLICY_VERSION/.test(home),
-  'P1: home.js must re-prompt when version bumps');
+// P1: home.js 仅首次弹隐私 (不按版本号重弹 — 用户决策)
+assert.ok(/!ag\s*\|\|\s*!ag\.v/.test(home), 'P1: home.js must check ag.v existence');
+assert.ok(!/ag\.v\s*<\s*POLICY_VERSION/.test(home),
+  'P1: home.js must NOT re-prompt on version bump (user decision)');
 
 // P2: 14 岁监护人流程
 assert.ok(/ageGroup/.test(modal), 'P2: privacy-modal must capture ageGroup');
