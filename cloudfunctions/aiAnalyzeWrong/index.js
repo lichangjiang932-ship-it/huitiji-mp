@@ -6,6 +6,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const fetch = require('node-fetch');
+const { isOwnedPath } = require('./_shared/path-guard');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -207,6 +208,12 @@ exports.main = async (event) => {
     .limit(1)
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
+
+  // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
+  // 防历史越权写入的脏数据、或跨字段污染、或被别人的 imageFileID 趋同。
+  if (!isOwnedPath(fileID, openid)) {
+    return { ok: false, msg: '无权限', reason: 'path_not_owned' };
+  }
 
   // I3 / P5: 每用户每日配额原子化（事务优先，避免首次创建并发穿透）
   // VIP 每日 200 次，普通 20 次。使用 ai_quota 集合（需要手动建）

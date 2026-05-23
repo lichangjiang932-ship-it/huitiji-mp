@@ -22,10 +22,10 @@ assert.ok(/collection\('reports'\)[\s\S]{0,200}ai_quota_failure/.test(ai),
 assert.ok(/ok:\s*false,\s*msg:\s*'服务繁忙，请稍后重试'/.test(ai),
   'P10: quota failure must reject request');
 
-// P6: eraseHandwriting 严格前缀校验，不再用裸 includes(openid)
+// P6 / C7: eraseHandwriting 改走 path-guard isOwnedPath，严格路径段匹配
 const erase = read('cloudfunctions/eraseHandwriting/index.js');
-assert.ok(/`\/\$\{openid\}\/`/.test(erase) || /\/tmp\/\$\{openid\}\//.test(erase),
-  'P6: erase must check strict path prefix containing /openid/');
+assert.ok(/isOwnedPath\(fileID, openid\)/.test(erase),
+  'P6/C7: erase must use isOwnedPath strict-segment match');
 
 // P7: bookOps add 限制 200 本
 const book = read('cloudfunctions/bookOps/index.js');

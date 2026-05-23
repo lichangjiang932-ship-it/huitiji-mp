@@ -2,6 +2,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const { isOwnedPath } = require('./_shared/path-guard');
 
 const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
 function normalizeSubject(s) {
@@ -77,13 +78,12 @@ exports.main = async (event) => {
   const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
-  // 防越权：fileID 路径必须含调用者 openid，或以 tmp/ 开头
-  // 云存储 fileID 格式: cloud://<env-id>.<bucket>/<path>
-  // 上传时 utils/cloud.uploadImage 会把 openid 拼到路径里或放到 tmp/
-  const pathMatch = imageFileID.match(/cloud:\/\/[^/]+\/(.+)/);
-  const filePath = pathMatch ? pathMatch[1] : '';
-  const ownsPath = filePath.includes(openid) || /^tmp\//.test(filePath);
-  if (!ownsPath) return { ok: false, msg: 'fileID 不属于当前用户' };
+  // 防越权：fileID 路径段必须有一段精确等于调用者 openid。
+  // 历史上用 includes(openid) 会被 `cloud://e/wrongs/oVICTIM/foo_oABC_x.jpg`
+  // 这类把 openid 拼进文件名的伪造路径绕过；也删除 tmp/ 通配（C7）。
+  if (!isOwnedPath(imageFileID, openid)) {
+    return { ok: false, msg: 'fileID 不属于当前用户' };
+  }
   let gradeMeta = normalizeGradeMeta(grade, term);
   let finalSubject = subject;
   const realBookId = bookId === 'all' ? '' : bookId;
