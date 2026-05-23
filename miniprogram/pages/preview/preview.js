@@ -41,6 +41,7 @@ Page({
   },
 
   onLoad(q) {
+    wx.showLoading({ title: '正在打开...', mask: true });
     const app = getApp();
     if (q && q.multi && app.globalData.multiPagesTemp) {
       // 跨页模式
@@ -66,6 +67,11 @@ Page({
     const cw = sys.windowWidth - sideGap;
     this.setData({ canvasW: cw, canvasH: Math.round(cw * 4 / 3) });
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
+  },
+
+  onUnload() {
+    // 兑底: 页面退出时如有残留 loading 一并关掉
+    wx.hideLoading();
   },
 
   switchPage(e) {
@@ -177,6 +183,20 @@ Page({
 
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
   async rotate() {
+    // 已有标注/框选 → 弹确认 (取消则不旋转，避免默默丢标注)
+    if (this.data.rects.length > 0 || this.data.annotations.length > 0) {
+      const confirm = await new Promise(resolve => {
+        wx.showModal({
+          title: '旋转会清空所有标注',
+          content: '已有 ' + (this.data.rects.length + this.data.annotations.length) + ' 个框选/涂鸦，旋转后需重新标注，是否继续？',
+          confirmText: '继续旋转',
+          cancelText: '取消',
+          success: r => resolve(!!r.confirm),
+          fail: () => resolve(false)
+        });
+      });
+      if (!confirm) return;
+    }
     wx.showLoading({ title: '旋转中...', mask: true });
     try {
       const r = await this._rotateImage(this.data.originalSrc);
@@ -397,6 +417,7 @@ Page({
   },
 
   onImgLoad(e) {
+    wx.hideLoading();
     const { width, height } = e.detail;
     if (!width || !height) {
       wx.showToast({ title: '图片尺寸异常', icon: 'none' });
