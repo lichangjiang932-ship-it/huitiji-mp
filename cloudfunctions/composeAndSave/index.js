@@ -43,6 +43,12 @@ exports.main = async (event) => {
   if (!openid) return { ok: false, msg: '未登录' };
   if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
 
+  // M5: 拒绝注销中用户写
+  try {
+    const u = await db.collection('users').where({ _openid: openid, deleting: true }).limit(1).get();
+    if (u.data && u.data.length) return { ok: false, msg: 'account_deleting' };
+  } catch (_) {}
+
   // H1: 总量限制 - papers 每人上限 500
   const papersCount = await db.collection('papers').where({ _openid: openid }).count();
   if ((papersCount.total || 0) >= 500) {

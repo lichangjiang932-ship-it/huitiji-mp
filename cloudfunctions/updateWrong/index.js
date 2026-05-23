@@ -65,6 +65,11 @@ exports.main = async (event) => {
   const id = cleanString(event && event.id, 80);
   if (!id) return { ok: false, msg: '缺 id' };
   const openid = cloud.getWXContext().OPENID;
+  // M5: 拒绝注销中用户写
+  try {
+    const u = await db.collection('users').where({ _openid: openid, deleting: true }).limit(1).get();
+    if (u.data && u.data.length) return { ok: false, msg: 'account_deleting' };
+  } catch (_) {}
 
   // 白名单字段
   const data = {};
