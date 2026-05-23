@@ -161,8 +161,17 @@ exports.main = async (event) => {
   const ts = Date.now();
   const cloudPath = `papers/${openid}/${paperId}-${ts}.html`;
   const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
-  const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
-  const tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  // H1: tempURL 有效期由默认 2h 收紧到 600s (10 分钟)，减少外泄被用作 CDN 的窗口。
+  // 部分 SDK 不识带 maxAge 的项式，此时 fallback 成默认 TTL。
+  let tempURL = '';
+  try {
+    const tempRsp = await cloud.getTempFileURL({ fileList: [{ fileID: up.fileID, maxAge: 600 }] });
+    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  } catch (e) {
+    // 老版 SDK：fileList 只接受 string
+    const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
+    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  }
 
   // 4. 回写 paper.exportFileID（仅供下次清理用，不侜赖 tempURL）
   try {
