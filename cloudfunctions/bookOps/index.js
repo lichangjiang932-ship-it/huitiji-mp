@@ -174,19 +174,40 @@ exports.main = async (event) => {
 
   if (op === 'reorder') {
     // event.order = [id1, id2, id3, ...] 按期望顺序
-    const order = cleanStringArray(event.order, 200, 80);
+    let order = cleanStringArray(event.order, 200, 80);
+    // C3: 入口去重
+    order = [...new Set(order)];
     if (!order.length) return { ok: false, msg: '缺 order' };
-    // 一次拉本人所有 books 做归属校验, 避免 N 次 doc.get
-    const own = await db.collection('books').where({ _openid: openid }).field({ _id: true }).get();
-    const ownSet = new Set((own.data || []).map(x => x._id));
-    // 并发更新
-    await Promise.all(order.map((id, i) => {
-      if (!ownSet.has(id)) return Promise.resolve();
-      return db.collection('books').doc(id).update({
+
+    // C3: 用户级 10s 限频（防点击拖拽狂刷 × 价平5000+ writes）
+    try {
+      const userQ = await db.collection('users').where({ _openid: openid }).limit(1).get();
+      const userDoc = (userQ.data || [])[0];
+      const now = Date.now();
+      if (userDoc && userDoc.lastReorderAt && now - userDoc.lastReorderAt < 10000) {
+        return { ok: false, msg: '操作过于频繁，请稍后重试', retryAfter: Math.ceil((10000 - (now - userDoc.lastReorderAt)) / 1000) };
+      }
+      if (userDoc) {
+        await db.collection('users').doc(userDoc._id).update({ data: { lastReorderAt: now } }).catch(() => {});
+      }
+    } catch (_) { /* users 文档不存在不阻断 */ }
+
+    // 一次拉本人所有 books 做归属校验 + diff，避免 N 次 doc.get 和重复写
+    const own = await db.collection('books').where({ _openid: openid }).field({ _id: true, sort: true }).get();
+    const currentSort = new Map();
+    (own.data || []).forEach(b => currentSort.set(b._id, typeof b.sort === 'number' ? b.sort : -1));
+    // C3: 只 update 位置真正变化的
+    const diffs = [];
+    order.forEach((id, i) => {
+      if (!currentSort.has(id)) return;
+      if (currentSort.get(id) !== i) diffs.push({ id, i });
+    });
+    await Promise.all(diffs.map(({ id, i }) =>
+      db.collection('books').doc(id).update({
         data: { sort: i, updatedAt: db.serverDate() }
-      }).catch(() => null);
-    }));
-    return { ok: true, count: order.length };
+      }).catch(() => null)
+    ));
+    return { ok: true, count: diffs.length, total: order.length };
   }
 
   if (op === 'syncCount') {
