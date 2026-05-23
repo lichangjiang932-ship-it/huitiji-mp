@@ -192,3 +192,44 @@
 /* K5: 批量删 link */
 .bb-link.danger { color: #e3504e; font-weight: 600; }
 .bb-link.disabled { color: #ccc; }
+
+/* 自定义日期区间选择 */
+.custom-date-section {
+  margin: 4rpx 24rpx 16rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
+  padding: 8rpx 24rpx;
+}
+.cd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #eef0f3;
+}
+.cd-row:last-of-type { border-bottom: none; }
+.cd-label { font-size: 28rpx; color: #5a606b; }
+.cd-val {
+  font-size: 28rpx;
+  color: #3ec28f;
+  font-weight: 500;
+}
+.cd-footer {
+  display: flex;
+  gap: 20rpx;
+  padding: 20rpx 0 8rpx;
+}
+.cd-btn {
+  flex: 1;
+  text-align: center;
+  padding: 20rpx 0;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  background: #eef0f3;
+  color: #5a606b;
+}
+.cd-btn-ok {
+  background: #3ec28f;
+  color: #fff;
+  font-weight: 600;
+}

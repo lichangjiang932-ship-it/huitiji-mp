@@ -665,16 +665,17 @@ Page({
       let fileID = '';
       if (pages) {
         const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
-        for (let i = 0; i < pages.length; i++) {
-          const fid = await C.uploadImage(pages[i], 'wrong');
-          if (!fileID) fileID = fid;
+        // 先并行上传所有图片，再串行调用 addWrong（addWrong 依赖 upload 结果）
+        const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
+        if (fids.length) fileID = fids[0];
+        for (let i = 0; i < fids.length; i++) {
           const rsp = await C.call('addWrong', {
             bookId,
             subject,
             grade: gradeStr,
             gradeBase: gradeMeta.gradeBase,
             term: gradeMeta.term,
-            imageFileID: fid,
+            imageFileID: fids[i],
             title: sharedLabel ? (pages.length > 1 ? `${sharedLabel}(${i + 1}/${pages.length})` : sharedLabel) : '',
             source: '跨页',
             rect: { x: 0, y: 0, w: 0, h: 0 }

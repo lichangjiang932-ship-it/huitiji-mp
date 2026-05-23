@@ -11,7 +11,7 @@
 打开：
 
 ```text
-D:\destok\error notebook\bucao-mp\miniprogram\app.js
+D:\destok\error notebook\huitiji-mp\miniprogram\app.js
 ```
 
 确认这里是你自己的云开发环境 ID：

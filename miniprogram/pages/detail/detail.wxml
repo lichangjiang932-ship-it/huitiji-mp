@@ -14,7 +14,7 @@
     <view class="meta">
       <text class="badge">{{item.subject || '未分类'}}</text>
       <text class="badge gray">{{item.grade || ''}}</text>
-      <text class="time muted">{{item.createdAt}}</text>
+      <text class="time muted">{{item.dateStr}}</text>
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
     <view class="img-wrap">
@@ -63,7 +63,7 @@
     </view>
 
     <view wx:if="{{item.ocrText}}" class="ocr-card">
-      <view class="ac-head"><text>OCR 文本</text></view>
+      <view class="ac-head"><text>题目原文</text></view>
       <view class="ocr-body">{{item.ocrText}}</view>
     </view>
   </view>

@@ -1,4 +1,4 @@
-# bucao 云开发集合手册
+# 汇题辑 云开发集合手册
 
 > 首次部署时必须在云开发控制台 → 数据库 → 添加集合，按下表逐项建好。
 > 老用户首次访问时若集合不存在，部分功能（VIP / AI 配额）会提示失败。错题保存必须写入云端，不再落本地假数据。
@@ -15,7 +15,44 @@
 | `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
 | `ai_quota` | AI 讲题每日配额（I3 新增） | `_openid + date` 或 `_id = openid_YYYY-MM-DD` | aiAnalyzeWrong |
 
-## 推荐索引（性能 G batch）
+## 必建索引（运行时控制台已给出警告，**必须**在云控制台手动创建）
+
+> 在微信开发者工具控制台点击下方 `cloud://createindex?...` 链接可一键创建。
+
+### ① `wrongs` — book.js 按 bookId+年级查询
+
+**索引字段**（组合，顺序不可变）：
+
+| 字段 | 方向 |
+|------|------|
+| bookId | 升序 |
+| grade | 升序 |
+| gradeBase | 升序 |
+| _openid | 升序 |
+| createdAt | **降序** |
+
+快速创建链接（复制粘贴到开发者工具控制台回车）：
+```
+cloud://createindex?env=cloud1-7g56gaj702c99bfd&collection=wrongs&from=console&s=%5B%7B%22field%22%3A%22bookId%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22grade%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22gradeBase%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
+```
+
+### ② `messages` — 消息中心按用户+时间查询
+
+**索引字段**：
+
+| 字段 | 方向 |
+|------|------|
+| _openid | 升序 |
+| createdAt | **降序** |
+
+> 建完后可删除旧的单字段索引 `_openid_1`（它已被新组合索引覆盖）。
+
+快速创建链接：
+```
+cloud://createindex?env=cloud1-7g56gaj702c99bfd&collection=messages&from=console&s=%5B%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
+```
+
+## 推荐索引（性能补充）
 
 ```
 db.collection('wrongs').createIndex({ _openid: 1, grade: 1 });
@@ -53,11 +90,13 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 
 ## 部署顺序（新环境）
 
-1. 控制台建上述 6 个集合，按权限规则配置
+1. 控制台建上述 **7 个集合**（含 `ai_quota`），按权限规则配置
+   - ⚠️ `ai_quota` 集合**必须提前建好**，否则首次 AI 讲题会因事务在空集合写入失败而返回"服务繁忙"
+   - 代码已有降级兜底（set 自动建集合），但显式建更安全，避免权限问题
 2. 控制台 → 开发管理 → 接口设置 → 上架前开 imgSecCheck / msgSecCheck
 3. 如需 AI，给 `aiAnalyzeWrong` 填小米 MiMo 环境变量
 4. `./scripts/redeploy-cloudfunctions.sh` 推所有函数
-5. 控制台建索引（脚本里手敲）
+5. 控制台建索引（见上方「必建索引」章节的快速创建链接）
 6. 控制台调一次 `migrateGrade { op: "dry" }` 验证白名单
 
 ## 字段速查（P9 补充）
@@ -68,7 +107,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `_openid` | string | 自动 | wx 平台 |
 | `imageFileID` | string | 原图 fileID（路径含 openid） | addWrong |
 | `erasedFileID` | string | eraseHandwriting 产物 | eraseHandwriting |
-| `ocrText` | string | 旧数据兼容字段；当前项目不使用 OCR，不再新增写入 | 旧 ocrImage |
+| `ocrText` | string | AI 大模型从图片中识别出的原始文字，用于后续搜索 | aiAnalyzeWrong |
 | `subject` / `grade` / `gradeBase` / `term` | string | normalizeGradeMeta 归一 | addWrong / updateWrong |
 | `bookId` | string | 所属错题本 | addWrong / preview.next |
 | `title` / `source` / `answer` / `knowledge` / `steps` / `explain` / `plan` | mixed | AI/手工编辑 | updateWrong / aiAnalyzeWrong |
@@ -136,4 +175,4 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 |---|---|
 | `vipOrder` | 当前是 mock 支付体验链路；接入真微信支付后，`confirm` 必须只信微信支付回调 |
 | `aiAnalyzeWrong` | 配置 `XIAOMI_MIMO_API_KEY / XIAOMI_MIMO_BASE_URL / XIAOMI_MIMO_MODEL=mimo-v2.5` |
-| OCR | 当前不用 OCR，`ocrImage` 不需要部署 |
+| OCR | 由 `aiAnalyzeWrong` 统一承担文字识别，不再独立部署 `ocrImage` |

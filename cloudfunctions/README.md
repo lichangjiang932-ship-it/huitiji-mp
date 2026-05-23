@@ -6,7 +6,7 @@
 | 函数 | 触发 | 入参（关键） | 出参 | 关键校验 |
 |---|---|---|---|---|
 | `addWrong` | preview 入库 | `imageFileID, bookId, subject, grade, term, title, source, rect` | `{ok, id}` | F8: `fileID` 路径含 caller openid 或 `tmp/` |
-| `aiAnalyzeWrong` | detail AI 按钮 | `fileID, hint` | `{ok, subject, answer, explain, steps, knowledge, title, plan}` | subject 白名单 |
+| `aiAnalyzeWrong` | detail AI 按钮 | `fileID, hint` | `{ok, subject, answer, explain, steps, knowledge, title, plan, ocrText}` | subject 白名单 |
 | `bookOps` | book 增删改 | `{op:'add'/'rename'/'del'/'list', id?, name?}` | `{ok, books?}` | own 校验 |
 | `common` | 工具函数 | — | — | (不直接调用) |
 | `composeAndSave` | compose 组卷 | `{name, wrongIds[], grade?, gradeBases?[]}` | `{ok, paperId}` | F13: 拒匿名 |
@@ -17,7 +17,7 @@
 | `listMine` | 备用，mywrong 不走 | — | wrongs list | 仅返本人 |
 | `markRead` | messages | `{id?, all?:bool}` | `{ok}` | own |
 | `moveWrong` | mywrong 改本 | `{id, bookId}` | `{ok}` | own |
-| `ocrImage` | 当前不用 | `{fileID}` | `{ok, text}` | 保留旧函数，不参与默认流程 |
+| ~~`ocrImage`~~ | **已移除** | — | — | 文字识别由 `aiAnalyzeWrong` 统一承担 |
 | `quickstart` | onLaunch | — | `{openid}` | — |
 | `searchWrongs` | 搜索 | `{q}` | `{ok, list}` | own + 全文 |
 | `updateWrong` | detail 更新单条 | `{id, patch:{...}}` | `{ok}` | own + 字段白名单 ALLOWED |

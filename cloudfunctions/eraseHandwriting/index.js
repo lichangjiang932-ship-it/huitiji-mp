@@ -28,8 +28,7 @@ exports.main = async (event) => {
     // 避免子串匹配被构造路径绕过
     const fid = String(fileID);
     const allow = fid.includes(`/tmp/${openid}/`)
-      || fid.includes(`/erase-temp/${openid}/`)
-      || fid.includes(`/${openid}/`);
+      || fid.includes(`/erase-temp/${openid}/`);
     if (!allow) {
       return { ok: false, msg: '无权限' };
     }

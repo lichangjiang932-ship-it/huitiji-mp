@@ -56,3 +56,14 @@ page {
   box-shadow: 0 8rpx 24rpx rgba(62,194,143,0.35);
   font-size: 48rpx;
 }
+
+/* 预留微信右上角胶囊按钮区域，避免自定义顶部操作被遮挡 */
+page .top,
+page .topbar {
+  box-sizing: border-box;
+  padding-right: 220rpx;
+}
+
+page .hero .manage {
+  right: 220rpx;
+}

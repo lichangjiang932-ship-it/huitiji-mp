@@ -36,13 +36,21 @@ Page({
       const where = gradeWhere
         ? _.and([{ subject: this.data.subject }, gradeWhere])
         : { subject: this.data.subject };
+      const normDate = arr => arr.map(x => {
+        const { iso, label } = C.fmtDate(x.createdAt);
+        return { ...x, createdAt: iso, dateStr: label };
+      });
       const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
-      this.setData({ list: r.data, loading: false });
+      this.setData({ list: normDate(r.data), loading: false });
     } catch (e) {
       const local = isPaper
         ? (wx.getStorageSync('paperList') || [])
         : (wx.getStorageSync('wrongList') || []).filter(x => x.subject === this.data.subject);
-      this.setData({ list: G.filterList(local, this.data.grade), loading: false });
+      const normDate = arr => arr.map(x => {
+        const { iso, label } = C.fmtDate(x.createdAt);
+        return { ...x, createdAt: iso, dateStr: label };
+      });
+      this.setData({ list: normDate(G.filterList(local, this.data.grade)), loading: false });
     }
   },
   back() { wx.navigateBack(); },

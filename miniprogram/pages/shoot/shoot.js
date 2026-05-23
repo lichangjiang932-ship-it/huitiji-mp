@@ -3,7 +3,6 @@ const Auth = require('../../utils/auth.js');
 Page({
   data: {
     mode: 'wrong',
-    quality: '普通',
     pageMode: '整页拍摄',
     cameraAuthed: false,
     ctx: null,
@@ -26,10 +25,6 @@ Page({
   },
   camError(e) { console.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
-  setQuality(e) {
-    const q = e.currentTarget.dataset.q;
-    this.setData({ quality: q });
-  },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
     this.setData({ pageMode: p });
@@ -47,7 +42,7 @@ Page({
       return;
     }
     this.data.ctx.takePhoto({
-      quality: this.data.quality === '高清' ? 'high' : (this.data.quality === '演示' ? 'low' : 'normal'),
+      quality: 'normal',
       success: (res) => this.handleImage(res.tempImagePath),
       fail: () => wx.showToast({ title: '拍照没成，再拍一张看看', icon: 'none' })
     });

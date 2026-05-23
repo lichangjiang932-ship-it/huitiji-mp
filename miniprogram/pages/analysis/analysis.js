@@ -54,6 +54,8 @@ Page({
     accuracyData: [],
     totalWrong: 0,
     chartsReady: false,
+    // 任何弹层打开时为 true，让 canvas 从 DOM 移除（原生组件穿透修复）
+    sheetsOpen: false,
 
     // 缓存原始数据用于切科目重算 (不走 setData, 避免序列化开销)
     // _wrongs / _papers 直接挂在 this
@@ -66,9 +68,14 @@ Page({
     const monday = addDays(today, 1 - day);
     const sunday = addDays(monday, 6);
     this.setRange(monday, sunday);
+    this._skipNextShow = true;
     this.fetchAndCompute();
   },
   onShow() {
+    if (this._skipNextShow) {
+      this._skipNextShow = false;
+      return;
+    }
     // 返回本页时刷新（不重置日期范围选择）
     if (this.data.startDate) this.fetchAndCompute();
   },
@@ -91,6 +98,11 @@ Page({
   },
 
   async fetchAndCompute() {
+    if (this._fetching) {
+      this._needsRefresh = true;
+      return;
+    }
+    this._fetching = true;
     await C.ready();
     let wrongs = [], papers = [];
     try {
@@ -107,6 +119,11 @@ Page({
     this._papers = papers;
     this.setData({ totalWrong: wrongs.length });
     this.recompute();
+    this._fetching = false;
+    if (this._needsRefresh) {
+      this._needsRefresh = false;
+      this.fetchAndCompute();
+    }
   },
 
   recompute() {
@@ -183,22 +200,41 @@ Page({
 
   back() { wx.navigateBack(); },
 
+  // 用缓存数据重绘三张图（canvas 被 wx:if 重建后调用）
+  _redrawCharts() {
+    const { masteryData, composeData, accuracyData } = this.data;
+    setTimeout(() => {
+      this.drawLine('c-mastery', masteryData, '#3ec28f');
+      this.drawLine('c-compose', composeData, '#5ba8f5');
+      this.drawLine('c-accuracy', accuracyData, '#e2a04a', '%');
+    }, 80);
+  },
+
   // —— 日期 picker ——
   openPicker() {
     const now = new Date(this.data.startDate || Date.now());
     const years = [], months = [], days = [];
     const ty = new Date().getFullYear();
-    for (let y = ty - 2; y <= ty + 2; y++) years.push(y + '年');
+    // 年份范围固定覆盖当前年 ±2，同时确保 startDate 所在年也在范围内
+    const sy = now.getFullYear();
+    const minY = Math.min(ty - 2, sy);
+    const maxY = Math.max(ty + 2, sy);
+    for (let y = minY; y <= maxY; y++) years.push(y + '年');
     for (let m = 1; m <= 12; m++) months.push(String(m).padStart(2,'0') + '月');
-    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysInMonth = new Date(sy, now.getMonth() + 1, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) days.push(String(d).padStart(2,'0') + '日');
+    // indexOf 保证 ≥ 0，防止 picker-view value=-1 导致渲染层崩溃
+    const yearIdx = Math.max(0, years.indexOf(sy + '年'));
     this.setData({
       pickerVisible: true,
+      sheetsOpen: true,
       pickerYears: years, pickerMonths: months, pickerDays: days,
-      pickerValue: [years.indexOf(now.getFullYear() + '年'), now.getMonth(), now.getDate() - 1]
+      pickerValue: [yearIdx, now.getMonth(), now.getDate() - 1]
     });
   },
-  closePicker() { this.setData({ pickerVisible: false }); },
+  closePicker() {
+    this.setData({ pickerVisible: false, sheetsOpen: false }, () => this._redrawCharts());
+  },
   onPickerChange(e) {
     const v = e.detail.value.slice();
     // 月份变了重算 days
@@ -218,19 +254,22 @@ Page({
     const start = new Date(y, m - 1, d);
     const end = addDays(start, 6);  // 默认 7 天周
     this.setRange(start, end);
-    this.setData({ pickerVisible: false });
+    this.setData({ pickerVisible: false, sheetsOpen: false });
     this.recompute();
   },
 
   // —— 科目 sheet ——
   openSubjectSheet(e) {
     const target = e.currentTarget.dataset.for;  // 'compose' / 'accuracy' / 'mastery'
-    this.setData({ subjectSheetVisible: true, subjectFor: target });
+    this.setData({ subjectSheetVisible: true, sheetsOpen: true, subjectFor: target });
   },
-  closeSubjectSheet() { this.setData({ subjectSheetVisible: false }); },
+  closeSubjectSheet() {
+    this.setData({ subjectSheetVisible: false, sheetsOpen: false }, () => this._redrawCharts());
+  },
   pickSubject(e) {
     const s = e.currentTarget.dataset.s;
-    const patch = { subjectSheetVisible: false };
+    // sheetsOpen 同步关闭，否则 canvas 会一直被 wx:if 隐藏
+    const patch = { subjectSheetVisible: false, sheetsOpen: false };
     if (this.data.subjectFor === 'compose')      patch.composeSubject = s;
     else if (this.data.subjectFor === 'accuracy') patch.accuracySubject = s;
     else patch.activeSubject = s;

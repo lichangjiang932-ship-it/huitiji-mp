@@ -3,27 +3,31 @@
   <view class="top">
     <view class="brand" bindtap="openDrawer">汇题辑 ▾</view>
     <view class="top-right">
+      <view class="msg-btn" bindtap="goScan" aria-label="扫码批改">
+        <view class="icon icon-frame"/>
+        <text class="msg-btn-tip">扫码</text>
+      </view>
       <view class="msg-btn" bindtap="goMessages" aria-label="消息">
         <view class="icon icon-bell"/>
         <view wx:if="{{unreadCount > 0}}" class="msg-badge">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
         <view wx:if="{{unreadCount > 0}}" class="sr-only">{{unreadCount}}条未读</view>
       </view>
-      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员中心 ›</view>
+      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员</view>
     </view>
   </view>
 
-  <!-- 三张彩色功能卡 -->
+  <!-- 三张功能卡（白底浅色 icon，统一 docs/profile 风格） -->
   <view class="func-row">
-    <view class="func-card blue" data-mode="wrong" bindtap="goShoot">
-      <view class="fc-icon"><view class="icon icon-camera"/></view>
+    <view class="func-card" data-mode="wrong" bindtap="goShoot">
+      <view class="fc-icon blue"><view class="icon icon-camera"/></view>
       <view class="fc-name">错题收集</view>
     </view>
-    <view class="func-card green" bindtap="goErase">
-      <view class="fc-icon"><view class="icon icon-edit"/></view>
+    <view class="func-card" bindtap="goErase">
+      <view class="fc-icon green"><view class="icon icon-edit"/></view>
       <view class="fc-name">试卷擦除</view>
     </view>
-    <view class="func-card orange" bindtap="goCompose">
-      <view class="fc-icon"><view class="icon icon-paper-stack"/></view>
+    <view class="func-card" bindtap="goCompose">
+      <view class="fc-icon orange"><view class="icon icon-paper-stack"/></view>
       <view class="fc-name">错题组卷</view>
     </view>
   </view>
@@ -105,12 +109,11 @@
     </view>
   </block>
 
-  <!-- K9: 主 FAB 改为拍错题 (学生 90% 高频操作)；扫码批改降为次 FAB -->
+  <!-- K9: 主 FAB 改为拍错题 (学生 90% 高频操作)；扫码批改已迁到顶栏 -->
   <view class="fab-shoot" bindtap="goShoot" data-mode="wrong" aria-label="拍错题">
     <view class="icon icon-camera"/>
     <text class="fab-text">拍错题</text>
   </view>
-  <view class="fab-scan" bindtap="goScan" aria-label="扫码批改">扫码</view>
 
   <side-drawer visible="{{drawerVisible}}" bind:close="closeDrawer"/>
   <privacy-modal visible="{{privacyVisible}}" bind:agreed="onPrivacyAgreed"/>

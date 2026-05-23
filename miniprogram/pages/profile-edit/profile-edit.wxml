@@ -22,6 +22,11 @@
       <text class="val">{{edit.gender || '未设置'}}</text>
       <text class="arrow">›</text>
     </view>
+    <view class="row" bindtap="pickStudentGrade">
+      <text class="lab">就读年级</text>
+      <text class="val">{{edit.studentGrade || '未设置'}}</text>
+      <text class="arrow">›</text>
+    </view>
     <view class="row">
       <text class="lab">所在地</text>
       <input class="ipt" value="{{edit.region}}" bindinput="onRegion" placeholder="如：北京"/>
@@ -35,4 +40,7 @@
   <view class="bar">
     <view class="btn-primary save" bindtap="save">保存</view>
   </view>
+
+  <grade-picker visible="{{gpVisible}}" current="{{edit.studentGrade}}"
+                bind:pick="onStudentGradePick" bind:close="onStudentGradeClose"/>
 </view>

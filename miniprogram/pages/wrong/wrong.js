@@ -1,6 +1,24 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/user-grade.js');
+const Perf = require('../../utils/page-perf.js');
+
+const REFRESH_TTL = 8000;
+const LIST_FIELDS = {
+  _id: true,
+  id: true,
+  title: true,
+  subject: true,
+  grade: true,
+  gradeBase: true,
+  term: true,
+  source: true,
+  practiced: true,
+  lastCorrect: true,
+  aiAnswer: true,
+  aiExplain: true,
+  createdAt: true
+};
 
 Page({
   data: {
@@ -39,6 +57,11 @@ Page({
     // 时间弹窗
     timeOptions: ['全部','7天内','15天内','30天内','自定义'],
     timeOrders: ['由近及远','由远及近'],
+    // 自定义日期区间
+    customStart: '',
+    customEnd: '',
+    customExpanded: false,
+    customLabel: '',
     // 练习次数
     practiceOptions: ['全部','练习0次','练习1次','练习2次','练习2次+'],
 
@@ -55,7 +78,6 @@ Page({
     const grade = G.getGrade();
     this.setData({
       subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
-      loading: true,
       grade,
       gradeLabel: G.shortLabel(grade)
     });
@@ -68,17 +90,29 @@ Page({
   },
 
   async refresh() {
-    await C.ready();
     const sub = this.data.activeSubject;
+    const refreshKey = Perf.makeRefreshKey({ page: 'wrong', subject: sub, grade: this.data.grade });
+    if (Perf.shouldSkipRefresh(this._refreshState, refreshKey, Date.now(), REFRESH_TTL)) {
+      this.applyFilter();
+      return;
+    }
+    this.setData({ loading: true });
+    await C.ready();
+    const normDate = arr => arr.map(x => {
+      const { iso, label } = C.fmtDate(x.createdAt);
+      return { ...x, uid: Perf.stableId(x), createdAt: iso, dateStr: label };
+    });
     let list = [];
     try {
-      list = await C.getAll(
-        C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc'),
+      const raw = await C.getAll(
+        C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc').field(LIST_FIELDS),
         500
       );
+      list = normDate(raw);
     } catch (e) {
-      list = (wx.getStorageSync('wrongList') || []).filter(x => x.subject === sub);
+      list = normDate((wx.getStorageSync('wrongList') || []).filter(x => x.subject === sub));
     }
+    this._refreshState = { key: refreshKey, at: Date.now(), hasData: true };
     this.setData({ rawList: list }, () => this.applyFilter());
   },
 
@@ -96,15 +130,24 @@ Page({
       list = list.filter(x => x.source === source);
     }
     // 时间
-    if (time && time !== '收集时间' && time !== '全部' && time !== '自定义') {
-      const now = Date.now();
-      const day = 86400 * 1000;
-      const span = { '7天内': 7*day, '15天内': 15*day, '30天内': 30*day }[time];
-      if (span) {
+    if (time && time !== '收集时间' && time !== '全部') {
+      if (time === '自定义' && this.data.customStart && this.data.customEnd) {
+        const start = new Date(this.data.customStart).getTime();
+        const end = new Date(this.data.customEnd).getTime() + 86400 * 1000; // 含结束当天
         list = list.filter(x => {
           const t = x.createdAt ? new Date(x.createdAt).getTime() : 0;
-          return now - t < span;
+          return t >= start && t < end;
         });
+      } else if (time !== '自定义') {
+        const now = Date.now();
+        const day = 86400 * 1000;
+        const span = { '7天内': 7*day, '15天内': 15*day, '30天内': 30*day }[time];
+        if (span) {
+          list = list.filter(x => {
+            const t = x.createdAt ? new Date(x.createdAt).getTime() : 0;
+            return now - t < span;
+          });
+        }
       }
     }
     // 排序
@@ -138,6 +181,11 @@ Page({
       if (v && ids.has(k)) sel[k] = true;
     });
 
+    let timeLabel;
+    if (time === '全部') timeLabel = '收集时间';
+    else if (time === '自定义') timeLabel = this.data.customLabel || '自定义';
+    else timeLabel = time;
+
     this.setData({
       list,
       loading: false,
@@ -145,13 +193,13 @@ Page({
       selectedCount: Object.keys(sel).length,
       gradeLabel: G.shortLabel(grade),
       sourceLabel: source === '全部' ? '错题来源' : source,
-      timeLabel: time === '全部' ? '收集时间' : time,
+      timeLabel,
       practiceLabel: practice === '全部' ? '练习次数' : practice
     });
   },
 
   pickSubject(e) {
-    this.setData({ activeSubject: e.currentTarget.dataset.s, loading: true });
+    this.setData({ activeSubject: e.currentTarget.dataset.s });
     this.refresh();
   },
 
@@ -179,12 +227,44 @@ Page({
   pickTime(e) {
     const v = e.currentTarget.dataset.v;
     if (v === '自定义') {
-      // TODO: 弹日期范围选择器
-      wx.showToast({ title: '自定义区间开发中', icon: 'none' });
-      this.setData({ popKey: '' });
+      const today = new Date().toISOString().slice(0, 10);
+      const monthAgo = new Date(Date.now() - 30 * 86400 * 1000).toISOString().slice(0, 10);
+      this.setData({
+        customExpanded: true,
+        customStart: this.data.customStart || monthAgo,
+        customEnd: this.data.customEnd || today
+      });
       return;
     }
-    this.setData({ time: v, popKey: '' }, () => this.applyFilter());
+    this.setData({ time: v, customExpanded: false, popKey: '' }, () => this.applyFilter());
+  },
+  onCustomStartChange(e) {
+    this.setData({ customStart: e.detail.value });
+  },
+  onCustomEndChange(e) {
+    this.setData({ customEnd: e.detail.value });
+  },
+  cancelCustomDate() {
+    this.setData({ customExpanded: false });
+  },
+  confirmCustomDate() {
+    const { customStart, customEnd } = this.data;
+    if (!customStart || !customEnd) {
+      wx.showToast({ title: '请选择日期范围', icon: 'none' });
+      return;
+    }
+    if (customEnd < customStart) {
+      wx.showToast({ title: '结束日期不能早于开始日期', icon: 'none' });
+      return;
+    }
+    // 显示 MM-DD ~ MM-DD 短格式，节省筛选条空间
+    const label = customStart.slice(5) + ' ~ ' + customEnd.slice(5);
+    this.setData({
+      time: '自定义',
+      customLabel: label,
+      customExpanded: false,
+      popKey: ''
+    }, () => this.applyFilter());
   },
   pickTimeOrder(e) {
     const v = e.currentTarget.dataset.v;

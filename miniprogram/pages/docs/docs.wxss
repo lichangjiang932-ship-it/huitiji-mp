@@ -54,5 +54,7 @@
 }
 .e-icon.paper { background: #fff5e0; color: #e2a04a; }
 .e-icon.wrong { background: #ffe9e8; color: #e3504e; }
+.e-icon.all   { background: #e8f7ef; color: #3ec28f; }
 .e-name { flex: 1; font-size: 30rpx; }
+.e-sub { font-size: 22rpx; color: #8a8f99; margin-right: 12rpx; }
 .arrow { color: #c0c6cf; font-size: 32rpx; }

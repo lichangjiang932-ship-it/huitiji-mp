@@ -132,7 +132,7 @@ exports.main = async (event) => {
     wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? (urlMap[w.imageFileID] || '') : '' }));
     // 保持与 wrongIds 顺序一致
     const idx = new Map(wrongIds.map((id, i) => [id, i]));
-    wrongs.sort((a, b) => (idx.get(a._id) ?? wrongIds.length) - (idx.get(b._id) ?? wrongIds.length));
+    wrongs.sort((a, b) => (idx.get(a._id) != null ? idx.get(a._id) : wrongIds.length) - (idx.get(b._id) != null ? idx.get(b._id) : wrongIds.length));
   }
 
   // 3. 渲染 HTML 并上传前先清同 paper 的旧 HTML（避免孤儿）

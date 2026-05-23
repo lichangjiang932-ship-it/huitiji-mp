@@ -29,7 +29,8 @@
     "pages/scan/scan",
     "pages/detail/detail",
     "pages/profile-edit/profile-edit",
-    "pages/subject-list/subject-list"
+    "pages/subject-list/subject-list",
+    "pages/compose/compose"
   ],
   "window": {
     "backgroundTextStyle": "light",

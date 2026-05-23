@@ -30,6 +30,12 @@
   </view>
 
   <view class="entries">
+    <view class="entry" bindtap="goAllWrong">
+      <view class="e-icon all"><view class="icon icon-folder"/></view>
+      <view class="e-name">全部错题({{stats.wrong}})</view>
+      <view class="e-sub muted">无需选学科年级，直接查看</view>
+      <view class="arrow">›</view>
+    </view>
     <view class="entry" bindtap="goPapers">
       <view class="e-icon paper"><view class="icon icon-document"/></view>
       <view class="e-name">我的试卷({{stats.paper}})</view>

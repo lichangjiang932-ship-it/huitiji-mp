@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
   data: {
@@ -31,22 +32,40 @@ Page({
     try {
       const r = await C.db().collection('wrongs').doc(id).get();
       const item = r.data;
+      const { iso, label } = C.fmtDate(item.createdAt);
+      item.createdAt = iso;
+      item.dateStr = label;
       const hasErased = !!item.erasedFileID;
-      const originalLocal = item.imageFileID ? await Img.localOf(item.imageFileID) : '';
-      const erasedLocal = hasErased ? await Img.localOf(item.erasedFileID) : '';
-      item.localImg = erasedLocal || originalLocal;
+      item.localImg = hasErased ? item.erasedFileID : item.imageFileID;
       this.setData({
         id,
         item,
         practiced: item.practiced || 0,
-        originalLocal,
-        erasedLocal,
+        originalLocal: '',
+        erasedLocal: '',
         imgMode: hasErased ? 'erased' : 'original'
       });
+      this._hydrateLocalImages(item);
     } catch (e) {
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === id);
       this.setData({ id, item: local });
     }
+  },
+  async _hydrateLocalImages(item) {
+    if (!item) return;
+    const itemId = item._id || item.id || this.data.id;
+    const hasErased = !!item.erasedFileID;
+    const [originalLocal, erasedLocal] = await Promise.all([
+      item.imageFileID ? Img.localOf(item.imageFileID) : Promise.resolve(''),
+      hasErased ? Img.localOf(item.erasedFileID) : Promise.resolve('')
+    ]);
+    if (this.data.id !== itemId) return;
+    const localImg = erasedLocal || originalLocal || item.imageFileID || item.tempPath || '';
+    this.setData({
+      originalLocal,
+      erasedLocal,
+      item: { ...this.data.item, localImg }
+    });
   },
   async _loadSiblings(bookId) {
     try {
@@ -120,9 +139,16 @@ Page({
     this.setData({ analyzing: true });
     wx.showLoading({ title: 'AI 讲题中...' });
     try {
+      const u = wx.getStorageSync('user') || {};
+      const gradeRaw = G.getGrade();
+      const userGrade = u.studentGrade
+        || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '')
+        || item.grade
+        || '';
       const r = await C.call('aiAnalyzeWrong', {
         fileID: item.imageFileID,
-        hint: item.title || ''
+        hint: item.title || '',
+        userGrade
       });
       wx.hideLoading();
       if (!r || !r.ok) {
@@ -140,7 +166,8 @@ Page({
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
         aiSteps: r.steps, aiPlan: r.plan,
-        knowledge: r.knowledge
+        knowledge: r.knowledge,
+        ocrText: r.ocrText
       };
       // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
       if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
@@ -159,6 +186,7 @@ Page({
             aiSteps: patch.aiSteps,
             aiPlan: patch.aiPlan,
             knowledge: patch.knowledge,
+            ocrText: patch.ocrText,
             aiHint: r.explain,
             tags: r.knowledge,
             ...(patch.subject ? { subject: patch.subject } : {}),

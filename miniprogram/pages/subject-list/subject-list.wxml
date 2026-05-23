@@ -28,7 +28,7 @@
         <view wx:else class="thumb placeholder">无图</view>
         <view class="i-body">
           <view class="i-title">{{item.title || (type==='paper' ? '试卷' : '错题')}}</view>
-          <view class="muted">{{item.createdAt}}</view>
+          <view class="muted">{{item.dateStr}}</view>
         </view>
         <text class="arrow">›</text>
       </view>

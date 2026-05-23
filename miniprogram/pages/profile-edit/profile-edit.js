@@ -1,8 +1,9 @@
 const C = require('../../utils/cloud.js');
 const Auth = require('../../utils/auth.js');
+const G = require('../../utils/user-grade.js');
 
 Page({
-  data: { user: {}, edit: {}, saving: false },
+  data: { user: {}, edit: {}, saving: false, gpVisible: false },
   onLoad() {
     const app = getApp();
     const u = wx.getStorageSync('user') || {};
@@ -35,6 +36,12 @@ Page({
       success: r => this.setData({ 'edit.gender': ['男','女','保密'][r.tapIndex] })
     });
   },
+  pickStudentGrade() { this.setData({ gpVisible: true }); },
+  onStudentGradePick(e) {
+    const v = e.detail.value;
+    this.setData({ 'edit.studentGrade': v, gpVisible: false });
+  },
+  onStudentGradeClose() { this.setData({ gpVisible: false }); },
   async save() {
     if (this.data.saving) return;
     this.setData({ saving: true });
@@ -51,6 +58,10 @@ Page({
       }
     } catch (e) { /* 检测出错不阻断 */ }
     wx.setStorageSync('user', this.data.edit);
+    // 就读年级同步到全局年级源，所有页面下次 onShow 自动跟上
+    if (this.data.edit && this.data.edit.studentGrade) {
+      G.setGrade(this.data.edit.studentGrade);
+    }
     // 同步到云（可选）：按 openid 查现有档案，有则更新，无则新增
     try {
       await C.ready();
@@ -58,7 +69,7 @@ Page({
       const openid = (app && app.globalData && app.globalData.openid) || '';
       if (openid) {
         const r = await C.db().collection('users').where({ _openid: openid }).limit(1).get();
-        const payload = { ...this.data.edit, updatedAt: new Date() };
+        const payload = { ...this.data.edit, updatedAt: C.db().serverDate() };
         if (r.data && r.data.length) {
           await C.db().collection('users').doc(r.data[0]._id).update({ data: payload });
         } else {

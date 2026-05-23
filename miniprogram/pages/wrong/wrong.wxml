@@ -47,7 +47,7 @@
   <block wx:else>
     <view class="list">
       <view
-        wx:for="{{list}}" wx:key="*this"
+        wx:for="{{list}}" wx:key="uid"
         class="item {{selected[item._id||item.id]?'on':''}}"
         data-id="{{item._id||item.id}}" bindtap="toggleItem">
         <view wx:if="{{selectMode}}" class="check {{selected[item._id||item.id]?'on':''}}">
@@ -55,7 +55,7 @@
         </view>
         <view class="i-body">
           <view class="item-title">{{item.title || '错题 #' + (item._id||item.id)}}</view>
-          <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+          <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
     </view>
@@ -110,7 +110,27 @@
             class="pop-item {{time===item?'on':''}}"
             data-v="{{item}}" bindtap="pickTime">
         {{item}}
-        <view wx:if="{{time===item}}" class="dot"/>
+        <view wx:if="{{time===item && item!=='自定义'}}" class="dot"/>
+        <view wx:if="{{item==='自定义' && time==='自定义' && !customExpanded}}" class="dot"/>
+      </view>
+      <!-- 自定义日期区间展开区 -->
+      <view wx:if="{{customExpanded}}" class="custom-date-section" catchtap="">
+        <view class="cd-row">
+          <text class="cd-label">开始日期</text>
+          <picker mode="date" value="{{customStart}}" bindchange="onCustomStartChange">
+            <view class="cd-val">{{customStart || '点击选择'}}</view>
+          </picker>
+        </view>
+        <view class="cd-row">
+          <text class="cd-label">结束日期</text>
+          <picker mode="date" value="{{customEnd}}" bindchange="onCustomEndChange">
+            <view class="cd-val">{{customEnd || '点击选择'}}</view>
+          </picker>
+        </view>
+        <view class="cd-footer">
+          <view class="cd-btn" bindtap="cancelCustomDate">取消</view>
+          <view class="cd-btn cd-btn-ok" bindtap="confirmCustomDate">确定</view>
+        </view>
       </view>
       <view class="ps-subtitle">排序</view>
       <view wx:for="{{timeOrders}}" wx:key="*this"

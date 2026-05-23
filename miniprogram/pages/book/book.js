@@ -46,7 +46,12 @@ Page({
       if (conds.length === 1) query = query.where(conds[0]);
       else if (conds.length > 1) query = query.where(C._().and(conds));
 
-      const list = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      const rawList = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      const normDate = arr => arr.map(x => {
+        const { iso, label } = C.fmtDate(x.createdAt);
+        return { ...x, createdAt: iso, dateStr: label };
+      });
+      const list = normDate(rawList);
       // 一次 setData 同时更新 rawList + list + loading,减少一次渲染
       const sub = this.data.activeSub;
       this.setData({
@@ -59,7 +64,10 @@ Page({
       const scoped = (this.data.bookId && this.data.bookId !== 'all')
         ? raw.filter(x => x.bookId === this.data.bookId)
         : raw;
-      const filtered = G.filterList(scoped, grade);
+      const filtered = G.filterList(scoped, grade).map(x => {
+        const { iso, label } = C.fmtDate(x.createdAt);
+        return { ...x, createdAt: iso, dateStr: label };
+      });
       const sub = this.data.activeSub;
       this.setData({
         rawList: filtered,

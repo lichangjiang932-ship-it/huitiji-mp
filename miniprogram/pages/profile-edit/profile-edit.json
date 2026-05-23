@@ -1,3 +1,9 @@
 {
-  "navigationStyle": "custom"
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "grade-picker": "/components/grade-picker/index"
+  },
+  "componentPlaceholder": {
+    "grade-picker": "view"
+  }
 }

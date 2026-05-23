@@ -1,0 +1,27 @@
+{
+  "name": "huitiji-mp",
+  "version": "1.0.0",
+  "description": "> 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/run-node-tests.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lichangjiang932-ship-it/huitiji-mp.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/lichangjiang932-ship-it/huitiji-mp/issues"
+  },
+  "homepage": "https://github.com/lichangjiang932-ship-it/huitiji-mp#readme",
+  "devDependencies": {
+    "jest": "^30.4.2"
+  }
+}

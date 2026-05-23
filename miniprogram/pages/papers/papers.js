@@ -26,7 +26,7 @@ Page({
   onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;
-    wx.navigateTo({ url: '/pages/subject-list/subject-list?type=paper&subject=' + name + '&grade=' + this.data.grade });
+    wx.navigateTo({ url: '/pages/subject-list/subject-list?type=paper&subject=' + name });
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=compose' }); },
   onShareAppMessage() {

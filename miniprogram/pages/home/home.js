@@ -43,20 +43,27 @@ Page({
       this.setData({ user: freshUser });
     });
     this.setData({ user, unreadCount: unread });
-    // F10: 后台拉云端 messages 未读总数（含云端比本地新的）
-    (async () => {
-      try {
-        await C.ready();
-        const r = await C.db().collection('messages').where({ read: false }).count();
-        const cloudUnread = (r && r.total) || 0;
-        if (cloudUnread !== this.data.unreadCount) this.setData({ unreadCount: cloudUnread });
-      } catch (e) { /* 离线维持本地数 */ }
-    })();
     await C.ready();
-    let books = [];
-    let wrongCount = 0;
     const grade = G.getGrade();
     const where = G.whereClause(grade);
+    await Promise.all([
+      this._loadCloudUnread(),
+      this._loadBooks(grade, where),
+      this._loadPapers(grade, where)
+    ]);
+  },
+
+  async _loadCloudUnread() {
+    try {
+      const r = await C.db().collection('messages').where({ read: false }).count();
+      const cloudUnread = (r && r.total) || 0;
+      if (cloudUnread !== this.data.unreadCount) this.setData({ unreadCount: cloudUnread });
+    } catch (e) { /* 离线维持本地数 */ }
+  },
+
+  async _loadBooks(grade, where) {
+    let books = [];
+    let wrongCount = 0;
     try {
       let bookQuery = C.db().collection('books');
       let wrongQuery = C.db().collection('wrongs');
@@ -86,7 +93,9 @@ Page({
     // “全科错题本” 永远是第一张 (虚拟本, 代表全部错题)
     const allBook = { _id: 'all', name: '全科错题本', cover: 'beige', count: wrongCount, virtual: true };
     this.setData({ books: [allBook, ...books], wrongCount });
-    // 拉组卷记录
+  },
+
+  async _loadPapers(grade, where) {
     try {
       let pq = C.db().collection('papers');
       const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
@@ -193,7 +202,6 @@ Page({
       }
     });
   },
-  goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   goVip() {
     const u = wx.getStorageSync('user') || {};
     if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }

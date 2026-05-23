@@ -1,6 +1,6 @@
 <view class="page">
   <view class="logo">
-    <view class="logo-icon">布</view>
+    <view class="logo-icon">汇</view>
     <view class="logo-text">汇题辑</view>
   </view>
   <view class="slogan">让错题变成进步</view>

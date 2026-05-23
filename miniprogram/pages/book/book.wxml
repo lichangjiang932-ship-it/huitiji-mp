@@ -34,7 +34,7 @@
         <view wx:if="{{manageMode}}" class="check {{selected[item._id||item.id]?'on':''}}"><view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/></view>
         <view class="i-text">
           <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
-          <view class="muted">{{item.subject}} · {{item.createdAt}}</view>
+          <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
     </view>

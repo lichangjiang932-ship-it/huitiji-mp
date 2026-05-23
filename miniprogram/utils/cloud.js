@@ -76,8 +76,6 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   }
 }
 
-module.exports = { ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll };
-
 // 分页拉全表 (小程序端 db 单次 .get() 上限 20)
 // query: db().collection('x').where(...).orderBy(...)
 // 使用: await getAll(C.db().collection('wrongs').where({subject}).orderBy('createdAt','desc'), 500)
@@ -94,3 +92,22 @@ async function getAll(query, maxTotal = 500, pageSize = 20) {
   }
   return all.slice(0, maxTotal);
 }
+
+// 规范化云 DB 日期字段，统一解决 [object Object] 渲染问题。
+// 支持: JS Date / ISO 字符串 / Unix 毫秒数 / { $date: number }（云 SDK 服务端时间格式）
+// 返回: { iso: 'yyyy-mm-ddT...Z', label: 'M月D日' }
+//       无法解析时返回 { iso: '', label: '' }
+function fmtDate(v) {
+  if (!v) return { iso: '', label: '' };
+  let ms;
+  if (v instanceof Date)                          ms = v.getTime();
+  else if (typeof v === 'number')                 ms = v;
+  else if (typeof v === 'string')                 ms = new Date(v).getTime();
+  else if (typeof v === 'object' && v.$date != null) ms = Number(v.$date);
+  if (!ms || isNaN(ms)) return { iso: '', label: '' };
+  const d = new Date(ms);
+  const label = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return { iso: d.toISOString(), label };
+}
+
+module.exports = { ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll, fmtDate };

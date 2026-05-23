@@ -8,6 +8,8 @@ const RULES = [
   { match: /-501007|fail size limit/i,     say: '图片太大了，换张小一点的再试' },
   { match: /image (unsupported|format)/i,  say: '图片格式看不懂，建议用相机直接拍' },
   { match: /-401|unauthor|API.?[Kk]ey/,    say: '云端密钥没配好，请联系管理员' },
+  { match: /GUEST_BLOCK|访客身份/i,         say: '账号登录已过期，请重新打开小程序' },
+  { match: /OPENID_REQUIRED|云登录未完成/i, say: '登录尚未完成，稍等片刻再试' },
   { match: /-1\s|net\s*err|network|fail.*request|ENOTFOUND|ECONN/i, say: '网络不太稳，连上 WiFi 再试' },
   { match: /quota|rate.?limit|429/i,       say: '今天 AI 调用次数到上限了，明天再试' },
   { match: /file ?[Ii][Dd].*own|无权限|permission/i, say: '这道题不属于当前账号，登一下试试' },

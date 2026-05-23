@@ -1,6 +1,6 @@
 App({
   globalData: {
-    version: '0.2.0-B',
+    version: '0.3.0',
     subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
     // 切环境只改这里。其他文件都走 app.globalData.env 或 cloud.DYNAMIC_CURRENT_ENV
     env: 'cloud1-7g56gaj702c99bfd',
@@ -13,16 +13,11 @@ App({
     // 性能埋点：dev/trial 版自动开启，release 自动 noop
     try { require('./utils/perf.js').install(); } catch (e) {}
     // 全局未捕获异常上报
-    wx.onError && wx.onError((err) => {
-      const list = wx.getStorageSync('__err_log') || [];
-      list.unshift({ where: 'global', msg: String(err).slice(0, 200), at: new Date().toLocaleString() });
-      wx.setStorageSync('__err_log', list.slice(0, 50));
-    });
+    const { reportLocal } = require('./utils/error.js');
+    wx.onError && wx.onError((err) => reportLocal('global', new Error(String(err))));
     wx.onUnhandledRejection && wx.onUnhandledRejection((e) => {
       console.warn('unhandled', e.reason);
-      const list = wx.getStorageSync('__err_log') || [];
-      list.unshift({ where: 'unhandled', msg: String(e.reason && e.reason.message || e.reason).slice(0, 200), at: new Date().toLocaleString() });
-      wx.setStorageSync('__err_log', list.slice(0, 50));
+      reportLocal('unhandled', e.reason || e);
     });
     wx.onMemoryWarning && wx.onMemoryWarning(() => {
       console.warn('mem warning');

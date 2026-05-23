@@ -1,8 +1,8 @@
-# 汇题辑 Bucao · 微信小程序
+# 汇题辑 · 微信小程序
 
 > 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
-**仓库**：https://github.com/lichangjiang932-ship-it/bucao-mp
+**仓库**：https://github.com/lichangjiang932-ship-it/huitiji-mp
 **版本**：v0.3 · UI 全壳 + 微信云开发 (B 档)
 
 ---
@@ -129,11 +129,11 @@
 
 ```bash
 # 本地启动
-微信开发者工具 → 导入项目 → 选 bucao-mp 目录
+微信开发者工具 → 导入项目 → 选 huitiji-mp 目录
 
 # 推 GitHub (需要先 source 环境变量)
 source ../.secrets/github.env
-git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship-it/bucao-mp.git" main
+git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship-it/huitiji-mp.git" main
 ```
 
 ---

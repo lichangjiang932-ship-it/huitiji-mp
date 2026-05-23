@@ -1,7 +1,13 @@
 ﻿const assert = require('assert');
 
 global.getApp = () => ({ globalData: { cloudReady: true } });
-global.wx = { cloud: {}, getStorageSync() { return null; }, setStorageSync() {} };
+const origWx = global.wx;
+global.wx = {
+  ...(origWx || {}),
+  cloud: { ...(origWx && origWx.cloud || {}), database: () => ({ command: {} }) },
+  getStorageSync() { return null; },
+  setStorageSync() {}
+};
 
 const { getAll } = require('../miniprogram/utils/cloud.js');
 
