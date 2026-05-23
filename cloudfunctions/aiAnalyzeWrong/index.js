@@ -12,6 +12,24 @@ const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_UR
 const MODEL = process.env.XIAOMI_MIMO_MODEL || process.env.OPENAI_MODEL || 'mimo-v2.5';
 const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
 
+// BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
+// 只允许 https + 指定国内域名。修改请同步更新 third 协议。
+const BASE_URL_WHITELIST = [
+  /^https:\/\/[a-z0-9-]+\.xiaomi\.com(?:\/|$)/i,
+  /^https:\/\/[a-z0-9-]+\.xiaomimimo\.com(?:\/|$)/i,
+  /^https:\/\/[a-z0-9-]+\.mi\.com(?:\/|$)/i,
+  // 允许本地调试 / 内网中转（如需严格可删）
+  /^http:\/\/127\.0\.0\.1(?::\d+)?\//i,
+  /^http:\/\/localhost(?::\d+)?\//i
+];
+function isAllowedBaseUrl(u) {
+  return BASE_URL_WHITELIST.some(r => r.test(u + '/'));
+}
+if (!isAllowedBaseUrl(BASE_URL)) {
+  // fail-fast：加载阶段报错，避免运行时被调到未授权域名
+  console.error('[aiAnalyzeWrong] BASE_URL not in whitelist:', BASE_URL);
+}
+
 function buildSystemPrompt(userGrade) {
   const gradeLine = userGrade
     ? `学生当前就读年级:${userGrade}。讲解用词、举例、解题路径必须贴合该年级的认知水平和教材进度;复习计划要给出适合该年级的具体练习方向(题型、章节、难度梯度),不要给超纲或低龄化建议。`
@@ -180,6 +198,10 @@ exports.main = async (event) => {
   if (!API_KEY) {
     return { ok: false, configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
   }
+  // 合规：BASE_URL 必须在白名单内（防运维误配境外服务造成数据出境）
+  if (!isAllowedBaseUrl(BASE_URL)) {
+    return { ok: false, msg: 'AI 服务域名未授权，请联系管理员' };
+  }
   const own = await db.collection('wrongs')
     .where({ _openid: openid, imageFileID: fileID })
     .limit(1)
@@ -215,10 +237,11 @@ exports.main = async (event) => {
     return { ok: false, msg: '图片下载失败: ' + e.message };
   }
 
-  // I7: 图片内容安全 (微信内容安全 v2)
+  // I7: 图片内容安全 (微信内容安全 v2) - fail-closed
   // 生产环境必须在微信公众平台开通 security.imgSecCheck 能力。
   // 注意: 必须直接调用 cloud.openapi.security.imgSecCheck(...)，不能把方法提取到变量
   // 再调用（会丢失 this 上下文导致 SDK 内部崩溃绕过 try-catch）。
+  let imgSecOk = false;
   try {
     if (cloud.openapi && cloud.openapi.security &&
         typeof cloud.openapi.security.imgSecCheck === 'function') {
@@ -226,15 +249,23 @@ exports.main = async (event) => {
         media: { contentType: 'image/jpeg', value: imgBuf.fileContent },
         version: 2, scene: 1, openid
       });
-      // 不抛错即为通过
+      imgSecOk = true;
+    } else {
+      // 能力未接入 SDK
+      console.warn('[imgSecCheck] api missing');
     }
   } catch (secErr) {
     const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
     if (/87014|risky|content/i.test(errStr)) {
-      return { ok: false, msg: '图片含不适合内容，拒绝处理' };
+      return { ok: false, msg: 'content_blocked', reason: 'image_risky' };
     }
-    // -604100: API not found (能力未开通) / 其他平台错误 → 不阻断，仅打印
-    console.warn('[imgSecCheck] skip:', secErr && (secErr.errCode || secErr.message));
+    // 能力未开通 / 平台错误：不再静默放行
+    console.warn('[imgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
+  }
+  if (!imgSecOk) {
+    // 取决于产品决策：体验期选择警告但不阻断会导致绕过。
+    // 这里采用「内容安全未开通则拒绝 AI 处理」的 fail-closed 策略。
+    return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled_or_error' };
   }
 
   // 1. 图片转 base64 (OpenAI vision 接受 data URI) 复用上面 imgBuf
@@ -314,6 +345,50 @@ exports.main = async (event) => {
     parsed = JSON.parse(stripJsonFence(content));
   } catch (e) {
     return { ok: false, msg: 'JSON 解析失败', raw: content.slice(0, 500) };
+  }
+
+  // 安全：AI 输出文本过微信 msgSecCheck（fail-closed）
+  // 拼接 title + answer + explain + steps + plan + ocrText
+  const aiTextForCheck = [
+    parsed.title,
+    parsed.answer,
+    parsed.explain,
+    Array.isArray(parsed.steps) ? parsed.steps.join('\n') : '',
+    Array.isArray(parsed.plan) ? parsed.plan.join('\n') : '',
+    parsed.ocrText
+  ].filter(Boolean).join('\n').slice(0, 2500);
+
+  if (aiTextForCheck) {
+    try {
+      if (cloud.openapi && cloud.openapi.security &&
+          typeof cloud.openapi.security.msgSecCheck === 'function') {
+        await cloud.openapi.security.msgSecCheck({
+          content: aiTextForCheck, version: 2, scene: 1, openid
+        });
+        // 不抛错即安全
+      } else {
+        // 能力未接入 → fail-closed，丢弃本次 AI 结果
+        console.warn('[msgSecCheck] api missing, drop AI output');
+        return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled' };
+      }
+    } catch (secErr) {
+      const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
+      if (/87014|risky|content/i.test(errStr)) {
+        // 命中违规，丢弃整条结果并落日志
+        try {
+          await db.collection('error_log').add({ data: {
+            _openid: openid,
+            type: 'ai_output_blocked',
+            sample: aiTextForCheck.slice(0, 200),
+            at: db.serverDate()
+          }}).catch(() => {});
+        } catch (_) { /* swallow log error */ }
+        return { ok: false, msg: 'content_blocked', reason: 'ai_output_risky' };
+      }
+      // SDK 异常 / safe 不明：fail-closed
+      console.warn('[msgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
+      return { ok: false, msg: 'content_blocked', reason: 'sec_check_error' };
+    }
   }
 
   return {

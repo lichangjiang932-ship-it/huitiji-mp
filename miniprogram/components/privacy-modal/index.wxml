@@ -32,12 +32,16 @@
     <view class="title">监护人同意</view>
     <view class="body">
       <text>您的孩子未满 14 周岁，依据《儿童个人信息网络保护规定》，请监护人阅读</text>
-      <text class="link" data-t="children" bindtap="openAgreement">《儿童隐私政策》</text>
+      <text class="link" data-t="child" bindtap="openAgreement">《儿童隐私政策》</text>
       <text>后再使用本服务。\n\n监护人请确认：\n• 我已阅读并同意儿童隐私政策\n• 我同意孩子上传错题图片至云端存储\n• 我了解可随时在设置中撤回授权并注销账户</text>
     </view>
     <view class="check-row" bindtap="toggleGuardian">
       <view class="checkbox {{guardianConfirmed ? 'on' : ''}}">{{guardianConfirmed ? '✓' : ''}}</view>
       <text>我是该儿童的监护人，确认上述内容</text>
+    </view>
+    <view class="check-row" bindtap="toggleAiConsent">
+      <view class="checkbox {{aiConsented ? 'on' : ''}}">{{aiConsented ? '✓' : ''}}</view>
+      <text>我同意将错题图片发送至第三方 AI 服务（境内）进行题目识别（未勾选则 AI 讲题功能不可用）</text>
     </view>
     <view class="btns">
       <view class="btn out" bindtap="backToAge">返回</view>
