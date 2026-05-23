@@ -133,9 +133,18 @@ async function chargeQuota(openid) {
     msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
   });
 
-  // 微信云数据库支持事务时，用事务解决”首次创建 + 并发递增”的竞态。
-  // 注意：ai_quota 集合必须在云控制台提前创建，否则事务内 set 会抛异常。
-  // 若事务失败（集合不存在 / SDK 版本不兼容）自动降级到下方 inc+rollback 路径。
+  const _ = db.command;
+
+  // C1: 配额原子化。两条路径，都不会出现「以为加成功其实超额」的窗口。
+  //
+  // 路径 A：事务（首选）。docId = openid_YYYYMMDD，避免并发同 key 创建冲突。
+  // 路径 B：条件 update（doc 已存在时）+ set（首次创建）。
+  //   条件 update：`where({_id, count:_.lt(limit)}).update({count:_.inc(1)})`
+  //   stats.updated===0 即超额，没有计数被加。
+  //
+  // 事务失败不再降级到旧的「inc+rollback」（rollback 丢失会真实超卖），直接 quota_busy。
+  // catch 都必须落 error_log，禁止静默吞。
+
   if (typeof db.runTransaction === 'function') {
     try {
       return await db.runTransaction(async (transaction) => {
@@ -145,10 +154,9 @@ async function chargeQuota(openid) {
         if (used >= limit) return overLimit();
         if (qDoc && qDoc.data) {
           await ref.update({
-            data: { count: db.command.inc(1), updatedAt: db.serverDate() }
+            data: { count: _.inc(1), updatedAt: db.serverDate() }
           });
         } else {
-          // 首次：事务内 set 创建文档（ai_quota 集合需已存在）
           await ref.set({
             data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
           });
@@ -156,37 +164,54 @@ async function chargeQuota(openid) {
         return { ok: true, limit, used: used + 1 };
       });
     } catch (txErr) {
-      // 事务失败（集合不存在 / SDK 不兼容）→ 降级到 inc+rollback 路径
-      console.warn('[chargeQuota] transaction failed, fallback to inc+rollback:', txErr && txErr.message);
-      // 继续执行下方非事务逻辑
+      // 事务失败：不降级（旧 fallback 会丢失 rollback 导致超卖）
+      try {
+        await db.collection('error_log').add({ data: {
+          _openid: openid,
+          type: 'quota_tx_failed',
+          msg: String(txErr && (txErr.errMsg || txErr.message) || txErr).slice(0, 200),
+          at: db.serverDate()
+        }});
+      } catch (logErr) {
+        // 落日志失败也不能静默：console.error 让运维抓到
+        console.error('[chargeQuota] tx failed + error_log failed:', txErr, logErr);
+      }
+      return { ok: false, msg: 'quota_busy' };
     }
   }
 
-  // 非事务路径：inc + 超限回滚。
-  // set() 会自动创建文档和集合，兼容 ai_quota 集合不存在的首次调用。
-  let after = 0;
+  // 无事务环境（极旧 SDK）：用条件 update 的原子能力
   try {
-    await db.collection('ai_quota').doc(quotaKey).update({
-      data: { count: db.command.inc(1), updatedAt: db.serverDate() }
-    });
-    const q1 = await db.collection('ai_quota').doc(quotaKey).get();
-    after = (q1 && q1.data && q1.data.count) || 1;
-  } catch (eUpd) {
-    // update 失败说明文档/集合不存在，用 set 创建（会自动建集合）
-    await db.collection('ai_quota').doc(quotaKey).set({
-      data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
-    });
-    after = 1;
-  }
-  if (after > limit) {
+    const r = await db.collection('ai_quota').doc(quotaKey)
+      .where({ count: _.lt(limit) })
+      .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+    if (r && r.stats && r.stats.updated > 0) {
+      // 注意：条件 update 拿不到 used，给个近似值
+      return { ok: true, limit, used: -1 };
+    }
+    // updated===0：可能是 doc 不存在（首次），也可能是已超额
     try {
-      await db.collection('ai_quota').doc(quotaKey).update({
-        data: { count: db.command.inc(-1), updatedAt: db.serverDate() }
+      await db.collection('ai_quota').doc(quotaKey).set({
+        data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
       });
-    } catch (_) {}
-    return overLimit();
+      return { ok: true, limit, used: 1 };
+    } catch (setErr) {
+      // set 失败 = doc 已存在且超额
+      return overLimit();
+    }
+  } catch (e) {
+    try {
+      await db.collection('error_log').add({ data: {
+        _openid: openid,
+        type: 'quota_atomic_failed',
+        msg: String(e && (e.errMsg || e.message) || e).slice(0, 200),
+        at: db.serverDate()
+      }});
+    } catch (logErr) {
+      console.error('[chargeQuota] atomic failed + error_log failed:', e, logErr);
+    }
+    return { ok: false, msg: 'quota_busy' };
   }
-  return { ok: true, limit, used: after };
 }
 
 exports.main = async (event) => {

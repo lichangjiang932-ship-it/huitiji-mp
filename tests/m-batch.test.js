@@ -11,10 +11,13 @@ const vip = read('cloudfunctions/vipOrder/index.js');
 assert.ok(!/ADMIN_OPENIDS/.test(vip), 'P4 rollback: no ADMIN_OPENIDS gate');
 assert.ok(!/PAYMENT_LIVE/.test(vip), 'P4 rollback: no PAYMENT_LIVE gate');
 
-// P5: ai_quota 原子化 (db.command.inc)
+// P5 / C1: ai_quota 原子化（事务 + 条件 update、不再降级 rollback）
 const ai = read('cloudfunctions/aiAnalyzeWrong/index.js');
-assert.ok(/db\.command\.inc\(1\)/.test(ai), 'P5: quota must use atomic inc');
-assert.ok(/db\.command\.inc\(-1\)/.test(ai), 'P5: quota over-limit must rollback');
+assert.ok(/_\.inc\(1\)/.test(ai), 'P5: quota must use atomic inc');
+assert.ok(/runTransaction/.test(ai), 'C1: quota must use transaction path');
+assert.ok(/quota_busy/.test(ai), 'C1: tx failure must return quota_busy (no degrade)');
+assert.ok(/error_log/.test(ai), 'C1: tx failure must log to error_log');
+assert.ok(!/db\.command\.inc\(-1\)/.test(ai), 'C1: rollback path removed to avoid over-sell');
 
 // P10: quota 失败必须落 reports + 拒绝请求
 assert.ok(/collection\('reports'\)[\s\S]{0,200}ai_quota_failure/.test(ai),
