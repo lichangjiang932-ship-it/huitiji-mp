@@ -27,6 +27,21 @@ Page({
   back() { wx.navigateBack(); },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
+    if (p === this.data.pageMode) return;
+    // U1: 跳应模式且有未提交页→弹确认
+    if (this.data.multiPages.length > 0) {
+      wx.showModal({
+        title: '未提交的页将被清空',
+        content: '已拍 ' + this.data.multiPages.length + ' 页，切换拍摄模式后会丢失，确定切换？',
+        confirmText: '切换',
+        cancelText: '取消',
+        success: (r) => {
+          if (!r.confirm) return;
+          this.setData({ pageMode: p, multiPages: [], lastPage: '' });
+        }
+      });
+      return;
+    }
     this.setData({ pageMode: p });
     if (p === '整页拍摄') this.setData({ multiPages: [], lastPage: '' });
   },
