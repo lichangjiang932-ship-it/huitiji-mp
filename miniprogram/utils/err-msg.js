@@ -3,6 +3,17 @@
 //   import { friendly } from './err-msg.js';
 //   wx.showModal({ title: 'AI 失败', content: friendly(e) });
 
+// 后端 enum 反馈码 → 友好文案 (精准匹配 errCode / msg)
+const ENUM_MAP = {
+  quota_exhausted:    '今日 AI 配额已用完，明天再来',
+  quota_busy:         '请求过于频繁，稍后再试',
+  rate_limited:       '请求太快了，歇一会再试',
+  content_blocked:    '内容包含敏感信息，无法处理',
+  papers_over_limit:  '组卷数量已达上限',
+  unauthenticated:    '请先登录',
+  already_deleting:   '账号注销中，请稍候',
+};
+
 const RULES = [
   { match: /timeout|timed out|504003/i,    say: 'AI 算得有点慢，等几秒再试一下吧' },
   { match: /-501007|fail size limit/i,     say: '图片太大了，换张小一点的再试' },
@@ -17,13 +28,26 @@ const RULES = [
 ];
 
 function friendly(err) {
+  if (err === null || err === undefined || err === '') return '出了点小问题，稍后再试';
+  // 1. enum 精准匹配
+  if (typeof err === 'object') {
+    const code = err.errCode || err.code;
+    if (code && ENUM_MAP[code]) return ENUM_MAP[code];
+    if (err.msg && ENUM_MAP[err.msg]) return ENUM_MAP[err.msg];
+  } else if (typeof err === 'string' && ENUM_MAP[err]) {
+    return ENUM_MAP[err];
+  }
   const raw = (err && (err.errMsg || err.message || err.msg)) || String(err || '');
+  // 2. enum 子串匹配 (err 可能裹在 errMsg 里)
+  for (const k in ENUM_MAP) {
+    if (raw.indexOf(k) >= 0) return ENUM_MAP[k];
+  }
+  // 3. 正则
   for (const r of RULES) {
     if (r.match.test(raw)) return r.say;
   }
-  // 兜底：去掉 wx.cloud.callFunction:fail 这类前缀
-  const cleaned = raw.replace(/^[a-zA-Z_.]+:fail\s*/, '').slice(0, 80);
-  return cleaned || '出错了，再试一次试试';
+  // 4. 兜底 (统一文案，不再回吐原始 errMsg)
+  return '出了点小问题，稍后再试';
 }
 
 module.exports = { friendly };

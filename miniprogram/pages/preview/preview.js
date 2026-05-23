@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const { normalizeGradeMeta, gradeStem } = require('../../utils/grade.js');
 const G = require('../../utils/user-grade.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 Page({
   data: {
@@ -757,10 +758,9 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      const msg = (err && (err.message || err.errMsg)) || '请检查网络和云开发配置后重试';
       wx.showModal({
         title: '保存失败',
-        content: `错题需要上传云端后才能保存。本次没有写入本地假数据。\n\n${msg}`,
+        content: '错题需云端保存才算成功。' + friendly(err),
         showCancel: false
       });
     } finally {

@@ -7,7 +7,7 @@ function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8')
 
 // F2: detail.js AI 解析云写失败时补本地 wrongList
 const det = read('miniprogram/pages/detail/detail.js');
-assert.ok(/已存本地/.test(det) && /wx\.setStorageSync\('wrongList'/.test(det),
+assert.ok(/暂存在本机|已存本地/.test(det) && /wx\.setStorageSync\('wrongList'/.test(det),
   'detail.js aiAnalyze catch should write local wrongList fallback');
 
 // F6 + F7: generatePaper 拒匿名 + 严格 openid 匹配 + 清旧 HTML

@@ -152,11 +152,12 @@ Page({
       });
       wx.hideLoading();
       if (!r || !r.ok) {
-        const msg = (r && r.msg) || 'AI 解析失败';
         console.warn('AI 解析失败', r);
+        // 优先用 enum errCode/msg 走友好映射
+        const friendlyMsg = friendly(r || 'AI 解析失败');
         wx.showModal({
           title: 'AI 解析失败',
-          content: friendly(msg),
+          content: friendlyMsg,
           showCancel: false
         });
         this.setData({ analyzing: false });
@@ -209,7 +210,7 @@ Page({
             wx.setStorageSync('wrongList', list);
           }
         } catch (e2) { /* 本地也失败只能认 */ }
-        wx.showToast({ title: '云端暂存失败，已存本地', icon: 'none', duration: 2500 });
+        wx.showToast({ title: '网络异常，AI 答案暂存在本机，建议联网后重新解析', icon: 'none', duration: 3000 });
       }
       this.setData({
         item: { ...item, ...patch },
