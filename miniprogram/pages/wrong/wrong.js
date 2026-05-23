@@ -23,7 +23,7 @@ const LIST_FIELDS = {
 Page({
   data: {
     subjects: [],
-    activeSubject: '语文',
+    activeSubject: '全部',
 
     // 年级:全局 (来自 G.getGrade()),其他三个是本页内部状态
     grade: '不限年级',
@@ -76,8 +76,10 @@ Page({
   async onShow() {
     // 每次进入页面都同步全局年级,保证多页一致
     const grade = G.getGrade();
+    const baseSubjects = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
     this.setData({
-      subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
+      // "全部" tab 永远置首,选中后跳过 subject 过滤,直接看所有错题
+      subjects: ['全部', ...baseSubjects],
       grade,
       gradeLabel: G.shortLabel(grade)
     });
@@ -103,14 +105,19 @@ Page({
       return { ...x, uid: Perf.stableId(x), createdAt: iso, dateStr: label };
     });
     let list = [];
+    const isAll = sub === '全部';
     try {
+      const q = isAll
+        ? C.db().collection('wrongs')
+        : C.db().collection('wrongs').where({ subject: sub });
       const raw = await C.getAll(
-        C.db().collection('wrongs').where({ subject: sub }).orderBy('createdAt','desc').field(LIST_FIELDS),
+        q.orderBy('createdAt','desc').field(LIST_FIELDS),
         500
       );
       list = normDate(raw);
     } catch (e) {
-      list = normDate((wx.getStorageSync('wrongList') || []).filter(x => x.subject === sub));
+      const local = wx.getStorageSync('wrongList') || [];
+      list = normDate(isAll ? local : local.filter(x => x.subject === sub));
     }
     this._refreshState = { key: refreshKey, at: Date.now(), hasData: true };
     this.setData({ rawList: list }, () => this.applyFilter());
