@@ -59,9 +59,9 @@ exports.main = async (event) => {
     return { ok: true, orderId: r._id };
   }
 
-  // 确认支付（mock：前端模拟支付完成后调此接口）
-  // 用户决策: 上架前允许普通用户走 mock confirm 体验全功能
-  // 接入真微信支付后这里改为校验微信回调凭证
+  // INTENTIONAL MOCK: 产品决策保留——上架时此 confirm 路径会一直白送 VIP（体验版）。
+  // 前端 vip.wxml 已改为不展示价格/不像真支付。正式接入 wx.requestPayment 时，
+  // 整个 mock 分支需替换为校验微信支付回调凭证。
   if (op === 'confirm') {
     if (!orderId) return { ok: false, msg: '缺 orderId' };
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
@@ -101,7 +101,7 @@ exports.main = async (event) => {
       }
     });
 
-    return { ok: true, expireAt: expire.toISOString().slice(0, 10) };
+    return { ok: true, mockConfirm: true, expireAt: expire.toISOString().slice(0, 10) };
   }
 
   return { ok: false, msg: '未知 op' };

@@ -5,10 +5,12 @@ const VipCache = require('../../utils/vip-cache.js');
 Page({
   data: {
     paying: false,
+    // 体验版：仅保留套餐时长（用于后端写 vipExpireAt 计算），
+    // 不再展示价格 / 原价 / 月均，避免被审核认定为虚假支付宣传。
     plans: [
-      { id: 'half',    name: '1年半会员', price: '138', monthly: '7.7', tag: '新人专享', original: '258' },
-      { id: 'year',    name: '1年会员',   price: '168', monthly: '14',  tag: '推荐',     original: '288' },
-      { id: 'season',  name: '季度会员',  price: '58',  monthly: '19',  tag: '',         original: '98'  }
+      { id: 'half',    name: '1年半 · 体验版', tag: '推荐' },
+      { id: 'year',    name: '1年 · 体验版',   tag: '' },
+      { id: 'season',  name: '季度 · 体验版',  tag: '' }
     ],
     pickId: 'half',
     payMethod: 'wechat', // wechat | alipay
@@ -30,9 +32,10 @@ Page({
     this.setData({ paying: true });
     wx.showLoading({ title: '支付中...', mask: true });
     try {
-      // ⚠️ 合规：当前为 mock 支付演示。上架前必须接入 wx.requestPayment(realPrepayId)
-      // 并保证「展示金额 === 后端 prepay 金额 === 用户实际扣款」三者一致，否则
-      // 微信审核会拒（虚假宣传 / 价格不符）。
+      // INTENTIONAL MOCK / 合规说明：当前为体验版，confirm 路径会一直白送 VIP；UI 已改为
+      // 「体验版 · 免费开通」，不再展示价格/原价/限时立减，避免触发审核虚假支付定性。
+      // 正式上架付费功能时，整个 mock confirm 分支必须替换为 wx.requestPayment(prepayId)
+      // 真实支付凭证校验，并保证「展示金额 === 后端 prepay 金额 === 用户实际扣款」三者一致。
       // 1. 后端创建订单（防止前端直接篡改 VIP 状态）
       const r1 = await C.call('vipOrder', { op: 'create', planId: this.data.pickId });
       if (!r1 || !r1.ok) throw new Error(r1 && r1.msg);
