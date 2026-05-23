@@ -93,7 +93,6 @@
       <view class="ti"><view class="icon icon-close"/></view><view class="tn">删除</view>
     </view>
     <view class="export-wrap">
-      <view class="trial-badge">剩1次体验</view>
       <view class="export-btn" bindtap="openExport">导出</view>
     </view>
   </view>
