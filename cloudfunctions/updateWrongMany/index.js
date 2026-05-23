@@ -6,9 +6,9 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+// 注意 (audit C2)：bookId / subject / grade / gradeBase / term 不可走本函数，请使用 moveWrong。
 const ALLOWED = [
-  'title', 'tags', 'aiHint', 'ocrText', 'bookId',
-  'subject', 'grade', 'gradeBase', 'term',
+  'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
 ];
 
@@ -28,8 +28,7 @@ function normalizeSubject(v) {
 }
 function cleanField(k, v) {
   if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') return cleanStringArray(v);
-  if (k === 'subject') return normalizeSubject(v);
-  if (['title', 'grade', 'gradeBase', 'term', 'bookId'].includes(k)) return cleanString(v, 120);
+  if (k === 'title') return cleanString(v, 120);
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) return cleanString(v, 12000);
   return undefined;
 }

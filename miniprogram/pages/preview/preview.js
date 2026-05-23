@@ -717,10 +717,8 @@ Page({
           });
           if (cr && (cr._id || cr.id)) {
             bookId = cr._id || cr.id;
-            // 把这一批 wrongs 补写 bookId
-            for (const id of ids) {
-              try { await C.call('updateWrong', { id, patch: { bookId } }); } catch (e) {}
-            }
+            // 把这一批 wrongs 赋给新 book：走 moveWrong（C2 后 updateWrong 不再接受 bookId）
+            try { await C.call('moveWrong', { ids, targetBookId: bookId }); } catch (e) {}
             C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
           }
         } catch (e) { /* 静默 */ }
