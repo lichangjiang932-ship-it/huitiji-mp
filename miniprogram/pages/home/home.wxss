@@ -203,3 +203,21 @@
   margin: -1rpx; overflow: hidden; clip: rect(0,0,0,0);
   white-space: nowrap; border: 0;
 }
+
+/* 功能未上线灰态 + "开发中"角标 */
+.card-disabled, .msg-btn-disabled {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+  position: relative;
+}
+.feat-soon {
+  position: absolute;
+  top: 6rpx;
+  right: 6rpx;
+  background: #8a8f99;
+  color: #fff;
+  font-size: 18rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 14rpx;
+  line-height: 28rpx;
+}

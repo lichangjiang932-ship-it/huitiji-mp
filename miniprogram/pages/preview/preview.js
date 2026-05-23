@@ -155,31 +155,12 @@ Page({
     }
     // 首次: 调后端
     if (!this.data.originalSrc) return;
-    wx.showLoading({ title: '上传中...', mask: true });
-    try {
-      const fileID = await C.uploadImage(this.data.originalSrc, 'erase');
-      wx.showLoading({ title: '擦除中...', mask: true });
-      const r = await C.call('eraseHandwriting', { fileID });
-      wx.hideLoading();
-      const ok = r && r.ok;
-      const pending = r && r.pending;
-      if (!ok) {
-        wx.showToast({
-          title: pending ? '去手迹功能开发中' : ((r && r.msg) || '擦除失败'),
-          icon: 'none', duration: 2000
-        });
-        return;
-      }
-      const dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
-      this.setData({
-        erasedSrc: dl.tempFilePath,
-        imgSrc: dl.tempFilePath,
-        showOriginal: false
-      });
-    } catch (e) {
-      wx.hideLoading();
-      wx.showToast({ title: '去手迹功能开发中', icon: 'none', duration: 2000 });
-    }
+    // U11: 去手迹/擦除未上线，统一提示
+    wx.showModal({
+      title: '功能开发中',
+      content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
+      showCancel: false
+    });
   },
 
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
