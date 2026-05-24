@@ -10,14 +10,35 @@ const path = require('path');
 
 const ENVS = {
   prod:    { envId: 'cloud1-7g56gaj702c99bfd', envType: 'prod',    label: '生产环境（线上小程序）' },
-  staging: { envId: 'cloud1-staging-xxxxx',    envType: 'staging', label: '预发环境（提审 / 体验版）' },
+  staging: { envId: '',                         envType: 'staging', label: '预发环境（提审 / 体验版）——用前需填真 envId' },
   local:   { envId: '',                         envType: 'local',   label: '本地开发（不连云）' }
 };
 
 const target = (process.argv[2] || '').trim();
+
+// P0-7: status 子命令 —— 不传参 / 传 status 都展示当前状态
+if (!target || target === 'status') {
+  const outPath = path.join(__dirname, '..', 'miniprogram', 'env.local.js');
+  if (!fs.existsSync(outPath)) {
+    console.log('[set-env] 当前状态：尚未生成 env.local.js');
+    console.log(`可用环境：${Object.keys(ENVS).join(' | ')}`);
+    Object.entries(ENVS).forEach(([k, v]) => console.log(`  ${k.padEnd(8)} envId=${v.envId || '(empty)'}  ${v.label}`));
+    process.exit(target === 'status' ? 0 : 1);
+  }
+  try {
+    delete require.cache[require.resolve(outPath)];
+    const cur = require(outPath);
+    console.log(`[set-env] 当前：envId=${cur.envId || '(empty)'} envType=${cur.envType}`);
+  } catch (e) {
+    console.log('[set-env] env.local.js 读取失败：', e.message);
+  }
+  console.log(`可用环境：${Object.keys(ENVS).join(' | ')}`);
+  process.exit(0);
+}
+
 if (!ENVS[target]) {
   console.error(`[set-env] 未知环境: "${target}"`);
-  console.error(`可用环境: ${Object.keys(ENVS).join(' | ')}`);
+  console.error(`可用环境: ${Object.keys(ENVS).join(' | ')} | status`);
   process.exit(1);
 }
 

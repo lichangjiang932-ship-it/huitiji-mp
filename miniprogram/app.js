@@ -1,13 +1,25 @@
 const { SUBJECTS } = require('./utils/constants.js');
 const ReportQueue = require('./utils/report-queue.js');
 
-// 环境配置：优先读 env.local.js（由 scripts/set-env.js 生成、git-ignored）
-// 缺失时退回默认 prod envId，避免编辑器首次打开就崩。
-let ENV_CFG = { envId: 'cloud1-7g56gaj702c99bfd', envType: 'prod' };
+// 环境配置：必须从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
+// P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则启动阻断。
+let ENV_CFG = null;
 try {
   ENV_CFG = require('./env.local.js');
 } catch (e) {
-  console.warn('[env] 未找到 miniprogram/env.local.js，使用默认 prod 配置。请先跑：node scripts/set-env.js prod|staging|local');
+  console.error('[env] miniprogram/env.local.js 未生成，请运行：node scripts/set-env.js prod|staging|local');
+  if (typeof wx !== 'undefined' && wx.showModal) {
+    wx.showModal({
+      title: '未配置环境',
+      content: '请先运行：node scripts/set-env.js local（或 prod / staging）后重启开发者工具。',
+      showCancel: false
+    });
+  }
+  throw new Error('env.local.js missing - run scripts/set-env.js');
+}
+if (!ENV_CFG.envId && ENV_CFG.envType !== 'local') {
+  console.error('[env] envId 为空且非 local 环境，云能力不可用');
+  throw new Error('envId empty - run scripts/set-env.js');
 }
 
 App({
