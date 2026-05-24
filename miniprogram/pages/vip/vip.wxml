@@ -13,7 +13,7 @@
   <!-- Hero -->
   <view class="hero">
     <view class="hero-sub">错题整理工具</view>
-    <view class="hero-title">错题拍照导出，擦除手写笔迹生成空白卷</view>
+    <view class="hero-title">拍照一拍，AI 提取试题并自动解答</view>
   </view>
 
   <!-- 套餐（体验版：仅展示时长，无价格） -->
@@ -73,7 +73,7 @@
       <view class="lm-illu"><view class="icon icon-book-open"/><view class="icon icon-mascot"/></view>
       <view class="lm-title">真的要离开吗？</view>
       <view class="lm-sub">开通体验版，体验完整功能</view>
-      <view class="lm-desc">错题拍照导出，擦除手写笔迹生成空白卷</view>
+      <view class="lm-desc">拍照一拍，AI 提取试题并自动解答</view>
       <view class="lm-rights">
         <view wx:for="{{rights}}" wx:key="name" class="lm-right">
           <view class="lr-icon"><view class="icon icon-{{item.icon}}"/></view>

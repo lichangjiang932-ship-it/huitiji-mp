@@ -120,7 +120,7 @@ Page({
       this.setData({ mode: this.data.cropReturnMode, cropReturnMode: '' });
       return;
     }
-    const mode = this.data.flow === 'erase' ? 'editor' : 'select';
+    const mode = (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select';
     this.setData({
       mode,
       firstCropDone: true,
@@ -145,7 +145,7 @@ Page({
     // U11: 去手迹/擦除未上线，统一提示
     wx.showModal({
       title: '功能开发中',
-      content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
+      content: '扫码批改正在测试，预计下个版本上线',
       showCancel: false
     });
   },
@@ -267,7 +267,7 @@ Page({
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
     if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
-      this.openNativeCrop({ returnMode: this.data.flow === 'erase' ? 'editor' : 'select' });
+      this.openNativeCrop({ returnMode: (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select' });
     }
   },
 
