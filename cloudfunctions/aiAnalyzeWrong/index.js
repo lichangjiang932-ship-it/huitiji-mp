@@ -249,6 +249,18 @@ exports.main = async (event) => {
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
 
+  // P0-4: 儿童 + 未勾选第三方 AI 同意，云端二次闸门。防前端被绕。
+  // 读 users 中 ageGroup / aiConsent。字段不存在时保守可调（老用户未重同意会被重弹走 P0-3）。
+  try {
+    const u = await db.collection('users').where({ _openid: openid }).limit(1).get();
+    const ud = (u.data && u.data[0]) || {};
+    if (ud.ageGroup === 'minor' && ud.aiConsent === false) {
+      return { ok: false, code: 'ai_consent_required', msg: '小于 14 岁用户需监护人勾选第三方 AI 授权后才能使用' };
+    }
+  } catch (_) {
+    // 读货失败不足以决定是否 minor，走 fail-open（前端已拦一道）
+  }
+
   // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
   // 防历史越权写入的脏数据、或跨字段污染、或被别人的 imageFileID 趋同。
   if (!isOwnedPath(fileID, openid)) {

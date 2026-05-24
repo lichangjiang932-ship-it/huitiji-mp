@@ -6,6 +6,10 @@
     <view class="row between item" data-k="child" bindtap="tap"><text>儿童隐私政策</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="info" bindtap="tap"><text>个人信息收集清单</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="third" bindtap="tap"><text>第三方信息共享清单</text><text class="arrow">›</text></view>
+    <view class="row between item" bindtap="toggleAiConsent">
+      <text>第三方 AI 授权</text>
+      <text class="value">{{aiConsent ? '已开启' : '已关闭'}}</text>
+    </view>
   </view>
 
   <view class="group">

@@ -40,6 +40,16 @@ Page({
     u.ageGroup = ageGroup;
     wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
+    // P0-4: 同步 ageGroup / aiConsent / policyVersion 到云端，aiAnalyzeWrong 将服务端二次闸门
+    try {
+      const ag = wx.getStorageSync('privacyAgreed') || {};
+      const CONTACT = require('../../utils/contact.js');
+      C.call('setProfile', {
+        ageGroup,
+        aiConsent: !!ag.aiConsent,
+        policyVersion: CONTACT.POLICY_VERSION
+      }).catch(() => {/* 失败不阻断主流程 */});
+    } catch (_) {}
   },
   async onShow() {
     let user = wx.getStorageSync('user') || {};

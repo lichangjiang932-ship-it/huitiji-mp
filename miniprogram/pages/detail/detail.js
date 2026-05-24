@@ -138,6 +138,16 @@ Page({
       wx.showToast({ title: '需要错题图片', icon: 'none' });
       return;
     }
+    // P0-4: 儿童用户未勾选第三方 AI 同意时，前端第一道闸门。云函数会再检一次。
+    const stored = wx.getStorageSync('privacyAgreed') || {};
+    if (stored.ageGroup === 'minor' && !stored.aiConsent) {
+      wx.showModal({
+        title: '需要监护人授权',
+        content: '小于 14 岁用户使用 AI 讲题需监护人在「我的 - 设置」中开启「第三方 AI 授权」，才能继续。',
+        showCancel: false
+      });
+      return;
+    }
     this.setData({ analyzing: true });
     wx.showLoading({ title: 'AI 讲题中...' });
     try {
