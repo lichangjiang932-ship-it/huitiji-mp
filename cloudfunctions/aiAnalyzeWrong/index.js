@@ -59,9 +59,15 @@ JSON 结构:
 }
 
 // 清洗用户补充提示：防 prompt injection
+// P1-4: 预先 NFKC normalize + 剥零宽字符，开锁同形字绕过
 function sanitizeHint(s) {
   if (!s) return '';
-  let t = String(s).replace(/[`\r\n]/g, ' ');
+  // NFKC + 零宽 / 控制字符剥除
+  let t;
+  try { t = String(s).normalize('NFKC'); } catch (_) { t = String(s); }
+  t = t.replace(/[\u200b-\u200f\u2060-\u206f\ufeff]/g, '');
+  t = t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  t = t.replace(/[`\r\n]/g, ' ');
   t = t.replace(/"{3,}|'{3,}/g, ' ');
   t = t.replace(/<\|.*?\|>/g, ' ');
   t = t.replace(/\b(system|assistant|developer|tool)\s*:/gi, ' ');

@@ -5,6 +5,7 @@ const db = cloud.database();
 const { isOwnedPath } = require('./_shared/path-guard');
 const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
 const { SUBJECTS } = require('./_shared/constants');
+const TS = require('./_shared/text-sec');
 
 function normalizeSubject(s) {
   s = String(s || '').trim();
@@ -40,7 +41,7 @@ exports.main = async (event) => {
   const grade = cleanString(raw.grade, 40);
   const term = cleanString(raw.term, 20);
   const imageFileID = cleanString(raw.imageFileID, 300);
-  const title = cleanString(raw.title, 200);
+  const title = TS.sanitize(raw.title, { max: 200 });
   const source = cleanString(raw.source || '框选', 40);
   const rect = cleanRect(raw.rect);
 
@@ -70,6 +71,12 @@ exports.main = async (event) => {
     } catch (e) {
       return { ok: false, msg: '错题本不存在' };
     }
+  }
+
+  // P1-4: 用户写入路径 msgSecCheck（title 是唯一可控文本，其他为枚举）
+  if (title) {
+    const sec = await TS.check(cloud, openid, title);
+    if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '标题含有违规信息' };
   }
 
   const r = await db.collection('wrongs').add({

@@ -3,6 +3,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const TS = require('./_shared/text-sec');
 
 // 注意 (audit C2)：bookId / subject / grade / gradeBase / term 这类“归属类”字段
 // 不走 updateWrong，请调 moveWrong（跨本子）。 detail 页的 AI 识别学科不会覆盖原 subject。
@@ -46,10 +47,10 @@ function cleanField(k, v) {
   }
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
-    return cleanString(v, 120);
+    return TS.sanitize(v, { max: 120 });
   }
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
-    return cleanString(v, 12000);
+    return TS.sanitize(v, { max: 12000 });
   }
   return undefined;
 }
@@ -82,6 +83,15 @@ exports.main = async (event) => {
     }
   }
   data.updatedAt = db.serverDate();
+
+  // P1-4: 用户写入路径 msgSecCheck（拼 title/aiHint/ocrText/answer）
+  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain']
+    .map(k => (typeof data[k] === 'string' ? data[k] : ''))
+    .filter(Boolean).join('\n').slice(0, 2500);
+  if (checkBlob) {
+    const sec = await TS.check(cloud, openid, checkBlob);
+    if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '内容含有违规信息' };
+  }
 
   // 原子校验归属：只更新当前 openid 自己的，避免 get 后再 update 的竞态
   const r = await db.collection('wrongs').where({ _id: id, _openid: openid }).update({ data });
