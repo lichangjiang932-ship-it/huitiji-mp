@@ -44,17 +44,19 @@ function cleanString(v, max = 100) {
 }
 
 const { normalizeGrade, gradeStem } = require('./_shared/grade');
+const RL = require('./_shared/rate-limit');
 
-// H2: 内存级 LRU 限频（1s 同 openid ≤1 次）。云函数实例复用期间生效。
+// H2 + P1-2: 双层限频
+//  1. 内存级 LRU（同 openid 1s ≤1 次，云函数实例复用期间快速短路）
+//  2. 云数据库桶限（多实例下兜底，60s 内 ≤60 次）
 const _lastSearchAt = new Map();
 const SEARCH_RATE_LIMIT_MS = 1000;
 const LRU_MAX = 5000;
-function checkSearchRate(openid) {
+function checkSearchRateLocal(openid) {
   const now = Date.now();
   const last = _lastSearchAt.get(openid);
   if (last && now - last < SEARCH_RATE_LIMIT_MS) return false;
   _lastSearchAt.set(openid, now);
-  // 转口丢最早项避免 map 无限胀胀
   if (_lastSearchAt.size > LRU_MAX) {
     const firstKey = _lastSearchAt.keys().next().value;
     _lastSearchAt.delete(firstKey);
@@ -66,7 +68,9 @@ exports.main = async (event) => {
   event = event || {};
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
-  if (!checkSearchRate(openid)) return { ok: false, msg: 'rate_limited' };
+  if (!checkSearchRateLocal(openid)) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
+  const dbOk = await RL.allow(db, 'searchWrongs:' + openid, 60_000, 60);
+  if (!dbOk) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
   const kw = cleanString(event.q, 50).trim();
   const page = Math.max(1, Math.min(100, parseInt(event.page, 10) || 1));
   const size = Math.max(1, Math.min(100, parseInt(event.size, 10) || 20));
