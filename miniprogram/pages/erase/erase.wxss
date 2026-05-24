@@ -8,6 +8,23 @@
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .act { font-size: 26rpx; color: #3ec28f; padding: 8rpx 20rpx; }
 
+/* P2-2: 顶部常驻免责条 */
+.disclaimer-banner {
+  margin: 0 24rpx 8rpx;
+  padding: 14rpx 20rpx;
+  background: rgba(243, 156, 18, 0.12);
+  border: 1rpx solid rgba(243, 156, 18, 0.45);
+  border-radius: 8rpx;
+  display: flex; align-items: center; gap: 12rpx;
+}
+.db-tag {
+  background: #f39c12; color: #1a1a1a;
+  font-size: 20rpx; font-weight: 700;
+  padding: 2rpx 10rpx; border-radius: 4rpx;
+  flex: 0 0 auto;
+}
+.db-text { color: #f7c873; font-size: 22rpx; line-height: 1.4; flex: 1; }
+
 /* 取景框 */
 .viewfinder {
   flex: 1;

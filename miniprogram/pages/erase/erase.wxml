@@ -5,6 +5,12 @@
     <view class="act" bindtap="save">保存</view>
   </view>
 
+  <!-- P2-2: 顶部常驻免责声明（不可关） -->
+  <view class="disclaimer-banner">
+    <text class="db-tag">免责</text>
+    <text class="db-text">仅限本人试卷复拾复习 · 禁止重交 / 商用 / 公传</text>
+  </view>
+
   <!-- 相机/预览区域 -->
   <view class="viewfinder">
     <block wx:if="{{!imgSrc}}">
