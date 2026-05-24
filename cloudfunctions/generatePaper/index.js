@@ -21,6 +21,23 @@ function escUrl(u) {
   return '';
 }
 
+// 多点平铺水印：6 列 × 8 行 = 48 个点；F12 删除任意单个 div 后剩余 ≥ 47 个仍可见
+function renderTiledWatermark(text) {
+  const cols = 6, rows = 8;
+  const cells = [];
+  const safeText = esc(text);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const left = ((c + 0.5) * (100 / cols)).toFixed(2);
+      const top = ((r + 0.5) * (100 / rows)).toFixed(2);
+      // 错位排列：奇数行左移半格
+      const offset = (r % 2) ? (50 / cols).toFixed(2) : '0';
+      cells.push(`<div class="wm-cell" style="left:calc(${left}% - ${offset}rpx);top:${top}%">${safeText}</div>`);
+    }
+  }
+  return `<div class="wm-watermark" aria-hidden="true">${cells.join('')}</div>`;
+}
+
 function renderHTML(paper, wrongs) {
   const s = paper.settings || {};
   const cols = s.cols || 2;
@@ -71,11 +88,26 @@ function renderHTML(paper, wrongs) {
   body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
          color: #1a1a1a; font-size: 13pt; line-height: 1.6; position: relative; }
   .wm-watermark {
-    position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    display: flex; align-items: center; justify-content: center;
-    color: rgba(0,0,0,0.05); font-size: 64pt; font-weight: 700;
-    transform: rotate(-30deg);
+    position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+    overflow: hidden; user-select: none; -webkit-user-select: none;
   }
+  .wm-cell {
+    position: absolute; transform: translate(-50%,-50%) rotate(-28deg);
+    color: rgba(0,0,0,0.10); font-size: 18pt; font-weight: 600;
+    white-space: nowrap; pointer-events: none; user-select: none;
+    letter-spacing: 1pt;
+  }
+  /* 题目区也内嵌一层平铺水印，删除外层 wm-watermark 后仍剩 */
+  .qs { position: relative; }
+  .q { position: relative; }
+  .q::before {
+    content: "汇题辑·复习用·非原卷";
+    position: absolute; inset: 0; pointer-events: none; user-select: none;
+    color: rgba(0,0,0,0.06); font-size: 14pt; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    transform: rotate(-22deg); z-index: 1;
+  }
+  .q > * { position: relative; z-index: 2; }
   .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
   h1 { font-size: 20pt; text-align: center; margin: 0 0 6pt; }
   .meta { text-align: center; font-size: 10pt; color: #555; }
@@ -106,7 +138,7 @@ function renderHTML(paper, wrongs) {
   ${withScoreLine ? '<div class="scoreline"></div>' : ''}
   <div class="qs">${qBlocks}</div>
   ${tailAnswers}
-  <div class="wm-watermark">汇题辑 · 复习用 · 非原卷</div>
+  ${renderTiledWatermark('汇题辑 · 复习用 · 非原卷')}
   <div class="wm-foot">本卷仅供自测复习使用，请勿用于考试、出版或商业用途。</div>
 </body>
 </html>`;
@@ -161,21 +193,25 @@ exports.main = async (event) => {
   const ts = Date.now();
   const cloudPath = `papers/${openid}/${paperId}-${ts}.html`;
   const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
-  // H1: tempURL 有效期由默认 2h 收紧到 600s (10 分钟)，减少外泄被用作 CDN 的窗口。
-  // 部分 SDK 不识带 maxAge 的项式，此时 fallback 成默认 TTL。
+  // P2-1: 不再返公开 tempURL；只返 fileID。
+  // 前端用 wx.cloud.downloadFile({ fileID }) 走鉴权下载，云存储规则仅放行 owner。
+  // 老调用方若依赖 tempURL，仍可短期 fallback：返 600s tempURL 但只在 ALLOW_TEMP_URL=1 时
   let tempURL = '';
-  try {
-    const tempRsp = await cloud.getTempFileURL({ fileList: [{ fileID: up.fileID, maxAge: 600 }] });
-    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
-  } catch (e) {
-    // 老版 SDK：fileList 只接受 string
-    const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
-    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  if (process.env.ALLOW_TEMP_URL === '1') {
+    try {
+      const tempRsp = await cloud.getTempFileURL({ fileList: [{ fileID: up.fileID, maxAge: 600 }] });
+      tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+    } catch (e) {
+      try {
+        const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
+        tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+      } catch (e2) { /* 忽略：前端走 downloadFile */ }
+    }
   }
 
-  // 4. 回写 paper.exportFileID（仅供下次清理用，不侜赖 tempURL）
+  // 4. 回写 paper.exportFileID（前端通过 downloadFile 鉴权拉取，必须配合云存储读权限=仅创建者）
   try {
     await db.collection('papers').doc(paperId).update({ data: { exportFileID: up.fileID, exportAt: db.serverDate() } });
   } catch (e) { /* 回写失败不影响本次返回 */ }
-  return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length };
+  return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length, authDownload: true };
 };
