@@ -26,10 +26,10 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
     .slice(0, maxItems);
 }
 
-const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+const { SUBJECTS } = require('./_shared/constants');
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
-  if (SUBJECT_WHITELIST.includes(s)) return s;
+  if (SUBJECTS.includes(s)) return s;
   // 软匹配：去空格、繁简、别名
   const map = { 'math':'数学','数 学':'数学','english':'英语','chinese':'语文','science':'物理' };
   if (map[s.toLowerCase()]) return map[s.toLowerCase()];

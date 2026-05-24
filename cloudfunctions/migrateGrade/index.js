@@ -22,30 +22,13 @@ const db = cloud.database();
 // ⚠️ 白名单管理员 openid（部署前手动填入；空数组 = 谁都不能跑，安全默认）
 const ADMIN_OPENIDS = [];
 
-const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
-const NO_TERM_GRADES = new Set([
-  '大一', '大二', '大三', '大四',
-  '考研', '考公务员', '考教师证', '司法考试', '注册会计师', '其他', '其他年级'
-]);
+const { GRADE_ALIAS, normalizeGrade, gradeStem } = require('./_shared/grade');
 
-function normalizeGrade(g) {
-  if (!g) return '';
-  let s = String(g).replace(/\s+/g, '');
-  if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
-  for (const k of Object.keys(GRADE_ALIAS)) {
-    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
-  }
-  return s;
-}
-function gradeStem(g) {
-  const s = normalizeGrade(g);
-  return s.replace(/[上下]$/, '');
-}
 function meta(grade, term) {
   const combined = normalizeGrade(`${grade || ''}${term || ''}`);
   const base = gradeStem(combined);
-  if (!combined || NO_TERM_GRADES.has(base)) return { grade: base || '', gradeBase: base || '' };
+  const NO_TERM = require('./_shared/grade').NO_TERM_GRADES;
+  if (!combined || NO_TERM.has(base)) return { grade: base || '', gradeBase: base || '' };
   return { grade: combined, gradeBase: base };
 }
 

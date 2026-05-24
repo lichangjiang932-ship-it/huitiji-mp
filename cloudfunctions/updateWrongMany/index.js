@@ -21,10 +21,10 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
   return v.filter(x => x != null && typeof x !== 'object')
           .map(x => cleanString(x, maxLen)).filter(Boolean).slice(0, maxItems);
 }
-const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+const { SUBJECTS } = require('./_shared/constants');
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
-  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I5
+  return SUBJECTS.includes(s) ? s : '其他'; // I5
 }
 function cleanField(k, v) {
   if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') return cleanStringArray(v);

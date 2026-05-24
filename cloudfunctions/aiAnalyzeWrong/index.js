@@ -70,10 +70,10 @@ function sanitizeHint(s) {
   return t.slice(0, 200).trim();
 }
 
-const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+const { SUBJECTS } = require('./_shared/constants');
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
-  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I6
+  return SUBJECTS.includes(s) ? s : '其他'; // I6
 }
 
 function cleanString(v, max = 12000) {

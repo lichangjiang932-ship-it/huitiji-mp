@@ -1,7 +1,8 @@
+const { SUBJECTS } = require('./utils/constants.js');
 App({
   globalData: {
     version: '0.3.0',
-    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
+    subjects: SUBJECTS,
     // 切环境只改这里。其他文件都走 app.globalData.env 或 cloud.DYNAMIC_CURRENT_ENV
     env: 'cloud1-7g56gaj702c99bfd',
     openid: '',
