@@ -20,12 +20,14 @@
 }
 
 /* 开通按钮 (黑底金字) */
+/* P4-2/D6: 顶栏增大 vip-btn 触控目标到 ≥80rpx（≈40px），减少 45 岁家长误触 */
 .vip-btn {
   display: flex; align-items: center; gap: 8rpx;
   background: #2d2a26;
   color: #f5d18a; font-size: 26rpx; font-weight: 600;
-  padding: 14rpx 26rpx; border-radius: 36rpx;
+  padding: 20rpx 32rpx; border-radius: 40rpx;
   line-height: 1;
+  min-height: 80rpx; box-sizing: border-box;
 }
 .vip-btn .icon { font-size: 26rpx; color: #f5d18a; }
 

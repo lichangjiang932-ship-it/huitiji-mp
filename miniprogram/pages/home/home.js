@@ -247,14 +247,15 @@ Page({
   },
   goScan() {
     if (!FLAGS.scanCorrect) {
-      wx.showModal({ title: BRAND.FEAT_SOON_TITLE, content: BRAND.FEAT_SOON_TEXT, showCancel: false });
+      // P4-2/D3: 灰态卡已以「开发中」角标提示，点击只 toast 一次，不再弹全屏弹窗
+      wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
     wx.navigateTo({ url: '/pages/scan/scan' });
   },
   goErase() {
     if (!FLAGS.erase) {
-      wx.showModal({ title: BRAND.FEAT_SOON_TITLE, content: BRAND.FEAT_SOON_TEXT, showCancel: false });
+      wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' });

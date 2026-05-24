@@ -131,3 +131,14 @@
   text-align: center;
   border-bottom: 1rpx solid #f0d97a;
 }
+
+/* P4-2/D4: 拍摄模式说明轻量引导（在 .page-modes 下方） */
+.mode-tip {
+  margin-top: 10rpx;
+  text-align: center;
+  color: #fff;
+  opacity: 0.75;
+  font-size: 22rpx;
+  line-height: 1.4;
+  padding: 0 32rpx;
+}
