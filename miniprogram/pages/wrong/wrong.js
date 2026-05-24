@@ -2,6 +2,7 @@ const app = getApp();
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/user-grade.js');
 const Perf = require('../../utils/page-perf.js');
+const { SUBJECTS } = require('../../utils/constants.js');
 
 const REFRESH_TTL = 8000;
 const LIST_FIELDS = {
@@ -77,7 +78,7 @@ Page({
     // 每次进入页面都同步全局年级,保证多页一致
     const grade = G.getGrade();
     this.setData({
-      subjects: (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
+      subjects: (app.globalData && app.globalData.subjects) || SUBJECTS,
       grade,
       gradeLabel: G.shortLabel(grade)
     });

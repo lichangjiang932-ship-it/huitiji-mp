@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
 const G = require('../../utils/user-grade.js');
+const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 
 Page({
   data: {
@@ -163,7 +164,6 @@ Page({
         this.setData({ analyzing: false });
         return;
       }
-      const SUBJECTS_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
         aiSteps: r.steps, aiPlan: r.plan,
