@@ -29,12 +29,13 @@
       <text class="value">{{cache}}</text>
     </view>
     <view class="row between item" data-k="cancel" bindtap="tap"><text>注销账号</text><text class="arrow">›</text></view>
-    <view class="row between item" bindlongpress="showPerf">
+    <view class="row between item">
       <text>汇题辑版本</text>
       <text class="value">{{version}}</text>
     </view>
   </view>
 
   <view class="logout" bindtap="tap" data-k="logout">退出登录</view>
+  <view wx:if="{{icp}}" class="icp muted">{{icp}}</view>
   <view class="icp muted">© 2026 汇题辑 · 仅供错题整理与复习辅助使用</view>
 </view>
