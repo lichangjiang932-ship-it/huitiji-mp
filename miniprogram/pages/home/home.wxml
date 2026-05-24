@@ -59,10 +59,28 @@
           class="book"
           data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}" data-subject="{{item.firstSubject}}"
           bindtap="goWrong" bindlongpress="longpressBook">
-      <view class="book-card {{item.cover||'beige'}}">
+      <view class="book-card {{item.cover||'cream'}}">
+        <!-- 左侧装订: 实线 cover 用 spine, 螺旋 cover 用 rings -->
+        <view class="bc-spine"></view>
+        <view class="bc-rings">
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+          <view class="bc-ring"></view>
+        </view>
         <view wx:if="{{item.virtual}}" class="book-badge">全科</view>
-        <view class="book-card-name">{{item.name}}</view>
-        <view class="book-card-count">{{item.count||0}}道</view>
+        <!-- 中央贴纸标签 (位置由各 cover 控制) -->
+        <view class="bc-sticker">
+          <text class="bc-name">{{item.name}}</text>
+        </view>
+        <!-- 装饰元素 (各 cover 自行定位) -->
+        <view class="bc-deco"></view>
+        <!-- 题数 -->
+        <view class="bc-count">{{item.count||0}} 道</view>
       </view>
       <view class="book-meta">
         <view class="book-name-line">{{item.name}}</view>

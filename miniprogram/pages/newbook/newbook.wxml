@@ -7,13 +7,25 @@
     </view>
   </view>
 
-  <!-- 封皮预览 -->
+  <!-- 封皮预览 (用 book-card 同款样式) -->
   <view class="preview-wrap">
-    <view class="preview {{pickedCover}}">
-      <view class="pv-en">汇题辑</view>
-      <view class="pv-line"></view>
-      <view class="pv-name">{{name}}</view>
-      <view class="pv-motto">Good good study, day day up</view>
+    <view class="book-card {{pickedCover}}">
+      <view class="bc-spine"></view>
+      <view class="bc-rings">
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+        <view class="bc-ring"></view>
+      </view>
+      <view class="bc-sticker">
+        <text class="bc-name">{{name || '错题本名称'}}</text>
+      </view>
+      <view class="bc-deco"></view>
+      <view class="bc-count">0 道</view>
     </view>
   </view>
 

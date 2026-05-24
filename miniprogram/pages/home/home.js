@@ -112,15 +112,32 @@ Page({
     books = await this._withCount(books);
     // 给每本预计算"默认学科": subjects[0] 优先, 否则从书名里匹配学科关键字
     const ALL_SUBJECTS = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+    // 学科 → 单字水印; 没有学科时按 cover 主题给字
+    const SUBJECT_CHAR = {
+      '语文': '语', '数学': '数', '英语': 'A', '物理': '物', '化学': '化',
+      '生物': '生', '政治': '政', '历史': '史', '地理': '地', '信息技术': '信', '其他': '题'
+    };
+    const COVER_CHAR_DEFAULT = {
+      beige: '题', green: '学', pink: '记', blue: '思',
+      sky: '知', sunset: '悟', lavender: '智', graphite: '练', grid: '笔'
+    };
+    // 老 cover 名 (beige/green/pink/blue/sky/sunset/lavender/graphite/grid) 迁移到新 8 套
+    const COVER_MIGRATE = {
+      beige: 'cream', green: 'mint', pink: 'kraft', blue: 'sky',
+      sky: 'pill', sunset: 'kraft', lavender: 'ocean',
+      graphite: 'leaf', grid: 'paper'
+    };
     books = books.map(b => {
       let firstSubject = (Array.isArray(b.subjects) && b.subjects[0]) || '';
       if (!firstSubject && b.name) {
         firstSubject = ALL_SUBJECTS.find(s => b.name.indexOf(s) >= 0) || '';
       }
-      return { ...b, firstSubject };
+      const coverChar = SUBJECT_CHAR[firstSubject] || COVER_CHAR_DEFAULT[b.cover || 'beige'] || '题';
+      const cover = COVER_MIGRATE[b.cover] || b.cover || 'cream';
+      return { ...b, firstSubject, coverChar, cover };
     });
     // "全科错题本" 永远是第一张 (虚拟本, 代表全部错题)
-    const allBook = { _id: 'all', name: '全科错题本', cover: 'beige', count: wrongCount, virtual: true };
+    const allBook = { _id: 'all', name: '全科错题本', cover: 'cream', count: wrongCount, virtual: true, coverChar: '全' };
     this.setData({ books: [allBook, ...books], wrongCount, booksLoaded: true });
   },
 

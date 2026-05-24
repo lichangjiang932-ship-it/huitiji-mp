@@ -11,13 +11,16 @@ Page({
     selectedSubjects: DEFAULT_SELECTED,
     subjectPool: SUBJECTS,
     covers: [
-      { id: 'beige',  cls: 'beige' },
-      { id: 'green',  cls: 'green' },
-      { id: 'pink',   cls: 'pink'  },
-      { id: 'blue',   cls: 'blue'  },
-      { id: 'grid',   cls: 'grid'  }
+      { id: 'cream',  cls: 'cream'  },
+      { id: 'mint',   cls: 'mint'   },
+      { id: 'kraft',  cls: 'kraft'  },
+      { id: 'paper',  cls: 'paper'  },
+      { id: 'sky',    cls: 'sky'    },
+      { id: 'pill',   cls: 'pill'   },
+      { id: 'ocean',  cls: 'ocean'  },
+      { id: 'leaf',   cls: 'leaf'   }
     ],
-    pickedCover: 'beige',
+    pickedCover: 'cream',
     saving: false,
 
     // 排序弹层

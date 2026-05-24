@@ -96,7 +96,7 @@ function scenarioTxConcurrent() {
   // 抽出来跑。
   const fs = require('fs');
   const src = fs.readFileSync(ai, 'utf8');
-  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\n\}\n/);
+  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
   assert.ok(m, '抽不出 chargeQuota 源码');
   const fn = new Function('db', 'cloud', `${m[0]}\nreturn chargeQuota;`)(dbStub, cloudStub);
 
@@ -144,7 +144,7 @@ async function scenarioTxFail() {
 
   const fs = require('fs');
   const src = fs.readFileSync(ai, 'utf8');
-  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\n\}\n/);
+  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
   const fn = new Function('db', `${m[0]}\nreturn chargeQuota;`)(dbStub);
 
   const r = await fn('oTEST');

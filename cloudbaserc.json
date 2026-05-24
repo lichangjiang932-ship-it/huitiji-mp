@@ -1,0 +1,6 @@
+{
+  "version": "2.0",
+  "envId": "cloud1-7g56gaj702c99bfd",
+  "functionRoot": "./cloudfunctions",
+  "functions": []
+}
