@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
 const Auth = require('../../utils/auth.js');
+const Log = require('../../utils/log.js');
 
 Page({
   data: {
@@ -51,7 +52,7 @@ Page({
       this.data.cameraCtx = wx.createCameraContext();
     }
   },
-  camError(e) { console.warn('cam err', e.detail); },
+  camError(e) { Log.warn('cam err', e.detail); },
   back() { wx.navigateBack(); },
 
   // 拍照

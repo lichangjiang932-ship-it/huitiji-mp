@@ -1,5 +1,6 @@
 const { SUBJECTS } = require('./utils/constants.js');
 const ReportQueue = require('./utils/report-queue.js');
+const Log = require('./utils/log.js');
 
 // 环境配置：必须从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
 // P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则启动阻断。
@@ -7,7 +8,7 @@ let ENV_CFG = null;
 try {
   ENV_CFG = require('./env.local.js');
 } catch (e) {
-  console.error('[env] miniprogram/env.local.js 未生成，请运行：node scripts/set-env.js prod|staging|local');
+  Log.error('[env] miniprogram/env.local.js 未生成，请运行：node scripts/set-env.js prod|staging|local');
   if (typeof wx !== 'undefined' && wx.showModal) {
     wx.showModal({
       title: '未配置环境',
@@ -18,7 +19,7 @@ try {
   throw new Error('env.local.js missing - run scripts/set-env.js');
 }
 if (!ENV_CFG.envId && ENV_CFG.envType !== 'local') {
-  console.error('[env] envId 为空且非 local 环境，云能力不可用');
+  Log.error('[env] envId 为空且非 local 环境，云能力不可用');
   throw new Error('envId empty - run scripts/set-env.js');
 }
 
@@ -34,18 +35,18 @@ App({
   },
   onLaunch() {
     // J9: storage 架构迁移 (老用户升级不崩)
-    try { require('./utils/migrate.js').runMigrations(); } catch (e) { console.warn('[migrate] init failed', e); }
+    try { require('./utils/migrate.js').runMigrations(); } catch (e) { Log.warn('[migrate] init failed', e); }
     // 性能埋点：dev/trial 版自动开启，release 自动 noop
     try { require('./utils/perf.js').install(); } catch (e) {}
     // 全局未捕获异常上报
     const { reportLocal } = require('./utils/error.js');
     wx.onError && wx.onError((err) => reportLocal('global', new Error(String(err))));
     wx.onUnhandledRejection && wx.onUnhandledRejection((e) => {
-      console.warn('unhandled', e.reason);
+      Log.warn('unhandled', e.reason);
       reportLocal('unhandled', e.reason || e);
     });
     wx.onMemoryWarning && wx.onMemoryWarning(() => {
-      console.warn('mem warning');
+      Log.warn('mem warning');
       // 内存告警时主动清理图片缓存
       try {
         const Img = require('./utils/image-cache.js');
@@ -54,14 +55,14 @@ App({
     });
 
     if (!wx.cloud) {
-      console.error('请使用 2.2.3 以上基础库以使用云能力');
+      Log.error('请使用 2.2.3 以上基础库以使用云能力');
       return;
     }
     const initOptions = { traceUser: true };
     if (this.globalData.env) {
       initOptions.env = this.globalData.env;
     } else {
-      console.warn('[云开发] env 为空（可能是 local 环境），将使用默认环境初始化。若后续云函数调用失败，请跑 scripts/set-env.js 切到 prod/staging。');
+      Log.warn('[云开发] env 为空（可能是 local 环境），将使用默认环境初始化。若后续云函数调用失败，请跑 scripts/set-env.js 切到 prod/staging。');
     }
     wx.cloud.init(initOptions);
     this.globalData.cloudReady = true;
@@ -97,7 +98,7 @@ App({
           fail: () => {}
         });
       },
-      fail: (e) => console.warn('quickstart fail', e)
+      fail: (e) => Log.warn('quickstart fail', e)
     });
 
     // G5: 离线举报队列后台重传（每次启动尝试一次）
