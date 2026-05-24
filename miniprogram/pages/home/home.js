@@ -4,6 +4,7 @@ const { friendly } = require('../../utils/err-msg.js');
 const G = require('../../utils/grade-state.js');
 const VipCache = require('../../utils/vip-cache.js');
 const FLAGS = require('../../utils/feature-flags.js');
+const BRAND = require('../../utils/brand.js');
 
 Page({
   data: {
@@ -246,14 +247,14 @@ Page({
   },
   goScan() {
     if (!FLAGS.scanCorrect) {
-      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      wx.showModal({ title: BRAND.FEAT_SOON_TITLE, content: BRAND.FEAT_SOON_TEXT, showCancel: false });
       return;
     }
     wx.navigateTo({ url: '/pages/scan/scan' });
   },
   goErase() {
     if (!FLAGS.erase) {
-      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      wx.showModal({ title: BRAND.FEAT_SOON_TITLE, content: BRAND.FEAT_SOON_TEXT, showCancel: false });
       return;
     }
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' });
