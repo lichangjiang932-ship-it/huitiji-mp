@@ -4,6 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 const TS = require('./_shared/text-sec');
+const C = require('./_shared/clamp');
 
 // 注意 (audit C2)：bookId / subject / grade / gradeBase / term 这类“归属类”字段
 // 不走 updateWrong，请调 moveWrong（跨本子）。 detail 页的 AI 识别学科不会覆盖原 subject。
@@ -39,7 +40,7 @@ function normalizeSubject(v) {
 
 function cleanField(k, v) {
   if (['practiced', 'mastery', 'lastPracticeAt'].includes(k)) {
-    return Number(v) || 0;
+    return C.clampField(k, v); // P1-6: 边界钳
   }
   if (k === 'lastCorrect') return !!v;
   if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') {
@@ -79,7 +80,13 @@ exports.main = async (event) => {
   }
   if (inc && typeof inc === 'object') {
     for (const k of Object.keys(inc)) {
-      if (ALLOWED.includes(k)) data[k] = _.inc(Number(inc[k]) || 0);
+      if (!ALLOWED.includes(k)) continue;
+      if (C.isIncBlocked(k)) continue; // P1-6: 禁止 inc 时间戳类字段
+      // P1-6: 增量也限范围，不能单次 inc 出超过上限的量
+      const delta = Number(inc[k]) || 0;
+      const r = C.RANGES[k];
+      const safeDelta = r ? Math.max(-r[1], Math.min(r[1], delta)) : delta;
+      data[k] = _.inc(safeDelta);
     }
   }
   data.updatedAt = db.serverDate();
