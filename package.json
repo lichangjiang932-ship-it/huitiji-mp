@@ -7,7 +7,9 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node tests/run-node-tests.js"
+    "sync": "bash scripts/sync-common.sh",
+    "check-sync": "bash scripts/check-sync.sh",
+    "test": "npm run check-sync && node tests/run-node-tests.js"
   },
   "repository": {
     "type": "git",
