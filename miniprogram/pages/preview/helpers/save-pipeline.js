@@ -21,6 +21,7 @@ const GT = require('./grade-text.js');
 async function saveMultiPages(C, pages, ctx) {
   const { bookId, subject, gradeStr, gradeMeta, sharedLabel } = ctx;
   const ids = [];
+  const pairs = [];
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
   const firstFileID = fids[0] || '';
   for (let i = 0; i < fids.length; i++) {
@@ -35,9 +36,9 @@ async function saveMultiPages(C, pages, ctx) {
       source: '跨页',
       rect: { x: 0, y: 0, w: 0, h: 0 }
     });
-    if (rsp && rsp.id) ids.push(rsp.id);
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i] }); }
   }
-  return { ids, firstFileID };
+  return { ids, firstFileID, pairs };
 }
 
 /**
@@ -47,6 +48,7 @@ async function saveMultiPages(C, pages, ctx) {
 async function saveSingleRects(C, imgSrc, rects, ctx) {
   const { bookId, subject, gradeStr, gradeMeta } = ctx;
   const ids = [];
+  const pairs = [];
   const fileID = await C.uploadImage(imgSrc, 'wrong');
   for (const r of rects) {
     const rsp = await C.call('addWrong', {
@@ -60,9 +62,9 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       source: '框选',
       rect: r
     });
-    if (rsp && rsp.id) ids.push(rsp.id);
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID }); }
   }
-  return { ids, firstFileID: fileID };
+  return { ids, firstFileID: fileID, pairs };
 }
 
 /**
@@ -107,4 +109,26 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
   }
 }
 
-module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave };
+/**
+ * 提取流：入库后串行调 aiAnalyzeWrong，让 detail 页能直接渲染 AI 结果。
+ * - 串行避免并发触发 aiAnalyzeWrong RL（2s/2 次）
+ * - 单条失败不拦其他，返回 successCount
+ * @param {object} C   - utils/cloud.js
+ * @param {Array<{id:string,fileID:string}>} pairs - saveX 返回的 pairs
+ * @param {object} ctx - { gradeStr } （传给 AI 作 userGrade）
+ * @returns {Promise<{successCount:number, total:number}>}
+ */
+async function runExtractAi(C, pairs, ctx) {
+  const list = Array.isArray(pairs) ? pairs : [];
+  let successCount = 0;
+  for (const p of list) {
+    if (!p || !p.fileID) continue;
+    try {
+      const r = await C.call('aiAnalyzeWrong', { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' });
+      if (r && r.ok) successCount++;
+    } catch (_) { /* 静默 —— 入库已成功，detail 可人手重试 */ }
+  }
+  return { successCount, total: list.length };
+}
+
+module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave, runExtractAi };

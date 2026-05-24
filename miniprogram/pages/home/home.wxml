@@ -32,10 +32,9 @@
       <view class="fc-icon blue"><view class="icon icon-camera"/></view>
       <view class="fc-name">错题收集</view>
     </view>
-    <view class="func-card {{flags.erase ? '' : 'card-disabled'}}" bindtap="goErase">
+    <view class="func-card" bindtap="goExtract">
       <view class="fc-icon green"><view class="icon icon-edit"/></view>
-      <view class="fc-name">试卷擦除</view>
-      <view wx:if="{{!flags.erase}}" class="feat-soon">开发中</view>
+      <view class="fc-name">试题提取</view>
     </view>
     <view class="func-card" bindtap="goCompose">
       <view class="fc-icon orange"><view class="icon icon-paper-stack"/></view>

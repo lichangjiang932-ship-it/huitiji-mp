@@ -10,7 +10,7 @@ Page({
       { icon: 'printer',     name: '高清打印', desc: '导出 A4 高清 PDF',   on: true },
       { icon: 'paper-stack', name: '智能组卷', desc: '一键组成练习卷',     on: true },
       { icon: 'cloud',       name: '云端同步', desc: '多设备实时同步',     on: true },
-      { icon: 'edit',        name: '试卷擦除', desc: '擦除手写笔迹生成空白卷，仅供自测复习',     on: true },
+      { icon: 'edit',        name: '试题提取', desc: '拍照提取纸面试题，AI 自动识别并解答',           on: true },
       { icon: 'chart',       name: '深度分析', desc: '掌握情况图表化',     on: true },
       { icon: 'mascot',      name: 'AI 讲题',  desc: '体验版优先体验',   on: true },
       { icon: 'gift',        name: '错题备份', desc: '多设备云端同步',      on: true }
