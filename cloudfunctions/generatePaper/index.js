@@ -40,39 +40,71 @@ function renderTiledWatermark(text) {
 
 function renderHTML(paper, wrongs) {
   const s = paper.settings || {};
-  const cols = s.cols || 2;
+  const cols = s.cols || 1;
   const size = s.size || 'A4';
   const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
   const withScoreLine = s.withScoreLine !== false;
+  const withImage = s.withImage === true;
+  const withExplain = s.withExplain === true;
   const title = paper.title || '错题练习卷';
 
-  // 题目区
+  // 题干：ocrText 优先 > title > 占位。按换行划段、转为 <p>
+  function questionBody(w) {
+    const raw = (w.ocrText && w.ocrText.trim()) || (w.title && w.title.trim()) || '';
+    if (!raw) return '<p class="q-body muted">（未提取题文，请查看原图）</p>';
+    return raw.split(/\n+/).map(line => `<p class="q-body">${esc(line)}</p>`).join('');
+  }
+
+  // 题目区——考卷版：题号 + 题干 + 答题区（4 行横线）
   const qBlocks = wrongs.map((w, i) => {
     const idx = i + 1;
     const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
-    const tailAns = answerPos === '题后' && w.answer
-      ? `<div class="ans">【答案】${esc(w.answer)}</div>` : '';
-    const img = w.imageUrl
+    const tailAns = answerPos === '题后' && (w.aiAnswer || w.answer)
+      ? `<div class="ans">【答案】${esc(w.aiAnswer || w.answer)}</div>` : '';
+    const img = (withImage && w.imageUrl)
       ? `<img class="q-img" src="${escUrl(w.imageUrl)}" />` : '';
     return `
       <div class="q">
-        <div class="q-title">${idx}. ${esc(w.title || ('错题 #' + (w._id || w.id)))}</div>
-        ${meta ? `<div class="q-meta">${esc(meta)}</div>` : ''}
+        <div class="q-head">
+          <span class="q-num">${idx}.</span>
+          <span class="q-score">（&nbsp;&nbsp;&nbsp;&nbsp;分）</span>
+          ${meta ? `<span class="q-meta">${esc(meta)}</span>` : ''}
+        </div>
+        <div class="q-text">${questionBody(w)}</div>
         ${img}
-        <div class="blank"></div>
-        <div class="blank"></div>
+        <div class="answer-area">
+          <div class="answer-line"></div>
+          <div class="answer-line"></div>
+          <div class="answer-line"></div>
+          <div class="answer-line"></div>
+          <div class="answer-line"></div>
+          <div class="answer-line"></div>
+        </div>
         ${tailAns}
       </div>`;
   }).join('');
 
-  // 卷末答案
-  const tailAnswers = (answerPos === '卷末')
-    ? `<div class="page-break"></div>
+  // 卷末参考答案 （+ 可选解析）
+  const tailAnswers = (answerPos === '卷末' || withExplain) ? (() => {
+    const showAnswerHere = answerPos === '卷末';
+    const lines = wrongs.map((w, i) => {
+      const ansLine = showAnswerHere
+        ? `<div class="tail-ans">${i + 1}. ${esc(w.aiAnswer || w.answer || '—')}</div>`
+        : '';
+      const explainBlock = (withExplain && (w.aiExplain || (w.aiSteps && w.aiSteps.length))) ? `
+        <div class="tail-explain">
+          ${!showAnswerHere ? `<div class="tail-ans">${i + 1}. ${esc(w.aiAnswer || w.answer || '—')}</div>` : ''}
+          ${w.aiExplain ? `<div class="tail-explain-body"><span class="tail-tag">【解析】</span>${esc(w.aiExplain)}</div>` : ''}
+          ${(w.aiSteps && w.aiSteps.length) ? `<div class="tail-explain-body"><span class="tail-tag">【步骤】</span>${w.aiSteps.map((st, k) => `<div class="tail-step">${k + 1}) ${esc(st)}</div>`).join('')}</div>` : ''}
+        </div>` : '';
+      return ansLine + explainBlock;
+    }).join('<div class="tail-sep"></div>');
+    return `<div class="page-break"></div>
        <div class="tail">
-         <h2>参考答案</h2>
-         ${wrongs.map((w, i) => `<div class="tail-line">${i + 1}. ${esc(w.answer || '—')}</div>`).join('')}
-       </div>`
-    : '';
+         <h2>${withExplain ? '参考答案与解析' : '参考答案'}</h2>
+         ${lines}
+       </div>`;
+  })() : '';
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -82,49 +114,88 @@ function renderHTML(paper, wrongs) {
 <style>
   @page {
     size: ${size};
-    margin: 18mm 14mm;
+    margin: 18mm 16mm 16mm 16mm;
     @bottom-center { content: "汇题辑·复习用·非原卷"; color: #999; font-size: 9pt; }
   }
-  body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-         color: #1a1a1a; font-size: 13pt; line-height: 1.6; position: relative; }
+  body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Source Han Serif SC",serif;
+         color: #1a1a1a; font-size: 12pt; line-height: 1.7; position: relative; }
   .wm-watermark {
     position: fixed; inset: 0; pointer-events: none; z-index: 9999;
     overflow: hidden; user-select: none; -webkit-user-select: none;
   }
   .wm-cell {
     position: absolute; transform: translate(-50%,-50%) rotate(-28deg);
-    color: rgba(0,0,0,0.10); font-size: 18pt; font-weight: 600;
+    color: rgba(0,0,0,0.08); font-size: 18pt; font-weight: 600;
     white-space: nowrap; pointer-events: none; user-select: none;
     letter-spacing: 1pt;
   }
-  /* 题目区也内嵌一层平铺水印，删除外层 wm-watermark 后仍剩 */
   .qs { position: relative; }
   .q { position: relative; }
   .q::before {
     content: "汇题辑·复习用·非原卷";
     position: absolute; inset: 0; pointer-events: none; user-select: none;
-    color: rgba(0,0,0,0.06); font-size: 14pt; font-weight: 600;
+    color: rgba(0,0,0,0.05); font-size: 13pt; font-weight: 600;
     display: flex; align-items: center; justify-content: center;
     transform: rotate(-22deg); z-index: 1;
   }
   .q > * { position: relative; z-index: 2; }
-  .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
-  h1 { font-size: 20pt; text-align: center; margin: 0 0 6pt; }
-  .meta { text-align: center; font-size: 10pt; color: #555; }
-  .scoreline { border-bottom: 1pt solid #1a1a1a; margin: 6pt 0 14pt; }
-  .qs { column-count: ${cols}; column-gap: 14pt; }
-  .q { break-inside: avoid; margin-bottom: 12pt; }
-  .q-title { font-size: 11pt; margin-bottom: 4pt; }
-  .q-meta { font-size: 9pt; color: #888; margin-bottom: 4pt; }
-  .q-img { max-width: 100%; max-height: 60mm; display: block; margin: 4pt 0; border: 0.5pt solid #ddd; }
-  .blank { border-bottom: 0.5pt dashed #bbb; height: 9pt; margin: 5pt 0; }
-  .ans { font-size: 10pt; color: #2a8d63; margin-top: 4pt; }
+
+  /* === 考卷抬头 === */
+  h1 { font-size: 18pt; text-align: center; margin: 0 0 4pt; letter-spacing: 2pt; font-weight: 700; }
+  .subtitle { text-align: center; font-size: 10pt; color: #555; margin-bottom: 8pt; }
+  .header-box {
+    border: 1pt solid #1a1a1a; padding: 6pt 10pt; margin: 6pt 0 10pt;
+    display: flex; flex-wrap: wrap; gap: 4pt 20pt; font-size: 10.5pt;
+  }
+  .header-box .h-cell { white-space: nowrap; }
+  .header-box .h-cell .h-line {
+    display: inline-block; min-width: 90pt; border-bottom: 0.6pt solid #1a1a1a;
+    height: 13pt; vertical-align: bottom;
+  }
+  .header-box .h-cell .h-line.short { min-width: 50pt; }
+  .scoreline {
+    border-top: 1.6pt double #1a1a1a; margin: 4pt 0 14pt;
+  }
+  .notice {
+    font-size: 10pt; color: #444; margin: 0 0 12pt;
+    padding: 4pt 8pt; border-left: 2.5pt solid #1a1a1a; background: #f5f5f5;
+  }
+
+  /* === 题区 === */
+  .qs { column-count: ${cols}; column-gap: 18pt; }
+  .q { break-inside: avoid; margin-bottom: 16pt; padding-bottom: 4pt; }
+  .q-head { font-size: 12pt; font-weight: 600; margin-bottom: 6pt; }
+  .q-num { margin-right: 4pt; }
+  .q-score { font-size: 9.5pt; color: #666; font-weight: 400; margin-right: 8pt; }
+  .q-meta { font-size: 9pt; color: #888; font-weight: 400; }
+  .q-text { margin: 4pt 0 6pt; }
+  .q-body { margin: 0 0 4pt; line-height: 1.7; }
+  .q-body.muted { color: #999; font-style: italic; }
+  .q-img { max-width: 100%; max-height: 55mm; display: block; margin: 4pt 0 6pt; border: 0.4pt solid #ddd; }
+
+  /* 答题区横线 */
+  .answer-area { margin-top: 4pt; }
+  .answer-line { border-bottom: 0.5pt solid #888; height: 18pt; }
+
+  .ans { font-size: 10pt; color: #2a8d63; margin-top: 6pt; padding: 3pt 6pt; background: #f3faf5; border-left: 2pt solid #2a8d63; }
+
+  /* === 卷末 === */
   .page-break { page-break-before: always; }
   .tail { font-size: 11pt; }
-  .tail h2 { font-size: 14pt; text-align: center; }
-  .tail-line { padding: 2pt 0; color: #333; }
+  .tail h2 { font-size: 15pt; text-align: center; margin: 0 0 12pt; letter-spacing: 2pt; }
+  .tail-ans { padding: 3pt 0; color: #1a1a1a; font-weight: 600; }
+  .tail-explain { margin-bottom: 8pt; }
+  .tail-explain-body { font-size: 10.5pt; color: #333; padding: 2pt 0 2pt 12pt; line-height: 1.7; }
+  .tail-tag { color: #2a8d63; font-weight: 600; margin-right: 4pt; }
+  .tail-step { padding: 1pt 0 1pt 12pt; }
+  .tail-sep { border-top: 0.4pt dashed #ccc; margin: 6pt 0; }
+
+  .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
+
+  .muted { color: #999; }
+
   @media screen {
-    body { max-width: 800px; margin: 24px auto; padding: 0 24px; }
+    body { max-width: 820px; margin: 24px auto; padding: 0 24px; }
     .hint { background: #fff8d6; padding: 12px 16px; border-left: 4px solid #f0b366;
             margin-bottom: 24px; font-size: 13px; border-radius: 4px; }
   }
@@ -132,10 +203,20 @@ function renderHTML(paper, wrongs) {
 </style>
 </head>
 <body>
-  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标"另存为 PDF"即可下载。设置已按试卷预设：${esc(size)} · ${cols} 列 · 答案${esc(answerPos)}。</div>
+  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标“另存为 PDF”即可下载。当前设置：${esc(size)} · ${cols} 栏 · 原图${withImage ? '显示' : '隐藏'} · 解析${withExplain ? '含' : '不含'} · 答案${esc(answerPos)}。</div>
   <h1>${esc(title)}</h1>
-  <div class="meta">姓名：________ &nbsp; 得分：________ &nbsp; 日期：________ &nbsp; 共 ${wrongs.length} 题</div>
+  <div class="subtitle">（汇题辑 · 复习用 · 非原卷）</div>
+  <div class="header-box">
+    <div class="h-cell">姓名：<span class="h-line"></span></div>
+    <div class="h-cell">班级：<span class="h-line short"></span></div>
+    <div class="h-cell">学号：<span class="h-line short"></span></div>
+    <div class="h-cell">座位：<span class="h-line short"></span></div>
+    <div class="h-cell">得分：<span class="h-line short"></span></div>
+    <div class="h-cell">日期：<span class="h-line short"></span></div>
+    <div class="h-cell">共 ${wrongs.length} 题</div>
+  </div>
   ${withScoreLine ? '<div class="scoreline"></div>' : ''}
+  <div class="notice">注意事项：请认真阅读题目，在题下横线上作答。保持卷面整洁，字迹清楚。</div>
   <div class="qs">${qBlocks}</div>
   ${tailAnswers}
   ${renderTiledWatermark('汇题辑 · 复习用 · 非原卷')}
@@ -215,3 +296,7 @@ exports.main = async (event) => {
   } catch (e) { /* 回写失败不影响本次返回 */ }
   return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length, authDownload: true };
 };
+
+// 仅供测试：不影响云函数运行时。
+exports._renderHTML = renderHTML;
+exports._esc = esc;

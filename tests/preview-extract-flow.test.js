@@ -17,8 +17,12 @@ async function test1() {
   const C = {
     call: async (fn, args) => {
       calls.push({ fn, args });
-      if (args.fileID === 'cloud://fid-2') throw new Error('mock fail');
-      return { ok: true, title: '题' + args.fileID };
+      if (fn === 'aiAnalyzeWrong') {
+        if (args.fileID === 'cloud://fid-2') throw new Error('mock fail');
+        return { ok: true, title: '题' + args.fileID, answer: 'A', explain: 'e', ocrText: 't', knowledge: ['k'] };
+      }
+      if (fn === 'updateWrong') return { ok: true };
+      return {};
     }
   };
   const pairs = [
@@ -28,11 +32,17 @@ async function test1() {
   ];
   const r = await SP.runExtractAi(C, pairs, { gradeStr: '七年级' });
   assert.strictEqual(r.total, 3, 'total = pairs.length');
-  assert.strictEqual(r.successCount, 2, '只 fid-1/fid-3 成功');
-  assert.strictEqual(calls.length, 3, '串行调 3 次');
-  assert.strictEqual(calls[0].fn, 'aiAnalyzeWrong');
-  assert.strictEqual(calls[0].args.fileID, 'cloud://fid-1');
-  assert.strictEqual(calls[0].args.userGrade, '七年级');
+  assert.strictEqual(r.successCount, 2, '只 fid-1/fid-3 成功（含写库）');
+  // 3 次 aiAnalyzeWrong + 2 次 updateWrong（失败的不写库）
+  const aiCalls = calls.filter(c => c.fn === 'aiAnalyzeWrong');
+  const upCalls = calls.filter(c => c.fn === 'updateWrong');
+  assert.strictEqual(aiCalls.length, 3, '串行调 3 次 AI');
+  assert.strictEqual(upCalls.length, 2, '成功的 2 条写库');
+  assert.strictEqual(aiCalls[0].args.fileID, 'cloud://fid-1');
+  assert.strictEqual(aiCalls[0].args.userGrade, '七年级');
+  // 写库包含 ocrText/aiAnswer 等关键字段
+  assert.ok(upCalls[0].args.patch.ocrText, 'patch 含 ocrText');
+  assert.ok(upCalls[0].args.patch.aiAnswer, 'patch 含 aiAnswer');
 }
 
 // === 2) runExtractAi 防御性：空 / 缺 fileID ===
@@ -42,12 +52,12 @@ async function test2() {
   assert.deepStrictEqual(r1, { successCount: 0, total: 0 });
 
   let callCount = 0;
-  const C2 = { call: async () => { callCount++; return { ok: true }; } };
+  const C2 = { call: async (fn) => { if (fn === 'aiAnalyzeWrong') callCount++; return { ok: true, answer: 'A' }; } };
   const r2 = await SP.runExtractAi(C2, [
     { id: 'w1', fileID: '' },
     { id: 'w2', fileID: 'cloud://ok' }
   ], { gradeStr: '高一' });
-  assert.strictEqual(callCount, 1, '空 fileID 跳过');
+  assert.strictEqual(callCount, 1, '空 fileID 跳过 AI');
   assert.strictEqual(r2.successCount, 1);
   assert.strictEqual(r2.total, 2);
 }
