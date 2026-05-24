@@ -131,10 +131,24 @@
 # 本地启动
 微信开发者工具 → 导入项目 → 选 huitiji-mp 目录
 
+# 环境切换（首次 clone 后必跑）
+node scripts/set-env.js prod      # 生产
+node scripts/set-env.js staging   # 预发
+node scripts/set-env.js local     # 本地不连云
+# 生成 miniprogram/env.local.js（已 git-ignored）
+
 # 推 GitHub (需要先 source 环境变量)
 source ../.secrets/github.env
 git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship-it/huitiji-mp.git" main
 ```
+
+## 环境配置
+
+- 环境 ID 集中在 `scripts/set-env.js` 的 `ENVS` 表里，新增环境改这一个文件。
+- `miniprogram/env.local.js` 是生成产物，**不要 commit**。
+- `app.js` 优先读 `env.local.js`；缺失时退回默认 prod（并 console.warn 提醒）。
+- 依赖升级考黎见 `docs/DEPS_UPGRADE.md`。
+- Storage key 总账见 `docs/STORAGE_KEYS.md`。
 
 ---
 
