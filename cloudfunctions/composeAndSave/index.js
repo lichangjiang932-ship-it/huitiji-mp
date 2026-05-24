@@ -47,10 +47,52 @@ exports.main = async (event) => {
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
 
-  // H1: 总量限制 - papers 每人上限 500
-  const papersCount = await db.collection('papers').where({ _openid: openid }).count();
-  if ((papersCount.total || 0) >= 500) {
-    return { ok: false, msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)，请先删除部分后重试' };
+    // P0-6: papers 上限 500 改原子 —— 用 papers_quota 条件 inc，避免 count() + add 的 TOCTOU。
+  // 路径：
+  //   1. 条件 update：{_id: paperKey, total: _.lt(500)} 上 inc(1)。stats.updated===1 拿到名额。
+  //   2. updated===0 可能是首次或已超：probe 后 set 初始 total=1 或返回 over_limit。
+  //   3. 后续 papers.add 失败时，回滚 total: _.inc(-1) 避免锁定名额。
+  const papersKey = `papers:${openid}`;
+  let quotaCharged = false;
+  try {
+    const ur = await db.collection('papers_quota').doc(papersKey)
+      .where({ total: _.lt(500) })
+      .update({ data: { total: _.inc(1), updatedAt: db.serverDate() } });
+    if (ur && ur.stats && ur.stats.updated > 0) {
+      quotaCharged = true;
+    } else {
+      // 区分 "doc 不存在" 与 "已超限"
+      const probe = await db.collection('papers_quota').doc(papersKey).get().catch(() => null);
+      if (probe && probe.data) {
+        if ((probe.data.total || 0) >= 500) {
+          return { ok: false, code: 'papers_over_limit', msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)，请先删除部分后重试' };
+        }
+      }
+      // 首次创建或 doc 丢失，用 set
+      try {
+        await db.collection('papers_quota').doc(papersKey).set({
+          data: { _openid: openid, total: 1, updatedAt: db.serverDate() }
+        });
+        quotaCharged = true;
+      } catch (_) {
+        // 并发 set 冲突：再试一次条件 inc
+        const ur2 = await db.collection('papers_quota').doc(papersKey)
+          .where({ total: _.lt(500) })
+          .update({ data: { total: _.inc(1), updatedAt: db.serverDate() } });
+        if (ur2 && ur2.stats && ur2.stats.updated > 0) {
+          quotaCharged = true;
+        } else {
+          return { ok: false, code: 'papers_over_limit', msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)，请先删除部分后重试' };
+        }
+      }
+    }
+  } catch (e) {
+    // 报错不能静默放行——走 fallback count()，只象徵性拦截
+    console.warn('[composeAndSave] papers_quota atomic failed:', e && e.message);
+    const papersCount = await db.collection('papers').where({ _openid: openid }).count();
+    if ((papersCount.total || 0) >= 500) {
+      return { ok: false, code: 'papers_over_limit', msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)' };
+    }
   }
 
   // H1: 当日调用次数 ≤ 50（事务不必，多生一个试卷圈子小不代表严重超卖）
@@ -102,21 +144,33 @@ exports.main = async (event) => {
   const gradeBases = [...gradeBaseSet];
   const mainGrade = grades.length === 1 ? grades[0] : '';
 
-  const r = await db.collection('papers').add({
-    data: {
-      _openid: openid,
-      title: title || `组卷 ${new Date().toLocaleDateString()}`,
-      wrongIds,
-      count: wrongIds.length,
-      subject: mainSubject,    // 单一学科写入, 混合为 ''
-      subjects,                 // 所有涵盖学科
-      grade: mainGrade,
-      grades,
-      gradeBases,
-      settings,
-      createdAt: db.serverDate()
+  let r;
+  try {
+    r = await db.collection('papers').add({
+      data: {
+        _openid: openid,
+        title: title || `组卷 ${new Date().toLocaleDateString()}`,
+        wrongIds,
+        count: wrongIds.length,
+        subject: mainSubject,    // 单一学科写入, 混合为 ''
+        subjects,                 // 所有涵盖学科
+        grade: mainGrade,
+        grades,
+        gradeBases,
+        settings,
+        createdAt: db.serverDate()
+      }
+    });
+  } catch (e) {
+    // P0-6: papers.add 失败时回滚 papers_quota，不要锁定名额
+    if (quotaCharged) {
+      try {
+        await db.collection('papers_quota').doc(papersKey)
+          .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
+      } catch (_) {}
     }
-  });
+    throw e;
+  }
 
   return { ok: true, paperId: r._id, count: wrongIds.length };
 };
