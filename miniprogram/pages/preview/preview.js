@@ -5,6 +5,10 @@ const { friendly } = require('../../utils/err-msg.js');
 const H = require('./helpers/rect.js');
 const GT = require('./helpers/grade-text.js');
 const PR = require('./helpers/print-render.js');
+const SP = require('./helpers/save-pipeline.js');
+const CC = require('./helpers/crop-canvas.js');
+const FL = require('./helpers/flow.js');
+const EM = require('./helpers/export-menu.js');
 
 Page({
   data: {
@@ -148,23 +152,18 @@ Page({
 
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
   async rotate() {
-    // 已有标注/框选 → 弹确认 (取消则不旋转，避免默默丢标注)
     if (this.data.rects.length > 0 || this.data.annotations.length > 0) {
-      const confirm = await new Promise(resolve => {
-        wx.showModal({
-          title: '旋转会清空所有标注',
-          content: '已有 ' + (this.data.rects.length + this.data.annotations.length) + ' 个框选/涂鸦，旋转后需重新标注，是否继续？',
-          confirmText: '继续旋转',
-          cancelText: '取消',
-          success: r => resolve(!!r.confirm),
-          fail: () => resolve(false)
-        });
+      const ok = await FL.confirm({
+        title: '旋转会清空所有标注',
+        content: '已有 ' + (this.data.rects.length + this.data.annotations.length) + ' 个框选/涂鸦，旋转后需重新标注，是否继续？',
+        confirmText: '继续旋转',
+        cancelText: '取消'
       });
-      if (!confirm) return;
+      if (!ok) return;
     }
     wx.showLoading({ title: '旋转中...', mask: true });
     try {
-      const r = await this._rotateImage(this.data.originalSrc);
+      const r = await FL.rotate90(this.data.originalSrc);
       this.setData({
         imgSrc: r.tempFilePath,
         originalSrc: r.tempFilePath,
@@ -180,10 +179,6 @@ Page({
     } finally {
       wx.hideLoading();
     }
-  },
-
-  _rotateImage(src) {
-    return PR.rotateImage90(src);
   },
 
   // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
@@ -202,23 +197,8 @@ Page({
     }
     if (!this.data.originalSrc) return;
     wx.showLoading({ title: '去手迹中...', mask: true });
-    // 1. 先试后端 eraseHandwriting
     try {
-      const fileID = await C.uploadImage(this.data.originalSrc, 'erase');
-      const r = await C.call('eraseHandwriting', { fileID });
-      if (r && r.ok && (r.erasedURL || r.tempURL)) {
-        const src = r.erasedURL || r.tempURL;
-        wx.hideLoading();
-        this.setData({ printMode: true, printSrc: src, imgSrc: src });
-        return;
-      }
-      // pending / 失败 → 静默回退本地版
-    } catch (e) {
-      // 云函数不存在 / 超时 → 静默回退
-    }
-    // 2. 本地 Canvas 灰度+对比度增强 (扫描件观感)
-    try {
-      const src = await this._renderPrintVersion(this.data.originalSrc);
+      const { src } = await FL.buildPrintVersion(C, this.data.originalSrc);
       wx.hideLoading();
       this.setData({ printMode: true, printSrc: src, imgSrc: src });
     } catch (e) {
@@ -227,9 +207,6 @@ Page({
     }
   },
 
-  _renderPrintVersion(src) {
-    return PR.renderPrintVersion(src);
-  },
   reset() {
     this.setData({
       imgSrc: this.data.originalSrc,
@@ -246,52 +223,26 @@ Page({
       wx.showToast({ title: '裁剪区域无效或图片尺寸异常', icon: 'none' });
       return;
     }
-    const { sx, sy, sw, sh } = src;
-    const { destW, destH } = H.computeOutputSize(sw, sh);
+    const dest = H.computeOutputSize(src.sw, src.sh);
     wx.showLoading({ title: '裁剪中...', mask: true });
     this.setData({ showExportCanvas: true }, () => {
-      const query = wx.createSelectorQuery();
-      query.select('#export-canvas').fields({ node: true, size: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node) {
-        wx.hideLoading();
-        this.setData({ showExportCanvas: false });
-        wx.showToast({ title: '裁剪失败', icon: 'none' });
-        return;
-      }
-      const canvas = res[0].node;
-      const ctx = canvas.getContext('2d');
-      canvas.width = destW; canvas.height = destH;
-      const img = canvas.createImage();
-      img.onload = () => {
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, destW, destH);
-        wx.canvasToTempFilePath({
-          canvas, x: 0, y: 0, width: destW, height: destH, destWidth: destW, destHeight: destH,
-          fileType: 'jpg', quality: H.CROP_JPG_QUALITY,
-          success: (r) => {
-            wx.hideLoading();
-            this.setData({ showExportCanvas: false });
-            this.setData({
-              imgSrc: r.tempFilePath,
-              originalSrc: r.tempFilePath,
-              crop: null,
-              imgW: destW, imgH: destH
-            });
-            this.completeCropFlow();
-          },
-          fail: () => {
-            wx.hideLoading();
-            this.setData({ showExportCanvas: false });
-            wx.showToast({ title: '裁剪失败', icon: 'none' });
-          }
+      CC.cropToTempFile({ page: this, selector: '#export-canvas', imgSrc: this.data.imgSrc, src, dest })
+        .then((r) => {
+          wx.hideLoading();
+          this.setData({
+            showExportCanvas: false,
+            imgSrc: r.tempFilePath,
+            originalSrc: r.tempFilePath,
+            crop: null,
+            imgW: r.destW, imgH: r.destH,
+          });
+          this.completeCropFlow();
+        })
+        .catch(() => {
+          wx.hideLoading();
+          this.setData({ showExportCanvas: false });
+          wx.showToast({ title: '裁剪失败', icon: 'none' });
         });
-      };
-      img.onerror = () => {
-        wx.hideLoading();
-        this.setData({ showExportCanvas: false });
-        wx.showToast({ title: '图片加载失败', icon: 'none' });
-      };
-      img.src = this.data.imgSrc;
-      });
     });
   },
 
@@ -354,26 +305,7 @@ Page({
 
   // 多页:对 multiPages 中每一张都弹一次微信原生图片编辑器,完成后整体进入下一步
   async _editMultiPages(returnMode) {
-    const pages = this.data.multiPages.slice();
-    const edited = [];
-    for (let i = 0; i < pages.length; i++) {
-      // 先 toast 告诉用户当前在编辑第几张,免得糊涂
-      wx.showToast({ title: `第 ${i + 1}/${pages.length} 张`, icon: 'none', duration: 600 });
-      await new Promise(r => setTimeout(r, 650));
-      try {
-        const res = await new Promise((resolve, reject) => {
-          wx.editImage({
-            src: pages[i],
-            success: resolve,
-            fail: reject
-          });
-        });
-        edited.push((res && res.tempFilePath) || pages[i]);
-      } catch (e) {
-        // 用户在某一张点了取消 → 保留原图,不影响其他页
-        edited.push(pages[i]);
-      }
-    }
+    const edited = await FL.editMultiPagesSequential(this.data.multiPages.slice());
     const firstSrc = edited[0];
     const patch = {
       multiPages: edited,
@@ -511,30 +443,11 @@ Page({
 
   // 拉 book 默认值注入 picker 初值；无 bookId 或查询失败时走全局年级兑底
   async initPickerDefaults(bookId) {
-    let subject = '', grade = '', term = '';
-    if (bookId && bookId !== 'all') {
-      try {
-        await C.ready();
-        const r = await C.db().collection('books').doc(bookId).get();
-        const b = r && r.data;
-        if (b) {
-          subject = b.subject || '';
-          // book.grade 是已规范化的 "七年级上" 这种；picker 需要拆回 stem + term
-          grade = b.gradeBase || gradeStem(b.grade || '');
-          term = b.term || '';
-        }
-      } catch (e) { /* 静默 */ }
-    }
-    if (!grade) {
-      const g = G.getGrade();
-      const parsed = GT.parseGradeFreeText(g);
-      grade = parsed.grade;
-      term = parsed.term;
-    }
+    const d = await FL.fetchPickerDefaults(C, GT, G, { bookId, gradeStem });
     this.setData({
-      pickerSubject: subject || this.data.pickerSubject || '',
-      pickerGrade: grade || this.data.pickerGrade || '',
-      pickerTerm: term || this.data.pickerTerm || ''
+      pickerSubject: d.subject || this.data.pickerSubject || '',
+      pickerGrade: d.grade || this.data.pickerGrade || '',
+      pickerTerm: d.term || this.data.pickerTerm || ''
     });
   },
 
@@ -548,91 +461,29 @@ Page({
     try {
       const gradeMeta = normalizeGradeMeta(grade, term);
       const gradeStr = gradeMeta.grade;
-      const ids = [];
       let bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
-      // 多页:每张图各上传一次,每张图作为一个独立错题(共享标签);单图:走原 rects 循环
       const pages = (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1)
         ? this.data.multiPages
         : null;
-      let fileID = '';
-      if (pages) {
-        const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
-        // 先并行上传所有图片，再串行调用 addWrong（addWrong 依赖 upload 结果）
-        const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
-        if (fids.length) fileID = fids[0];
-        for (let i = 0; i < fids.length; i++) {
-          const rsp = await C.call('addWrong', {
-            bookId,
-            subject,
-            grade: gradeStr,
-            gradeBase: gradeMeta.gradeBase,
-            term: gradeMeta.term,
-            imageFileID: fids[i],
-            title: GT.pagedTitle(sharedLabel, i, pages.length),
-            source: '跨页',
-            rect: { x: 0, y: 0, w: 0, h: 0 }
-          });
-          if (rsp && rsp.id) ids.push(rsp.id);
-        }
-      } else {
-        fileID = await C.uploadImage(this.data.imgSrc, 'wrong');
-        for (const r of this.data.rects) {
-          const rsp = await C.call('addWrong', {
-            bookId,
-            subject,
-            grade: gradeStr,
-            gradeBase: gradeMeta.gradeBase,
-            term: gradeMeta.term,
-            imageFileID: fileID,
-            title: r.label || '',
-            source: '框选',
-            rect: r
-          });
-          if (rsp && rsp.id) ids.push(rsp.id);
-        }
-      }
-      // 同步 books.count (最多后台跳个云函数, 不阻塞)
+      const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
+      const ctx = { bookId, subject, gradeStr, gradeMeta, sharedLabel };
+
+      const { ids } = pages
+        ? await SP.saveMultiPages(C, pages, ctx)
+        : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
+
+      // 同步 books.count（后台跳个云函数，不阻塞）
       if (bookId) {
         C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
       } else {
-        // 未指定本子时 → 按《<科目><年级>错题试卷》ensure 一个 (贴视频)
-        try {
-          const bookName = GT.defaultBookName(subject, gradeStr);
-          const cr = await C.call('bookOps', {
-            op: 'add',
-            name: bookName,
-            subject,
-            subjects: [subject],
-            grade: gradeStr,
-            gradeBase: gradeMeta.gradeBase,
-            term: gradeMeta.term
-          });
-          if (cr && (cr._id || cr.id)) {
-            bookId = cr._id || cr.id;
-            // 把这一批 wrongs 赋给新 book：走 moveWrong（C2 后 updateWrong 不再接受 bookId）
-            try { await C.call('moveWrong', { ids, targetBookId: bookId }); } catch (e) {}
-            C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
-          }
-        } catch (e) { /* 静默 */ }
+        // 未指定本子时 → 按《<科目><年级>错题试卷》ensure 一个
+        bookId = await SP.ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids });
       }
       wx.hideLoading();
-      // 贴视频: 保存后直接跳 book 详情页 (不走 success 过渡页)
-      if (bookId) {
-        const bookName = GT.defaultBookName(subject, gradeStr);
-        wx.redirectTo({
-          url: `/pages/book/book?id=${bookId}&name=${encodeURIComponent(bookName)}&subject=${encodeURIComponent(subject)}`
-        });
-      } else {
-        const q = `?count=${this.data.rects.length}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
-        wx.redirectTo({ url: '/pages/success/success' + q });
-      }
+      SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
     } catch (err) {
       wx.hideLoading();
-      wx.showModal({
-        title: '保存失败',
-        content: '错题需云端保存才算成功。' + friendly(err),
-        showCancel: false
-      });
+      wx.showModal({ title: '保存失败', content: '错题需云端保存才算成功。' + friendly(err), showCancel: false });
     } finally {
       this._isSaving = false;
     }
@@ -641,43 +492,8 @@ Page({
   // === 「导出」菜单 ===
   openExport() { this.setData({ showExportSheet: true }); },
   closeExport() { this.setData({ showExportSheet: false }); },
-
-  exportPdf() {
-    this.setData({ showExportSheet: false });
-    wx.showModal({
-      title: '生成 PDF',
-      content: '前往「组卷」选错题后，可一键生成 PDF 并分享',
-      confirmText: '去组卷',
-      cancelText: '取消',
-      success: (r) => { if (r.confirm) wx.switchTab({ url: '/pages/home/home' }); }
-    });
-  },
-
-  exportSave() {
-    this.setData({ showExportSheet: false });
-    if (!this.data.imgSrc) { wx.showToast({ title: '没有图片', icon: 'none' }); return; }
-    wx.saveImageToPhotosAlbum({
-      filePath: this.data.imgSrc,
-      success: () => wx.showToast({ title: '已保存到相册' }),
-      fail: (e) => {
-        const info = PR.albumSaveErrToText(e && e.errMsg);
-        if (info.kind === 'auth') {
-          wx.showModal({ title: '需要权限', content: info.text, showCancel: false });
-        } else {
-          wx.showToast({ title: info.text, icon: 'none' });
-        }
-      }
-    });
-  },
-
-  exportCollect() {
-    this.setData({ showExportSheet: false, mode: 'select' });
-    wx.showToast({ title: '请在图上拖框选错题', icon: 'none' });
-  },
-
-  exportPrint() {
-    this.setData({ showExportSheet: false });
-    wx.showModal({ title: '打印', content: '请先保存到相册, 用手机连打印机打印', showCancel: false });
-  },
-
+  exportPdf()     { EM.pdfGuide(this.setData.bind(this)); },
+  exportSave()    { EM.saveToAlbum(this.setData.bind(this), this.data.imgSrc); },
+  exportCollect() { EM.startCollect(this.setData.bind(this)); },
+  exportPrint()   { EM.printGuide(this.setData.bind(this)); },
 });

@@ -25,7 +25,7 @@ exports.main = async (event) => {
   event = event || {};
   const op = cleanString(event.op, 30);
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P0-5: deleting 账号闸门（读操作不拦，仅拦写）
   const isWriteOp = op !== 'list' && op !== 'get';
@@ -42,10 +42,9 @@ exports.main = async (event) => {
   const hasSubject = Object.prototype.hasOwnProperty.call(event, 'subject');
   const hasGrade = Object.prototype.hasOwnProperty.call(event, 'grade');
   const hasTerm = Object.prototype.hasOwnProperty.call(event, 'term');
-  const openid = cloud.getWXContext().OPENID;
 
   if (op === 'add') {
-    if (!name) return { ok: false, msg: '缺 name' };
+    if (!name) return { ok: false, code: 'missing_param', msg: '缺 name' };
     const gradeMeta = normalizeGradeMeta(grade, term);
     // 三元 key 去重: (name, subject, grade) 完全一致才复用旧本，
     // 避免跨年级/跨学科同名本互相覆盖
@@ -76,7 +75,7 @@ exports.main = async (event) => {
     const ownAll = await db.collection('books').where({ _openid: openid }).field({ sort: true }).get();
     // P7: 限制本人 books 总数 200，防恶意脚本炸集合
     if ((ownAll.data || []).length >= 200) {
-      return { ok: false, msg: '本子数量已达上限 (200)，请清理后重试' };
+      return { ok: false, code: 'papers_over_limit', msg: '本子数量已达上限 (200)，请清理后重试' };
     }
     let maxSort = -1;
     (ownAll.data || []).forEach(x => {
@@ -102,12 +101,12 @@ exports.main = async (event) => {
   }
 
   if (op === 'del') {
-    if (!id) return { ok: false, msg: '缺 id' };
+    if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
     // 校验归属
     try {
       const d = await db.collection('books').doc(id).get();
-      if (d.data._openid !== openid) return { ok: false, msg: '无权限' };
-    } catch (e) { return { ok: false, msg: '本子不存在' }; }
+      if (d.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+    } catch (e) { return { ok: false, code: 'book_not_found', msg: '本子不存在' }; }
     // 软处理: 把本里的错题 bookId 清空 (归入虚拟全科本)
     // 云端 where update 单次上限 1000 文档, 大本子需要循环直到 updated=0
     let guard = 0;
@@ -123,13 +122,13 @@ exports.main = async (event) => {
   }
 
   if (op === 'rename') {
-    if (!id || !name) return { ok: false, msg: '缺 id/name' };
+    if (!id || !name) return { ok: false, code: 'missing_param', msg: '缺 id/name' };
     // 校验归属
     let oldDoc;
     try {
       oldDoc = await db.collection('books').doc(id).get();
-      if (oldDoc.data._openid !== openid) return { ok: false, msg: '无权限' };
-    } catch (e) { return { ok: false, msg: '本子不存在' }; }
+      if (oldDoc.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+    } catch (e) { return { ok: false, code: 'book_not_found', msg: '本子不存在' }; }
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
     if (hasSubject) patch.subject = subject || '';
@@ -148,7 +147,7 @@ exports.main = async (event) => {
       _id: _.neq(id)
     }).limit(1).get();
     if (conflict.data && conflict.data.length) {
-      return { ok: false, msg: '已存在同名同学科同年级的本子' };
+      return { ok: false, code: 'invalid_param', msg: '已存在同名同学科同年级的本子' };
     }
     await db.collection('books').doc(id).update({ data: patch });
     return { ok: true };
@@ -159,7 +158,7 @@ exports.main = async (event) => {
     let order = cleanStringArray(event.order, 200, 80);
     // C3: 入口去重
     order = [...new Set(order)];
-    if (!order.length) return { ok: false, msg: '缺 order' };
+    if (!order.length) return { ok: false, code: 'missing_param', msg: '缺 order' };
 
     // C3 + P1-2: 用户级 10s 限频（防点击拖拽狂刷 × 价平5000+ writes）
     // 双重防护：rate_limit 桶（多实例安全）+ users.lastReorderAt（提供 retryAfter UX）
@@ -170,7 +169,7 @@ exports.main = async (event) => {
       const userDoc = (userQ.data || [])[0];
       const now = Date.now();
       if (userDoc && userDoc.lastReorderAt && now - userDoc.lastReorderAt < 10000) {
-        return { ok: false, msg: '操作过于频繁，请稍后重试', retryAfter: Math.ceil((10000 - (now - userDoc.lastReorderAt)) / 1000) };
+        return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后重试', retryAfter: Math.ceil((10000 - (now - userDoc.lastReorderAt)) / 1000) };
       }
       if (userDoc) {
         await db.collection('users').doc(userDoc._id).update({ data: { lastReorderAt: now } }).catch(() => {});
@@ -213,5 +212,5 @@ exports.main = async (event) => {
     return { ok: true, synced: allBooks.length };
   }
 
-  return { ok: false, msg: '未知 op' };
+  return { ok: false, code: 'invalid_param', msg: '未知 op' };
 };

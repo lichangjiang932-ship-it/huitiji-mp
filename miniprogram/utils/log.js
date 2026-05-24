@@ -9,27 +9,33 @@
 //
 // 直接 console.log/warn/error 仍可使用，但本工具是首选入口；
 // 4.7 起，业务代码逐步迁移到这里。
+//
+// P3-2：_isRelease 改为运行时求值，避免 app.js 早期 require 时
+//        wx.getAccountInfoSync 尚未 ready 导致永久误判 false。
 
-let _isRelease = false;
-try {
-  const info = (wx && wx.getAccountInfoSync && wx.getAccountInfoSync()) || {};
-  // miniProgram.envVersion: develop | trial | release
-  _isRelease = info && info.miniProgram && info.miniProgram.envVersion === 'release';
-} catch (e) {
-  _isRelease = false;
+function isRelease() {
+  try {
+    const info = (typeof wx !== 'undefined' && wx.getAccountInfoSync && wx.getAccountInfoSync()) || {};
+    return !!(info && info.miniProgram && info.miniProgram.envVersion === 'release');
+  } catch (e) {
+    return false;
+  }
 }
 
 function info(...args) {
-  if (_isRelease) return; // 生产环境静默
+  if (isRelease()) return; // 生产环境静默
+  // eslint-disable-next-line no-console
   console.log('[I]', ...args);
 }
 
 function warn(...args) {
+  // eslint-disable-next-line no-console
   console.warn('[W]', ...args);
 }
 
 function error(...args) {
+  // eslint-disable-next-line no-console
   console.error('[E]', ...args);
 }
 
-module.exports = { info, warn, error, _isRelease };
+module.exports = { info, warn, error, isRelease, _isRelease: isRelease() };

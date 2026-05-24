@@ -1,0 +1,21 @@
+{
+  "_comment": "P3-2: lightweight ESLint config; install with `npm i -D eslint` to enable. Banned console enforces utils/log.js usage.",
+  "env": { "browser": true, "es2021": true, "node": true },
+  "parserOptions": { "ecmaVersion": 2021, "sourceType": "script" },
+  "rules": {
+    "no-console": ["warn", { "allow": ["info", "warn", "error"] }]
+  },
+  "overrides": [
+    {
+      "files": ["miniprogram/**/*.js"],
+      "rules": {
+        "no-console": ["warn"]
+      },
+      "excludedFiles": ["miniprogram/utils/log.js"]
+    },
+    {
+      "files": ["cloudfunctions/**/*.js", "tests/**/*.js", "scripts/**/*.js"],
+      "rules": { "no-console": "off" }
+    }
+  ]
+}

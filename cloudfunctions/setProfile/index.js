@@ -13,7 +13,7 @@ const ALLOWED_AGE = new Set(['adult', 'minor']);
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   const patch = {};
   if (event && typeof event.ageGroup === 'string' && ALLOWED_AGE.has(event.ageGroup)) {

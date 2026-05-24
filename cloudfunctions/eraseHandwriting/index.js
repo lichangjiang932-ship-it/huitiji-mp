@@ -18,8 +18,8 @@ exports.main = async (event) => {
   }
   const { fileID, wrongId } = event;
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
-  if (!fileID) return { ok: false, msg: '缺 fileID' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
 
   // P0-5: deleting 账号闸门
   const db = cloud.database();
@@ -37,7 +37,7 @@ exports.main = async (event) => {
     // 避免被“拼 openid 到文件名”这类伪造路径绕过，以及子串匹配被 `/tmp/oABCdefgh/x.jpg`
     // 中任意拼字符接口骗过。
     if (!isOwnedPath(fileID, openid)) {
-      return { ok: false, msg: '无权限' };
+      return { ok: false, code: 'permission_denied', msg: '无权限' };
     }
   }
 
@@ -47,7 +47,7 @@ exports.main = async (event) => {
     const r = await cloud.downloadFile({ fileID });
     imgBuf = r.fileContent;
   } catch (e) {
-    return { ok: false, msg: '下载原图失败: ' + (e.errMsg || e.message) };
+    return { ok: false, code: 'download_failed', msg: '下载原图失败: ' + (e.errMsg || e.message) };
   }
 
   let outBuf;
@@ -56,9 +56,9 @@ exports.main = async (event) => {
     else if (PROVIDER === 'openai')  outBuf = await eraseByOpenAI(imgBuf);
     else                             outBuf = await eraseByJimp(imgBuf);
   } catch (e) {
-    return { ok: false, msg: '擦除失败: ' + (e.message || e), provider: PROVIDER };
+    return { ok: false, code: 'internal', msg: '擦除失败: ' + (e.message || e), provider: PROVIDER };
   }
-  if (!outBuf) return { ok: false, msg: '擦除返回空', provider: PROVIDER, pending: true };
+  if (!outBuf) return { ok: false, code: 'internal', msg: '擦除返回空', provider: PROVIDER, pending: true };
 
   // 上传擦除后的图
   const cloudPath = `erased/${Date.now()}_${Math.random().toString(36).slice(2,8)}.jpg`;
@@ -67,7 +67,7 @@ exports.main = async (event) => {
     const up = await cloud.uploadFile({ cloudPath, fileContent: outBuf });
     erasedFileID = up.fileID;
   } catch (e) {
-    return { ok: false, msg: '上传擦除图失败: ' + e.message };
+    return { ok: false, code: 'upload_failed', msg: '上传擦除图失败: ' + e.message };
   }
 
   // 拿临时 URL 给前端直接显示

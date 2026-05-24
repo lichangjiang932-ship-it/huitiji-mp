@@ -1,3 +1,4 @@
+const Log = require('./log.js');
 // utils/migrate.js · 本地 storage 版本迁移
 // 在 app.onLaunch 早期调用 runMigrations()，保证老用户升级 0.1→0.2→... 不崩
 //
@@ -47,13 +48,13 @@ function runMigrations() {
         migrations[v] && migrations[v]();
         ran++;
       } catch (e) {
-        console.warn('[migrate] v' + v + ' failed:', e);
+        Log.warn('[migrate] v' + v + ' failed:', e);
       }
     }
     wx.setStorageSync(VERSION_KEY, CURRENT);
     return { from, to: CURRENT, ran };
   } catch (e) {
-    console.warn('[migrate] aborted:', e);
+    Log.warn('[migrate] aborted:', e);
     return { from: 0, to: CURRENT, ran: 0, err: String(e) };
   }
 }

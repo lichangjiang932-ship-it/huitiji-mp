@@ -31,7 +31,7 @@ function cleanRect(rect) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   // P0-5: 抽 _shared/account-guard，与其他云函数同源一致
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
@@ -45,12 +45,12 @@ exports.main = async (event) => {
   const source = cleanString(raw.source || '框选', 40);
   const rect = cleanRect(raw.rect);
 
-  if (!imageFileID) return { ok: false, msg: '缺 imageFileID' };
+  if (!imageFileID) return { ok: false, code: 'missing_param', msg: '缺 imageFileID' };
   // 防越权：fileID 路径段必须有一段精确等于调用者 openid。
   // 历史上用 includes(openid) 会被 `cloud://e/wrongs/oVICTIM/foo_oABC_x.jpg`
   // 这类把 openid 拼进文件名的伪造路径绕过；也删除 tmp/ 通配（C7）。
   if (!isOwnedPath(imageFileID, openid)) {
-    return { ok: false, msg: 'fileID 不属于当前用户' };
+    return { ok: false, code: 'path_not_owned', msg: 'fileID 不属于当前用户' };
   }
   let gradeMeta = normalizeGradeMeta(grade, term);
   let finalSubject = subject;
@@ -58,7 +58,7 @@ exports.main = async (event) => {
   if (realBookId) {
     try {
       const b = await db.collection('books').doc(realBookId).get();
-      if (!b.data || b.data._openid !== openid) return { ok: false, msg: '无权限' };
+      if (!b.data || b.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
       // 以 book 为准：防止错题的 subject/grade 与 book 不一致导致“物理题被归入语文本”类的问题
       if (b.data.subject) finalSubject = b.data.subject;
       if (b.data.grade || b.data.gradeBase) {
@@ -69,7 +69,7 @@ exports.main = async (event) => {
         };
       }
     } catch (e) {
-      return { ok: false, msg: '错题本不存在' };
+      return { ok: false, code: 'book_not_found', msg: '错题本不存在' };
     }
   }
 

@@ -20,7 +20,7 @@ function cleanIdList(v, maxItems = 200) {
 
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P0-5: deleting 账号闸门
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
@@ -28,8 +28,8 @@ exports.main = async (event = {}) => {
 
   const list = cleanIdList(event.ids);
   const targetRaw = cleanString(event.targetBookId, 80);
-  if (!list.length) return { ok: false, msg: '缺 ids' };
-  if (event.targetBookId == null) return { ok: false, msg: '缺 targetBookId' };
+  if (!list.length) return { ok: false, code: 'missing_param', msg: '缺 ids' };
+  if (event.targetBookId == null) return { ok: false, code: 'missing_param', msg: '缺 targetBookId' };
 
   // '虚拟全科本' (id='all') 在后端存为 '' (空串)
   const target = targetRaw === 'all' ? '' : targetRaw;
@@ -38,7 +38,7 @@ exports.main = async (event = {}) => {
   if (target) {
     const targetDoc = await db.collection('books').doc(target).get().catch(() => null);
     if (!targetDoc || !targetDoc.data || targetDoc.data._openid !== openid) {
-      return { ok: false, msg: '目标错题本不存在或无权限' };
+      return { ok: false, code: 'permission_denied', msg: '目标错题本不存在或无权限' };
     }
   }
 
@@ -56,7 +56,7 @@ exports.main = async (event = {}) => {
     rows.forEach(d => { if (d.bookId) sourceBookSet.add(d.bookId); });
   }
   if (foundCount !== list.length) {
-    return { ok: false, msg: '部分错题不存在或无权限' };
+    return { ok: false, code: 'permission_denied', msg: '部分错题不存在或无权限' };
   }
 
   // _.in 单次上限 100, 分批

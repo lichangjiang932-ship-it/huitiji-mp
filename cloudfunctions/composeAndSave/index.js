@@ -40,8 +40,8 @@ exports.main = async (event) => {
   const settings = cleanSettings(event.settings);
   const title = cleanString(event.title, 120);
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
-  if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!wrongIds.length) return { ok: false, code: 'missing_param', msg: '缺 wrongIds' };
 
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
@@ -109,7 +109,7 @@ exports.main = async (event) => {
           data: { _openid: openid, date: today, kind: 'compose', count: 1, updatedAt: db.serverDate() }
         });
       } catch (_) {
-        return { ok: false, msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+        return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
       }
     }
   } catch (e) {
@@ -136,7 +136,7 @@ exports.main = async (event) => {
     });
   }
   if (foundCount !== wrongIds.length) {
-    return { ok: false, msg: '部分错题不存在或无权限' };
+    return { ok: false, code: 'permission_denied', msg: '部分错题不存在或无权限' };
   }
   const subjects = [...subjSet];
   const mainSubject = subjects.length === 1 ? subjects[0] : '';

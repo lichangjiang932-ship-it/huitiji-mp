@@ -67,7 +67,7 @@ function checkSearchRateLocal(openid) {
 exports.main = async (event) => {
   event = event || {};
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!checkSearchRateLocal(openid)) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
   const dbOk = await RL.allow(db, 'searchWrongs:' + openid, 60_000, 60);
   if (!dbOk) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
@@ -79,7 +79,7 @@ exports.main = async (event) => {
   if (!kw) return { ok: true, list: [], hasMore: false };
   // P1-5: kw 太短拒（防全表正则扫描 DoS，与前端默认 minLen 一致）
   if (kw.length < 2) return { ok: false, code: 'keyword_too_short', msg: '请输入至少 2 个字符' };
-  if (kw.length > 50) return { ok: false, msg: '搜索关键词过长' };
+  if (kw.length > 50) return { ok: false, code: 'invalid_param', msg: '搜索关键词过长' };
 
   const safe = escapeReg(kw);
   const re = db.RegExp({ regexp: safe, options: 'i' });

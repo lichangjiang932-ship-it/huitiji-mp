@@ -197,7 +197,7 @@ async function chargeQuota(openid) {
         // 落日志失败也不能静默：console.error 让运维抓到
         console.error('[chargeQuota] tx failed + error_log failed:', txErr, logErr);
       }
-      return { ok: false, msg: 'quota_busy' };
+      return { ok: false, code: 'quota_busy', msg: 'quota_busy' };
     }
   }
 
@@ -231,7 +231,7 @@ async function chargeQuota(openid) {
     } catch (logErr) {
       console.error('[chargeQuota] atomic failed + error_log failed:', e, logErr);
     }
-    return { ok: false, msg: 'quota_busy' };
+    return { ok: false, code: 'quota_busy', msg: 'quota_busy' };
   }
 }
 
@@ -264,20 +264,20 @@ exports.main = async (event) => {
   const hint = sanitizeHint(event && event.hint);
   const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
-  if (!fileID) return { ok: false, msg: '缺 fileID' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
   if (!API_KEY) {
-    return { ok: false, configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
   }
   // 合规：BASE_URL 必须在白名单内（防运维误配境外服务造成数据出境）
   if (!isAllowedBaseUrl(BASE_URL)) {
-    return { ok: false, msg: 'AI 服务域名未授权，请联系管理员' };
+    return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
   }
   const own = await db.collection('wrongs')
     .where({ _openid: openid, imageFileID: fileID })
     .limit(1)
     .get();
-  if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
+  if (!own.data || !own.data.length) return { ok: false, code: 'permission_denied', msg: '无权限' };
 
   // P0-4: 儿童 + 未勾选第三方 AI 同意，云端二次闸门。防前端被绕。
   // 读 users 中 ageGroup / aiConsent。字段不存在时保守可调（老用户未重同意会被重弹走 P0-3）。
@@ -294,14 +294,14 @@ exports.main = async (event) => {
   // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
   // 防历史越权写入的脏数据、或跨字段污染、或被别人的 imageFileID 趋同。
   if (!isOwnedPath(fileID, openid)) {
-    return { ok: false, msg: '无权限', reason: 'path_not_owned' };
+    return { ok: false, code: 'permission_denied', msg: '无权限', reason: 'path_not_owned' };
   }
 
   // I3 / P5: 每用户每日配额原子化（事务优先，避免首次创建并发穿透）
   // VIP 每日 200 次，普通 20 次。使用 ai_quota 集合（需要手动建）
   try {
     const quota = await chargeQuota(openid);
-    if (!quota || !quota.ok) return quota || { ok: false, msg: '今日 AI 额度不可用' };
+    if (!quota || !quota.ok) return quota || { ok: false, code: 'quota_exhausted', msg: '今日 AI 额度不可用' };
   } catch (e) {
     // P10: quota 检查失败不能静默放行。落 reports + 拒接请求，避免超卖。
     try {
@@ -315,7 +315,7 @@ exports.main = async (event) => {
         }
       });
     } catch (_) {}
-    return { ok: false, msg: '服务繁忙，请稍后重试' };
+    return { ok: false, code: 'quota_busy', msg: '服务繁忙，请稍后重试' };
   }
 
   // J12: 下载一次，水印 / 内容安全 / dataUri 全走这一份 buffer
@@ -324,7 +324,7 @@ exports.main = async (event) => {
     imgBuf = await cloud.downloadFile({ fileID });
   } catch (e) {
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: '图片下载失败: ' + e.message };
+    return { ok: false, code: 'download_failed', msg: '图片下载失败: ' + e.message };
   }
 
   // I7: 图片内容安全 (微信内容安全 v2) - fail-closed
@@ -348,7 +348,7 @@ exports.main = async (event) => {
     const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
     if (/87014|risky|content/i.test(errStr)) {
       await refundQuota(openid); // P1-3: 拦不计费
-      return { ok: false, msg: 'content_blocked', reason: 'image_risky' };
+      return { ok: false, code: 'image_risky', msg: 'content_blocked', reason: 'image_risky' };
     }
     // 能力未开通 / 平台错误：不再静默放行
     console.warn('[imgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
@@ -357,7 +357,7 @@ exports.main = async (event) => {
     // 取决于产品决策：体验期选择警告但不阻断会导致绕过。
     // 这里采用「内容安全未开通则拒绝 AI 处理」的 fail-closed 策略。
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled_or_error' };
+    return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled_or_error' };
   }
 
   // 1. 图片转 base64 (OpenAI vision 接受 data URI) 复用上面 imgBuf
@@ -368,7 +368,7 @@ exports.main = async (event) => {
     dataUri = `data:${mime};base64,${imgBuf.fileContent.toString('base64')}`;
   } catch (e) {
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: '图片处理失败: ' + e.message };
+    return { ok: false, code: 'internal', msg: '图片处理失败: ' + e.message };
   }
 
   // 2. 调 OpenAI-compatible vision（小米 MiMo 也走这里）
@@ -410,12 +410,12 @@ exports.main = async (event) => {
         resp = await callChatCompletions(retryPayload);
       } else {
         await refundQuota(openid); // P1-3
-        return { ok: false, msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
+        return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
       }
     }
   } catch (e) {
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: `${PROVIDER} 网络失败: ` + e.message };
+    return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
   }
 
   if (!resp.ok) {
@@ -431,19 +431,19 @@ exports.main = async (event) => {
       };
     }
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
   const j = await resp.json();
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) { await refundQuota(openid); return { ok: false, msg: `${PROVIDER} 空响应` }; }
+  if (!content) { await refundQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
   try {
     parsed = JSON.parse(stripJsonFence(content));
   } catch (e) {
     await refundQuota(openid); // P1-3
-    return { ok: false, msg: 'JSON 解析失败', raw: content.slice(0, 500) };
+    return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 500) };
   }
 
   // 安全：AI 输出文本过微信 msgSecCheck（fail-closed）
@@ -469,7 +469,7 @@ exports.main = async (event) => {
         // 能力未接入 → fail-closed，丢弃本次 AI 结果
         console.warn('[msgSecCheck] api missing, drop AI output');
         await refundQuota(openid); // P1-3
-        return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled' };
+        return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled' };
       }
     } catch (secErr) {
       const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
@@ -484,7 +484,7 @@ exports.main = async (event) => {
           }}).catch(() => {});
         } catch (_) { /* swallow log error */ }
         await refundQuota(openid); // P1-3: 被拦不计费
-        return { ok: false, msg: 'content_blocked', reason: 'ai_output_risky' };
+        return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'ai_output_risky' };
       }
       // P1-3: 区分 SDK 异常 vs 明确违规。SDK 异常（非 87014/risky）走 fail-open：
       //   平台抽风 / quota 满 / 网络闪断 不能让用户接受者拼「使用者点一下都说违规」。

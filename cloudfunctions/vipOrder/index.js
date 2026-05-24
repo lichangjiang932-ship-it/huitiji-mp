@@ -12,7 +12,7 @@ const PLAN_MAP = {
 exports.main = async (event) => {
   const { op, planId, orderId } = event;
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P0-5: deleting 账号闸门（状态查询不拦，仅拦 create/confirm）
   if (op === 'create' || op === 'confirm') {
@@ -48,7 +48,7 @@ exports.main = async (event) => {
   // 创建订单
   if (op === 'create') {
     const plan = PLAN_MAP[planId];
-    if (!plan) return { ok: false, msg: '非法套餐' };
+    if (!plan) return { ok: false, code: 'invalid_param', msg: '非法套餐' };
     const now = new Date();
     const expire = new Date();
     expire.setMonth(expire.getMonth() + plan.months);
@@ -72,11 +72,11 @@ exports.main = async (event) => {
     if (process.env.ALLOW_MOCK_CONFIRM !== '1') {
       return { ok: false, code: 'mock_disabled', msg: '体验版自动开通已在本环境关闭' };
     }
-    if (!orderId) return { ok: false, msg: '缺 orderId' };
+    if (!orderId) return { ok: false, code: 'missing_param', msg: '缺 orderId' };
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
-    if (!or || !or.data) return { ok: false, msg: '订单不存在' };
-    if (or.data._openid !== openid) return { ok: false, msg: '无权限' };
-    if (or.data.status === 'paid') return { ok: false, msg: '订单已支付' };
+    if (!or || !or.data) return { ok: false, code: 'not_found', msg: '订单不存在' };
+    if (or.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+    if (or.data.status === 'paid') return { ok: false, code: 'invalid_param', msg: '订单已支付' };
 
     // 订单超过 30 分钟未支付不允许 confirm
     const createdAtMs = or.data.createdAt ? new Date(or.data.createdAt).getTime() : 0;
@@ -84,7 +84,7 @@ exports.main = async (event) => {
       await db.collection('vipOrders').doc(orderId).update({
         data: { status: 'cancelled', cancelledAt: db.serverDate() }
       });
-      return { ok: false, msg: '订单已超时' };
+      return { ok: false, code: 'invalid_param', msg: '订单已超时' };
     }
 
     const plan = PLAN_MAP[or.data.planId];
@@ -114,5 +114,5 @@ exports.main = async (event) => {
     return { ok: true, mockConfirm: true, expireAt: expire.toISOString().slice(0, 10) };
   }
 
-  return { ok: false, msg: '未知 op' };
+  return { ok: false, code: 'invalid_param', msg: '未知 op' };
 };

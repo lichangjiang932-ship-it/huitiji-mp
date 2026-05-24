@@ -65,7 +65,7 @@ exports.main = async (event) => {
     ? event.inc
     : null;
   const id = cleanString(event && event.id, 80);
-  if (!id) return { ok: false, msg: '缺 id' };
+  if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
   const openid = cloud.getWXContext().OPENID;
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
@@ -102,6 +102,6 @@ exports.main = async (event) => {
 
   // 原子校验归属：只更新当前 openid 自己的，避免 get 后再 update 的竞态
   const r = await db.collection('wrongs').where({ _id: id, _openid: openid }).update({ data });
-  if (!r.stats || !r.stats.updated) return { ok: false, msg: '记录不存在或无权限' };
+  if (!r.stats || !r.stats.updated) return { ok: false, code: 'permission_denied', msg: '记录不存在或无权限' };
   return { ok: true, stats: r.stats };
 };

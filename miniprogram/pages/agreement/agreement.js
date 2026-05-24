@@ -1,6 +1,7 @@
 // 协议正式版（生效日期由 contact.js EFFECTIVE_DATE 控制）
 // 主体名称 / 联系邮箱 / 备案号统一从 utils/contact.js 读取。
 const CONTACT = require('../../utils/contact.js');
+const Log = require('../../utils/log.js');
 const ENTITY_NAME = CONTACT.ENTITY_NAME;
 const CONTACT_EMAIL = CONTACT.CONTACT_EMAIL;
 const EFFECTIVE_DATE = CONTACT.EFFECTIVE_DATE;
@@ -162,7 +163,7 @@ Page({
   onLoad(q) {
     // P0-3: 占位主体阻断 —— 主体未填时即弹窗提示，避免协议作为合法证明
     if (CONTACT.isPlaceholderEntity(ENTITY_NAME)) {
-      console.error('[agreement] ENTITY_NAME is placeholder, must fill before release');
+      Log.error('[agreement] ENTITY_NAME is placeholder, must fill before release');
       wx.showModal({
         title: '协议尚未配置',
         content: '运营主体信息未填写，请联系开发者补全 utils/contact.js 后再上线。',
