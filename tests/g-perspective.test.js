@@ -20,8 +20,8 @@ assert.ok(/goMessages/.test(homeJs), 'home should have goMessages handler');
 
 // G5: app.js 启动后离线举报队列自动重传
 const appJs = read('miniprogram/app.js');
-assert.ok(/flushPendingReports/.test(appJs) && /__reports_pending/.test(appJs),
-  'app.js should flush pending reports on launch');
+assert.ok(/flushPendingReports/.test(appJs) && /ReportQueue|__reports_pending/.test(appJs),
+  'app.js should flush pending reports on launch (via ReportQueue)');
 
 // G6: vip.js 合规警告注释
 const vip = read('miniprogram/pages/vip/vip.js');

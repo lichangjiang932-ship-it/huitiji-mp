@@ -25,7 +25,7 @@ assert.ok(/collection\('messages'\)\.where\(\{ read: false \}\)\.count/.test(hom
 // F11: report 真写入云端 reports + 失败本地兜底
 const rep = read('miniprogram/pages/report/report.js');
 assert.ok(/collection\('reports'\)\.add/.test(rep), 'report should add to cloud reports');
-assert.ok(/__reports_pending/.test(rep), 'report should fallback to local queue');
+assert.ok(/ReportQueue\.pushQueue|__reports_pending/.test(rep), 'report should fallback to local queue (via report-queue.js)');
 assert.ok(!/setTimeout\(\(\) => \{\s*wx\.hideLoading\(\);\s*wx\.showToast\(\{ title: '已收到/.test(rep),
   'report should remove fake 600ms setTimeout');
 

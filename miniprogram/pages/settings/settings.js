@@ -1,6 +1,7 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const Perf = require('../../utils/perf.js');
+const ReportQueue = require('../../utils/report-queue.js');
 Page({
   data: {
     user: {},
@@ -76,7 +77,7 @@ Page({
     if (k === 'logout') {
       // J14: 检查本地是否有未同步数据
       const localWrong = (wx.getStorageSync('wrongList') || []).length;
-      const pendingReports = (wx.getStorageSync('__pending_reports') || []).length;
+      const pendingReports = ReportQueue.getQueue().length;
       const warn = (localWrong || pendingReports)
         ? `本地还有 ${localWrong} 道未同步错题 / ${pendingReports} 条未发送反馈。退出后永久丢失。`
         : '退出后本地缓存会被清除。';

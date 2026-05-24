@@ -1,4 +1,5 @@
 const { SUBJECTS } = require('./utils/constants.js');
+const ReportQueue = require('./utils/report-queue.js');
 App({
   globalData: {
     version: '0.3.0',
@@ -81,7 +82,7 @@ App({
   },
 
   async flushPendingReports() {
-    const queue = wx.getStorageSync('__reports_pending') || [];
+    const queue = ReportQueue.getQueue();
     if (!queue.length || !this.globalData.cloudReady) return;
     const db = wx.cloud.database();
     const remain = [];
@@ -100,6 +101,6 @@ App({
         remain.push(item);
       }
     }
-    wx.setStorageSync('__reports_pending', remain);
+    ReportQueue.setQueue(remain);
   }
 });
