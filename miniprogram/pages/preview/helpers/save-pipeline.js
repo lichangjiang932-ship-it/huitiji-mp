@@ -1,0 +1,110 @@
+// pages/preview/helpers/save-pipeline.js · P3-3 拆分
+// 把 onPicked 里的"上传 + 多页/单图 addWrong 循环 + ensure book"业务流抽出来
+//
+// 业务语义保持不变：
+//   - 多页：并行上传 → 串行 addWrong（addWrong 依赖 fileID 入库）
+//   - 单图：上传 1 次 → 对每个 rect 调一次 addWrong
+//   - bookId 为空：按《<科目><年级>错题试卷》ensure 一本 → moveWrong 归档 → syncCount
+//   - bookId 非空：仅 syncCount
+//
+// 抽出来后调用方可以聚焦在 setData / loading / 路由 这三件事
+
+const GT = require('./grade-text.js');
+
+/**
+ * 多图保存：fids 并行上传 → addWrong 串行入库
+ * @param {object} C   - utils/cloud.js
+ * @param {string[]} pages - 本地图片路径数组
+ * @param {object} ctx - { bookId, subject, gradeStr, gradeMeta, sharedLabel }
+ * @returns {Promise<{ids:string[], firstFileID:string}>}
+ */
+async function saveMultiPages(C, pages, ctx) {
+  const { bookId, subject, gradeStr, gradeMeta, sharedLabel } = ctx;
+  const ids = [];
+  const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
+  const firstFileID = fids[0] || '';
+  for (let i = 0; i < fids.length; i++) {
+    const rsp = await C.call('addWrong', {
+      bookId,
+      subject,
+      grade: gradeStr,
+      gradeBase: gradeMeta.gradeBase,
+      term: gradeMeta.term,
+      imageFileID: fids[i],
+      title: GT.pagedTitle(sharedLabel, i, pages.length),
+      source: '跨页',
+      rect: { x: 0, y: 0, w: 0, h: 0 }
+    });
+    if (rsp && rsp.id) ids.push(rsp.id);
+  }
+  return { ids, firstFileID };
+}
+
+/**
+ * 单图多 rect 保存：先上传 1 次，再对每个 rect 调 addWrong
+ * @returns {Promise<{ids:string[], firstFileID:string}>}
+ */
+async function saveSingleRects(C, imgSrc, rects, ctx) {
+  const { bookId, subject, gradeStr, gradeMeta } = ctx;
+  const ids = [];
+  const fileID = await C.uploadImage(imgSrc, 'wrong');
+  for (const r of rects) {
+    const rsp = await C.call('addWrong', {
+      bookId,
+      subject,
+      grade: gradeStr,
+      gradeBase: gradeMeta.gradeBase,
+      term: gradeMeta.term,
+      imageFileID: fileID,
+      title: r.label || '',
+      source: '框选',
+      rect: r
+    });
+    if (rsp && rsp.id) ids.push(rsp.id);
+  }
+  return { ids, firstFileID: fileID };
+}
+
+/**
+ * 若 bookId 为空，按默认命名 ensure 一本，再把刚存入的 wrongs move 进去
+ * @returns {Promise<string>} 最终 bookId（成功 ensure 时返回新 id；失败返回 ''）
+ */
+async function ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids }) {
+  try {
+    const bookName = GT.defaultBookName(subject, gradeStr);
+    const cr = await C.call('bookOps', {
+      op: 'add',
+      name: bookName,
+      subject,
+      subjects: [subject],
+      grade: gradeStr,
+      gradeBase: gradeMeta.gradeBase,
+      term: gradeMeta.term
+    });
+    if (cr && (cr._id || cr.id)) {
+      const newBookId = cr._id || cr.id;
+      // 把这一批 wrongs 赋给新 book：走 moveWrong（C2 后 updateWrong 不再接受 bookId）
+      try { await C.call('moveWrong', { ids, targetBookId: newBookId }); } catch (e) { /* 静默 */ }
+      C.call('bookOps', { op: 'syncCount', id: newBookId }).catch(() => {});
+      return newBookId;
+    }
+  } catch (e) { /* 静默 */ }
+  return '';
+}
+
+/**
+ * 保存后路由：有 bookId → 跳 book 详情；无 → 跳 success
+ */
+function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
+  if (bookId) {
+    const bookName = GT.defaultBookName(subject, gradeStr);
+    wx.redirectTo({
+      url: `/pages/book/book?id=${bookId}&name=${encodeURIComponent(bookName)}&subject=${encodeURIComponent(subject)}`
+    });
+  } else {
+    const q = `?count=${rectCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
+    wx.redirectTo({ url: '/pages/success/success' + q });
+  }
+}
+
+module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave };

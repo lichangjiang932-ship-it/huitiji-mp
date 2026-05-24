@@ -3,11 +3,13 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/preview/preview.js'), 'utf8');
+const flowSrc = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/preview/helpers/flow.js'), 'utf8');
 
 assert.ok(/initPickerDefaults/.test(src), 'preview.js should declare initPickerDefaults');
 assert.ok(/this\.initPickerDefaults\(/.test(src), 'preview.js onLoad should call initPickerDefaults');
-assert.ok(/books'\)\.doc\(bookId\)/.test(src), 'initPickerDefaults should read book by bookId');
-assert.ok(/G\.getGrade\(\)/.test(src), 'initPickerDefaults should fall back to global grade');
+// P3-3: 以下两项拆到 helpers/flow.js fetchPickerDefaults
+assert.ok(/books'\)\.doc\(bookId\)/.test(src + flowSrc), 'initPickerDefaults should read book by bookId');
+assert.ok(/G\.getGrade\(\)/.test(src + flowSrc), 'initPickerDefaults should fall back to global grade');
 
 // subject-picker 默认值改为「语文 / 七年级」
 const pickerSrc = fs.readFileSync(path.join(__dirname, '../miniprogram/components/subject-picker/index.js'), 'utf8');

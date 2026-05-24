@@ -29,8 +29,9 @@ assert.ok(/onShareTimeline/.test(read('miniprogram/pages/home/home.js')),
 const pxml = read('miniprogram/pages/preview/preview.wxml');
 assert.ok(!/exportMail/.test(pxml), 'preview wxml should drop fake 邮箱 button');
 const pjs = read('miniprogram/pages/preview/preview.js');
+const pjsExport = read('miniprogram/pages/preview/helpers/export-menu.js');
 assert.ok(!/exportMail\(\)/.test(pjs), 'preview js should drop exportMail method');
-assert.ok(/去组卷/.test(pjs), 'exportPdf should real-route to compose flow');
+assert.ok(/去组卷/.test(pjs + pjsExport), 'exportPdf should real-route to compose flow');
 
 // H9: 友好错误文案
 assert.ok(exists('miniprogram/utils/err-msg.js'), 'utils/err-msg.js missing');
