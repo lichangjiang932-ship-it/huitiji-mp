@@ -18,12 +18,14 @@
       <view wx:if="{{previewQs.length === 0}}" class="muted mp-empty">（没有可预览的题目）</view>
 
       <view wx:for="{{previewQs}}" wx:key="_id" class="mp-q">
-        <view class="mp-q-title">{{index+1}}. {{item.title || ('错题 #' + (item._id||item.id))}}</view>
+        <view class="mp-q-title">{{index+1}}. <text class="mp-q-score">（    分）</text></view>
         <view class="mp-q-meta muted">{{item.subject || ''}}<text wx:if="{{item.grade}}"> · {{item.grade}}</text></view>
+        <view class="mp-q-body">{{item.ocrText || item.title || '（未提取题文，请查看原图）'}}</view>
         <view class="mp-q-blank"></view>
         <view class="mp-q-blank"></view>
-        <view wx:if="{{showAnswer && answerPos==='题后' && item.answer}}" class="mp-ans">
-          【答案】{{item.answer}}
+        <view class="mp-q-blank"></view>
+        <view wx:if="{{showAnswer && answerPos==='题后' && (item.aiAnswer || item.answer)}}" class="mp-ans">
+          【答案】{{item.aiAnswer || item.answer}}
         </view>
       </view>
 
@@ -34,7 +36,7 @@
       <view wx:if="{{showAnswer && answerPos==='卷末' && wrongs.length}}" class="mp-tail-ans">
         <view class="mp-tail-title">参考答案</view>
         <view wx:for="{{wrongs}}" wx:key="_id" class="mp-tail-line">
-          {{index+1}}. {{item.answer || '—'}}
+          {{index+1}}. {{item.aiAnswer || item.answer || '—'}}
         </view>
       </view>
     </view>
@@ -66,6 +68,14 @@
       <view class="row">
         <text class="lab">写分线</text>
         <switch checked="{{withScoreLine}}" bindchange="toggleScoreLine" color="#3ec28f"/>
+      </view>
+      <view class="row">
+        <text class="lab">附原图</text>
+        <switch checked="{{withImage}}" bindchange="toggleImage" color="#3ec28f"/>
+      </view>
+      <view class="row">
+        <text class="lab">卷末含解析</text>
+        <switch checked="{{withExplain}}" bindchange="toggleExplain" color="#3ec28f"/>
       </view>
       <view class="row">
         <text class="lab">打印份数</text>
