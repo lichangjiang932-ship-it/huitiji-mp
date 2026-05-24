@@ -176,3 +176,68 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `vipOrder` | 当前是 mock 支付体验链路；接入真微信支付后，`confirm` 必须只信微信支付回调 |
 | `aiAnalyzeWrong` | 配置 `XIAOMI_MIMO_API_KEY / XIAOMI_MIMO_BASE_URL / XIAOMI_MIMO_MODEL=mimo-v2.5` |
 | OCR | 由 `aiAnalyzeWrong` 统一承担文字识别，不再独立部署 `ocrImage` |
+
+## ErrorCodes（云函数统一返回契约）
+
+自 P3-1 起，所有云函数失败返回采用 **code-only 契约**：
+
+```js
+{ ok: false, code: 'xxx', detail: '中文调试信息' }
+```
+
+- `code`：machine-readable enum，前端唯一信任的字段（用于 i18n / 上报 / 重试决策）
+- `detail`：仅日志/开发用，**前端不应展示**，未来可能下线
+- `msg`：legacy 兼容字段，新代码不要依赖
+- 业务可选额外字段：`reason / retryAfter / pending / configured` 等
+
+前端用 `miniprogram/utils/err-msg.js → friendly(err)` 将 code 翻译成家长友好文案。
+
+### 完整 code 表
+
+| code | 含义 | 典型来源 |
+|---|---|---|
+| **鉴权 / 权限** |  |  |
+| `unauthenticated` | 未登录 | 全部云函数入口 |
+| `guest_blocked` | 访客身份被禁 | aiAnalyzeWrong / vipOrder |
+| `openid_required` | 云登录未完成 | 前端 base 检查 |
+| `already_deleting` | 账号注销流程中 | addWrong / aiAnalyzeWrong / deleteAccount |
+| `permission_denied` | 不是管理员 / 跨用户访问 | migrateGrade / 所有 _openid 校验 |
+| `path_not_owned` | fileID 不属于当前 openid | addWrong / aiAnalyzeWrong / eraseHandwriting |
+| **配额 / 限流** |  |  |
+| `quota_exhausted` | 今日额度用完 | aiAnalyzeWrong / composeAndSave |
+| `quota_busy` | 配额事务并发冲突 | aiAnalyzeWrong (chargeQuota) |
+| `rate_limited` | rate-limit middleware 拒绝 | bookOps.reorder 等 |
+| `papers_over_limit` | 组卷/本子数量已达上限 | composeAndSave / bookOps.create |
+| **内容安全** |  |  |
+| `content_blocked` | 文本/图片/AI 输出涉敏 | secCheck / aiAnalyzeWrong |
+| `image_risky` | 图片安全检测命中 | aiAnalyzeWrong |
+| `keyword_too_short` | 搜索关键词过短 | searchWrongs |
+| **业务校验** |  |  |
+| `feature_disabled` | 功能未开放 | feat-flag |
+| `mock_disabled` | 演示模式已关闭 | vipOrder |
+| `no_valid_field` | 没有可更新字段 | updateWrong |
+| `ai_consent_required` | <14 岁需监护人 AI 授权 | aiAnalyzeWrong |
+| **输入校验** |  |  |
+| `missing_param` | 必填参数缺失 | 所有入口 |
+| `invalid_param` | 参数不合法 / 状态非法 | vipOrder（订单已支付/超时）/ 未知 op |
+| `not_found` | 记录不存在 | updateWrong / composeAndSave / vipOrder |
+| `book_not_found` | 错题本不存在 | addWrong / bookOps / moveWrong |
+| **外部依赖** |  |  |
+| `ai_not_configured` | API_KEY 未配 | aiAnalyzeWrong |
+| `ai_domain_blocked` | base-url 不在白名单 | aiAnalyzeWrong |
+| `ai_timeout` | AI 服务超时 | (来自 wx errMsg 推断) |
+| `ai_network` | AI 网络失败 | aiAnalyzeWrong / eraseHandwriting |
+| `ai_bad_response` | AI 返回 JSON 解析失败 / 空响应 | aiAnalyzeWrong |
+| `image_too_large` | -501007 文件过大 | wx 上传 |
+| `image_format` | 不支持的图片格式 | wx 上传 |
+| `upload_failed` | 上传失败 | eraseHandwriting |
+| `download_failed` | 图片下载失败 | aiAnalyzeWrong / eraseHandwriting |
+| **兜底** |  |  |
+| `internal` | 未分类内部错误 | catch-all |
+| `unknown` | 没有 code 的旧返回 | fallback |
+
+### 新增 code 流程
+
+1. 在 `cloudfunctions/common/result.js` 用 `fail(code, detail)` 创建返回（可选）
+2. 在本表追加一行
+3. 在 `miniprogram/utils/err-msg.js → CODE_MAP` 追加中文文案

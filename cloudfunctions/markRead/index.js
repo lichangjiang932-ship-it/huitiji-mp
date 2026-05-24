@@ -8,7 +8,7 @@ const RL = require('./_shared/rate-limit');
 exports.main = async (event) => {
   const { id, ids, all } = event;
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P1-7: 1s 内读写绿灯最大5次，防微信消息中心狂点刷 update
   const rlOk = await RL.allow(db, 'markRead:' + openid, 1000, 5);
@@ -24,7 +24,7 @@ exports.main = async (event) => {
   const rawList = ids && ids.length ? ids : (id ? [id] : []);
   // 过滤本地 mock id（m1/m2/m3 等以 'm' 开头且非云端 _id 格式）
   const list = rawList.filter(x => typeof x === 'string' && x.length >= 16);
-  if (!rawList.length) return { ok: false, msg: '缺 id/ids/all' };
+  if (!rawList.length) return { ok: false, code: 'missing_param', msg: '缺 id/ids/all' };
   if (!list.length) return { ok: true, updated: 0, skipped: rawList.length };
 
   const r = await db.collection('messages')

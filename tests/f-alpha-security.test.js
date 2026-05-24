@@ -12,7 +12,7 @@ assert.ok(/暂存在本机|已存本地/.test(det) && /wx\.setStorageSync\('wron
 
 // F6 + F7: generatePaper 拒匿名 + 严格 openid 匹配 + 清旧 HTML
 const gp = read('cloudfunctions/generatePaper/index.js');
-assert.ok(/if \(!openid\) return \{ ok: false, msg: '未登录'/.test(gp),
+assert.ok(/if \(!openid\) return \{ ok: false,(?:\s*code:\s*'[a-z_]+',)?\s*msg: '未登录'/.test(gp),
   'generatePaper should reject anon');
 assert.ok(/paper\._openid !== openid/.test(gp) && !/paper\._openid && paper\._openid !== openid/.test(gp),
   'generatePaper should strict-compare openid');
@@ -21,7 +21,7 @@ assert.ok(/exportFileID/.test(gp) && /deleteFile/.test(gp),
 
 // F13: composeAndSave 拒匿名
 const cs = read('cloudfunctions/composeAndSave/index.js');
-assert.ok(/if \(!openid\) return \{ ok: false, msg: '未登录'/.test(cs),
+assert.ok(/if \(!openid\) return \{ ok: false,(?:\s*code:\s*'[a-z_]+',)?\s*msg: '未登录'/.test(cs),
   'composeAndSave should reject anon');
 
 // F8: addWrong 校验 imageFileID 归属（阶段2 走 path-guard）

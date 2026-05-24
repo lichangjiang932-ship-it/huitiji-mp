@@ -6,7 +6,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const mv = read('cloudfunctions/moveWrong/index.js');
 assert.ok(/function cleanString/.test(mv) && /function cleanIdList/.test(mv),
   'moveWrong should sanitize string ids');
-assert.ok(/if \(!openid\) return \{ ok: false, msg: '未登录'/.test(mv),
+assert.ok(/if \(!openid\) return \{ ok: false,(?:\s*code:\s*'[a-z_]+',)?\s*msg: '未登录'/.test(mv),
   'moveWrong should reject anonymous callers');
 assert.ok(/books'\)\.doc\(target\)\.get/.test(mv) && /_openid !== openid/.test(mv),
   'moveWrong should verify target book ownership');

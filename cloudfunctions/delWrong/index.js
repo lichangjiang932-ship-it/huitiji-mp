@@ -18,7 +18,7 @@ exports.main = async (event) => {
     ? event.ids.map(x => cleanString(x)).filter(Boolean)
     : (event && event.id ? [cleanString(event.id)].filter(Boolean) : []);
 
-  if (!list.length) return { ok: false, msg: '缺 id/ids' };
+  if (!list.length) return { ok: false, code: 'missing_param', msg: '缺 id/ids' };
 
   // 先拉取要删除的文档，拿到 imageFileID + bookId(用于后续同步计数)
   let fileIDs = [];

@@ -36,7 +36,7 @@ function cleanField(k, v) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   // P0-5: deleting 账号闸门
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
@@ -46,7 +46,7 @@ exports.main = async (event) => {
     .map(x => cleanString(x, 80))
     .filter(Boolean)
     .slice(0, 500);
-  if (!ids.length) return { ok: false, msg: '缺 ids' };
+  if (!ids.length) return { ok: false, code: 'missing_param', msg: '缺 ids' };
 
   const patchIn = event.patch && typeof event.patch === 'object' && !Array.isArray(event.patch) ? event.patch : {};
   const data = {};
@@ -55,7 +55,7 @@ exports.main = async (event) => {
     const v = cleanField(k, patchIn[k]);
     if (v !== undefined) data[k] = v;
   }
-  if (!Object.keys(data).length) return { ok: false, msg: '无可更新字段' };
+  if (!Object.keys(data).length) return { ok: false, code: 'no_valid_field', msg: '无可更新字段' };
   data.updatedAt = db.serverDate();
 
   // P1-4: 用户写入路径 msgSecCheck

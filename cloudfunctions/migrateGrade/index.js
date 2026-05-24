@@ -73,9 +73,9 @@ async function migrateCollection(name, dry, limit) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!ADMIN_OPENIDS.includes(openid)) {
-    return { ok: false, msg: '非管理员，拒绝执行。部署前把你的 openid 加到 ADMIN_OPENIDS' };
+    return { ok: false, code: 'permission_denied', msg: '非管理员，拒绝执行。部署前把你的 openid 加到 ADMIN_OPENIDS' };
   }
   const op = event && event.op === 'run' ? 'run' : 'dry';
   const limit = Math.min(parseInt(event && event.limit) || 1000, 5000);

@@ -147,15 +147,15 @@ function renderHTML(paper, wrongs) {
 exports.main = async (event) => {
   const { paperId } = event;
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
-  if (!paperId) return { ok: false, msg: '缺 paperId' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!paperId) return { ok: false, code: 'missing_param', msg: '缺 paperId' };
 
   // 1. 拉 paper
   const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
   const paper = pr && pr.data;
-  if (!paper) return { ok: false, msg: 'paper 不存在' };
+  if (!paper) return { ok: false, code: 'not_found', msg: 'paper 不存在' };
   // 严格归属校验：不接受 _openid 缺失的老文档被距读
-  if (paper._openid !== openid) return { ok: false, msg: '无权限' };
+  if (paper._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
 
   // 2. 拉错题（带 imageUrl 转换：把 imageFileID 换成 temp URL 给 HTML 用）
   //    _.in 数组单次上限 100, getTempFileURL 单次上限 50, 都要分批

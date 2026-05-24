@@ -22,7 +22,7 @@ assert.ok(!/db\.command\.inc\(-1\)/.test(ai), 'C1: rollback path removed to avoi
 // P10: quota 失败必须落 reports + 拒绝请求
 assert.ok(/collection\('reports'\)[\s\S]{0,200}ai_quota_failure/.test(ai),
   'P10: quota failure must be reported');
-assert.ok(/ok:\s*false,\s*msg:\s*'服务繁忙，请稍后重试'/.test(ai),
+assert.ok(/ok:\s*false,(?:\s*code:\s*'[a-z_]+',)?\s*msg:\s*'服务繁忙，请稍后重试'/.test(ai),
   'P10: quota failure must reject request');
 
 // P6 / C7: eraseHandwriting 改走 path-guard isOwnedPath，严格路径段匹配

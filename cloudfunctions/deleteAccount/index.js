@@ -58,7 +58,7 @@ async function collectFileIDs(openid) {
 
 exports.main = async () => {
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, msg: '未登录' };
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // M5: 幂等 + 锁 - 防重复提交 / 并发删除
   // 原子性加锁：只要 deleting !== true 就置 true。updated===0 表示已在删除中。
@@ -87,7 +87,7 @@ exports.main = async () => {
           data: { _openid: openid, deleting: true, deletingAt: Date.now(), createdAt: db.serverDate() }
         });
       } catch (_) { /* 并发 add 会索引冲突，応该由另一路拿锁 */
-        return { ok: false, msg: 'already_deleting' };
+        return { ok: false, code: 'already_deleting', msg: 'already_deleting' };
       }
     }
   } catch (e) {
