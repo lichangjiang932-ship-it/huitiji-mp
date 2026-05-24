@@ -15,4 +15,9 @@ const GRADES = [
 
 const TERMS = ['上学期', '下学期'];
 
-module.exports = { SUBJECTS, GRADES, TERMS };
+// audit4-E: 单用户 wrongs 总量上限。
+// 估算：日均 10 道 × 3 年 = 10950。10000 留 10% 缓冲；超过基本是脚本灿或 bug 循环写
+// addWrong 检查；delWrong 不需要同步（count() 本身实时）。
+const MAX_WRONGS_PER_USER = 10000;
+
+module.exports = { SUBJECTS, GRADES, TERMS, MAX_WRONGS_PER_USER };

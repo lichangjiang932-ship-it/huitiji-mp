@@ -14,6 +14,10 @@ const ALLOWED_AGE = new Set(['adult', 'minor']);
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // audit4-A: 接 account-guard。注销中用户不能再改 aiConsent / ageGroup，
+  // 避免「注销前最后一刻重新打开 AI 同意」走告合规的跨状态场景。
+  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+  catch (e) { return { ok:false, code:e.code || 'account_deleting', msg:'account_deleting' }; }
 
   const patch = {};
   if (event && typeof event.ageGroup === 'string' && ALLOWED_AGE.has(event.ageGroup)) {

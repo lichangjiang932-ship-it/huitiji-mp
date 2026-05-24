@@ -46,6 +46,11 @@ exports.main = async (event) => {
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  // audit4-D: rate-limit。2s/3 次（组卷是贵动作，需限制连点；与 「每日 50 次」等全天阈值互补）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'composeAndSave:' + openid, 2000, 3)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
 
     // P0-6: papers 上限 500 改原子 —— 用 papers_quota 条件 inc，避免 count() + add 的 TOCTOU。
   // 路径：

@@ -8,6 +8,8 @@
 | 集合 | 用途 | 必备索引 | 谁会写入 |
 |---|---|---|---|
 | `wrongs` | 错题主表 | `_openid + grade`, `_openid + bookId`, `_openid + subject` | addWrong / updateWrong / delWrong |
+
+> **audit4-E**：`wrongs` 单用户总量上限 `MAX_WRONGS_PER_USER = 10000`（在 `cloudfunctions/common/lib/constants.js` 中定义）。`addWrong` 写入前 `count()` 检查，超限返 `wrongs_over_limit`。调整限额只需改常量 + `npm run sync`。
 | `books` | 错题本 | `_openid + grade`, `_openid + name` | bookOps |
 | `users` | 用户档案 + VIP 状态 + region | `_openid` | quickstart / vipOrder / profile-edit |
 | `papers` | 组卷快照 | `_openid + grade + createdAt desc` | composeAndSave / generatePaper |

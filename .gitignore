@@ -10,14 +10,6 @@ cloudfunctions/*/_shared/
 project.private.config.json
 miniprogram/env.local.js
 
-# Audit working docs (not part of project source)
-AUDIT_SUMMARY.md
-AUDIT_LENS2.md
-REPAIR_PLAN.md
-MERGE_REPORT.md
-AUDIT2_SUMMARY.md
-AUDIT2_LENS1.md
-AUDIT2_LENS2.md
-AUDIT2_LENS3.md
-AUDIT2_LENS4.md
-REPAIR_PLAN_V2.md
+# audit4-C: 历史审计报告（AUDIT_*/REPAIR_PLAN*/MERGE_REPORT/AUDIT2_*/REPAIR_PLAN_V2）
+# 原先被 .gitignore 排除，与 AUDIT3_REVIEW / RELEASE_NOTES* 已入库不一致。
+# 2026-05-24 改为统一入库（项目史，便于跨会话追溯，0 敏感数据命中）。
