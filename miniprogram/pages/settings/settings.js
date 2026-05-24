@@ -1,15 +1,16 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
-const Perf = require('../../utils/perf.js');
 const ReportQueue = require('../../utils/report-queue.js');
 const Log = require('../../utils/log.js');
 const FF = require('../../utils/feature-flags.js');
+const CONTACT = require('../../utils/contact.js');
 Page({
   data: {
     user: {},
     cache: '0KB',
     version: '',
     debug: FF.debug,
+    icp: '',
     aiConsent: true   // P0-4: 第三方 AI 授权开关
   },
   onShow() {
@@ -18,6 +19,7 @@ Page({
       user: wx.getStorageSync('user') || {},
       version: 'mp' + app.globalData.version,
       cache: this.calcCache(),
+      icp: CONTACT.ICP || '',
       aiConsent: ag.aiConsent !== false
     });
   },
@@ -97,21 +99,7 @@ Page({
       return;
     }
   },
-  // dev 工具：长按版本号 1.5s 弹 perf 报表（仅 debug 模式下生效）
-  showPerf() {
-    if (!FF.debug) return; // 4.7：默认关闭，避免用户误触
-    const r = Perf.report();
-    if (!r.length) { wx.showToast({ title: '暂无 perf 数据', icon: 'none' }); return; }
-    const lines = r.slice(0, 12).map(x => `${x.key}\nn=${x.count} avg=${x.avg}ms max=${x.max} p95=${x.p95}`).join('\n\n');
-    wx.showModal({
-      title: 'Perf Top12',
-      content: lines.slice(0, 800),
-      confirmText: '清空',
-      cancelText: '关闭',
-      success(m) { if (m.confirm) { Perf.clear(); wx.showToast({ title: '已清空' }); } }
-    });
-    console.table(r); // debug 面板专用，保留 console.table
-  },
+  // P2-3: 移除长按 showPerf 入口（调试面板应走 debug 专用页，不从用户设置页诱发）
 
   // P0-4: 第三方 AI 授权切换（未成年人可随时撤回）
   toggleAiConsent() {

@@ -13,6 +13,30 @@ Page({
     uploading: false
   },
   onLoad(q) {
+    // P2-2: 首次进入强制弹免责声明（财产一次后不再弹）
+    const flag = wx.getStorageSync('eraseDisclaimerAck');
+    if (!flag) {
+      wx.showModal({
+        title: '仅供复习复拾使用',
+        content: '该功能仅用于护本人试卷手写笔迹的复拾助学。\n\n严禁用于：\n· 偷取其他学生 / 老师原卷\n· 重生提交、二次作答\n· 商业用途、公开传播\n\n点击同意即表示您已阅读并接受上述约束。',
+        confirmText: '同意',
+        cancelText: '返回',
+        confirmColor: '#3ec28f',
+        success: (r) => {
+          if (r.confirm) {
+            wx.setStorageSync('eraseDisclaimerAck', { at: Date.now(), v: 1 });
+            this._afterLoad(q);
+          } else {
+            wx.navigateBack();
+          }
+        },
+        fail: () => wx.navigateBack()
+      });
+      return;
+    }
+    this._afterLoad(q);
+  },
+  _afterLoad(q) {
     if (q && q.src) {
       const s = decodeURIComponent(q.src);
       this.setData({ imgSrc: s, originalSrc: s });

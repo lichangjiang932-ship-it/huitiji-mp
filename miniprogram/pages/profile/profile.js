@@ -2,6 +2,16 @@ const Auth = require('../../utils/auth.js');
 const C = require('../../utils/cloud.js');
 const VipCache = require('../../utils/vip-cache.js');
 
+const FULL_MENU = [
+  { key: 'method',   label: '查看专属复习方法' },
+  { key: 'service',  label: '联系客服' },
+  { key: 'share',    label: '分享汇题辑给朋友', _minorHide: true },
+  { key: 'report',   label: '投诉举报' },
+  { key: 'settings', label: '设置' },
+  { key: 'tutorial', label: '使用教程' },
+  { key: 'faq',      label: '常见问题' }
+];
+
 Page({
   data: {
     shareVisible: false,
@@ -10,22 +20,19 @@ Page({
     loginFormVisible: false,
     tempAvatar: '',
     tempNickname: '',
-    menu: [
-      { key: 'method',   label: '查看专属复习方法' },
-      { key: 'service',  label: '联系客服' },
-      { key: 'share',    label: '分享汇题辑给朋友' },
-      { key: 'report',   label: '投诉举报' },
-      { key: 'settings', label: '设置' },
-      { key: 'tutorial', label: '使用教程' },
-      { key: 'faq',      label: '常见问题' }
-    ]
+    isMinor: false,
+    menu: FULL_MENU
   },
   onShow() {
+    // P2-4: minor 过滤 share 菜单
+    const ag = wx.getStorageSync('privacyAgreed') || {};
+    const isMinor = ag.ageGroup === 'minor';
+    const menu = isMinor ? FULL_MENU.filter(x => !x._minorHide) : FULL_MENU;
     // F4/F5: 立即用本地缓存，VipCache 后台 sync 完二次 setData
     const user = VipCache.getVipQuick((freshUser) => {
       this.setData({ user: freshUser });
     });
-    this.setData({ user });
+    this.setData({ user, isMinor, menu });
   },
   // 一键登录:静默 wx.login 拿 openid，再切换到登录表单(内联,非弹窗)
   async quickLogin() {
@@ -103,7 +110,11 @@ Page({
   tapMenu(e) {
     const k = e.currentTarget.dataset.k;
     if (k === 'settings') { wx.navigateTo({ url: '/pages/settings/settings' }); return; }
-    if (k === 'share')    { this.setData({ shareVisible: true }); return; }
+    if (k === 'share') {
+      // P2-4: minor 拦截 share
+      if (this.data.isMinor) { wx.showToast({ title: '未成年人账号已禁用分享', icon: 'none' }); return; }
+      this.setData({ shareVisible: true }); return;
+    }
     if (k === 'service')  { this.setData({ serviceVisible: true }); return; }
     if (k === 'report')   { wx.navigateTo({ url: '/pages/report/report' }); return; }
     if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }

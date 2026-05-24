@@ -3,7 +3,7 @@
     <view class="login-card">
       <!-- 未点登录:展示引导和按钮 -->
       <block wx:if="{{!loginFormVisible}}">
-        <view class="login-illu"><view class="icon icon-mascot"/></view>
+        <view class="login-illu"><view class="icon icon-book-open"/></view>
         <view class="login-title">微信一键登录</view>
         <view class="login-sub muted">登录后多设备同步错题、组卷记录</view>
         <button class="login-btn" bindtap="quickLogin">微信一键登录</button>

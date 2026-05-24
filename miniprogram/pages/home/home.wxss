@@ -262,3 +262,28 @@
   border-radius: 14rpx;
   line-height: 28rpx;
 }
+
+/* P2-4: 去书脊拟真 - 纯卡片式错题本（不再模仿书本外观，去拟物 motto/英文/分割线） */
+.book-card {
+  position: relative;
+  box-sizing: border-box;
+  height: 200rpx;
+  background: #fff;
+  border: 1rpx solid #e9ecf1;
+  border-radius: 12rpx;
+  padding: 24rpx 20rpx;
+  box-shadow: 0 1rpx 3rpx rgba(0,0,0,0.04);
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.book-card.beige { border-left: 6rpx solid #d4b88a; }
+.book-card.green { border-left: 6rpx solid #6ab891; }
+.book-card.pink  { border-left: 6rpx solid #d68a8a; }
+.book-card.blue  { border-left: 6rpx solid #7a9cc4; }
+.book-card.grid  { border-left: 6rpx solid #98a0ad; }
+.book-card-name {
+  font-size: 28rpx; font-weight: 600; color: #1f2328;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.book-card-count {
+  font-size: 22rpx; color: #8a8f99; font-weight: 500;
+}
