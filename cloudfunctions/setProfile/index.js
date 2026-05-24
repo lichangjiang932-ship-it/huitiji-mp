@@ -25,6 +25,10 @@ exports.main = async (event) => {
   if (event && typeof event.policyVersion === 'number' && event.policyVersion > 0 && event.policyVersion < 1000) {
     patch.policyVersion = event.policyVersion;
   }
+  // P4-3/D7: hintDismissed 云端存储，床面提示横幅关闭状态跨设备同步；settings 可重新打开
+  if (event && typeof event.hintDismissed === 'boolean') {
+    patch.hintDismissed = event.hintDismissed;
+  }
   if (Object.keys(patch).length === 0) return { ok: false, code: 'no_valid_field' };
   patch.updatedAt = db.serverDate();
 

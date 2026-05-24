@@ -10,6 +10,11 @@
       <text>第三方 AI 授权</text>
       <text class="value">{{aiConsent ? '已开启' : '已关闭'}}</text>
     </view>
+    <!-- P4-3/D7: 重新打开首页「汇题辑能做什么」引导 -->
+    <view class="row between item" bindtap="reopenHint">
+      <text>重新显示首页功能介绍</text>
+      <text class="arrow">›</text>
+    </view>
   </view>
 
   <view class="group">

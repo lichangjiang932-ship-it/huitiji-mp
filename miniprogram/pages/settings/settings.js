@@ -110,6 +110,13 @@ Page({
     this.setData({ aiConsent: next });
     C.call('setProfile', { aiConsent: next }).catch(() => {/* 不阻断 UI */});
     wx.showToast({ title: next ? '已开启' : '已关闭', icon: 'none' });
+  },
+
+  // P4-3/D7: 重新打开首页「汇题辑能做什么」引导横幅
+  reopenHint() {
+    wx.removeStorageSync('homeHintDismissed');
+    C.call('setProfile', { hintDismissed: false }).catch(() => {});
+    wx.showToast({ title: '已重新显示，返回首页查看', icon: 'none' });
   }
 
 });

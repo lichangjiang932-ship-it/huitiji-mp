@@ -20,7 +20,7 @@ Page({
     hintDismissed: false // K10
   },
   onLoad() {
-    // K10: 读取提示横幅关闭状态
+    // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
     this.setData({ hintDismissed: !!wx.getStorageSync('homeHintDismissed') });
     if (!wx.getStorageSync('onboardingDone')) {
       wx.reLaunch({ url: '/pages/onboarding/onboarding' });
@@ -62,6 +62,8 @@ Page({
     });
     this.setData({ user, unreadCount: unread });
     await C.ready();
+    // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
+    this._syncHintDismissed().catch(() => {});
     const grade = G.getGrade();
     const where = G.whereClause(grade);
     await Promise.all([
@@ -244,6 +246,24 @@ Page({
   dismissHint() {
     wx.setStorageSync('homeHintDismissed', true);
     this.setData({ hintDismissed: true });
+    // P4-3/D7: 同步到云端，跨设备不重复看到
+    C.call('setProfile', { hintDismissed: true }).catch(() => {/* 不阻断 UI */});
+  },
+  // P4-3/D7: 从云端拉 hintDismissed，并做老用户迁移
+  async _syncHintDismissed() {
+    try {
+      const r = await C.db().collection('users').where({}).field({ hintDismissed: true }).limit(1).get();
+      const cloudVal = r && r.data && r.data[0] && r.data[0].hintDismissed;
+      const localVal = !!wx.getStorageSync('homeHintDismissed');
+      if (typeof cloudVal === 'boolean') {
+        // 云端为准
+        if (cloudVal !== this.data.hintDismissed) this.setData({ hintDismissed: cloudVal });
+        if (cloudVal !== localVal) wx.setStorageSync('homeHintDismissed', cloudVal);
+      } else if (localVal) {
+        // 云端没记录但本地已关 → 迁移上云
+        C.call('setProfile', { hintDismissed: true }).catch(() => {});
+      }
+    } catch (_) { /* 离线忍 */ }
   },
   goScan() {
     if (!FLAGS.scanCorrect) {
