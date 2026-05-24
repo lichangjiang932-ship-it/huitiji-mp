@@ -4,6 +4,7 @@ const { friendly } = require('../../utils/err-msg.js');
 const G = require('../../utils/grade-state.js');
 const VipCache = require('../../utils/vip-cache.js');
 const FLAGS = require('../../utils/feature-flags.js');
+const BRAND = require('../../utils/brand.js');
 
 Page({
   data: {
@@ -19,7 +20,7 @@ Page({
     hintDismissed: false // K10
   },
   onLoad() {
-    // K10: 读取提示横幅关闭状态
+    // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
     this.setData({ hintDismissed: !!wx.getStorageSync('homeHintDismissed') });
     if (!wx.getStorageSync('onboardingDone')) {
       wx.reLaunch({ url: '/pages/onboarding/onboarding' });
@@ -61,6 +62,8 @@ Page({
     });
     this.setData({ user, unreadCount: unread });
     await C.ready();
+    // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
+    this._syncHintDismissed().catch(() => {});
     const grade = G.getGrade();
     const where = G.whereClause(grade);
     await Promise.all([
@@ -243,17 +246,36 @@ Page({
   dismissHint() {
     wx.setStorageSync('homeHintDismissed', true);
     this.setData({ hintDismissed: true });
+    // P4-3/D7: 同步到云端，跨设备不重复看到
+    C.call('setProfile', { hintDismissed: true }).catch(() => {/* 不阻断 UI */});
+  },
+  // P4-3/D7: 从云端拉 hintDismissed，并做老用户迁移
+  async _syncHintDismissed() {
+    try {
+      const r = await C.db().collection('users').where({}).field({ hintDismissed: true }).limit(1).get();
+      const cloudVal = r && r.data && r.data[0] && r.data[0].hintDismissed;
+      const localVal = !!wx.getStorageSync('homeHintDismissed');
+      if (typeof cloudVal === 'boolean') {
+        // 云端为准
+        if (cloudVal !== this.data.hintDismissed) this.setData({ hintDismissed: cloudVal });
+        if (cloudVal !== localVal) wx.setStorageSync('homeHintDismissed', cloudVal);
+      } else if (localVal) {
+        // 云端没记录但本地已关 → 迁移上云
+        C.call('setProfile', { hintDismissed: true }).catch(() => {});
+      }
+    } catch (_) { /* 离线忍 */ }
   },
   goScan() {
     if (!FLAGS.scanCorrect) {
-      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      // P4-2/D3: 灰态卡已以「开发中」角标提示，点击只 toast 一次，不再弹全屏弹窗
+      wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
     wx.navigateTo({ url: '/pages/scan/scan' });
   },
   goErase() {
     if (!FLAGS.erase) {
-      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' });

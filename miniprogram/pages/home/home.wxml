@@ -6,10 +6,10 @@
       <text class="brand-caret">⌄</text>
     </view>
     <view class="top-right">
-      <view class="top-action {{flags.scanCorrect ? '' : 'card-disabled'}}" bindtap="goScan" aria-label="扫码批改">
+      <!-- P4-2/D6: 未开启扫码功能时直接隐藏，避免顶栏拥挤 + 黑金 vip 按钮被枴 -->
+      <view wx:if="{{flags.scanCorrect}}" class="top-action" bindtap="goScan" aria-label="扫码批改">
         <view class="ta-icon"><view class="icon icon-frame"/></view>
         <text class="ta-label">扫码</text>
-        <view wx:if="{{!flags.scanCorrect}}" class="feat-soon">开发中</view>
       </view>
       <view class="top-action" bindtap="goMessages" aria-label="消息">
         <view class="ta-icon">

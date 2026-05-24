@@ -17,6 +17,11 @@
       <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
       <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
     </view>
+    <!-- P4-2/D4: 轻量引导文案，首次使用者一眼明白两种模式的差别 -->
+    <view class="mode-tip">
+      <text wx:if="{{pageMode==='整页拍摄'}}">适合单错题/单题，拍完自动进入下一步</text>
+      <text wx:else>试卷多页，按顺序拍 ≥ 2 页，拍完点右下角「›」提交</text>
+    </view>
   </view>
 
   <view class="shutter-row">
