@@ -77,6 +77,8 @@ exports.main = async (event) => {
   const subject = cleanString(event.subject, 40);
   const grade = cleanString(event.grade, 40);
   if (!kw) return { ok: true, list: [], hasMore: false };
+  // P1-5: kw 太短拒（防全表正则扫描 DoS，与前端默认 minLen 一致）
+  if (kw.length < 2) return { ok: false, code: 'keyword_too_short', msg: '请输入至少 2 个字符' };
   if (kw.length > 50) return { ok: false, msg: '搜索关键词过长' };
 
   const safe = escapeReg(kw);
