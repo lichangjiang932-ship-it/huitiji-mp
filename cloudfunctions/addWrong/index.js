@@ -4,7 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const { isOwnedPath } = require('./_shared/path-guard');
 const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
-const { SUBJECTS } = require('./_shared/constants');
+const { SUBJECTS, MAX_WRONGS_PER_USER } = require('./_shared/constants');
 const TS = require('./_shared/text-sec');
 const RL = require('./_shared/rate-limit');
 
@@ -40,6 +40,16 @@ exports.main = async (event) => {
   if (!await RL.allow(db, 'addWrong:' + openid, 1000, 3)) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
   }
+  // audit4-E: 单用户 wrongs 总量上限。超了拒写，防脚本/bug 灼爆存储。
+  // count() 在 10000 量级单次在云开发 < 100ms 可接受；TOCTOU 多 3-5 条不致命，
+  // 不需要原子级。db 异常时 fail-open（避免占库抽动把正常写全挂）。
+  try {
+    const cnt = await db.collection('wrongs').where({ _openid: openid }).count();
+    if (cnt && typeof cnt.total === 'number' && cnt.total >= MAX_WRONGS_PER_USER) {
+      return { ok:false, code:'wrongs_over_limit',
+        msg:`错题总数已达上限 (${MAX_WRONGS_PER_USER})，请先清理部分后重试` };
+    }
+  } catch (_) { /* fail-open: 限额检查是软保护，db 抖动不拦业务 */ }
   const raw = event || {};
   const bookId = cleanString(raw.bookId, 80);
   const subject = normalizeSubject(cleanString(raw.subject, 40));
