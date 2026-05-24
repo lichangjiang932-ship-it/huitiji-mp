@@ -4,6 +4,9 @@ node_modules/
 miniprogram_npm/
 cloudfunctions/*/.env
 cloudfunctions/*/node_modules/
+# P3-6: _shared 是从 common/ 同步过来的复制品，不入版本
+# 本地/部署前跑 scripts/sync-common.sh 重生
+cloudfunctions/*/_shared/
 project.private.config.json
 miniprogram/env.local.js
 

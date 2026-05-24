@@ -9,7 +9,8 @@
   "scripts": {
     "sync": "bash scripts/sync-common.sh",
     "check-sync": "bash scripts/check-sync.sh",
-    "test": "npm run check-sync && node tests/run-node-tests.js"
+    "check-cf-deps": "bash scripts/check-cf-deps.sh",
+    "test": "npm run check-sync && npm run check-cf-deps && node tests/run-node-tests.js"
   },
   "repository": {
     "type": "git",
