@@ -1,6 +1,8 @@
 // P2: 未满 14 岁需监护人协助流程
-// (用户决策不按版本号重弹，仅首次记录)
-const POLICY_VERSION = 2;
+// P0-3: POLICY_VERSION 改读 contact.js，老用户版本过期会被强制重弹
+//        开关：PRIVACY_FORCE_REPROMPT 为 true 时启用升级重弹。
+const CONTACT = require('../../utils/contact.js');
+const POLICY_VERSION = CONTACT.POLICY_VERSION;
 
 Component({
   properties: { visible: { type: Boolean, value: false } },
@@ -59,6 +61,7 @@ Component({
     _finish(ageGroup) {
       wx.setStorageSync('privacyAgreed', {
         v: POLICY_VERSION,
+        policyVersion: POLICY_VERSION,   // P0-3: 与 home.js 重弹逻辑同名字段
         at: Date.now(),
         ageGroup,    // 'adult' | 'minor'
         guardian: ageGroup === 'minor',

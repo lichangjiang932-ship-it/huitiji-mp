@@ -74,6 +74,6 @@
   </view>
 
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
-  <service-sheet visible="{{serviceVisible}}" wechatId="huitiji-service" bind:close="closeService"/>
+  <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
 
 </view>
