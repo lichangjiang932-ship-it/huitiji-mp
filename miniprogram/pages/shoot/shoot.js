@@ -21,10 +21,14 @@ Page({
   },
   _scheduleHideModeTip() {
     if (this._modeTipTimer) clearTimeout(this._modeTipTimer);
-    this.setData({ showModeTip: true });
-    this._modeTipTimer = setTimeout(() => {
-      this.setData({ showModeTip: false });
-    }, 2400);
+    // Lens 2 修复: 先 false 再 true 强制重建节点, 否则 2.4s 内重复调用 animation 不重启
+    this.setData({ showModeTip: false });
+    wx.nextTick(() => {
+      this.setData({ showModeTip: true });
+      this._modeTipTimer = setTimeout(() => {
+        this.setData({ showModeTip: false });
+      }, 2400);
+    });
   },
   onUnload() {
     if (this._modeTipTimer) clearTimeout(this._modeTipTimer);

@@ -65,12 +65,14 @@
 }
 .pm.on { background: #fff; color: #1a1a1a; font-weight: 600; }
 
-/* P5 polish: 模式提示浮在 page-modes 下方 */
+/* P5 polish: 模式提示浮在 page-modes 上方
+ * 布局计算: page-modes bottom = 188rpx+safe, 其高约 60rpx → 提示贴在上方 ~10rpx 间隙
+ * 为什么不放下面: shutter-row 高 ≈ 200rpx, 会遮住提示 */
 .mode-tip {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(140rpx + env(safe-area-inset-bottom));
+  bottom: calc(258rpx + env(safe-area-inset-bottom));
   z-index: 6;
   padding: 8rpx 20rpx;
   background: rgba(0,0,0,0.55);
