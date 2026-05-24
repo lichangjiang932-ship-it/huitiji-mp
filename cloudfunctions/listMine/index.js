@@ -4,18 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
-function normalizeGrade(g) {
-  if (!g) return '';
-  let s = String(g).replace(/\s+/g, '');
-  if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
-  for (const k of Object.keys(GRADE_ALIAS)) {
-    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
-  }
-  return s;
-}
-function gradeStem(g) { return normalizeGrade(g).replace(/[上下]$/, ''); }
+const { normalizeGrade, gradeStem } = require('./_shared/grade');
 
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID;

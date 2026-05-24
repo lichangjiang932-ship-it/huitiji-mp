@@ -1,7 +1,9 @@
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
+const Log = require('../../utils/log.js');
+const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 
 Page({
   data: {
@@ -152,17 +154,17 @@ Page({
       });
       wx.hideLoading();
       if (!r || !r.ok) {
-        const msg = (r && r.msg) || 'AI 解析失败';
-        console.warn('AI 解析失败', r);
+        Log.warn('AI 解析失败', r);
+        // 优先用 enum errCode/msg 走友好映射
+        const friendlyMsg = friendly(r || 'AI 解析失败');
         wx.showModal({
           title: 'AI 解析失败',
-          content: friendly(msg),
+          content: friendlyMsg,
           showCancel: false
         });
         this.setData({ analyzing: false });
         return;
       }
-      const SUBJECTS_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain,
         aiSteps: r.steps, aiPlan: r.plan,
@@ -209,7 +211,7 @@ Page({
             wx.setStorageSync('wrongList', list);
           }
         } catch (e2) { /* 本地也失败只能认 */ }
-        wx.showToast({ title: '云端暂存失败，已存本地', icon: 'none', duration: 2500 });
+        wx.showToast({ title: '网络异常，AI 答案暂存在本机，建议联网后重新解析', icon: 'none', duration: 3000 });
       }
       this.setData({
         item: { ...item, ...patch },
@@ -219,7 +221,7 @@ Page({
       wx.showToast({ title: '解析完成' });
     } catch (e) {
       wx.hideLoading();
-      console.error('AI 调用失败', e);
+      Log.error('AI 调用失败', e);
       wx.showModal({
         title: 'AI 调用失败',
         content: friendly(e),

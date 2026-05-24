@@ -5,3 +5,9 @@ miniprogram_npm/
 cloudfunctions/*/.env
 cloudfunctions/*/node_modules/
 project.private.config.json
+miniprogram/env.local.js
+
+# Audit working docs (not part of project source)
+AUDIT_SUMMARY.md
+AUDIT_LENS2.md
+REPAIR_PLAN.md

@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const ug = fs.readFileSync(path.join(__dirname, '../miniprogram/utils/user-grade.js'), 'utf8');
+const ug = fs.readFileSync(path.join(__dirname, '../miniprogram/utils/grade-state.js'), 'utf8');
 assert.ok(/cmd\.or\(\[\{\s*grade:\s*key\s*\},\s*\{\s*gradeBase:\s*key/.test(ug),
   'whereClause should use OR(grade, gradeBase)');
 

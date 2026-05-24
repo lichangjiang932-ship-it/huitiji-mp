@@ -1,11 +1,15 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const Perf = require('../../utils/perf.js');
+const ReportQueue = require('../../utils/report-queue.js');
+const Log = require('../../utils/log.js');
+const FF = require('../../utils/feature-flags.js');
 Page({
   data: {
     user: {},
     cache: '0KB',
-    version: ''
+    version: '',
+    debug: FF.debug
   },
   onShow() {
     this.setData({
@@ -46,7 +50,7 @@ Page({
                 await C.call('deleteAccount');
               } catch (e) {
                 // 即使云端失败也继续清本地，保证用户能退出
-                console.warn('云端注销失败', e);
+                Log.warn('云端注销失败', e);
               }
               wx.hideLoading();
               wx.clearStorageSync();
@@ -76,7 +80,7 @@ Page({
     if (k === 'logout') {
       // J14: 检查本地是否有未同步数据
       const localWrong = (wx.getStorageSync('wrongList') || []).length;
-      const pendingReports = (wx.getStorageSync('__pending_reports') || []).length;
+      const pendingReports = ReportQueue.getQueue().length;
       const warn = (localWrong || pendingReports)
         ? `本地还有 ${localWrong} 道未同步错题 / ${pendingReports} 条未发送反馈。退出后永久丢失。`
         : '退出后本地缓存会被清除。';
@@ -90,8 +94,9 @@ Page({
       return;
     }
   },
-  // dev 工具：长按版本号 1.5s 弹 perf 报表
+  // dev 工具：长按版本号 1.5s 弹 perf 报表（仅 debug 模式下生效）
   showPerf() {
+    if (!FF.debug) return; // 4.7：默认关闭，避免用户误触
     const r = Perf.report();
     if (!r.length) { wx.showToast({ title: '暂无 perf 数据', icon: 'none' }); return; }
     const lines = r.slice(0, 12).map(x => `${x.key}\nn=${x.count} avg=${x.avg}ms max=${x.max} p95=${x.p95}`).join('\n\n');
@@ -102,7 +107,7 @@ Page({
       cancelText: '关闭',
       success(m) { if (m.confirm) { Perf.clear(); wx.showToast({ title: '已清空' }); } }
     });
-    console.table(r);
+    console.table(r); // debug 面板专用，保留 console.table
   }
 
 });

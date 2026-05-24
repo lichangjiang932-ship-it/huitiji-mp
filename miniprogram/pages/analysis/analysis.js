@@ -1,9 +1,9 @@
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
+const { SUBJECTS_ALL } = require('../../utils/constants.js');
 
 // 6 档掌握程度（对齐视频）
 const MASTERY = ['完全不懂','略懂','基本懂','完全懂','举一反三','信手拈来'];
-const SUBJECTS_ALL = ['全部科目','语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
 
 function fmtMMDD(d) {
   const m = d.getMonth() + 1, day = d.getDate();

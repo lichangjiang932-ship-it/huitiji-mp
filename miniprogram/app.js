@@ -1,9 +1,22 @@
+const { SUBJECTS } = require('./utils/constants.js');
+const ReportQueue = require('./utils/report-queue.js');
+
+// 环境配置：优先读 env.local.js（由 scripts/set-env.js 生成、git-ignored）
+// 缺失时退回默认 prod envId，避免编辑器首次打开就崩。
+let ENV_CFG = { envId: 'cloud1-7g56gaj702c99bfd', envType: 'prod' };
+try {
+  ENV_CFG = require('./env.local.js');
+} catch (e) {
+  console.warn('[env] 未找到 miniprogram/env.local.js，使用默认 prod 配置。请先跑：node scripts/set-env.js prod|staging|local');
+}
+
 App({
   globalData: {
     version: '0.3.0',
-    subjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
-    // 切环境只改这里。其他文件都走 app.globalData.env 或 cloud.DYNAMIC_CURRENT_ENV
-    env: 'cloud1-7g56gaj702c99bfd',
+    subjects: SUBJECTS,
+    // 切环境改 scripts/set-env.js 后重跑
+    env: ENV_CFG.envId,
+    envType: ENV_CFG.envType,
     openid: '',
     cloudReady: false
   },
@@ -33,10 +46,10 @@ App({
       return;
     }
     const initOptions = { traceUser: true };
-    if (this.globalData.env && this.globalData.env !== '__ENV_ID__') {
+    if (this.globalData.env) {
       initOptions.env = this.globalData.env;
     } else {
-      console.warn('[云开发] 未配置环境ID，将尝试使用默认环境初始化。若后续云函数调用失败，再补充 envId。');
+      console.warn('[云开发] env 为空（可能是 local 环境），将使用默认环境初始化。若后续云函数调用失败，请跑 scripts/set-env.js 切到 prod/staging。');
     }
     wx.cloud.init(initOptions);
     this.globalData.cloudReady = true;
@@ -80,7 +93,7 @@ App({
   },
 
   async flushPendingReports() {
-    const queue = wx.getStorageSync('__reports_pending') || [];
+    const queue = ReportQueue.getQueue();
     if (!queue.length || !this.globalData.cloudReady) return;
     const db = wx.cloud.database();
     const remain = [];
@@ -99,6 +112,6 @@ App({
         remain.push(item);
       }
     }
-    wx.setStorageSync('__reports_pending', remain);
+    ReportQueue.setQueue(remain);
   }
 });

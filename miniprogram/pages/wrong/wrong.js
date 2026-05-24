@@ -1,7 +1,8 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const Perf = require('../../utils/page-perf.js');
+const { SUBJECTS } = require('../../utils/constants.js');
 
 const REFRESH_TTL = 8000;
 const LIST_FIELDS = {
@@ -76,7 +77,7 @@ Page({
   async onShow() {
     // 每次进入页面都同步全局年级,保证多页一致
     const grade = G.getGrade();
-    const baseSubjects = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+    const baseSubjects = (app.globalData && app.globalData.subjects) || SUBJECTS;
     this.setData({
       // "全部" tab 永远置首,选中后跳过 subject 过滤,直接看所有错题
       subjects: ['全部', ...baseSubjects],
@@ -127,7 +128,7 @@ Page({
     let list = [...(this.data.rawList || [])];
     const { grade, source, time, timeOrder, practice } = this.data;
 
-    // 年级:走 user-grade 统一过滤
+    // 年级:走 grade-state 统一过滤
     list = G.filterList(list, grade);
     // 来源
     if (source === '默认错题本') {

@@ -60,6 +60,33 @@ exports.main = async () => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
 
+  // M5: 幂等 + 锁 - 防重复提交 / 并发删除
+  // 原子性加锁：只要 deleting !== true 就置 true。updated===0 表示已在删除中。
+  try {
+    const lock = await db.collection('users')
+      .where({ _openid: openid, deleting: _.neq(true) })
+      .update({ data: { deleting: true, deletingAt: Date.now(), updatedAt: db.serverDate() } });
+    if (lock && lock.stats && lock.stats.updated === 0) {
+      // 可能：用户未创建过 doc（全新用户直接点注销），或已在删除中。
+      // 用 get 判明：存在且 deleting:true → already_deleting；存在且已被删 → already_deleting；完全不存在 → 继续走删除流程（仅清零正物）。
+      const probe = await db.collection('users').where({ _openid: openid }).limit(1).get();
+      if (probe.data && probe.data.length) {
+        return { ok: false, msg: 'already_deleting' };
+      }
+      // 无 user doc：也许是历史没创建。用临时标记 doc 占位
+      try {
+        await db.collection('users').add({
+          data: { _openid: openid, deleting: true, deletingAt: Date.now(), createdAt: db.serverDate() }
+        });
+      } catch (_) { /* 并发 add 会索引冲突，応该由另一路拿锁 */
+        return { ok: false, msg: 'already_deleting' };
+      }
+    }
+  } catch (e) {
+    // 锁请求本身出错不开摄子：转完整删除流程，避免看似成功实则未删
+    console.warn('[deleteAccount] lock failed:', e && e.message);
+  }
+
   // 1. 先收集云存储文件（删数据库前必须先拿）
   const fileIDs = await collectFileIDs(openid);
 

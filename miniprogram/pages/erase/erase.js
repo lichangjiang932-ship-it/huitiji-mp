@@ -94,14 +94,10 @@ Page({
       const r = await C.call('eraseHandwriting', { fileID });
       wx.hideLoading();
       const ok = r && r.ok;
-      const msg = (r && r.msg) || '擦除失败';
-      const pending = r && r.pending;
       if (!ok) {
         wx.showModal({
-          title: pending ? '功能开发中' : '擦除失败',
-          content: pending
-            ? '试卷擦除服务暂未启用，我们正在接入图像处理后端，敬请期待。'
-            : msg,
+          title: '功能开发中',
+          content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
           showCancel: false
         });
         return;
@@ -114,7 +110,7 @@ Page({
       wx.hideLoading();
       wx.showModal({
         title: '功能开发中',
-        content: '试卷擦除服务暂未启用，我们正在接入图像处理后端，敬请期待。',
+        content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
         showCancel: false
       });
     }

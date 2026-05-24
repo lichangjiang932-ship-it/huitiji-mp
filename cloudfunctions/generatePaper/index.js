@@ -63,9 +63,20 @@ function renderHTML(paper, wrongs) {
 <meta charset="utf-8"/>
 <title>${esc(title || '错题练习卷')}</title>
 <style>
-  @page { size: ${size}; margin: 18mm 14mm; }
+  @page {
+    size: ${size};
+    margin: 18mm 14mm;
+    @bottom-center { content: "汇题辑·复习用·非原卷"; color: #999; font-size: 9pt; }
+  }
   body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-         color: #1a1a1a; font-size: 13pt; line-height: 1.6; }
+         color: #1a1a1a; font-size: 13pt; line-height: 1.6; position: relative; }
+  .wm-watermark {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(0,0,0,0.05); font-size: 64pt; font-weight: 700;
+    transform: rotate(-30deg);
+  }
+  .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
   h1 { font-size: 20pt; text-align: center; margin: 0 0 6pt; }
   .meta { text-align: center; font-size: 10pt; color: #555; }
   .scoreline { border-bottom: 1pt solid #1a1a1a; margin: 6pt 0 14pt; }
@@ -95,6 +106,8 @@ function renderHTML(paper, wrongs) {
   ${withScoreLine ? '<div class="scoreline"></div>' : ''}
   <div class="qs">${qBlocks}</div>
   ${tailAnswers}
+  <div class="wm-watermark">汇题辑 · 复习用 · 非原卷</div>
+  <div class="wm-foot">本卷仅供自测复习使用，请勿用于考试、出版或商业用途。</div>
 </body>
 </html>`;
 }
@@ -148,8 +161,17 @@ exports.main = async (event) => {
   const ts = Date.now();
   const cloudPath = `papers/${openid}/${paperId}-${ts}.html`;
   const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
-  const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
-  const tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  // H1: tempURL 有效期由默认 2h 收紧到 600s (10 分钟)，减少外泄被用作 CDN 的窗口。
+  // 部分 SDK 不识带 maxAge 的项式，此时 fallback 成默认 TTL。
+  let tempURL = '';
+  try {
+    const tempRsp = await cloud.getTempFileURL({ fileList: [{ fileID: up.fileID, maxAge: 600 }] });
+    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  } catch (e) {
+    // 老版 SDK：fileList 只接受 string
+    const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
+    tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
+  }
 
   // 4. 回写 paper.exportFileID（仅供下次清理用，不侜赖 tempURL）
   try {

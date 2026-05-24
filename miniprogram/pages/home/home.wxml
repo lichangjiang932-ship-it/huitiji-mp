@@ -6,9 +6,10 @@
       <text class="brand-caret">⌄</text>
     </view>
     <view class="top-right">
-      <view class="top-action" bindtap="goScan" aria-label="扫码批改">
+      <view class="top-action {{flags.scanCorrect ? '' : 'card-disabled'}}" bindtap="goScan" aria-label="扫码批改">
         <view class="ta-icon"><view class="icon icon-frame"/></view>
         <text class="ta-label">扫码</text>
+        <view wx:if="{{!flags.scanCorrect}}" class="feat-soon">开发中</view>
       </view>
       <view class="top-action" bindtap="goMessages" aria-label="消息">
         <view class="ta-icon">
@@ -31,9 +32,10 @@
       <view class="fc-icon blue"><view class="icon icon-camera"/></view>
       <view class="fc-name">错题收集</view>
     </view>
-    <view class="func-card" bindtap="goErase">
+    <view class="func-card {{flags.erase ? '' : 'card-disabled'}}" bindtap="goErase">
       <view class="fc-icon green"><view class="icon icon-edit"/></view>
       <view class="fc-name">试卷擦除</view>
+      <view wx:if="{{!flags.erase}}" class="feat-soon">开发中</view>
     </view>
     <view class="func-card" bindtap="goCompose">
       <view class="fc-icon orange"><view class="icon icon-paper-stack"/></view>
@@ -51,7 +53,7 @@
 
   <!-- 错题本板块 -->
   <view class="section-title">错题本</view>
-  <skeleton wx:if="{{!books.length}}" type="book"/>
+  <skeleton wx:if="{{!booksLoaded && !books.length}}" type="book"/>
   <scroll-view wx:else scroll-x class="books">
     <view wx:for="{{books}}" wx:key="_id"
           class="book"

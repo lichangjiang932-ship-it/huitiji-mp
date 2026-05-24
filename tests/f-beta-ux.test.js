@@ -5,10 +5,10 @@ const path = require('path');
 
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
 
-// F9: scan 不再画"查看批改"假饼
+// F9: scan 不再画"查看批改"假饼 (阶段3.4 统一改为“功能开发中”弹窗)
 const scan = read('miniprogram/pages/scan/scan.js');
 assert.ok(!/查看批改/.test(scan), 'scan should remove fake 查看批改 button');
-assert.ok(/我知道了/.test(scan), 'scan should show 我知道了');
+assert.ok(/功能开发中/.test(scan), 'scan should show 功能开发中 unified modal');
 assert.ok(!/需后端批改接口/.test(scan), 'scan should not toast 需后端批改接口');
 
 // F12: newbook trialLeft 死值已删
@@ -25,7 +25,7 @@ assert.ok(/collection\('messages'\)\.where\(\{ read: false \}\)\.count/.test(hom
 // F11: report 真写入云端 reports + 失败本地兜底
 const rep = read('miniprogram/pages/report/report.js');
 assert.ok(/collection\('reports'\)\.add/.test(rep), 'report should add to cloud reports');
-assert.ok(/__reports_pending/.test(rep), 'report should fallback to local queue');
+assert.ok(/ReportQueue\.pushQueue|__reports_pending/.test(rep), 'report should fallback to local queue (via report-queue.js)');
 assert.ok(!/setTimeout\(\(\) => \{\s*wx\.hideLoading\(\);\s*wx\.showToast\(\{ title: '已收到/.test(rep),
   'report should remove fake 600ms setTimeout');
 

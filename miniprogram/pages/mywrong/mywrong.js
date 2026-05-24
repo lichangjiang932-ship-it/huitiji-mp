@@ -1,4 +1,4 @@
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 
 Page({
   data: {
@@ -31,7 +31,7 @@ Page({
   onGradeClose() { this.setData({ gpVisible: false }); },
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;
-    // 不再把 grade 拼到 url, subject-list 自己从 user-grade 读
+    // 不再把 grade 拼到 url, subject-list 自己从 grade-state 读
     wx.navigateTo({ url: '/pages/subject-list/subject-list?type=wrong&subject=' + name });
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); }

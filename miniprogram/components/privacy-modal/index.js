@@ -7,9 +7,13 @@ Component({
   data: {
     step: 'main',        // main | age | minor
     ageChecked: '',      // 'adult' | 'minor'
-    guardianConfirmed: false
+    guardianConfirmed: false,
+    aiConsented: false   // 儿童路径第三项：同意送第三方 AI
   },
   methods: {
+    toggleAiConsent() {
+      this.setData({ aiConsented: !this.data.aiConsented });
+    },
     openAgreement(e) {
       const t = e.currentTarget.dataset.t;
       wx.navigateTo({ url: '/pages/agreement/agreement?type=' + t });
@@ -50,14 +54,16 @@ Component({
       this._finish('minor');
     },
     backToAge() {
-      this.setData({ step: 'age', guardianConfirmed: false });
+      this.setData({ step: 'age', guardianConfirmed: false, aiConsented: false });
     },
     _finish(ageGroup) {
       wx.setStorageSync('privacyAgreed', {
         v: POLICY_VERSION,
         at: Date.now(),
         ageGroup,    // 'adult' | 'minor'
-        guardian: ageGroup === 'minor'
+        guardian: ageGroup === 'minor',
+        // 第三方 AI 同意：成年默认随主协议同意；儿童需监护人单独勾选
+        aiConsent: ageGroup === 'minor' ? !!this.data.aiConsented : true
       });
       if (wx.requirePrivacyAuthorize) {
         wx.requirePrivacyAuthorize({

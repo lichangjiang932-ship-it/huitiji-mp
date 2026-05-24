@@ -1,11 +1,15 @@
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
+const { SUBJECTS } = require('../../utils/constants.js');
+
+// newbook 默认勾选 = SUBJECTS 去掉 '信息技术' 和 '其他'。保留主学科为默认。
+const DEFAULT_SELECTED = SUBJECTS.filter(s => s !== '信息技术' && s !== '其他');
 
 Page({
   data: {
     name: '',
-    selectedSubjects: ['语文','数学','英语','物理','化学','生物','政治','历史','地理'],
-    subjectPool: ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'],
+    selectedSubjects: DEFAULT_SELECTED,
+    subjectPool: SUBJECTS,
     covers: [
       { id: 'beige',  cls: 'beige' },
       { id: 'green',  cls: 'green' },

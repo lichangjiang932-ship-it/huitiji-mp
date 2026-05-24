@@ -7,7 +7,7 @@ function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8')
 
 // F2: detail.js AI 解析云写失败时补本地 wrongList
 const det = read('miniprogram/pages/detail/detail.js');
-assert.ok(/已存本地/.test(det) && /wx\.setStorageSync\('wrongList'/.test(det),
+assert.ok(/暂存在本机|已存本地/.test(det) && /wx\.setStorageSync\('wrongList'/.test(det),
   'detail.js aiAnalyze catch should write local wrongList fallback');
 
 // F6 + F7: generatePaper 拒匿名 + 严格 openid 匹配 + 清旧 HTML
@@ -24,10 +24,10 @@ const cs = read('cloudfunctions/composeAndSave/index.js');
 assert.ok(/if \(!openid\) return \{ ok: false, msg: '未登录'/.test(cs),
   'composeAndSave should reject anon');
 
-// F8: addWrong 校验 imageFileID 归属
+// F8: addWrong 校验 imageFileID 归属（阶段2 走 path-guard）
 const aw = read('cloudfunctions/addWrong/index.js');
-assert.ok(/fileID 不属于当前用户/.test(aw) && /pathMatch/.test(aw),
-  'addWrong should verify imageFileID belongs to caller');
+assert.ok(/fileID 不属于当前用户/.test(aw) && /isOwnedPath\(imageFileID, openid\)/.test(aw),
+  'addWrong should verify imageFileID belongs to caller via path-guard');
 
 // 配套: utils/cloud.js uploadImage 路径带 openid
 const uc = read('miniprogram/utils/cloud.js');

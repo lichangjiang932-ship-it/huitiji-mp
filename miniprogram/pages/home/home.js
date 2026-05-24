@@ -1,14 +1,17 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const VipCache = require('../../utils/vip-cache.js');
+const FLAGS = require('../../utils/feature-flags.js');
 
 Page({
   data: {
     user: {},
     wrongCount: 0,
     books: [],
+    booksLoaded: false, // U4: 首次拉完后才允许骨架消失
+    flags: FLAGS,        // U11+U12: 功能未上线灯态
     drawerVisible: false,
     privacyVisible: false,
     papers: [],
@@ -101,7 +104,7 @@ Page({
     });
     // "全科错题本" 永远是第一张 (虚拟本, 代表全部错题)
     const allBook = { _id: 'all', name: '全科错题本', cover: 'beige', count: wrongCount, virtual: true };
-    this.setData({ books: [allBook, ...books], wrongCount });
+    this.setData({ books: [allBook, ...books], wrongCount, booksLoaded: true });
   },
 
   async _loadPapers(grade, where) {
@@ -227,14 +230,26 @@ Page({
     wx.setStorageSync('homeHintDismissed', true);
     this.setData({ hintDismissed: true });
   },
-  goScan() { wx.navigateTo({ url: '/pages/scan/scan' }); },
-  goErase() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' }); },
+  goScan() {
+    if (!FLAGS.scanCorrect) {
+      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/scan/scan' });
+  },
+  goErase() {
+    if (!FLAGS.erase) {
+      wx.showModal({ title: '功能开发中', content: '试卷擦除/扫码批改正在测试，预计下个版本上线', showCancel: false });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' });
+  },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },
   onShareAppMessage() {
-    return { title: '我在用汇题辑整理错题，比错题本省一半时间', path: '/pages/home/home' };
+    return { title: '我在用汇题辑整理错题', path: '/pages/home/home' };
   },
   onShareTimeline() {
     return { title: '汇题辑 · 拍照即入错题本，自动组卷打印' };

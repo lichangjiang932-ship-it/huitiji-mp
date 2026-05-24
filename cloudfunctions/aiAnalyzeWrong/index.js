@@ -6,11 +6,30 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const fetch = require('node-fetch');
+const { isOwnedPath } = require('./_shared/path-guard');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 const MODEL = process.env.XIAOMI_MIMO_MODEL || process.env.OPENAI_MODEL || 'mimo-v2.5';
 const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
+
+// BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
+// 只允许 https + 指定国内域名。修改请同步更新 third 协议。
+const BASE_URL_WHITELIST = [
+  /^https:\/\/[a-z0-9-]+\.xiaomi\.com(?:\/|$)/i,
+  /^https:\/\/[a-z0-9-]+\.xiaomimimo\.com(?:\/|$)/i,
+  /^https:\/\/[a-z0-9-]+\.mi\.com(?:\/|$)/i,
+  // 允许本地调试 / 内网中转（如需严格可删）
+  /^http:\/\/127\.0\.0\.1(?::\d+)?\//i,
+  /^http:\/\/localhost(?::\d+)?\//i
+];
+function isAllowedBaseUrl(u) {
+  return BASE_URL_WHITELIST.some(r => r.test(u + '/'));
+}
+if (!isAllowedBaseUrl(BASE_URL)) {
+  // fail-fast：加载阶段报错，避免运行时被调到未授权域名
+  console.error('[aiAnalyzeWrong] BASE_URL not in whitelist:', BASE_URL);
+}
 
 function buildSystemPrompt(userGrade) {
   const gradeLine = userGrade
@@ -51,10 +70,10 @@ function sanitizeHint(s) {
   return t.slice(0, 200).trim();
 }
 
-const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+const { SUBJECTS } = require('./_shared/constants');
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
-  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I6
+  return SUBJECTS.includes(s) ? s : '其他'; // I6
 }
 
 function cleanString(v, max = 12000) {
@@ -114,9 +133,18 @@ async function chargeQuota(openid) {
     msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
   });
 
-  // 微信云数据库支持事务时，用事务解决”首次创建 + 并发递增”的竞态。
-  // 注意：ai_quota 集合必须在云控制台提前创建，否则事务内 set 会抛异常。
-  // 若事务失败（集合不存在 / SDK 版本不兼容）自动降级到下方 inc+rollback 路径。
+  const _ = db.command;
+
+  // C1: 配额原子化。两条路径，都不会出现「以为加成功其实超额」的窗口。
+  //
+  // 路径 A：事务（首选）。docId = openid_YYYYMMDD，避免并发同 key 创建冲突。
+  // 路径 B：条件 update（doc 已存在时）+ set（首次创建）。
+  //   条件 update：`where({_id, count:_.lt(limit)}).update({count:_.inc(1)})`
+  //   stats.updated===0 即超额，没有计数被加。
+  //
+  // 事务失败不再降级到旧的「inc+rollback」（rollback 丢失会真实超卖），直接 quota_busy。
+  // catch 都必须落 error_log，禁止静默吞。
+
   if (typeof db.runTransaction === 'function') {
     try {
       return await db.runTransaction(async (transaction) => {
@@ -126,10 +154,9 @@ async function chargeQuota(openid) {
         if (used >= limit) return overLimit();
         if (qDoc && qDoc.data) {
           await ref.update({
-            data: { count: db.command.inc(1), updatedAt: db.serverDate() }
+            data: { count: _.inc(1), updatedAt: db.serverDate() }
           });
         } else {
-          // 首次：事务内 set 创建文档（ai_quota 集合需已存在）
           await ref.set({
             data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
           });
@@ -137,37 +164,54 @@ async function chargeQuota(openid) {
         return { ok: true, limit, used: used + 1 };
       });
     } catch (txErr) {
-      // 事务失败（集合不存在 / SDK 不兼容）→ 降级到 inc+rollback 路径
-      console.warn('[chargeQuota] transaction failed, fallback to inc+rollback:', txErr && txErr.message);
-      // 继续执行下方非事务逻辑
+      // 事务失败：不降级（旧 fallback 会丢失 rollback 导致超卖）
+      try {
+        await db.collection('error_log').add({ data: {
+          _openid: openid,
+          type: 'quota_tx_failed',
+          msg: String(txErr && (txErr.errMsg || txErr.message) || txErr).slice(0, 200),
+          at: db.serverDate()
+        }});
+      } catch (logErr) {
+        // 落日志失败也不能静默：console.error 让运维抓到
+        console.error('[chargeQuota] tx failed + error_log failed:', txErr, logErr);
+      }
+      return { ok: false, msg: 'quota_busy' };
     }
   }
 
-  // 非事务路径：inc + 超限回滚。
-  // set() 会自动创建文档和集合，兼容 ai_quota 集合不存在的首次调用。
-  let after = 0;
+  // 无事务环境（极旧 SDK）：用条件 update 的原子能力
   try {
-    await db.collection('ai_quota').doc(quotaKey).update({
-      data: { count: db.command.inc(1), updatedAt: db.serverDate() }
-    });
-    const q1 = await db.collection('ai_quota').doc(quotaKey).get();
-    after = (q1 && q1.data && q1.data.count) || 1;
-  } catch (eUpd) {
-    // update 失败说明文档/集合不存在，用 set 创建（会自动建集合）
-    await db.collection('ai_quota').doc(quotaKey).set({
-      data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
-    });
-    after = 1;
-  }
-  if (after > limit) {
+    const r = await db.collection('ai_quota').doc(quotaKey)
+      .where({ count: _.lt(limit) })
+      .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+    if (r && r.stats && r.stats.updated > 0) {
+      // 注意：条件 update 拿不到 used，给个近似值
+      return { ok: true, limit, used: -1 };
+    }
+    // updated===0：可能是 doc 不存在（首次），也可能是已超额
     try {
-      await db.collection('ai_quota').doc(quotaKey).update({
-        data: { count: db.command.inc(-1), updatedAt: db.serverDate() }
+      await db.collection('ai_quota').doc(quotaKey).set({
+        data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
       });
-    } catch (_) {}
-    return overLimit();
+      return { ok: true, limit, used: 1 };
+    } catch (setErr) {
+      // set 失败 = doc 已存在且超额
+      return overLimit();
+    }
+  } catch (e) {
+    try {
+      await db.collection('error_log').add({ data: {
+        _openid: openid,
+        type: 'quota_atomic_failed',
+        msg: String(e && (e.errMsg || e.message) || e).slice(0, 200),
+        at: db.serverDate()
+      }});
+    } catch (logErr) {
+      console.error('[chargeQuota] atomic failed + error_log failed:', e, logErr);
+    }
+    return { ok: false, msg: 'quota_busy' };
   }
-  return { ok: true, limit, used: after };
 }
 
 exports.main = async (event) => {
@@ -180,11 +224,21 @@ exports.main = async (event) => {
   if (!API_KEY) {
     return { ok: false, configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
   }
+  // 合规：BASE_URL 必须在白名单内（防运维误配境外服务造成数据出境）
+  if (!isAllowedBaseUrl(BASE_URL)) {
+    return { ok: false, msg: 'AI 服务域名未授权，请联系管理员' };
+  }
   const own = await db.collection('wrongs')
     .where({ _openid: openid, imageFileID: fileID })
     .limit(1)
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
+
+  // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
+  // 防历史越权写入的脏数据、或跨字段污染、或被别人的 imageFileID 趋同。
+  if (!isOwnedPath(fileID, openid)) {
+    return { ok: false, msg: '无权限', reason: 'path_not_owned' };
+  }
 
   // I3 / P5: 每用户每日配额原子化（事务优先，避免首次创建并发穿透）
   // VIP 每日 200 次，普通 20 次。使用 ai_quota 集合（需要手动建）
@@ -215,10 +269,11 @@ exports.main = async (event) => {
     return { ok: false, msg: '图片下载失败: ' + e.message };
   }
 
-  // I7: 图片内容安全 (微信内容安全 v2)
+  // I7: 图片内容安全 (微信内容安全 v2) - fail-closed
   // 生产环境必须在微信公众平台开通 security.imgSecCheck 能力。
   // 注意: 必须直接调用 cloud.openapi.security.imgSecCheck(...)，不能把方法提取到变量
   // 再调用（会丢失 this 上下文导致 SDK 内部崩溃绕过 try-catch）。
+  let imgSecOk = false;
   try {
     if (cloud.openapi && cloud.openapi.security &&
         typeof cloud.openapi.security.imgSecCheck === 'function') {
@@ -226,15 +281,23 @@ exports.main = async (event) => {
         media: { contentType: 'image/jpeg', value: imgBuf.fileContent },
         version: 2, scene: 1, openid
       });
-      // 不抛错即为通过
+      imgSecOk = true;
+    } else {
+      // 能力未接入 SDK
+      console.warn('[imgSecCheck] api missing');
     }
   } catch (secErr) {
     const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
     if (/87014|risky|content/i.test(errStr)) {
-      return { ok: false, msg: '图片含不适合内容，拒绝处理' };
+      return { ok: false, msg: 'content_blocked', reason: 'image_risky' };
     }
-    // -604100: API not found (能力未开通) / 其他平台错误 → 不阻断，仅打印
-    console.warn('[imgSecCheck] skip:', secErr && (secErr.errCode || secErr.message));
+    // 能力未开通 / 平台错误：不再静默放行
+    console.warn('[imgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
+  }
+  if (!imgSecOk) {
+    // 取决于产品决策：体验期选择警告但不阻断会导致绕过。
+    // 这里采用「内容安全未开通则拒绝 AI 处理」的 fail-closed 策略。
+    return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled_or_error' };
   }
 
   // 1. 图片转 base64 (OpenAI vision 接受 data URI) 复用上面 imgBuf
@@ -314,6 +377,50 @@ exports.main = async (event) => {
     parsed = JSON.parse(stripJsonFence(content));
   } catch (e) {
     return { ok: false, msg: 'JSON 解析失败', raw: content.slice(0, 500) };
+  }
+
+  // 安全：AI 输出文本过微信 msgSecCheck（fail-closed）
+  // 拼接 title + answer + explain + steps + plan + ocrText
+  const aiTextForCheck = [
+    parsed.title,
+    parsed.answer,
+    parsed.explain,
+    Array.isArray(parsed.steps) ? parsed.steps.join('\n') : '',
+    Array.isArray(parsed.plan) ? parsed.plan.join('\n') : '',
+    parsed.ocrText
+  ].filter(Boolean).join('\n').slice(0, 2500);
+
+  if (aiTextForCheck) {
+    try {
+      if (cloud.openapi && cloud.openapi.security &&
+          typeof cloud.openapi.security.msgSecCheck === 'function') {
+        await cloud.openapi.security.msgSecCheck({
+          content: aiTextForCheck, version: 2, scene: 1, openid
+        });
+        // 不抛错即安全
+      } else {
+        // 能力未接入 → fail-closed，丢弃本次 AI 结果
+        console.warn('[msgSecCheck] api missing, drop AI output');
+        return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled' };
+      }
+    } catch (secErr) {
+      const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
+      if (/87014|risky|content/i.test(errStr)) {
+        // 命中违规，丢弃整条结果并落日志
+        try {
+          await db.collection('error_log').add({ data: {
+            _openid: openid,
+            type: 'ai_output_blocked',
+            sample: aiTextForCheck.slice(0, 200),
+            at: db.serverDate()
+          }}).catch(() => {});
+        } catch (_) { /* swallow log error */ }
+        return { ok: false, msg: 'content_blocked', reason: 'ai_output_risky' };
+      }
+      // SDK 异常 / safe 不明：fail-closed
+      console.warn('[msgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
+      return { ok: false, msg: 'content_blocked', reason: 'sec_check_error' };
+    }
   }
 
   return {

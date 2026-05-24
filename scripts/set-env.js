@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// scripts/set-env.js
+// 用法：node scripts/set-env.js <prod|staging|local>
+// 生成 miniprogram/env.local.js（已 git-ignored）
+//
+// 环境 ID 维护在本脚本顶部 ENVS 表里；新增环境改这里即可。
+
+const fs = require('fs');
+const path = require('path');
+
+const ENVS = {
+  prod:    { envId: 'cloud1-7g56gaj702c99bfd', envType: 'prod',    label: '生产环境（线上小程序）' },
+  staging: { envId: 'cloud1-staging-xxxxx',    envType: 'staging', label: '预发环境（提审 / 体验版）' },
+  local:   { envId: '',                         envType: 'local',   label: '本地开发（不连云）' }
+};
+
+const target = (process.argv[2] || '').trim();
+if (!ENVS[target]) {
+  console.error(`[set-env] 未知环境: "${target}"`);
+  console.error(`可用环境: ${Object.keys(ENVS).join(' | ')}`);
+  process.exit(1);
+}
+
+const cfg = ENVS[target];
+const outPath = path.join(__dirname, '..', 'miniprogram', 'env.local.js');
+const banner = `// miniprogram/env.local.js
+// 自动生成 by scripts/set-env.js —— 不要手改，不要 commit。
+// 当前环境: ${cfg.label}
+// 切换: node scripts/set-env.js <prod|staging|local>
+`;
+const body = `module.exports = ${JSON.stringify({ envId: cfg.envId, envType: cfg.envType }, null, 2)};
+`;
+fs.writeFileSync(outPath, banner + body, 'utf8');
+console.log(`[set-env] -> ${target}  envId=${cfg.envId || '(empty)'}  写入 ${path.relative(process.cwd(), outPath)}`);

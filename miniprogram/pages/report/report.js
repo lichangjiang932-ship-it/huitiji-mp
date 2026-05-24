@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const ReportQueue = require('../../utils/report-queue.js');
 
 Page({
   data: {
@@ -54,9 +55,7 @@ Page({
       ok = true;
     } catch (e) {
       // 云端失败 → 至少落本地，下次启动可上报
-      const queue = wx.getStorageSync('__reports_pending') || [];
-      queue.unshift({ ...payload, localImages: this.data.images });
-      wx.setStorageSync('__reports_pending', queue.slice(0, 30));
+      ReportQueue.pushQueue({ ...payload, localImages: this.data.images });
     }
     wx.hideLoading();
     wx.showToast({ title: ok ? '已收到，会尽快处理' : '已记录，下次联网上报', icon: 'none', duration: 1500 });

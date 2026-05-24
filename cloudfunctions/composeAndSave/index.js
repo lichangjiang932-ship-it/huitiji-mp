@@ -43,6 +43,40 @@ exports.main = async (event) => {
   if (!openid) return { ok: false, msg: '未登录' };
   if (!wrongIds.length) return { ok: false, msg: '缺 wrongIds' };
 
+  // M5: 拒绝注销中用户写
+  try {
+    const u = await db.collection('users').where({ _openid: openid, deleting: true }).limit(1).get();
+    if (u.data && u.data.length) return { ok: false, msg: 'account_deleting' };
+  } catch (_) {}
+
+  // H1: 总量限制 - papers 每人上限 500
+  const papersCount = await db.collection('papers').where({ _openid: openid }).count();
+  if ((papersCount.total || 0) >= 500) {
+    return { ok: false, msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)，请先删除部分后重试' };
+  }
+
+  // H1: 当日调用次数 ≤ 50（事务不必，多生一个试卷圈子小不代表严重超卖）
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const composeKey = `compose:${openid}:${today}`;
+    const r = await db.collection('ai_quota').doc(composeKey)
+      .where({ count: _.lt(50) })
+      .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+    if (!r || !r.stats || !r.stats.updated) {
+      // 可能是首次创建，也可能是已超 50
+      try {
+        await db.collection('ai_quota').doc(composeKey).set({
+          data: { _openid: openid, date: today, kind: 'compose', count: 1, updatedAt: db.serverDate() }
+        });
+      } catch (_) {
+        return { ok: false, msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+      }
+    }
+  } catch (e) {
+    // 限频本身出错不阻断主链，但落个日志
+    console.warn('[composeAndSave] daily limit check failed:', e && e.message);
+  }
+
   // wrongIds 超 100 要分批 (_.in 上限 100)
   let foundCount = 0;
   const subjSet = new Set();

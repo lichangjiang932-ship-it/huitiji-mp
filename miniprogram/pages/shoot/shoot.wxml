@@ -5,6 +5,11 @@
     <view class="top-spacer"></view>
   </view>
 
+  <!-- U1: 跨页模式顶部进度条 -->
+  <view wx:if="{{pageMode==='跨页拍摄'}}" class="multipage-banner">
+    已拍 {{multiPages.length}} 页 · 至少需要 2 页
+  </view>
+
   <view class="viewfinder">
     <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" frame-size="medium" binderror="camError"></camera>
     <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>

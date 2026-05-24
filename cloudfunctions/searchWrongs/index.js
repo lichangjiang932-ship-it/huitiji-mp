@@ -43,40 +43,47 @@ function cleanString(v, max = 100) {
   return String(v).slice(0, max);
 }
 
-const GRADE_ALIAS = { '初一': '七年级', '初二': '八年级', '初三': '九年级' };
-function normalizeGrade(g) {
-  if (!g) return '';
-  let s = String(g).replace(/\s+/g, '');
-  if (!s || s === '不限年级' || s === '全部' || s === '年级') return '';
-  s = s.replace(/上学期/g, '上').replace(/下学期/g, '下');
-  for (const k of Object.keys(GRADE_ALIAS)) {
-    if (s.startsWith(k)) { s = GRADE_ALIAS[k] + s.slice(k.length); break; }
+const { normalizeGrade, gradeStem } = require('./_shared/grade');
+
+// H2: 内存级 LRU 限频（1s 同 openid ≤1 次）。云函数实例复用期间生效。
+const _lastSearchAt = new Map();
+const SEARCH_RATE_LIMIT_MS = 1000;
+const LRU_MAX = 5000;
+function checkSearchRate(openid) {
+  const now = Date.now();
+  const last = _lastSearchAt.get(openid);
+  if (last && now - last < SEARCH_RATE_LIMIT_MS) return false;
+  _lastSearchAt.set(openid, now);
+  // 转口丢最早项避免 map 无限胀胀
+  if (_lastSearchAt.size > LRU_MAX) {
+    const firstKey = _lastSearchAt.keys().next().value;
+    _lastSearchAt.delete(firstKey);
   }
-  return s;
+  return true;
 }
-function gradeStem(g) { return normalizeGrade(g).replace(/[上下]$/, ''); }
 
 exports.main = async (event) => {
   event = event || {};
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
+  if (!checkSearchRate(openid)) return { ok: false, msg: 'rate_limited' };
   const kw = cleanString(event.q, 50).trim();
   const page = Math.max(1, Math.min(100, parseInt(event.page, 10) || 1));
   const size = Math.max(1, Math.min(100, parseInt(event.size, 10) || 20));
   const subject = cleanString(event.subject, 40);
   const grade = cleanString(event.grade, 40);
-  if (!kw) return { ok: true, list: [], total: 0 };
+  if (!kw) return { ok: true, list: [], hasMore: false };
   if (kw.length > 50) return { ok: false, msg: '搜索关键词过长' };
 
   const safe = escapeReg(kw);
   const re = db.RegExp({ regexp: safe, options: 'i' });
 
+  // H2: 砸 5 字段 or 为 3 个主要字段（ocrText > title > aiHint），避免 全表扫字段过多
   const conds = [
     { _openid: openid },
     _.or([
-      { title: re },
       { ocrText: re },
-      { tags: re },
-      { subject: re },
+      { title: re },
       { aiHint: re }
     ])
   ];
@@ -87,14 +94,18 @@ exports.main = async (event) => {
 
   let cursor = db.collection('wrongs').where(_.and(conds));
 
-  const total = (await cursor.count()).total;
+  // H2: 取 limit+1 推断 hasMore，不再 count()、减一轮 DB 调用
   const r = await cursor
     .orderBy('createdAt', 'desc')
     .skip((page - 1) * size)
-    .limit(size)
+    .limit(size + 1)
     .get();
 
-  const list = r.data.map(w => ({
+  const docs = r.data || [];
+  const hasMore = docs.length > size;
+  const slice = hasMore ? docs.slice(0, size) : docs;
+
+  const list = slice.map(w => ({
     _id: w._id,
     subject: w.subject,
     grade: w.grade,
@@ -108,5 +119,5 @@ exports.main = async (event) => {
     title: w.title
   }));
 
-  return { ok: true, list, total, page, size };
+  return { ok: true, list, hasMore, page, size };
 };

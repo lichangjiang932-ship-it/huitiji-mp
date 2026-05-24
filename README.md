@@ -7,7 +7,7 @@
 
 ---
 
-## 功能架构（33 页 + 6 组件）
+## 功能架构（31 页 + 8 组件 + 20 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -74,7 +74,7 @@
 ### 微信公众平台
 - [ ] 注册小程序账号，拿到 AppID
 - [ ] 在 `project.config.json` 填 AppID
-- [ ] 类目：教育 > 中小学教育
+- [ ] 类目：**「工具 > 效率」 或 「教育 > 教育工具」**（切勿选 「教育 > 中小学教育」，需办学 / 出版资质）
 - [ ] 设置 → 服务器域名（云开发免配）
 - [ ] 隐私协议在小程序后台填一份（同 `pages/agreement/agreement.js` 内容）
 
@@ -131,15 +131,34 @@
 # 本地启动
 微信开发者工具 → 导入项目 → 选 huitiji-mp 目录
 
+# 环境切换（首次 clone 后必跑）
+node scripts/set-env.js prod      # 生产
+node scripts/set-env.js staging   # 预发
+node scripts/set-env.js local     # 本地不连云
+# 生成 miniprogram/env.local.js（已 git-ignored）
+
 # 推 GitHub (需要先 source 环境变量)
 source ../.secrets/github.env
 git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship-it/huitiji-mp.git" main
 ```
 
+## 环境配置
+
+- 环境 ID 集中在 `scripts/set-env.js` 的 `ENVS` 表里，新增环境改这一个文件。
+- `miniprogram/env.local.js` 是生成产物，**不要 commit**。
+- `app.js` 优先读 `env.local.js`；缺失时退回默认 prod（并 console.warn 提醒）。
+- 依赖升级考黎见 `docs/DEPS_UPGRADE.md`。
+- Storage key 总账见 `docs/STORAGE_KEYS.md`。
+
 ---
 
 ## Changelog
 
+- **v0.4 (audit-67)** 多视角审计修复。分阶段提交：
+  - 阶段 1 信息架构 ×4：preview 假徽章、erase/scan/preview 灯态、bookOps reorder 限流
+  - 阶段 2 防彼竹 ×7：bookOps dedupe/diff/limit、composeAndSave 总量、generatePaper tempURL、searchWrongs 限频 + 砍字段、deleteAccount 幂等锁
+  - 阶段 3 体验隐死角 ×6：preview 标注 loading、err-msg enum、home 骨架、跨页拍摄进度、切模式确认
+  - 阶段 4 重构 ×7：云函数 common/lib 下沉、前端 SUBJECTS/GRADES 走 constants.js、report-queue 单一入口、环境脚本化 set-env.js、grade-state 重命名、STORAGE_KEYS 文档化、部署文档三合一
 - **v0.3** UI 全壳 + 云开发接入 + 全 17 步计划完成（P0 必做 4 + P1 应做 5 + P2 加分 8 + P3 优化 3）
 - **v0.2** 27 页面 + 5 组件铺完 + 拍照预览页基础
 - **v0.1** 初始 UI 复刻（11 页）

@@ -17,11 +17,11 @@ const sec = read('cloudfunctions/secCheck/index.js');
 assert.ok(/msgSecCheck/.test(sec) && /imgSecCheck/.test(sec), 'secCheck should expose both text/image check');
 assert.ok(/87014/.test(sec), 'secCheck should handle WeChat 87014 risky code');
 
-// I5 + I6 subject 白名单
+// I5 + I6 subject 白名单 (采纳 SUBJECTS 常量 或 旧 SUBJECT_WHITELIST)
 for (const fp of ['cloudfunctions/addWrong/index.js', 'cloudfunctions/updateWrong/index.js', 'cloudfunctions/updateWrongMany/index.js', 'cloudfunctions/aiAnalyzeWrong/index.js']) {
   const s = read(fp);
-  assert.ok(/SUBJECT_WHITELIST/.test(s) && /normalizeSubject/.test(s),
-    `${fp} should enforce subject whitelist`);
+  assert.ok((/SUBJECT_WHITELIST/.test(s) || /\bSUBJECTS\b/.test(s)) && /normalizeSubject/.test(s),
+    `${fp} should enforce subject whitelist (SUBJECTS 或 SUBJECT_WHITELIST)`);
 }
 
 // I9 nickname 内容审核

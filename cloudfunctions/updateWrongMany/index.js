@@ -6,9 +6,9 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+// 注意 (audit C2)：bookId / subject / grade / gradeBase / term 不可走本函数，请使用 moveWrong。
 const ALLOWED = [
-  'title', 'tags', 'aiHint', 'ocrText', 'bookId',
-  'subject', 'grade', 'gradeBase', 'term',
+  'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
 ];
 
@@ -21,15 +21,14 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
   return v.filter(x => x != null && typeof x !== 'object')
           .map(x => cleanString(x, maxLen)).filter(Boolean).slice(0, maxItems);
 }
-const SUBJECT_WHITELIST = ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+const { SUBJECTS } = require('./_shared/constants');
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
-  return SUBJECT_WHITELIST.includes(s) ? s : '其他'; // I5
+  return SUBJECTS.includes(s) ? s : '其他'; // I5
 }
 function cleanField(k, v) {
   if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') return cleanStringArray(v);
-  if (k === 'subject') return normalizeSubject(v);
-  if (['title', 'grade', 'gradeBase', 'term', 'bookId'].includes(k)) return cleanString(v, 120);
+  if (k === 'title') return cleanString(v, 120);
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) return cleanString(v, 12000);
   return undefined;
 }
