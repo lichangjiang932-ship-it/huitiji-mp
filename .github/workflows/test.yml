@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "fix/**", "feat/**", "refactor/**", "chore/**", "docs/**", "ci/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+
+      - name: Install deps
+        run: npm ci --no-audit --no-fund
+
+      - name: Run tests (check-sync + check-cf-deps + 48 node-style suites)
+        run: npm test
