@@ -17,6 +17,11 @@
       <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
       <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
     </view>
+    <!-- P5 polish: 模式提示 2.4s 后自隐，不挡取景 -->
+    <view wx:if="{{showModeTip}}" class="mode-tip">
+      <text wx:if="{{pageMode==='整页拍摄'}}">单错题 / 单题，拍完自动下一步</text>
+      <text wx:else>试卷多页，拍 ≥ 2 页后点右下《›》提交</text>
+    </view>
   </view>
 
   <view class="shutter-row">

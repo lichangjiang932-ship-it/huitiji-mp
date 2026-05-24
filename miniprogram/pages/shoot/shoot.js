@@ -10,12 +10,24 @@ Page({
     bookId: '',
     uploading: false,
     multiPages: [],   // 跨页模式下收集的所有页
-    lastPage: ''
+    lastPage: '',
+    showModeTip: true  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
   },
   onLoad(q) {
     if (q && q.mode) this.setData({ mode: q.mode });
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     this.requestCam();
+    this._scheduleHideModeTip();
+  },
+  _scheduleHideModeTip() {
+    if (this._modeTipTimer) clearTimeout(this._modeTipTimer);
+    this.setData({ showModeTip: true });
+    this._modeTipTimer = setTimeout(() => {
+      this.setData({ showModeTip: false });
+    }, 2400);
+  },
+  onUnload() {
+    if (this._modeTipTimer) clearTimeout(this._modeTipTimer);
   },
   async requestCam() {
     const ok = await Auth.request('scope.camera');
@@ -39,12 +51,14 @@ Page({
         success: (r) => {
           if (!r.confirm) return;
           this.setData({ pageMode: p, multiPages: [], lastPage: '' });
+          this._scheduleHideModeTip();
         }
       });
       return;
     }
     this.setData({ pageMode: p });
     if (p === '整页拍摄') this.setData({ multiPages: [], lastPage: '' });
+    this._scheduleHideModeTip();
   },
   setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },
   async album() {
