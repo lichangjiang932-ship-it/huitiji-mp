@@ -3,11 +3,16 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const RL = require('./_shared/rate-limit');
 
 exports.main = async (event) => {
   const { id, ids, all } = event;
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
+
+  // P1-7: 1s 内读写绿灯最大5次，防微信消息中心狂点刷 update
+  const rlOk = await RL.allow(db, 'markRead:' + openid, 1000, 5);
+  if (!rlOk) return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
 
   if (all) {
     const r = await db.collection('messages')

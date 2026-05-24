@@ -15,10 +15,10 @@ const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 
 
 // BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
 // 只允许 https + 指定国内域名。修改请同步更新 third 协议。
+// P1-7: 收紧为多级子域统一，并去除 xiaomimimo.com（非正式双“mi”打错可被抓注册抢持）
 const BASE_URL_WHITELIST = [
-  /^https:\/\/[a-z0-9-]+\.xiaomi\.com(?:\/|$)/i,
-  /^https:\/\/[a-z0-9-]+\.xiaomimimo\.com(?:\/|$)/i,
-  /^https:\/\/[a-z0-9-]+\.mi\.com(?:\/|$)/i,
+  /^https:\/\/([a-z0-9-]+\.)*xiaomi\.com(?::\d+)?\//i,
+  /^https:\/\/([a-z0-9-]+\.)*mi\.com(?::\d+)?\//i,
   // 允许本地调试 / 内网中转（如需严格可删）
   /^http:\/\/127\.0\.0\.1(?::\d+)?\//i,
   /^http:\/\/localhost(?::\d+)?\//i
