@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
 const G = require('../../utils/grade-state.js');
+const Log = require('../../utils/log.js');
 const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 
 Page({
@@ -153,7 +154,7 @@ Page({
       });
       wx.hideLoading();
       if (!r || !r.ok) {
-        console.warn('AI 解析失败', r);
+        Log.warn('AI 解析失败', r);
         // 优先用 enum errCode/msg 走友好映射
         const friendlyMsg = friendly(r || 'AI 解析失败');
         wx.showModal({
@@ -220,7 +221,7 @@ Page({
       wx.showToast({ title: '解析完成' });
     } catch (e) {
       wx.hideLoading();
-      console.error('AI 调用失败', e);
+      Log.error('AI 调用失败', e);
       wx.showModal({
         title: 'AI 调用失败',
         content: friendly(e),
