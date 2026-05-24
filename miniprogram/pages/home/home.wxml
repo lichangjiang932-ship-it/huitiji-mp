@@ -59,12 +59,10 @@
           class="book"
           data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}" data-subject="{{item.firstSubject}}"
           bindtap="goWrong" bindlongpress="longpressBook">
-      <view class="book-cover {{item.cover||'beige'}}">
+      <view class="book-card {{item.cover||'beige'}}">
         <view wx:if="{{item.virtual}}" class="book-badge">全科</view>
-        <view class="book-en">汇题辑</view>
-        <view class="book-line"></view>
-        <view class="book-name">{{item.name}}</view>
-        <view class="book-motto">Good good study</view>
+        <view class="book-card-name">{{item.name}}</view>
+        <view class="book-card-count">{{item.count||0}}道</view>
       </view>
       <view class="book-meta">
         <view class="book-name-line">{{item.name}}</view>

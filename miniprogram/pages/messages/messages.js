@@ -7,6 +7,10 @@ Page({
     list: []
   },
   async onShow() {
+    // P2-4: minor 过滤互动类 push (只看系统公告)
+    const ag = wx.getStorageSync('privacyAgreed') || {};
+    const isMinor = ag.ageGroup === 'minor';
+    this.setData({ tabs: isMinor ? ['全部', '系统'] : ['全部', '系统', '互动'] });
     // 云读成功 → 以云为准（为空则显示空列表，不再压本地 mock）。
     // 云调用异常 → 才走本地兑底（未入库/离线场景）。
     let list = null;
@@ -26,6 +30,7 @@ Page({
       list = wx.getStorageSync('messages') || this.defaultMessages();
       if (!wx.getStorageSync('messages')) wx.setStorageSync('messages', list);
     }
+    if (isMinor) list = (list || []).filter(x => x.type !== '互动');
     this.setData({ list: list || [] });
   },
   fmt(d) {

@@ -13,7 +13,7 @@
 
   <block wx:if="{{list.length === 0}}">
     <view class="empty">
-      <view class="illu"><view class="icon icon-mascot"/></view>
+      <view class="illu"><view class="icon icon-bell"/></view>
       <view class="muted">还没有消息</view>
     </view>
   </block>
