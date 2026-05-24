@@ -12,6 +12,10 @@ const { isOwnedPath } = require('./_shared/path-guard');
 const PROVIDER = (process.env.ERASE_PROVIDER || 'jimp').toLowerCase();
 
 exports.main = async (event) => {
+  // P1-1: feature-flag 后端兜底（即使前端被绕过，后端也拒）
+  if (process.env.ERASE_ENABLED !== '1') {
+    return { ok: false, code: 'feature_disabled', msg: '功能暂未开放' };
+  }
   const { fileID, wrongId } = event;
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };

@@ -78,4 +78,48 @@ assert.strictEqual(
   false
 );
 
+// P1-7 追加：边界 case
+// 空串 / null / undefined
+assert.strictEqual(isOwnedPath('', OPENID), false);
+assert.strictEqual(isOwnedPath(null, OPENID), false);
+assert.strictEqual(isOwnedPath(undefined, OPENID), false);
+assert.strictEqual(isOwnedPath(`cloud://e.bucket/x/${OPENID}/y.jpg`, ''), false);
+assert.strictEqual(isOwnedPath(`cloud://e.bucket/x/${OPENID}/y.jpg`, null), false);
+
+// 纯分隔符 / 连续斜杠
+// 连续斜杠不会产生空段后被误判为 openid
+assert.strictEqual(isOwnedPath(`cloud://e.bucket//${OPENID}//x.jpg`, OPENID), true,
+  '多斜杠中间 openid 段仕然可以被识别为所有者');
+assert.strictEqual(isOwnedPath('////', OPENID), false);
+assert.strictEqual(isOwnedPath('/', OPENID), false);
+
+// 大小写敏感：openid 本身是区分大小写的
+assert.strictEqual(
+  isOwnedPath(`cloud://e.bucket/users/${OPENID.toUpperCase()}/x.jpg`, OPENID),
+  false,
+  'openid 大小写不同不能被识别为同一人'
+);
+
+// 中文 / unicode 文件名不干扰段匹配
+assert.strictEqual(
+  isOwnedPath(`cloud://e.bucket/${OPENID}/中文错题.jpg`, OPENID),
+  true
+);
+assert.strictEqual(
+  isOwnedPath(`cloud://e.bucket/${OPENID}/📝 photo (1).png`, OPENID),
+  true
+);
+
+// query string / fragment 不能产生伪造 openid 段
+assert.strictEqual(
+  isOwnedPath(`cloud://e.bucket/users/${VICTIM}/x.jpg?openid=${OPENID}`, OPENID),
+  false,
+  'query string 不能偽造 openid 所有权'
+);
+assert.strictEqual(
+  isOwnedPath(`cloud://e.bucket/users/${VICTIM}/x.jpg#${OPENID}`, OPENID),
+  false,
+  'fragment 不能偽造 openid 所有权'
+);
+
 console.log('path-guard ok');

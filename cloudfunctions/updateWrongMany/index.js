@@ -5,6 +5,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const TS = require('./_shared/text-sec');
 
 // 注意 (audit C2)：bookId / subject / grade / gradeBase / term 不可走本函数，请使用 moveWrong。
 const ALLOWED = [
@@ -28,8 +29,8 @@ function normalizeSubject(v) {
 }
 function cleanField(k, v) {
   if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') return cleanStringArray(v);
-  if (k === 'title') return cleanString(v, 120);
-  if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) return cleanString(v, 12000);
+  if (k === 'title') return TS.sanitize(v, { max: 120 });
+  if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) return TS.sanitize(v, { max: 12000 });
   return undefined;
 }
 
@@ -56,6 +57,15 @@ exports.main = async (event) => {
   }
   if (!Object.keys(data).length) return { ok: false, msg: '无可更新字段' };
   data.updatedAt = db.serverDate();
+
+  // P1-4: 用户写入路径 msgSecCheck
+  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain']
+    .map(k => (typeof data[k] === 'string' ? data[k] : ''))
+    .filter(Boolean).join('\n').slice(0, 2500);
+  if (checkBlob) {
+    const sec = await TS.check(cloud, openid, checkBlob);
+    if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '内容含有违规信息' };
+  }
 
   // _.in 单次上限 100，分批 update
   let updated = 0;

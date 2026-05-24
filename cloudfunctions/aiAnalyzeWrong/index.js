@@ -15,10 +15,10 @@ const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 
 
 // BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
 // 只允许 https + 指定国内域名。修改请同步更新 third 协议。
+// P1-7: 收紧为多级子域统一，并去除 xiaomimimo.com（非正式双“mi”打错可被抓注册抢持）
 const BASE_URL_WHITELIST = [
-  /^https:\/\/[a-z0-9-]+\.xiaomi\.com(?:\/|$)/i,
-  /^https:\/\/[a-z0-9-]+\.xiaomimimo\.com(?:\/|$)/i,
-  /^https:\/\/[a-z0-9-]+\.mi\.com(?:\/|$)/i,
+  /^https:\/\/([a-z0-9-]+\.)*xiaomi\.com(?::\d+)?\//i,
+  /^https:\/\/([a-z0-9-]+\.)*mi\.com(?::\d+)?\//i,
   // 允许本地调试 / 内网中转（如需严格可删）
   /^http:\/\/127\.0\.0\.1(?::\d+)?\//i,
   /^http:\/\/localhost(?::\d+)?\//i
@@ -59,9 +59,15 @@ JSON 结构:
 }
 
 // 清洗用户补充提示：防 prompt injection
+// P1-4: 预先 NFKC normalize + 剥零宽字符，开锁同形字绕过
 function sanitizeHint(s) {
   if (!s) return '';
-  let t = String(s).replace(/[`\r\n]/g, ' ');
+  // NFKC + 零宽 / 控制字符剥除
+  let t;
+  try { t = String(s).normalize('NFKC'); } catch (_) { t = String(s); }
+  t = t.replace(/[\u200b-\u200f\u2060-\u206f\ufeff]/g, '');
+  t = t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  t = t.replace(/[`\r\n]/g, ' ');
   t = t.replace(/"{3,}|'{3,}/g, ' ');
   t = t.replace(/<\|.*?\|>/g, ' ');
   t = t.replace(/\b(system|assistant|developer|tool)\s*:/gi, ' ');
@@ -229,6 +235,30 @@ async function chargeQuota(openid) {
   }
 }
 
+// P1-3: 配额回滚。chargeQuota 成功后任意后续路径失败（图片下载 / 内容安全拦 / AI 出错）
+// 都调本函数退一次。条件 dec 避免负数（count > 0）。任何退货失败只 log 不报错。
+async function refundQuota(openid) {
+  if (!openid) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const quotaKey = `${openid}_${today}`;
+    const _ = db.command;
+    await db.collection('ai_quota').doc(quotaKey)
+      .where({ count: _.gt(0) })
+      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
+      .catch(() => {});
+  } catch (e) {
+    try {
+      await db.collection('error_log').add({ data: {
+        _openid: openid,
+        type: 'quota_refund_failed',
+        msg: String(e && (e.errMsg || e.message) || e).slice(0, 200),
+        at: db.serverDate()
+      }}).catch(() => {});
+    } catch (_) {}
+  }
+}
+
 exports.main = async (event) => {
   const fileID = cleanString(event && event.fileID, 300);
   const hint = sanitizeHint(event && event.hint);
@@ -293,6 +323,7 @@ exports.main = async (event) => {
   try {
     imgBuf = await cloud.downloadFile({ fileID });
   } catch (e) {
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: '图片下载失败: ' + e.message };
   }
 
@@ -316,6 +347,7 @@ exports.main = async (event) => {
   } catch (secErr) {
     const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
     if (/87014|risky|content/i.test(errStr)) {
+      await refundQuota(openid); // P1-3: 拦不计费
       return { ok: false, msg: 'content_blocked', reason: 'image_risky' };
     }
     // 能力未开通 / 平台错误：不再静默放行
@@ -324,6 +356,7 @@ exports.main = async (event) => {
   if (!imgSecOk) {
     // 取决于产品决策：体验期选择警告但不阻断会导致绕过。
     // 这里采用「内容安全未开通则拒绝 AI 处理」的 fail-closed 策略。
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled_or_error' };
   }
 
@@ -334,6 +367,7 @@ exports.main = async (event) => {
     const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
     dataUri = `data:${mime};base64,${imgBuf.fileContent.toString('base64')}`;
   } catch (e) {
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: '图片处理失败: ' + e.message };
   }
 
@@ -361,6 +395,7 @@ exports.main = async (event) => {
     if (resp.status === 400 || resp.status === 422) {
       const txt = await resp.text();
       if (isImageInputUnsupported(txt)) {
+        await refundQuota(openid); // P1-3
         return {
           ok: false,
           provider: PROVIDER,
@@ -374,16 +409,19 @@ exports.main = async (event) => {
         delete retryPayload.response_format;
         resp = await callChatCompletions(retryPayload);
       } else {
+        await refundQuota(openid); // P1-3
         return { ok: false, msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
       }
     }
   } catch (e) {
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: `${PROVIDER} 网络失败: ` + e.message };
   }
 
   if (!resp.ok) {
     const t = await resp.text();
     if (isImageInputUnsupported(t)) {
+      await refundQuota(openid); // P1-3
       return {
         ok: false,
         provider: PROVIDER,
@@ -392,17 +430,19 @@ exports.main = async (event) => {
         raw: t.slice(0, 300)
       };
     }
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
   const j = await resp.json();
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) return { ok: false, msg: `${PROVIDER} 空响应` };
+  if (!content) { await refundQuota(openid); return { ok: false, msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
   try {
     parsed = JSON.parse(stripJsonFence(content));
   } catch (e) {
+    await refundQuota(openid); // P1-3
     return { ok: false, msg: 'JSON 解析失败', raw: content.slice(0, 500) };
   }
 
@@ -428,6 +468,7 @@ exports.main = async (event) => {
       } else {
         // 能力未接入 → fail-closed，丢弃本次 AI 结果
         console.warn('[msgSecCheck] api missing, drop AI output');
+        await refundQuota(openid); // P1-3
         return { ok: false, msg: 'content_blocked', reason: 'sec_not_enabled' };
       }
     } catch (secErr) {
@@ -442,11 +483,23 @@ exports.main = async (event) => {
             at: db.serverDate()
           }}).catch(() => {});
         } catch (_) { /* swallow log error */ }
+        await refundQuota(openid); // P1-3: 被拦不计费
         return { ok: false, msg: 'content_blocked', reason: 'ai_output_risky' };
       }
-      // SDK 异常 / safe 不明：fail-closed
-      console.warn('[msgSecCheck] error:', secErr && (secErr.errCode || secErr.message));
-      return { ok: false, msg: 'content_blocked', reason: 'sec_check_error' };
+      // P1-3: 区分 SDK 异常 vs 明确违规。SDK 异常（非 87014/risky）走 fail-open：
+      //   平台抽风 / quota 满 / 网络闪断 不能让用户接受者拼「使用者点一下都说违规」。
+      //   同时落 error_log 让运维能看到。
+      try {
+        await db.collection('error_log').add({ data: {
+          _openid: openid,
+          type: 'ai_msg_seccheck_sdk_error',
+          errCode: secErr && (secErr.errCode || secErr.code) || null,
+          msg: String(secErr && (secErr.errMsg || secErr.message) || secErr).slice(0, 200),
+          at: db.serverDate()
+        }}).catch(() => {});
+      } catch (_) { /* swallow log error */ }
+      console.warn('[msgSecCheck] SDK error, fail-open:', secErr && (secErr.errCode || secErr.message));
+      // fail-open：继续走下去，不 return
     }
   }
 

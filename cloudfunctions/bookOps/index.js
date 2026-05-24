@@ -5,6 +5,7 @@ const db = cloud.database();
 const _ = db.command;
 
 const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
+const RL = require('./_shared/rate-limit');
 
 function cleanString(v, max = 100) {
   if (v == null) return '';
@@ -160,7 +161,10 @@ exports.main = async (event) => {
     order = [...new Set(order)];
     if (!order.length) return { ok: false, msg: '缺 order' };
 
-    // C3: 用户级 10s 限频（防点击拖拽狂刷 × 价平5000+ writes）
+    // C3 + P1-2: 用户级 10s 限频（防点击拖拽狂刷 × 价平5000+ writes）
+    // 双重防护：rate_limit 桶（多实例安全）+ users.lastReorderAt（提供 retryAfter UX）
+    const rlOk = await RL.allow(db, 'bookOps:reorder:' + openid, 10_000, 1);
+    if (!rlOk) return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后重试', retryAfter: 10 };
     try {
       const userQ = await db.collection('users').where({ _openid: openid }).limit(1).get();
       const userDoc = (userQ.data || [])[0];
