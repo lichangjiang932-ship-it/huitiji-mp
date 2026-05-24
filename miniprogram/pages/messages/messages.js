@@ -40,8 +40,7 @@ Page({
   defaultMessages() {
     return [
       { id: 'm1', type: '系统', title: '欢迎使用汇题辑', body: '点击拍照按钮，开始你的第一道错题收集吧！', at: '刚刚', read: false },
-      { id: 'm2', type: '系统', title: '试用期开启', body: '您的 7 天会员试用已开通，珍惜每一次组卷机会。', at: '昨天', read: true },
-      { id: 'm3', type: '互动', title: '小布提醒', body: '该复习了！你已经 3 天没有练习了～', at: '3 天前', read: true }
+      { id: 'm3', type: '互动', title: '复习提醒', body: '该复习了！你已经 3 天没有练习了。', at: '3 天前', read: true }
     ];
   },
   back() { wx.navigateBack(); },

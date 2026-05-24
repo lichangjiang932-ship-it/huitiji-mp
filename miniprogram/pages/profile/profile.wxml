@@ -20,7 +20,7 @@
                 bindchooseavatar="onChooseAvatar">
           <view class="login-avatar">
             <image wx:if="{{tempAvatar}}" src="{{tempAvatar}}" class="ai"/>
-            <text wx:else class="login-avatar-fallback">布</text>
+            <text wx:else class="login-avatar-fallback">会</text>
           </view>
           <view class="login-avatar-tip muted">{{tempAvatar ? '点击重新选择' : '点击选择微信头像'}}</view>
         </button>
@@ -46,7 +46,7 @@
     <view class="header" bindtap="editProfile">
       <view class="avatar">
         <image wx:if="{{user.avatar}}" src="{{user.avatar}}" class="ai"/>
-        <text wx:else>布</text>
+        <text wx:else>会</text>
       </view>
       <view class="info">
         <view class="nick">{{user.nickname || '微信用户'}}</view>
@@ -74,6 +74,6 @@
   </view>
 
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
-  <service-sheet visible="{{serviceVisible}}" wechatId="huitiji-service" bind:close="closeService"/>
+  <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
 
 </view>

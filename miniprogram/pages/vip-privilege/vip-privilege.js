@@ -12,8 +12,8 @@ Page({
       { icon: 'cloud',       name: '云端同步', desc: '多设备实时同步',     on: true },
       { icon: 'edit',        name: '试卷擦除', desc: '擦除手写笔迹生成空白卷，仅供自测复习',     on: true },
       { icon: 'chart',       name: '深度分析', desc: '掌握情况图表化',     on: true },
-      { icon: 'mascot',      name: 'AI 小布',  desc: '答疑助手优先响应',   on: true },
-      { icon: 'gift',        name: '专属客服', desc: '问题 1V1 解答',      on: true }
+      { icon: 'mascot',      name: 'AI 讲题',  desc: '体验版优先体验',   on: true },
+      { icon: 'gift',        name: '错题备份', desc: '多设备云端同步',      on: true }
     ]
   },
   onLoad() {

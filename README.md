@@ -7,6 +7,18 @@
 
 ---
 
+## 首次运行必跑
+
+```bash
+node scripts/set-env.js local   # 本地开发不连云
+node scripts/set-env.js prod    # 连生产环境（谨慎）
+node scripts/set-env.js status  # 查看当前环境
+```
+
+> 未生成 `miniprogram/env.local.js` 时小程序启动会被防护弹窗阻断，以免新人误连生产账号污染数据。
+
+---
+
 ## 功能架构（31 页 + 8 组件 + 20 云函数）
 
 ### 一级 Tab

@@ -9,13 +9,16 @@ Page({
     user: {},
     cache: '0KB',
     version: '',
-    debug: FF.debug
+    debug: FF.debug,
+    aiConsent: true   // P0-4: 第三方 AI 授权开关
   },
   onShow() {
+    const ag = wx.getStorageSync('privacyAgreed') || {};
     this.setData({
       user: wx.getStorageSync('user') || {},
       version: 'mp' + app.globalData.version,
-      cache: this.calcCache()
+      cache: this.calcCache(),
+      aiConsent: ag.aiConsent !== false
     });
   },
   calcCache() {
@@ -108,6 +111,17 @@ Page({
       success(m) { if (m.confirm) { Perf.clear(); wx.showToast({ title: '已清空' }); } }
     });
     console.table(r); // debug 面板专用，保留 console.table
+  },
+
+  // P0-4: 第三方 AI 授权切换（未成年人可随时撤回）
+  toggleAiConsent() {
+    const next = !this.data.aiConsent;
+    const ag = wx.getStorageSync('privacyAgreed') || {};
+    ag.aiConsent = next;
+    wx.setStorageSync('privacyAgreed', ag);
+    this.setData({ aiConsent: next });
+    C.call('setProfile', { aiConsent: next }).catch(() => {/* 不阻断 UI */});
+    wx.showToast({ title: next ? '已开启' : '已关闭', icon: 'none' });
   }
 
 });

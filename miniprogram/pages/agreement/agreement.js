@@ -1,14 +1,15 @@
-// 协议正式版（2026-05-23 生效）
-// 主体名称 / 联系邮箱 / 备案号待运营方补充。当前占位邮箱为临时客服入口。
-const ENTITY_NAME = '汇题辑运营方（待运营主体补充）';
-const CONTACT_EMAIL = 'service@huitiji.example';
-const EFFECTIVE_DATE = '2026-05-23';
+// 协议正式版（生效日期由 contact.js EFFECTIVE_DATE 控制）
+// 主体名称 / 联系邮箱 / 备案号统一从 utils/contact.js 读取。
+const CONTACT = require('../../utils/contact.js');
+const ENTITY_NAME = CONTACT.ENTITY_NAME;
+const CONTACT_EMAIL = CONTACT.CONTACT_EMAIL;
+const EFFECTIVE_DATE = CONTACT.EFFECTIVE_DATE;
 
 const FOOTER_LINES = [
   '',
   '----',
   `运营主体：${ENTITY_NAME}`,
-  `联系邮箱：${CONTACT_EMAIL}`,
+  CONTACT_EMAIL ? `联系邮箱：${CONTACT_EMAIL}` : '联系方式：详见小程序内"联系客服"入口',
   `生效日期：${EFFECTIVE_DATE}`,
   '本协议最终解释权在法律允许范围内归运营主体所有。'
 ].join('\n');
@@ -100,7 +101,7 @@ ${FOOTER_LINES}`
 监护人可随时通过设置 → 注销账号，永久删除儿童的全部个人信息及作品；也可单独撤回第三方 AI 授权。
 
 六、咨询渠道
-监护人如对儿童信息保护有任何疑问，可通过应用内"联系客服"或邮件（${CONTACT_EMAIL}）反馈。
+监护人如对儿童信息保护有任何疑问，可通过应用内"联系客服"或邮件（${CONTACT_EMAIL || '详见小程序内"联系客服"入口'}）反馈。
 ${FOOTER_LINES}`
   },
   info: {
@@ -159,6 +160,15 @@ ${FOOTER_LINES}`
 Page({
   data: { title: '', body: '' },
   onLoad(q) {
+    // P0-3: 占位主体阻断 —— 主体未填时即弹窗提示，避免协议作为合法证明
+    if (CONTACT.isPlaceholderEntity(ENTITY_NAME)) {
+      console.error('[agreement] ENTITY_NAME is placeholder, must fill before release');
+      wx.showModal({
+        title: '协议尚未配置',
+        content: '运营主体信息未填写，请联系开发者补全 utils/contact.js 后再上线。',
+        showCancel: false
+      });
+    }
     const t = (q && q.type) || 'privacy';
     const o = TEXTS[t] || TEXTS.privacy;
     this.setData({ title: o.title, body: o.body });

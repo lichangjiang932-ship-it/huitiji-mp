@@ -71,7 +71,15 @@ exports.main = async () => {
       // 用 get 判明：存在且 deleting:true → already_deleting；存在且已被删 → already_deleting；完全不存在 → 继续走删除流程（仅清零正物）。
       const probe = await db.collection('users').where({ _openid: openid }).limit(1).get();
       if (probe.data && probe.data.length) {
-        return { ok: false, msg: 'already_deleting' };
+        // P0-5: 增加 TTL 兑底——上次删除超过 10min 未完成则释锁重试
+        const at = Number(probe.data[0].deletingAt) || 0;
+        if (at && Date.now() - at > 10 * 60 * 1000) {
+          await db.collection('users').doc(probe.data[0]._id).update({
+            data: { deletingAt: Date.now(), updatedAt: db.serverDate() }
+          });
+        } else {
+          return { ok: false, code: 'already_deleting', msg: 'already_deleting' };
+        }
       }
       // 无 user doc：也许是历史没创建。用临时标记 doc 占位
       try {
@@ -113,8 +121,29 @@ exports.main = async () => {
     } catch (e) { /* 忽略, 不影响主链 */ }
   }
 
+  // P0-5: 二轮兑底——在删资源后再 collectFileIDs，捡起 TTL/account-guard 期间并发写入的漏网。
+  let storageDeleted2 = 0;
+  try {
+    const fileIDs2 = await collectFileIDs(openid);
+    if (fileIDs2.length) {
+      try {
+        await db.collection('error_log').add({ data: {
+          _openid: openid, type: 'deleteAccount_leak', count: fileIDs2.length, at: db.serverDate()
+        }});
+      } catch (_) {}
+      await deleteBatch('wrongs', { _openid: openid });
+      await deleteBatch('papers', { _openid: openid });
+      for (let i = 0; i < fileIDs2.length; i += 50) {
+        try {
+          const dr = await cloud.deleteFile({ fileList: fileIDs2.slice(i, i + 50) });
+          (dr.fileList || []).forEach(f => { if (f.status === 0) storageDeleted2++; });
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+
   return {
     ok: true,
-    deleted: { wrongs, books, papers, messages, vipOrders, storage: storageDeleted }
+    deleted: { wrongs, books, papers, messages, vipOrders, storage: storageDeleted, storage2: storageDeleted2 }
   };
 };

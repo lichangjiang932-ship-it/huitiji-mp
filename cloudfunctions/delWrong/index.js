@@ -11,6 +11,9 @@ function cleanString(v, max = 80) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
+  // P0-5: deleting 账号闸门
+  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+  catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
   const list = Array.isArray(event && event.ids)
     ? event.ids.map(x => cleanString(x)).filter(Boolean)
     : (event && event.id ? [cleanString(event.id)].filter(Boolean) : []);

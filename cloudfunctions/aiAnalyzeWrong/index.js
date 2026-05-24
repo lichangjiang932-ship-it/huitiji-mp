@@ -121,16 +121,31 @@ async function callChatCompletions(payload) {
   return resp;
 }
 
+const { tierFor } = require('./_shared/quota-tier');
+
 async function chargeQuota(openid) {
   const today = new Date().toISOString().slice(0, 10);
   const quotaKey = `${openid}_${today}`;
   const userDoc = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
-  const isVip = !!(userDoc.data && userDoc.data[0] && userDoc.data[0].vip);
-  const limit = isVip ? 200 : 20;
+  const u = (userDoc.data && userDoc.data[0]) || {};
+  // P0-1: vipSource 分级，paid > mock_trial > free。原子化逻辑（事务/条件 update）保持不变。
+  // 联调测试以源码 eval 抽 chargeQuota，局部回退 _tier 保证可独立跳。
+  const _tier = (typeof tierFor === 'function')
+    ? tierFor(u)
+    : (u.vip
+        ? (u.vipSource === 'mock_trial'
+            ? { ai: 50, source: 'mock_trial' }
+            : { ai: 200, source: 'paid' })
+        : { ai: 20, source: 'free' });
+  const limit = _tier.ai;
 
   const overLimit = () => ({
     ok: false,
-    msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
+    msg: _tier.source === 'paid'
+      ? `今日 AI 讲题额度已用完 (${limit}次)`
+      : _tier.source === 'mock_trial'
+        ? `今日体验版 AI 额度已用完 (${limit}次)`
+        : `今日免费 AI 额度已用完 (${limit}次)，开通 VIP 可获得更多次数`
   });
 
   const _ = db.command;
@@ -233,6 +248,18 @@ exports.main = async (event) => {
     .limit(1)
     .get();
   if (!own.data || !own.data.length) return { ok: false, msg: '无权限' };
+
+  // P0-4: 儿童 + 未勾选第三方 AI 同意，云端二次闸门。防前端被绕。
+  // 读 users 中 ageGroup / aiConsent。字段不存在时保守可调（老用户未重同意会被重弹走 P0-3）。
+  try {
+    const u = await db.collection('users').where({ _openid: openid }).limit(1).get();
+    const ud = (u.data && u.data[0]) || {};
+    if (ud.ageGroup === 'minor' && ud.aiConsent === false) {
+      return { ok: false, code: 'ai_consent_required', msg: '小于 14 岁用户需监护人勾选第三方 AI 授权后才能使用' };
+    }
+  } catch (_) {
+    // 读货失败不足以决定是否 minor，走 fail-open（前端已拦一道）
+  }
 
   // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
   // 防历史越权写入的脏数据、或跨字段污染、或被别人的 imageFileID 趋同。

@@ -26,8 +26,12 @@ Page({
       return;
     }
     const ag = wx.getStorageSync('privacyAgreed');
-    // 用户决策: 弹一次就够, 不按版本号重弹
-    if (!ag || !ag.v) this.setData({ privacyVisible: true });
+    // P0-3: 按版本号重弹 —— 老用户存储的 policyVersion < CONTACT.POLICY_VERSION 则重弹
+    const CONTACT = require('../../utils/contact.js');
+    const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
+    if (!ag || !ag.v || storedVersion < CONTACT.POLICY_VERSION) {
+      this.setData({ privacyVisible: true });
+    }
   },
   onPrivacyAgreed(e) {
     // P2: 未成年人标记落本地，后续 AI/VIP 可据此限制
@@ -36,6 +40,16 @@ Page({
     u.ageGroup = ageGroup;
     wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
+    // P0-4: 同步 ageGroup / aiConsent / policyVersion 到云端，aiAnalyzeWrong 将服务端二次闸门
+    try {
+      const ag = wx.getStorageSync('privacyAgreed') || {};
+      const CONTACT = require('../../utils/contact.js');
+      C.call('setProfile', {
+        ageGroup,
+        aiConsent: !!ag.aiConsent,
+        policyVersion: CONTACT.POLICY_VERSION
+      }).catch(() => {/* 失败不阻断主流程 */});
+    } catch (_) {}
   },
   async onShow() {
     let user = wx.getStorageSync('user') || {};

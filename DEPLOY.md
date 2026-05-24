@@ -67,6 +67,15 @@ globalData: {
 
 ## 5. 建立数据库索引
 
+> P0-8: 改动共享模块后必跑同步
+>
+> ```bash
+> npm run sync         # 将 cloudfunctions/common/lib/* 同步到各云函数 _shared/
+> npm test             # 会先跑 check-sync，不一致会 exit 1
+> ```
+>
+> 未同步就部署会造成某些云函数仍走旧逻辑（如 quota-tier / account-guard 不生效）。
+
 ### `wrongs`
 
 - `_openid:1, grade:1, subject:1, createdAt:-1`
