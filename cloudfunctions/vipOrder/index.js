@@ -60,9 +60,12 @@ exports.main = async (event) => {
   }
 
   // INTENTIONAL MOCK: 产品决策保留——上架时此 confirm 路径会一直白送 VIP（体验版）。
-  // 前端 vip.wxml 已改为不展示价格/不像真支付。正式接入 wx.requestPayment 时，
-  // 整个 mock 分支需替换为校验微信支付回调凭证。
+  // P0-1: 生产默认拒；需打开请设云函数环境变量 ALLOW_MOCK_CONFIRM=1。
+  // 正式接入 wx.requestPayment 后，整个 mock 分支需替换为校验微信支付回调凭证。
   if (op === 'confirm') {
+    if (process.env.ALLOW_MOCK_CONFIRM !== '1') {
+      return { ok: false, code: 'mock_disabled', msg: '体验版自动开通已在本环境关闭' };
+    }
     if (!orderId) return { ok: false, msg: '缺 orderId' };
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
     if (!or || !or.data) return { ok: false, msg: '订单不存在' };
@@ -97,6 +100,7 @@ exports.main = async (event) => {
         vip: true,
         vipExpireAt: expire,
         vipPlan: or.data.planId,
+        vipSource: 'mock_trial',   // P0-1: 标记体验版，与真付费 paid 区开配额
         updatedAt: db.serverDate()
       }
     });

@@ -121,16 +121,31 @@ async function callChatCompletions(payload) {
   return resp;
 }
 
+const { tierFor } = require('./_shared/quota-tier');
+
 async function chargeQuota(openid) {
   const today = new Date().toISOString().slice(0, 10);
   const quotaKey = `${openid}_${today}`;
   const userDoc = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
-  const isVip = !!(userDoc.data && userDoc.data[0] && userDoc.data[0].vip);
-  const limit = isVip ? 200 : 20;
+  const u = (userDoc.data && userDoc.data[0]) || {};
+  // P0-1: vipSource 分级，paid > mock_trial > free。原子化逻辑（事务/条件 update）保持不变。
+  // 联调测试以源码 eval 抽 chargeQuota，局部回退 _tier 保证可独立跳。
+  const _tier = (typeof tierFor === 'function')
+    ? tierFor(u)
+    : (u.vip
+        ? (u.vipSource === 'mock_trial'
+            ? { ai: 50, source: 'mock_trial' }
+            : { ai: 200, source: 'paid' })
+        : { ai: 20, source: 'free' });
+  const limit = _tier.ai;
 
   const overLimit = () => ({
     ok: false,
-    msg: isVip ? '今日 AI 讲题额度已用完 (200次)' : `今日免费 AI 额度已用完 (${limit}次)，升级 VIP 可获得 200次/天`
+    msg: _tier.source === 'paid'
+      ? `今日 AI 讲题额度已用完 (${limit}次)`
+      : _tier.source === 'mock_trial'
+        ? `今日体验版 AI 额度已用完 (${limit}次)`
+        : `今日免费 AI 额度已用完 (${limit}次)，开通 VIP 可获得更多次数`
   });
 
   const _ = db.command;
