@@ -1,6 +1,6 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const Perf = require('../../utils/page-perf.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 
@@ -121,7 +121,7 @@ Page({
     let list = [...(this.data.rawList || [])];
     const { grade, source, time, timeOrder, practice } = this.data;
 
-    // 年级:走 user-grade 统一过滤
+    // 年级:走 grade-state 统一过滤
     list = G.filterList(list, grade);
     // 来源
     if (source === '默认错题本') {

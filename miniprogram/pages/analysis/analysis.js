@@ -1,5 +1,5 @@
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const { SUBJECTS_ALL } = require('../../utils/constants.js');
 
 // 6 档掌握程度（对齐视频）

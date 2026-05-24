@@ -1,5 +1,5 @@
 const C = require('../../utils/cloud.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 
 // newbook 默认勾选 = SUBJECTS 去掉 '信息技术' 和 '其他'。保留主学科为默认。

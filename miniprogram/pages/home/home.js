@@ -1,7 +1,7 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const VipCache = require('../../utils/vip-cache.js');
 const FLAGS = require('../../utils/feature-flags.js');
 

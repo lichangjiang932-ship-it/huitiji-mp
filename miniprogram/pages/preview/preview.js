@@ -1,6 +1,6 @@
 const C = require('../../utils/cloud.js');
 const { normalizeGradeMeta, gradeStem } = require('../../utils/grade.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
 
 Page({

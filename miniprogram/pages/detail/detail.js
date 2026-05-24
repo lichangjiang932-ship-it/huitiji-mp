@@ -1,7 +1,7 @@
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 
 Page({

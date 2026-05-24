@@ -1,4 +1,4 @@
-// utils/user-grade.js
+// utils/grade-state.js
 // 全局"当前年级"单一来源。所有展示错题列表/计数的页面都从这里读,
 // 任何一处切换年级都会同步到其他页面(下次 onShow 时生效)。
 const { normalizeGrade, gradeStem, normalizeGradeMeta, NO_TERM_GRADES } = require('./grade.js');

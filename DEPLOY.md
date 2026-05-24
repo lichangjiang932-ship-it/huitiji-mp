@@ -2,6 +2,8 @@
 
 这份文档是从零部署清单。按顺序做完后，项目可以在**不配置 AI API、不配置 OCR** 的情况下正常上线运营；AI 讲题、增强擦除属于后续增强。
 
+> v0.4 整合：原 `CLOUD_BACKEND_DEPLOY_CURRENT.md` / `CLOUD_SETUP.md` 已归档到 `docs/archive/`。所有部署以本文为准。
+
 ## 1. 本地准备
 
 需要：

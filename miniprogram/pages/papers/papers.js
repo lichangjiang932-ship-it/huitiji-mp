@@ -1,4 +1,4 @@
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 
 Page({
   data: {

@@ -7,7 +7,7 @@
 
 ---
 
-## 功能架构（33 页 + 6 组件）
+## 功能架构（31 页 + 8 组件 + 20 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -154,6 +154,11 @@ git push "https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/lichangjiang932-ship
 
 ## Changelog
 
+- **v0.4 (audit-67)** 多视角审计修复。分阶段提交：
+  - 阶段 1 信息架构 ×4：preview 假徽章、erase/scan/preview 灯态、bookOps reorder 限流
+  - 阶段 2 防彼竹 ×7：bookOps dedupe/diff/limit、composeAndSave 总量、generatePaper tempURL、searchWrongs 限频 + 砍字段、deleteAccount 幂等锁
+  - 阶段 3 体验隐死角 ×6：preview 标注 loading、err-msg enum、home 骨架、跨页拍摄进度、切模式确认
+  - 阶段 4 重构 ×7：云函数 common/lib 下沉、前端 SUBJECTS/GRADES 走 constants.js、report-queue 单一入口、环境脚本化 set-env.js、grade-state 重命名、STORAGE_KEYS 文档化、部署文档三合一
 - **v0.3** UI 全壳 + 云开发接入 + 全 17 步计划完成（P0 必做 4 + P1 应做 5 + P2 加分 8 + P3 优化 3）
 - **v0.2** 27 页面 + 5 组件铺完 + 拍照预览页基础
 - **v0.1** 初始 UI 复刻（11 页）

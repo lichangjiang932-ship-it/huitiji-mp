@@ -1,6 +1,6 @@
 const C = require('../../utils/cloud.js');
 const Auth = require('../../utils/auth.js');
-const G = require('../../utils/user-grade.js');
+const G = require('../../utils/grade-state.js');
 
 Page({
   data: { user: {}, edit: {}, saving: false, gpVisible: false },
