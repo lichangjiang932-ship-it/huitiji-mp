@@ -69,9 +69,9 @@
 
 ## 当前活跃分支 / PR
 
-- `main` — 稳定基线
-- `fix/post-deploy-polish` — 当前 HEAD（v2 4-lens 已过，等用户真机验证后合 main）
-- 已合：`refactor/code-cleanup` / `feat/home-ui-and-all-wrong` / `fix/audit-67` / `fix/audit2-p0..p5`
+- `main` — 稳定基线（本地可能领先 origin数个 commit，看 `PROGRESS.md`）
+- 已合：`refactor/code-cleanup` / `feat/home-ui-and-all-wrong` / `fix/audit-67` / `fix/audit2-p0..p5` / `fix/post-deploy-polish`
+- **任务状态入口：`PROGRESS.md`**（进行中 / 待办 / 已推迟）
 
 ## 上架前生产侧 TODO（非代码）
 
