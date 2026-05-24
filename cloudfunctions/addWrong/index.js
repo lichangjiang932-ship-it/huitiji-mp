@@ -6,6 +6,7 @@ const { isOwnedPath } = require('./_shared/path-guard');
 const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
 const { SUBJECTS } = require('./_shared/constants');
 const TS = require('./_shared/text-sec');
+const RL = require('./_shared/rate-limit');
 
 function normalizeSubject(s) {
   s = String(s || '').trim();
@@ -35,6 +36,10 @@ exports.main = async (event) => {
   // P0-5: 抽 _shared/account-guard，与其他云函数同源一致
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  // audit4-D: rate-limit。1s/3 次（拍照入库正常节奏 + 2x 裕度）
+  if (!await RL.allow(db, 'addWrong:' + openid, 1000, 3)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
   const raw = event || {};
   const bookId = cleanString(raw.bookId, 80);
   const subject = normalizeSubject(cleanString(raw.subject, 40));

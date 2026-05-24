@@ -18,6 +18,11 @@ exports.main = async (event) => {
   if (op === 'create' || op === 'confirm') {
     try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
     catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+    // audit4-D: rate-limit。1s/2 次（防 mock confirm 刷接口、防刷 vipOrders 表）
+    const RL = require('./_shared/rate-limit');
+    if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2)) {
+      return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+    }
   }
 
   // 拉/建用户档案

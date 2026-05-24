@@ -7,6 +7,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const fetch = require('node-fetch');
 const { isOwnedPath } = require('./_shared/path-guard');
+const RL = require('./_shared/rate-limit');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -268,6 +269,11 @@ exports.main = async (event) => {
 
   const earlyFail = validatePrerequisites(openid, input);
   if (earlyFail) return earlyFail;
+
+  // audit4-D: rate-limit。2s/2 次（AI 调用贵 + 慢，严些防连点）
+  if (!await RL.allow(db, 'aiAnalyzeWrong:' + openid, 2000, 2)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
 
   const ownErr = await verifyOwnership(openid, input.fileID);
   if (ownErr) return ownErr;

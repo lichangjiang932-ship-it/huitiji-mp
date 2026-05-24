@@ -25,6 +25,11 @@ exports.main = async (event) => {
   const db = cloud.database();
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  // audit4-D: rate-limit、2s/2 次（擦除是重活上传+算法/外部 API）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'eraseHandwriting:' + openid, 2000, 2)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
 
   // 权限校验：fileID 必须是当前用户某条 wrong 的 imageFileID
   // （未入库前的 tmp/ 临时图也允许擦，但要求路径以 erase-temp/ 开头且 openid 子串匹配）

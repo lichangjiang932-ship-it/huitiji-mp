@@ -40,6 +40,11 @@ exports.main = async (event) => {
   // P0-5: deleting 账号闸门
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  // audit4-D: rate-limit。2s/2 次（批量写重，严些防滥用）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'updateWrongMany:' + openid, 2000, 2)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
   event = event || {};
   const ids = (Array.isArray(event.ids) ? event.ids : [])
     .filter(x => x && typeof x !== 'object')

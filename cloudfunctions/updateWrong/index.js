@@ -70,6 +70,11 @@ exports.main = async (event) => {
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  // audit4-D: rate-limit。1s/5 次（高频改 mastery/practiced 正常，但限制诡异狂点）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'updateWrong:' + openid, 1000, 5)) {
+    return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
 
   // 白名单字段
   const data = {};
