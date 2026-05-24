@@ -31,11 +31,9 @@ function cleanRect(rect) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
-  // M5: 拒绝正在注销中的用户的写请求
-  try {
-    const u = await db.collection('users').where({ _openid: openid, deleting: true }).limit(1).get();
-    if (u.data && u.data.length) return { ok: false, msg: 'account_deleting' };
-  } catch (_) { /* 查询出错不阻断主链 */ }
+  // P0-5: 抽 _shared/account-guard，与其他云函数同源一致
+  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
   const raw = event || {};
   const bookId = cleanString(raw.bookId, 80);
   const subject = normalizeSubject(cleanString(raw.subject, 40));

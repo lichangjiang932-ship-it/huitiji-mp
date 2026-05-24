@@ -23,6 +23,15 @@ function cleanStringArray(v, maxItems = 30, maxLen = 50) {
 exports.main = async (event) => {
   event = event || {};
   const op = cleanString(event.op, 30);
+  const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, msg: '未登录' };
+
+  // P0-5: deleting 账号闸门（读操作不拦，仅拦写）
+  const isWriteOp = op !== 'list' && op !== 'get';
+  if (isWriteOp) {
+    try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+    catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  }
   const id = cleanString(event.id, 80);
   const name = cleanString(event.name, 80);
   const cover = cleanString(event.cover, 40);

@@ -14,6 +14,12 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
 
+  // P0-5: deleting 账号闸门（状态查询不拦，仅拦 create/confirm）
+  if (op === 'create' || op === 'confirm') {
+    try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+    catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  }
+
   // 拉/建用户档案
   const ensureUser = async () => {
     const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();

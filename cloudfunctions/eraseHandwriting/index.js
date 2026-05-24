@@ -17,9 +17,13 @@ exports.main = async (event) => {
   if (!openid) return { ok: false, msg: '未登录' };
   if (!fileID) return { ok: false, msg: '缺 fileID' };
 
+  // P0-5: deleting 账号闸门
+  const db = cloud.database();
+  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+  catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+
   // 权限校验：fileID 必须是当前用户某条 wrong 的 imageFileID
   // （未入库前的 tmp/ 临时图也允许擦，但要求路径以 erase-temp/ 开头且 openid 子串匹配）
-  const db = cloud.database();
   const own = await db.collection('wrongs')
     .where({ _openid: openid, imageFileID: fileID })
     .limit(1)

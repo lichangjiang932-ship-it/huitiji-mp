@@ -36,6 +36,9 @@ function cleanField(k, v) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, msg: '未登录' };
+  // P0-5: deleting 账号闸门
+  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
+  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
   event = event || {};
   const ids = (Array.isArray(event.ids) ? event.ids : [])
     .filter(x => x && typeof x !== 'object')
