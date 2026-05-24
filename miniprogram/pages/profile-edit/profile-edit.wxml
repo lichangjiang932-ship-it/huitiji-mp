@@ -9,7 +9,7 @@
       <text class="lab">头像</text>
       <view class="avatar">
         <image wx:if="{{edit.avatar}}" src="{{edit.avatar}}" class="ai"/>
-        <text wx:else>布</text>
+        <text wx:else>会</text>
       </view>
       <text class="arrow">›</text>
     </view>

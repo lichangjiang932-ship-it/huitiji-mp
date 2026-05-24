@@ -5,7 +5,7 @@ Page({
       { icon: 'edit',        t: '试卷擦除', d: '擦除手写笔迹生成空白卷，仅供自测复习' },
       { icon: 'paper-stack', t: '错题组卷', d: '勾选错题自动组成练习卷' },
       { icon: 'chart',       t: '复习分析', d: '掌握情况一目了然' },
-      { icon: 'mascot',      t: 'AI 小布',  d: '问题秒答，个性化推荐' }
+      { icon: 'mascot',      t: 'AI 讲题',  d: '拍题秒解，个性化讲解' }
     ]
   },
   back() { wx.navigateBack(); },
