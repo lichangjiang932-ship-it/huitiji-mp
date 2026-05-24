@@ -1,22 +1,31 @@
 <view class="page">
   <!-- 顶部 -->
   <view class="top">
-    <view class="brand" bindtap="openDrawer">汇题辑 ▾</view>
+    <view class="brand" bindtap="openDrawer">
+      <text class="brand-name">汇题辑</text>
+      <text class="brand-caret">⌄</text>
+    </view>
     <view class="top-right">
-      <view class="msg-btn" bindtap="goScan" aria-label="扫码批改">
-        <view class="icon icon-frame"/>
-        <text class="msg-btn-tip">扫码</text>
+      <view class="top-action" bindtap="goScan" aria-label="扫码批改">
+        <view class="ta-icon"><view class="icon icon-frame"/></view>
+        <text class="ta-label">扫码</text>
       </view>
-      <view class="msg-btn" bindtap="goMessages" aria-label="消息">
-        <view class="icon icon-bell"/>
-        <view wx:if="{{unreadCount > 0}}" class="msg-badge">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
+      <view class="top-action" bindtap="goMessages" aria-label="消息">
+        <view class="ta-icon">
+          <view class="icon icon-bell"/>
+          <view wx:if="{{unreadCount > 0}}" class="ta-badge msg-badge">{{unreadCount > 99 ? '99+' : unreadCount}}</view>
+        </view>
+        <text class="ta-label">消息</text>
         <view wx:if="{{unreadCount > 0}}" class="sr-only">{{unreadCount}}条未读</view>
       </view>
-      <view class="vip-btn" bindtap="goVip"><view class="icon icon-crown"/> 会员</view>
+      <view class="vip-btn" bindtap="goVip">
+        <view class="icon icon-crown"/>
+        <text>开通</text>
+      </view>
     </view>
   </view>
 
-  <!-- 三张功能卡（白底浅色 icon，统一 docs/profile 风格） -->
+  <!-- 三张功能卡：白底 + 左 icon 右文字 -->
   <view class="func-row">
     <view class="func-card" data-mode="wrong" bindtap="goShoot">
       <view class="fc-icon blue"><view class="icon icon-camera"/></view>
@@ -35,6 +44,7 @@
   <!-- 提示横幅 -->
   <!-- K10: 提示横幅可关 -->
   <view wx:if="{{!hintDismissed}}" class="hint" bindtap="goHint">
+    <view class="hint-q">?</view>
     <view class="hint-text">汇题辑能做什么？</view>
     <view class="hint-close" catchtap="dismissHint" aria-label="关闭提示">×</view>
   </view>
@@ -45,7 +55,7 @@
   <scroll-view wx:else scroll-x class="books">
     <view wx:for="{{books}}" wx:key="_id"
           class="book"
-          data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}"
+          data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}" data-subject="{{item.firstSubject}}"
           bindtap="goWrong" bindlongpress="longpressBook">
       <view class="book-cover {{item.cover||'beige'}}">
         <view wx:if="{{item.virtual}}" class="book-badge">全科</view>

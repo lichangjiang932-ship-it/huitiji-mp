@@ -90,7 +90,16 @@ Page({
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
     books = await this._withCount(books);
-    // “全科错题本” 永远是第一张 (虚拟本, 代表全部错题)
+    // 给每本预计算"默认学科": subjects[0] 优先, 否则从书名里匹配学科关键字
+    const ALL_SUBJECTS = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
+    books = books.map(b => {
+      let firstSubject = (Array.isArray(b.subjects) && b.subjects[0]) || '';
+      if (!firstSubject && b.name) {
+        firstSubject = ALL_SUBJECTS.find(s => b.name.indexOf(s) >= 0) || '';
+      }
+      return { ...b, firstSubject };
+    });
+    // "全科错题本" 永远是第一张 (虚拟本, 代表全部错题)
     const allBook = { _id: 'all', name: '全科错题本', cover: 'beige', count: wrongCount, virtual: true };
     this.setData({ books: [allBook, ...books], wrongCount });
   },
@@ -143,10 +152,13 @@ Page({
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
   },
   goWrong(e) {
-    const id = e && e.currentTarget && e.currentTarget.dataset.id;
-    const name = e && e.currentTarget && e.currentTarget.dataset.name;
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+    const { id, name, subject } = ds;
     if (id && id !== 'all') {
-      wx.navigateTo({ url: '/pages/book/book?id=' + id + (name ? '&name=' + encodeURIComponent(name) : '') });
+      let url = '/pages/book/book?id=' + id;
+      if (name) url += '&name=' + encodeURIComponent(name);
+      if (subject) url += '&subject=' + encodeURIComponent(subject);
+      wx.navigateTo({ url });
       return;
     }
     wx.navigateTo({ url: '/pages/wrong/wrong' });

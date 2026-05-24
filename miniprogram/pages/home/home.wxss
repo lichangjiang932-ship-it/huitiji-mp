@@ -1,66 +1,118 @@
-.page { padding: 88rpx 0 40rpx; min-height: 100vh; }
+.page { padding: 140rpx 0 40rpx; min-height: 100vh; }
 
 .top {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 24rpx 32rpx;
+  position: relative;
+  display: flex; align-items: center;
+  padding: 32rpx 0 20rpx 32rpx;
+  min-height: 88rpx;
 }
+/* 品牌 */
 .brand {
-  font-size: 40rpx; font-weight: 700; color: #1f2328;
-  letter-spacing: 1rpx;
+  display: flex; align-items: baseline; gap: 6rpx;
 }
-.vip-btn {
-  display: flex; align-items: center; gap: 6rpx;
-  background: #2d2a26;
-  color: #f7c97a; font-size: 22rpx; font-weight: 600;
-  padding: 12rpx 22rpx; border-radius: 32rpx;
+.brand-name {
+  font-size: 56rpx; font-weight: 800; color: #1f2328;
+  letter-spacing: 2rpx;
 }
-.vip-btn .icon { font-size: 24rpx; }
+.brand-caret {
+  font-size: 32rpx; color: #1f2328; line-height: 1;
+  transform: translateY(-6rpx);
+}
 
-/* 三张功能卡（白底 + 浅色 icon 方块，统一 docs 风） */
+/* 开通按钮 (黑底金字) */
+.vip-btn {
+  display: flex; align-items: center; gap: 8rpx;
+  background: #2d2a26;
+  color: #f5d18a; font-size: 26rpx; font-weight: 600;
+  padding: 14rpx 26rpx; border-radius: 36rpx;
+  line-height: 1;
+}
+.vip-btn .icon { font-size: 26rpx; color: #f5d18a; }
+
+/* 顶栏图标按钮：扁平 icon + 下方文字标签 */
+.top-action {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 56rpx;
+}
+.ta-icon {
+  position: relative;
+  width: 44rpx; height: 44rpx;
+  display: flex; align-items: center; justify-content: center;
+  color: #1f2328;
+}
+.ta-icon .icon { font-size: 38rpx; }
+.ta-label { font-size: 20rpx; color: #5a606b; margin-top: 4rpx; line-height: 1; }
+.ta-badge {
+  position: absolute; top: -6rpx; right: -10rpx;
+  min-width: 28rpx; height: 28rpx; padding: 0 6rpx;
+  background: #ff4d4f; color: #fff;
+  border-radius: 14rpx; font-size: 18rpx; line-height: 28rpx;
+  text-align: center; border: 2rpx solid #fff;
+  box-sizing: content-box;
+}
+
+/* 三张功能卡：白底 + 左 icon 右文字 */
 .func-row {
-  display: flex; gap: 16rpx;
-  padding: 16rpx 24rpx 8rpx;
+  display: flex; gap: 14rpx;
+  padding: 28rpx 24rpx 24rpx;
 }
 .func-card {
-  flex: 1; height: 180rpx;
-  border-radius: 20rpx;
-  padding: 24rpx 16rpx;
+  flex: 1; height: 112rpx;
+  border-radius: 22rpx;
+  padding: 0 16rpx;
   background: #fff;
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  box-shadow: 0 2rpx 10rpx rgba(0,0,0,0.04);
+  display: flex; flex-direction: row;
+  align-items: center; justify-content: flex-start;
+  gap: 14rpx;
+  box-shadow: 0 4rpx 14rpx rgba(0,0,0,0.05);
 }
 .fc-icon {
-  width: 88rpx; height: 88rpx;
-  border-radius: 20rpx;
+  flex: 0 0 auto;
+  width: 64rpx; height: 64rpx;
+  border-radius: 16rpx;
   display: flex; align-items: center; justify-content: center;
-  font-size: 44rpx;
-  margin-bottom: 16rpx;
+  font-size: 36rpx;
 }
 .fc-icon.blue   { background: #e8f1ff; color: #3d8bdc; }
 .fc-icon.green  { background: #e8f7ef; color: #3ec28f; }
 .fc-icon.orange { background: #fff1e0; color: #e69447; }
-.fc-name { font-size: 26rpx; font-weight: 500; color: #1f2328; text-align: center; }
-
-/* 提示横幅：改为浅绿系，与 docs 复习卡同色系 */
-.hint {
-  display: flex; align-items: center; justify-content: space-between;
-  margin: 16rpx 24rpx;
-  padding: 20rpx 28rpx;
-  background: #e6f5ed;
-  border-radius: 16rpx;
+.fc-name {
+  flex: 1;
+  font-size: 26rpx; font-weight: 600; color: #1f2328;
+  line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.hint-text { font-size: 26rpx; color: #2a8a64; font-weight: 500; }
+
+/* 提示横幅：浅绿系 + 圆形问号 */
+.hint {
+  display: flex; align-items: center;
+  margin: 8rpx 24rpx 24rpx;
+  padding: 22rpx 24rpx;
+  background: #e6f5ed;
+  border-radius: 18rpx;
+}
+.hint-q {
+  flex: 0 0 auto;
+  width: 40rpx; height: 40rpx;
+  border-radius: 50%;
+  background: #c5e8d5;
+  color: #2a8a64;
+  font-size: 24rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  margin-right: 16rpx;
+}
+.hint-text { flex: 1; font-size: 26rpx; color: #2a8a64; font-weight: 500; }
 .hint-arrow { color: #3ec28f; font-size: 32rpx; }
-.hint-close { color: #3ec28f; font-size: 28rpx; width: 48rpx; height: 48rpx; text-align: center; line-height: 48rpx; opacity: 0.55; }
+.hint-close { color: #3ec28f; font-size: 36rpx; width: 48rpx; height: 48rpx; text-align: center; line-height: 44rpx; opacity: 0.6; }
 
 .section-title {
-  padding: 24rpx 32rpx 12rpx;
-  font-size: 28rpx; font-weight: 600; color: #5a606b;
+  padding: 48rpx 32rpx 20rpx;
+  font-size: 30rpx; font-weight: 600; color: #1f2328;
 }
 
 /* 错题本横向滚动 */
-.books { white-space: nowrap; padding: 8rpx 16rpx 24rpx; }
+.books { white-space: nowrap; padding: 8rpx 16rpx 32rpx; }
 .book, .book-add {
   display: inline-block; vertical-align: top;
   width: 220rpx; margin: 0 8rpx;
@@ -179,23 +231,12 @@
   border: 2rpx solid #fff;
 }
 
-/* G1/G2 无障碍 + 消息入口 + 顶栏扫码 */
-.top-right { display: flex; align-items: center; gap: 14rpx; }
-.msg-btn {
-  position: relative;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-width: 64rpx; padding: 6rpx 14rpx;
-  border-radius: 32rpx; background: #f4f6f8;
-  color: #1f2328;
-}
-.msg-btn .icon { font-size: 30rpx; }
-.msg-btn-tip { font-size: 18rpx; color: #5a606b; margin-top: 2rpx; line-height: 1; }
-.msg-badge {
-  position: absolute; top: -4rpx; right: -4rpx;
-  min-width: 32rpx; height: 32rpx; padding: 0 8rpx;
-  background: #ff4d4f; color: #fff;
-  border-radius: 16rpx; font-size: 20rpx; line-height: 32rpx;
-  text-align: center; border: 2rpx solid #fff;
+/* 顶栏右侧布局：绝对定位贴屏幕右边，与微信胶囊右对齐 */
+.top-right {
+  position: absolute;
+  right: 14rpx;
+  top: 32rpx;
+  display: flex; align-items: center; gap: 28rpx;
 }
 /* 屏幕阅读器专用文本（视障友好） */
 .sr-only {
