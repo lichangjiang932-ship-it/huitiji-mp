@@ -42,7 +42,6 @@ exports.main = async (event) => {
   const hasSubject = Object.prototype.hasOwnProperty.call(event, 'subject');
   const hasGrade = Object.prototype.hasOwnProperty.call(event, 'grade');
   const hasTerm = Object.prototype.hasOwnProperty.call(event, 'term');
-  const openid = cloud.getWXContext().OPENID;
 
   if (op === 'add') {
     if (!name) return { ok: false, code: 'missing_param', msg: '缺 name' };
