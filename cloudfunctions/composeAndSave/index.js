@@ -35,6 +35,8 @@ function cleanSettings(settings = {}) {
     withImage: settings.withImage === true,
     // 默认不显示解析（用户主动开）
     withExplain: settings.withExplain === true,
+    // 题型分大题：默认开（本次新功能、老数据同享）
+    groupByType: settings.groupByType !== false,
     copies: Math.max(1, Math.min(99, parseInt(settings.copies, 10) || 1))
   };
 }

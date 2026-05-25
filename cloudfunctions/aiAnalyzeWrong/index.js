@@ -83,6 +83,25 @@ function normalizeSubject(v) {
   return SUBJECTS.includes(s) ? s : '其他'; // I6
 }
 
+// 题型 10 类，集中放这避免污染 _shared/constants
+const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+function normalizeQuestionType(v) {
+  let t = cleanString(v, 20).trim();
+  if (QUESTION_TYPES.includes(t)) return t;
+  // 去末尾“题”再试（“多选题” → “多选”）
+  if (t.endsWith('题') && QUESTION_TYPES.includes(t.slice(0, -1))) return t.slice(0, -1);
+  if (/选择/.test(t)) return /多/.test(t) ? '多选' : '单选';
+  if (/^是非|true.?false/i.test(t)) return '判断';
+  if (/解答|大题|综合/.test(t)) return '解答';
+  if (/应用|实际|文字题/.test(t)) return '应用';
+  if (/计算|运算/.test(t)) return '计算';
+  if (/填空/.test(t)) return '填空';
+  if (/阅读|理解/.test(t)) return '阅读';
+  if (/作文|写作|习作/.test(t)) return '作文';
+  return '其他';
+}
+exports._normalizeQuestionType = normalizeQuestionType;
+
 function cleanString(v, max = 12000) {
   if (v == null || typeof v === 'object') return '';
   return String(v).slice(0, max);

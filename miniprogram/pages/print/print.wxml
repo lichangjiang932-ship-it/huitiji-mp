@@ -78,6 +78,10 @@
         <switch checked="{{withExplain}}" bindchange="toggleExplain" color="#3ec28f"/>
       </view>
       <view class="row">
+        <text class="lab">按题型分大题</text>
+        <switch checked="{{groupByType}}" bindchange="toggleGroup" color="#3ec28f"/>
+      </view>
+      <view class="row">
         <text class="lab">打印份数</text>
         <view class="stepper">
           <view class="step-btn" bindtap="copiesMinus">−</view>

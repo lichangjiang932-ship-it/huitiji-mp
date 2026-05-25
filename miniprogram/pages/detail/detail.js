@@ -202,7 +202,8 @@ Page({
             aiHint: r.explain,
             tags: r.knowledge,
             ...(patch.subject ? { subject: patch.subject } : {}),
-            ...(patch.title ? { title: patch.title } : {})
+            ...(patch.title ? { title: patch.title } : {}),
+            ...(r.questionType ? { questionType: r.questionType } : {})
           }
         });
       } catch (e) {
