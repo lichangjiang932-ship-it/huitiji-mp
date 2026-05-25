@@ -18,7 +18,7 @@ Page({
     showLeaveModal: false,
     rights: [
       { icon: 'camera',      name: '错题收集' },
-      { icon: 'edit',        name: '试卷擦除' },
+      { icon: 'edit',        name: '试题提取' },
       { icon: 'paper-stack', name: '组卷导出' },
       { icon: 'chart',       name: '复习分析' }
     ]

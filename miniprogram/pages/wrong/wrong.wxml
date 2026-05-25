@@ -37,9 +37,7 @@
   <!-- 空态 -->
   <block wx:elif="{{list.length === 0}}">
     <view class="empty">
-      <view class="empty-illu"><view class="icon icon-mascot"/></view>
-      <view class="empty-tip muted">暂无错题</view>
-      <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
+      <empty-state icon="mascot" tip="暂无错题" action="去拍错题" bind:tap-action="goShoot"/>
     </view>
   </block>
 
@@ -58,6 +56,8 @@
           <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
+      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
+      <view wx:elif="{{list.length > 0}}" class="list-foot muted">到底了</view>
     </view>
   </block>
 

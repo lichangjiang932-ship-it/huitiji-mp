@@ -14,13 +14,17 @@
     <view class="meta">
       <text class="badge">{{item.subject || '未分类'}}</text>
       <text class="badge gray">{{item.grade || ''}}</text>
+      <picker mode="selector" range="{{QUESTION_TYPES}}" value="{{questionTypeIdx}}" bindchange="onPickQuestionType">
+        <text class="badge picker {{item.questionTypeUserSet ? 'set' : ''}}">{{item.questionType || '题型未设'}}<text class="caret"> ▾</text></text>
+      </picker>
       <text class="time muted">{{item.dateStr}}</text>
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
     <view class="img-wrap">
-      <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" bindtap="previewImage"/>
-      <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" bindtap="previewImage"/>
-      <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" bindtap="previewImage"/>
+      <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
+      <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
+      <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
+      <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap">图片加载失败 · 点击重试</view>
       <view wx:else class="no-img muted">无图片</view>
       <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
     </view>

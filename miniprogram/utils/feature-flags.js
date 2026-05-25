@@ -5,7 +5,8 @@
 // P1-1: 提供 getFlag(name) 同步访问 + 内部缓存（供未来云端动态开关接管）。
 //       目前仍读静态 _FLAGS；后续可在不改调用点的前提下换成云端配置。
 const _FLAGS = {
-  erase: false,        // 试卷擦除暂未上线
+  extract: true,       // 试题提取（原名试卷擦除，audit5 改名启用）
+  erase: false,        // 试卷擦除已废弃（保留常量以防其它代码引用报错）
   scanCorrect: false,  // 扫码批改暂未上线
   aiChat: false,       // AI 对话暂未上线
   debug: false,        // 调试模式：settings 页 perf 面板入口、译后面板等隐藏入口是否可见

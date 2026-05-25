@@ -14,7 +14,11 @@ Page({
     showModeTip: true  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
   },
   onLoad(q) {
-    if (q && q.mode) this.setData({ mode: q.mode });
+    if (q && q.mode) {
+      // 向后兼容：老分享链路 mode=erase 映射到 extract
+      const m = q.mode === 'erase' ? 'extract' : q.mode;
+      this.setData({ mode: m });
+    }
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     this.requestCam();
     this._scheduleHideModeTip();

@@ -290,13 +290,15 @@ Page({
     }
     wx.navigateTo({ url: '/pages/scan/scan' });
   },
-  goErase() {
-    if (!FLAGS.erase) {
+  goExtract() {
+    if (!FLAGS.extract) {
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/pages/shoot/shoot?mode=erase' });
+    wx.navigateTo({ url: '/pages/shoot/shoot?mode=extract' });
   },
+  // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
+  goErase() { this.goExtract(); },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },

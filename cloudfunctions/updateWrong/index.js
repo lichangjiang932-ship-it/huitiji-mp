@@ -11,7 +11,8 @@ const C = require('./_shared/clamp');
 const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
-  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan',
+  'questionType', 'questionTypeUserSet'
 ];
 
 function cleanString(v, max = 1000) {
@@ -29,6 +30,7 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
 }
 
 const { SUBJECTS } = require('./_shared/constants');
+// eslint-disable-next-line no-unused-vars
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
   if (SUBJECTS.includes(s)) return s;
@@ -49,6 +51,12 @@ function cleanField(k, v) {
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });
+  }
+  if (k === 'questionType') {
+    return TS.sanitize(v, { max: 20 });
+  }
+  if (k === 'questionTypeUserSet') {
+    return !!v;
   }
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
@@ -110,3 +118,7 @@ exports.main = async (event) => {
   if (!r.stats || !r.stats.updated) return { ok: false, code: 'permission_denied', msg: '记录不存在或无权限' };
   return { ok: true, stats: r.stats };
 };
+
+// 仅供测试
+exports._cleanField = cleanField;
+exports._ALLOWED = ALLOWED;

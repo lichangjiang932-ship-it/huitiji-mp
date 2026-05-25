@@ -4,7 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const { normalizeGrade, gradeStem } = require('./_shared/grade');
+const { normalizeGrade } = require('./_shared/grade');
 
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID;

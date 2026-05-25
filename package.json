@@ -10,10 +10,12 @@
     "sync": "bash scripts/sync-common.sh",
     "check-sync": "bash scripts/check-sync.sh",
     "check-cf-deps": "bash scripts/check-cf-deps.sh",
-    "test": "npm run check-sync && npm run check-cf-deps && node tests/run-node-tests.js",
+    "lint": "eslint --max-warnings 0 miniprogram cloudfunctions tests scripts",
+    "test": "npm run check-sync && npm run check-cf-deps && npm run lint && node tests/run-node-tests.js",
     "deploy": "bash scripts/deploy-all.sh",
     "deploy:list": "bash scripts/deploy-all.sh --list-only",
-    "init-db": "node scripts/init-db.js"
+    "init-db": "node scripts/init-db.js",
+    "bench": "node scripts/bench-load.js"
   },
   "repository": {
     "type": "git",
@@ -29,6 +31,7 @@
   "homepage": "https://github.com/lichangjiang932-ship-it/huitiji-mp#readme",
   "devDependencies": {
     "@cloudbase/manager-node": "^4.6.0",
+    "eslint": "^8.57.1",
     "jest": "^30.4.2"
   }
 }

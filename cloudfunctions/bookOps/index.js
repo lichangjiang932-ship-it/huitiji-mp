@@ -4,7 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
+const { normalizeGradeMeta } = require('./_shared/grade');
 const RL = require('./_shared/rate-limit');
 
 function cleanString(v, max = 100) {

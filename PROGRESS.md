@@ -13,17 +13,22 @@
 - [x] **shoot 沉浸式相机** — `70d8dea`
 - [x] **post-deploy-polish v1+v2** — home/shoot wxss 清理 + safe-area + 动画 nextTick 重建
 - [x] **audit3 第三轮 review** — 拆 `aiAnalyzeWrong.main` 5 段 + 47 tests
-- [x] **audit4 第四轮 5 批**（本次） — `fix/audit4-followup` 合 main
+- [x] **audit4 第四轮 5 批** — `fix/audit4-followup` 合 main
   - A setProfile 接 account-guard、`scripts/sync-common.sh` + `check-sync.sh` TARGETS 添 setProfile
   - B GitHub Actions CI（`.github/workflows/test.yml`）
   - C `.gitignore` 清账，历史 AUDIT/REPAIR_PLAN/MERGE_REPORT 全入库
-  - D 8 写云函数统一 rate-limit（addWrong/aiAnalyzeWrong/eraseHandwriting/composeAndSave/updateWrong/updateWrongMany/moveWrong/vipOrder）
-  - E `wrongs` 单用户 10000 上限（`MAX_WRONGS_PER_USER` + count + `wrongs_over_limit`）
+  - D 8 写云函数统一 rate-limit
+  - E `wrongs` 单用户 10000 上限
   - 测试 47 → 50
+- [x] **试题提取重命名 + 自动 AI**（本次） — `feat/extract-rename` 合 main
+  - A 壳子：home/shoot/side-drawer/vip/faq 统一 '试题提取'，flag extract:true，老 url mode=erase 转发
+  - B 功能：preview 入库后串行调 aiAnalyzeWrong，单条提取直跳 detail
+  - 云函数 eraseHandwriting 保留不删（向后兼容）
+  - 测试 50 → 52
 
 ## 进行中
 
-- 无活跃分支。`fix/audit4-followup` 已合 main，工作区干净，本地领先 origin/main 6 commit 待推
+- 无活跃分支。`feat/extract-rename` 已合 main，工作区干净，远端同步。
 
 ## 待办（按优先级）
 
@@ -55,6 +60,6 @@
 
 - **指令** AGENTS.md 完备
 - **环境** package-lock 在、`scripts/` 齐
-- **反馈** `npm test` 50/50 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
+- **反馈** `npm test` 52/52 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
 - **状态** 本文件
 - **工具** 红线在 AGENTS.md "禁区"

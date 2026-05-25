@@ -1,0 +1,55 @@
+// tests/extract-rename-coverage.test.js · audit5 Batch A
+// "试卷擦除"已改名"试题提取"。用户可见 wxml/wxss + 关键 js 处不应再出现"试卷擦除"。
+// 例外：兼容字符串、注释、erase 仍允许（如旧 url 转发、云函数 eraseHandwriting 保留）。
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const FILES = [
+  'miniprogram/pages/home/home.wxml',
+  'miniprogram/pages/shoot/shoot.wxml',
+  'miniprogram/pages/vip/vip.wxml',
+  'miniprogram/pages/vip-privilege/vip-privilege.js',
+  'miniprogram/pages/vip/vip.js',
+  'miniprogram/pages/faq/faq.js',
+  'miniprogram/components/side-drawer/index.js'
+];
+
+const banned = '试卷擦除';
+for (const f of FILES) {
+  const abs = path.join(__dirname, '..', f);
+  const src = fs.readFileSync(abs, 'utf8');
+  assert.ok(!src.includes(banned),
+    `${f} 不应再出现 "${banned}"（已统一为"试题提取"）`);
+}
+
+// feature-flags.extract 已开
+const flags = fs.readFileSync(
+  path.join(__dirname, '..', 'miniprogram', 'utils', 'feature-flags.js'),
+  'utf8');
+assert.ok(/extract:\s*true/.test(flags),
+  'feature-flags.js should set extract:true');
+
+// side-drawer 跳 extract 不再跳 erase
+const drawer = fs.readFileSync(
+  path.join(__dirname, '..', 'miniprogram', 'components', 'side-drawer', 'index.js'),
+  'utf8');
+assert.ok(/mode=extract/.test(drawer),
+  'side-drawer should navigate to mode=extract');
+
+// home.js 提供 goExtract（goErase 转发兼容老分享链接）
+const home = fs.readFileSync(
+  path.join(__dirname, '..', 'miniprogram', 'pages', 'home', 'home.js'),
+  'utf8');
+assert.ok(/goExtract\s*\(/.test(home), 'home.js should expose goExtract');
+assert.ok(/mode=extract/.test(home), 'home.js should navigate to mode=extract');
+
+// shoot.js 接到老 url mode=erase 应映射为 extract
+const shoot = fs.readFileSync(
+  path.join(__dirname, '..', 'miniprogram', 'pages', 'shoot', 'shoot.js'),
+  'utf8');
+assert.ok(/q\.mode\s*===\s*['"]erase['"]\s*\?\s*['"]extract['"]/.test(shoot),
+  'shoot.js should map legacy mode=erase to extract');
+
+console.log('extract rename coverage ok');

@@ -2,10 +2,12 @@
   "navigationStyle": "custom",
   "usingComponents": {
     "skeleton": "/components/skeleton/index",
-    "grade-picker": "/components/grade-picker/index"
+    "grade-picker": "/components/grade-picker/index",
+    "empty-state": "/components/empty-state/index"
   },
   "componentPlaceholder": {
     "skeleton": "view",
-    "grade-picker": "view"
+    "grade-picker": "view",
+    "empty-state": "view"
   }
 }

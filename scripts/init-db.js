@@ -6,6 +6,11 @@
 //   ✓ 创建全部 16 个性能索引
 //   ✓ 幂等: 已存在的集合 / 索引会跳过, 不会重复建也不会出错
 //
+// 注意:
+//   ✗ users / ai_quota / papers_quota 三表新建的 UNIQUE 索引
+//     若数据库已有 _openid 重复文档,会建索引失败
+//     先在云开发控制台跑去重 SQL/聚合保留 createdAt 最新的一条再跑本脚本
+//
 // 不能自动化:
 //   ✗ 微信公众平台 imgSecCheck / msgSecCheck (微信没开放 API)
 //   ✗ contact.js 的 ENTITY_NAME / EMAIL / ICP (我不知道你的真值)
@@ -42,8 +47,9 @@ const COLLECTIONS = [
   'ai_quota'
 ];
 
-// 每条索引: [集合, 索引名, [{字段, 方向}]]
+// 每条索引: [集合, 索引名, [{字段, 方向}], unique?]
 // 方向: 1=升 / -1=降
+// unique=true 表示唯一索引（重复写报 conflict）
 const INDEXES = [
   ['wrongs',       'idx_grade_subject_time',  [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'subject', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
   ['wrongs',       'idx_grade_book_time',     [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'bookId', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
@@ -56,12 +62,12 @@ const INDEXES = [
   ['papers',       'idx_grade_time',          [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
   ['papers',       'idx_subject_time',        [{ name: '_openid', direction: '1' }, { name: 'subject', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
   ['messages',     'idx_read_time',           [{ name: '_openid', direction: '1' }, { name: 'read', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['users',        'idx_openid',              [{ name: '_openid', direction: '1' }]],
+  ['users',        'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true], // 唤一唯一：防同 openid 多 user 文档绕配额
   ['vipOrders',    'idx_status_time',         [{ name: '_openid', direction: '1' }, { name: 'status', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['ai_quota',     'idx_date',                [{ name: '_openid', direction: '1' }, { name: 'date', direction: '1' }]],
+  ['ai_quota',     'idx_date_unique',         [{ name: '_openid', direction: '1' }, { name: 'date', direction: '1' }], true], // 唯一：openid+date 一条额度文档
   ['error_log',    'idx_openid_time',         [{ name: '_openid', direction: '1' }, { name: 'at', direction: '-1' }]],
   ['error_log',    'idx_type_time',           [{ name: 'type', direction: '1' }, { name: 'at', direction: '-1' }]],
-  ['papers_quota', 'idx_openid',              [{ name: '_openid', direction: '1' }]]
+  ['papers_quota', 'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true]  // 唯一：一人一条 quota 文档
 ];
 
 // ---------- 鉴权 ----------
@@ -200,7 +206,9 @@ async function ensureIndexes() {
   let failed = 0;
   let created = 0;
   let skipped = 0;
-  for (const [coll, idxName, keys] of INDEXES) {
+  for (const entry of INDEXES) {
+    const [coll, idxName, keys] = entry;
+    const isUnique = entry[3] === true;
     try {
       // @cloudbase/manager-node 用 updateCollection.CreateIndexes 建索引
       await db.updateCollection(coll, {
@@ -208,11 +216,11 @@ async function ensureIndexes() {
           IndexName: idxName,
           MgoKeySchema: {
             MgoIndexKeys: keys.map(k => ({ Name: k.name, Direction: String(k.direction) })),
-            MgoIsUnique: false
+            MgoIsUnique: isUnique
           }
         }]
       });
-      ok(`${coll} . ${idxName}`);
+      ok(`${coll} . ${idxName}${isUnique ? ' [UNIQUE]' : ''}`);
       created++;
     } catch (e) {
       const msg = (e && e.message) || String(e);

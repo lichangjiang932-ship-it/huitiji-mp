@@ -23,13 +23,20 @@ function cleanSettings(settings = {}) {
   const hasAnswerPos = settings.answerPos != null;
   const answerPos = cleanString(settings.answerPos || (settings.withAnswer === false ? '不显示' : '题后'), 20);
   return {
-    cols: Math.max(1, Math.min(4, parseInt(settings.cols, 10) || 2)),
+    // 默认 1 栏（卷样）；用户可在 print 页改为 2/3/4
+    cols: Math.max(1, Math.min(4, parseInt(settings.cols, 10) || 1)),
     size: cleanString(settings.size || 'A4', 20),
     answerPos,
     withAnswer: hasAnswerPos
       ? answerPos !== '不显示'
       : !!settings.withAnswer,
     withScoreLine: settings.withScoreLine !== false,
+    // 考卷默认不贴原图（用户主动开）
+    withImage: settings.withImage === true,
+    // 默认不显示解析（用户主动开）
+    withExplain: settings.withExplain === true,
+    // 题型分大题：默认开（本次新功能、老数据同享）
+    groupByType: settings.groupByType !== false,
     copies: Math.max(1, Math.min(99, parseInt(settings.copies, 10) || 1))
   };
 }
@@ -179,3 +186,6 @@ exports.main = async (event) => {
 
   return { ok: true, paperId: r._id, count: wrongIds.length };
 };
+
+// 仅供测试：不影响云函数运行时。
+exports._cleanSettings = cleanSettings;

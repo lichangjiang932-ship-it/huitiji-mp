@@ -21,6 +21,7 @@ const GT = require('./grade-text.js');
 async function saveMultiPages(C, pages, ctx) {
   const { bookId, subject, gradeStr, gradeMeta, sharedLabel } = ctx;
   const ids = [];
+  const pairs = [];
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
   const firstFileID = fids[0] || '';
   for (let i = 0; i < fids.length; i++) {
@@ -35,9 +36,9 @@ async function saveMultiPages(C, pages, ctx) {
       source: '跨页',
       rect: { x: 0, y: 0, w: 0, h: 0 }
     });
-    if (rsp && rsp.id) ids.push(rsp.id);
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i] }); }
   }
-  return { ids, firstFileID };
+  return { ids, firstFileID, pairs };
 }
 
 /**
@@ -47,6 +48,7 @@ async function saveMultiPages(C, pages, ctx) {
 async function saveSingleRects(C, imgSrc, rects, ctx) {
   const { bookId, subject, gradeStr, gradeMeta } = ctx;
   const ids = [];
+  const pairs = [];
   const fileID = await C.uploadImage(imgSrc, 'wrong');
   for (const r of rects) {
     const rsp = await C.call('addWrong', {
@@ -60,9 +62,9 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       source: '框选',
       rect: r
     });
-    if (rsp && rsp.id) ids.push(rsp.id);
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID }); }
   }
-  return { ids, firstFileID: fileID };
+  return { ids, firstFileID: fileID, pairs };
 }
 
 /**
@@ -107,4 +109,42 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
   }
 }
 
-module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave };
+/**
+ * 提取流：入库后调 aiAnalyzeWrong + writeBack 到 wrongs。
+ * - 并发度 2（贴 aiAnalyzeWrong 服务端 RL 2s/2 次设计），快 2x
+ * - AI 后调 updateWrong 写回 aiAnswer/ocrText 等
+ * - 单条 AI 或 writeBack 任一失败都不计 successCount
+ */
+const { pMap } = require('../../../utils/p-map.js');
+const AI_CONCURRENCY = 2;
+
+async function runExtractAi(C, pairs, ctx) {
+  const list = Array.isArray(pairs) ? pairs : [];
+  const results = await pMap(list, AI_CONCURRENCY, async (p) => {
+    if (!p || !p.fileID || !p.id) return { ok: false };
+    try {
+      const r = await C.call('aiAnalyzeWrong', { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' });
+      if (!r || !r.ok) return { ok: false };
+      const patch = {
+        aiAnswer: r.answer || '',
+        aiExplain: r.explain || '',
+        aiSteps: Array.isArray(r.steps) ? r.steps : [],
+        aiPlan: Array.isArray(r.plan) ? r.plan : [],
+        knowledge: Array.isArray(r.knowledge) ? r.knowledge : [],
+        ocrText: r.ocrText || '',
+        aiHint: r.explain || '',
+        tags: Array.isArray(r.knowledge) ? r.knowledge : []
+      };
+      if (r.title) patch.title = r.title;
+      if (r.questionType) patch.questionType = r.questionType;
+      try {
+        const up = await C.call('updateWrong', { id: p.id, patch });
+        return up && up.ok !== false ? { ok: true } : { ok: false };
+      } catch (_) { return { ok: false }; }
+    } catch (_) { return { ok: false }; }
+  });
+  const successCount = results.filter(r => r && r.ok).length;
+  return { successCount, total: list.length };
+}
+
+module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave, runExtractAi };

@@ -5,6 +5,8 @@ const G = require('../../utils/grade-state.js');
 const Log = require('../../utils/log.js');
 const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 
+const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+
 Page({
   data: {
     id: '',
@@ -20,7 +22,10 @@ Page({
     siblings: [],     // 全部 id
     curIdx: -1,
     hasPrev: false,
-    hasNext: false
+    hasNext: false,
+    QUESTION_TYPES,
+    questionTypeIdx: -1,
+    imgLoadErr: false
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -45,7 +50,8 @@ Page({
         practiced: item.practiced || 0,
         originalLocal: '',
         erasedLocal: '',
-        imgMode: hasErased ? 'erased' : 'original'
+        imgMode: hasErased ? 'erased' : 'original',
+        questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || ''))
       });
       this._hydrateLocalImages(item);
     } catch (e) {
@@ -113,6 +119,56 @@ Page({
 
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+
+  onImgErr(e) {
+    Log.warn('detail 图片加载失败', e && e.detail);
+    this.setData({ imgLoadErr: true });
+  },
+  onImgLoad() {
+    if (this.data.imgLoadErr) this.setData({ imgLoadErr: false });
+  },
+  onImgErrTap() {
+    // 重试：清 src 再赋值触发 reload
+    const item = this.data.item;
+    if (!item) return;
+    this.setData({ imgLoadErr: false, 'item.localImg': '' });
+    setTimeout(() => {
+      this.setData({
+        'item.localImg': item.erasedFileID || item.imageFileID || item.tempPath || ''
+      });
+    }, 50);
+  },
+
+  async onPickQuestionType(e) {
+    const i = Number(e.detail.value);
+    if (!(i >= 0 && i < QUESTION_TYPES.length)) return;
+    const qt = QUESTION_TYPES[i];
+    const item = this.data.item || {};
+    if (item.questionType === qt && item.questionTypeUserSet) return;
+    // 乐观更新 UI（点路径 setData，避免全量 item 走 IPC）
+    this.setData({
+      'item.questionType': qt,
+      'item.questionTypeUserSet': true,
+      questionTypeIdx: i
+    });
+    try {
+      const r = await C.call('updateWrong', {
+        id: this.data.id,
+        patch: { questionType: qt, questionTypeUserSet: true }
+      });
+      if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
+      wx.showToast({ title: '题型已保存', icon: 'success' });
+    } catch (err) {
+      Log.warn('题型保存失败', err);
+      // 回滚
+      this.setData({
+        'item.questionType': item.questionType || '',
+        'item.questionTypeUserSet': item.questionTypeUserSet || false,
+        questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || ''))
+      });
+      wx.showToast({ title: '保存失败', icon: 'none' });
+    }
+  },
   // 原图 / 擦除图 切换
   toggleImgMode() {
     if (!this.data.erasedLocal) {
@@ -121,8 +177,7 @@ Page({
     }
     const next = this.data.imgMode === 'erased' ? 'original' : 'erased';
     const url = next === 'erased' ? this.data.erasedLocal : this.data.originalLocal;
-    const item = { ...this.data.item, localImg: url };
-    this.setData({ imgMode: next, item });
+    this.setData({ imgMode: next, 'item.localImg': url });
   },
   // 点击图片 → 全屏预览(可双指放大、保存到相册)
   previewImage() {
@@ -202,7 +257,9 @@ Page({
             aiHint: r.explain,
             tags: r.knowledge,
             ...(patch.subject ? { subject: patch.subject } : {}),
-            ...(patch.title ? { title: patch.title } : {})
+            ...(patch.title ? { title: patch.title } : {}),
+            // 用户手动设过的 questionType 不被 AI 覆盖
+            ...(r.questionType && !(item && item.questionTypeUserSet) ? { questionType: r.questionType } : {})
           }
         });
       } catch (e) {
@@ -223,8 +280,11 @@ Page({
         } catch (e2) { /* 本地也失败只能认 */ }
         wx.showToast({ title: '网络异常，AI 答案暂存在本机，建议联网后重新解析', icon: 'none', duration: 3000 });
       }
+      // 将 patch 展平为点路径，全量 item setData 会把 10+ KB 文本走 IPC
+      const patchSet = {};
+      Object.keys(patch).forEach(k => { patchSet['item.' + k] = patch[k]; });
       this.setData({
-        item: { ...item, ...patch },
+        ...patchSet,
         showAnswer: true,
         analyzing: false
       });

@@ -3,7 +3,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const { isOwnedPath } = require('./_shared/path-guard');
-const { normalizeGrade, gradeStem, normalizeGradeMeta } = require('./_shared/grade');
+const { normalizeGradeMeta } = require('./_shared/grade');
 const { SUBJECTS, MAX_WRONGS_PER_USER } = require('./_shared/constants');
 const TS = require('./_shared/text-sec');
 const RL = require('./_shared/rate-limit');

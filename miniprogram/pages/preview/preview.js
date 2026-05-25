@@ -4,6 +4,7 @@ const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
 const H = require('./helpers/rect.js');
 const GT = require('./helpers/grade-text.js');
+// eslint-disable-next-line no-unused-vars
 const PR = require('./helpers/print-render.js');
 const SP = require('./helpers/save-pipeline.js');
 const CC = require('./helpers/crop-canvas.js');
@@ -120,7 +121,7 @@ Page({
       this.setData({ mode: this.data.cropReturnMode, cropReturnMode: '' });
       return;
     }
-    const mode = this.data.flow === 'erase' ? 'editor' : 'select';
+    const mode = (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select';
     this.setData({
       mode,
       firstCropDone: true,
@@ -145,7 +146,7 @@ Page({
     // U11: 去手迹/擦除未上线，统一提示
     wx.showModal({
       title: '功能开发中',
-      content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
+      content: '扫码批改正在测试，预计下个版本上线',
       showCancel: false
     });
   },
@@ -267,7 +268,7 @@ Page({
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
     if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
-      this.openNativeCrop({ returnMode: this.data.flow === 'erase' ? 'editor' : 'select' });
+      this.openNativeCrop({ returnMode: (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select' });
     }
   },
 
@@ -468,7 +469,7 @@ Page({
       const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
       const ctx = { bookId, subject, gradeStr, gradeMeta, sharedLabel };
 
-      const { ids } = pages
+      const { ids, pairs } = pages
         ? await SP.saveMultiPages(C, pages, ctx)
         : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
 
@@ -479,8 +480,30 @@ Page({
         // 未指定本子时 → 按《<科目><年级>错题试卷》ensure 一个
         bookId = await SP.ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids });
       }
+
+      // 提取流：入库后自动调 aiAnalyzeWrong。失败不拦，用户可在 detail 重试。
+      const isExtract = (this.data.flow === 'extract' || this.data.flow === 'erase');
+      let extractStats = null;
+      if (isExtract && pairs && pairs.length) {
+        wx.showLoading({ title: 'AI 提取试题中…', mask: true });
+        try {
+          extractStats = await SP.runExtractAi(C, pairs, { gradeStr });
+        } catch (_) { /* 静默 */ }
+      }
       wx.hideLoading();
-      SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
+      if (extractStats && extractStats.total > 0 && extractStats.successCount < extractStats.total) {
+        wx.showToast({
+          title: `AI 提取成功 ${extractStats.successCount}/${extractStats.total}，可在详情页重试`,
+          icon: 'none', duration: 2500
+        });
+      }
+
+      // 提取流 + 单条 → 直跳 detail 看 AI 结果；其他走原路由
+      if (isExtract && ids && ids.length === 1) {
+        wx.redirectTo({ url: `/pages/detail/detail?id=${ids[0]}` });
+      } else {
+        SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
+      }
     } catch (err) {
       wx.hideLoading();
       wx.showModal({ title: '保存失败', content: '错题需云端保存才算成功。' + friendly(err), showCancel: false });
