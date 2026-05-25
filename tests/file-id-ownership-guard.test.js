@@ -1,0 +1,35 @@
+// tests/file-id-ownership-guard.test.js · B1 守卫
+// 锁定 aiAnalyzeWrong / eraseHandwriting / generatePaper 三个云函数的 fileID 归属校验
+// 防止后续修改时被人删/绕过
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+function readCf(name) {
+  return fs.readFileSync(path.join(__dirname, '..', 'cloudfunctions', name, 'index.js'), 'utf8');
+}
+
+// === aiAnalyzeWrong: verifyOwnership 双重校验 ===
+const ai = readCf('aiAnalyzeWrong');
+assert.ok(/verifyOwnership\s*\(\s*openid\s*,\s*input\.fileID\s*\)/.test(ai),
+  'aiAnalyzeWrong main 应调 verifyOwnership(openid, fileID)');
+assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test(ai),
+  'aiAnalyzeWrong verifyOwnership 应 where {_openid, imageFileID}');
+assert.ok(/isOwnedPath\s*\(\s*fileID\s*,\s*openid\s*\)/.test(ai),
+  'aiAnalyzeWrong 应二次校验 isOwnedPath');
+
+// === eraseHandwriting: 同样双重 ===
+const er = readCf('eraseHandwriting');
+assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test(er),
+  'eraseHandwriting 应 where {_openid, imageFileID}');
+assert.ok(/isOwnedPath\s*\(\s*fileID\s*,\s*openid\s*\)/.test(er),
+  'eraseHandwriting 兜底分支应 isOwnedPath');
+
+// === generatePaper: paper._openid + wrongs _openid 二段校验 ===
+const gp = readCf('generatePaper');
+assert.ok(/paper\._openid\s*!==\s*openid/.test(gp),
+  'generatePaper 应校验 paper._openid === openid');
+assert.ok(/\.where\(\{\s*_id:\s*_\.in\(slice\),\s*_openid:\s*openid\s*\}\)/.test(gp),
+  'generatePaper 拉 wrongs 应带 _openid 过滤');
+
+console.log('fileID ownership guard ok');
