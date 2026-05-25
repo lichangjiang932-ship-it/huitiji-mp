@@ -3,6 +3,7 @@
 // 需要 mock wx.* 全局（perf.js 顶部直接调 getAccountInfoSync / getStorageSync）。
 
 const assert = require('assert');
+// eslint-disable-next-line no-unused-vars
 const Module = require('module');
 const path = require('path');
 

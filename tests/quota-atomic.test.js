@@ -44,7 +44,7 @@ function scenarioTxConcurrent() {
     serverDate() { return new Date(); },
     collection(name) {
       return {
-        doc(id) {
+        doc(_id) {
           return {
             get: () => Promise.resolve({ data: name === 'users' ? null : null }),
             update() { return Promise.resolve({ stats: { updated: 0 } }); },
@@ -65,9 +65,9 @@ function scenarioTxConcurrent() {
     runTransaction(fn) {
       const job = serial.then(async () => {
         const transaction = {
-          collection(coll) {
+          collection(_coll) {
             return {
-              doc(id) {
+              doc(_id) {
                 return {
                   get: () => Promise.resolve(storedCount > 0 ? { data: { count: storedCount } } : null),
                   update: () => { storedCount += 1; return Promise.resolve({}); },

@@ -336,6 +336,7 @@ exports.main = async (event) => {
 
   // 3. 渲染 HTML 并上传前先清同 paper 的旧 HTML（避免孤儿）
   try {
+    // eslint-disable-next-line no-unused-vars
     const dir = `papers/${openid}/`;
     // 云存储无原生 list 接口，用数据库阅历：记录上次生成的 fileID 在 paper.exportFileID
     if (paper.exportFileID) {

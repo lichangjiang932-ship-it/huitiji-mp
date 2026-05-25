@@ -23,6 +23,7 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
           .map(x => cleanString(x, maxLen)).filter(Boolean).slice(0, maxItems);
 }
 const { SUBJECTS } = require('./_shared/constants');
+// eslint-disable-next-line no-unused-vars
 function normalizeSubject(v) {
   const s = cleanString(v, 20).trim();
   return SUBJECTS.includes(s) ? s : '其他'; // I5

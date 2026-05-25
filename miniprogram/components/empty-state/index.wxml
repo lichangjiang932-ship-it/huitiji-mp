@@ -1,0 +1,8 @@
+<view class="empty">
+  <view class="illu"><view class="icon icon-{{icon}}"/></view>
+  <view class="muted tip">{{tip}}</view>
+  <slot name="extra"/>
+  <view wx:if="{{action}}"
+        class="empty-btn {{actionType === 'ghost' ? 'btn-ghost' : 'btn-primary'}}"
+        bindtap="onAction">{{action}}</view>
+</view>

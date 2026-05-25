@@ -22,7 +22,7 @@ const uw = readCf('updateWrong');
 assert.ok(/TS\.check\(/.test(uw), 'updateWrong 应调 TS.check');
 // blob 应含 title/aiHint/ocrText/answer/aiAnswer/aiExplain
 ['title','aiHint','ocrText','answer','aiAnswer','aiExplain'].forEach(k => {
-  assert.ok(new RegExp(`['\"]${k}['\"]`).test(uw), `updateWrong checkBlob 应含 ${k}`);
+  assert.ok(new RegExp(`['"\`]${k}['"\`]`).test(uw), `updateWrong checkBlob 应含 ${k}`);
 });
 
 console.log('sec-check guard ok');

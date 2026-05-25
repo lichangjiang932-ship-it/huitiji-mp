@@ -4,6 +4,7 @@ const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
 const H = require('./helpers/rect.js');
 const GT = require('./helpers/grade-text.js');
+// eslint-disable-next-line no-unused-vars
 const PR = require('./helpers/print-render.js');
 const SP = require('./helpers/save-pipeline.js');
 const CC = require('./helpers/crop-canvas.js');

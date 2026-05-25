@@ -14,9 +14,10 @@
   </block>
   <block wx:elif="{{list.length === 0}}">
     <view class="empty">
-      <view class="illu"><view class="icon icon-mascot"/></view>
-      <view class="muted">暂无{{type === 'paper' ? '试卷' : '错题'}}</view>
-      <view class="btn-primary go" bindtap="goShoot">去拍一张</view>
+      <empty-state icon="mascot"
+                   tip="暂无{{type === 'paper' ? '试卷' : '错题'}}"
+                   action="去拍一张"
+                   bind:tap-action="goShoot"/>
     </view>
   </block>
   <block wx:else>

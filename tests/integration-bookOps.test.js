@@ -3,6 +3,7 @@
 // 使用最小 db stub，不依赖真云开发
 const assert = require('assert');
 const Module = require('module');
+// eslint-disable-next-line no-unused-vars
 const path = require('path');
 
 function patchRequire(stubMap) {
@@ -91,6 +92,7 @@ const bookOps = require('../cloudfunctions/bookOps/index.js');
       subjects: ['语文'], grade: '一年级', gradeBase: '一年级', term: '',
     });
     assert.ok(created && (created._id || created.id), 'bookOps add should return _id');
+    // eslint-disable-next-line no-unused-vars
     const bookId = created._id || created.id;
 
     // --- 2. 鉴权：未登录调用必须 ok:false

@@ -1,0 +1,4 @@
+.empty { padding: 120rpx 48rpx; text-align: center; }
+.illu { margin: 0 auto 32rpx; opacity: 0.6; }
+.tip { font-size: 28rpx; }
+.empty-btn { display: inline-block; margin-top: 36rpx; padding: 18rpx 56rpx; border-radius: 48rpx; font-size: 28rpx; }

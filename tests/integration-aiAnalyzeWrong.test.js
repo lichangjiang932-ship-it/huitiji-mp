@@ -54,8 +54,8 @@ function makeDb() {
     },
     runTransaction(fn) {
       return Promise.resolve(fn({
-        collection: (name) => ({
-          doc: (id) => ({
+        collection: (_name) => ({
+          doc: (_id) => ({
             get: () => Promise.resolve({ data: null }),
             update: () => Promise.resolve({}),
             set: () => Promise.resolve({}),
