@@ -10,6 +10,9 @@
 .meta { display: flex; align-items: center; gap: 12rpx; margin-bottom: 20rpx; }
 .badge { background: #e8f7ef; color: #3ec28f; padding: 6rpx 16rpx; border-radius: 24rpx; font-size: 22rpx; }
 .badge.gray { background: #f4f6f8; color: #5a606b; }
+.badge.picker { background: #fff7e6; color: #b76e00; border: 1rpx dashed #e6b88a; cursor: pointer; }
+.badge.picker.set { background: #fff0c8; border-style: solid; }
+.badge.picker .caret { font-size: 18rpx; opacity: 0.6; margin-left: 4rpx; }
 .time { flex: 1; text-align: right; font-size: 22rpx; }
 .title-text { font-size: 32rpx; font-weight: 600; margin-bottom: 16rpx; }
 .img-wrap { background: #fff; padding: 16rpx; border-radius: 16rpx; margin-bottom: 20rpx; position: relative; }
