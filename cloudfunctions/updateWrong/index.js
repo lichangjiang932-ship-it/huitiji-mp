@@ -12,7 +12,7 @@ const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan',
-  'questionType'
+  'questionType', 'questionTypeUserSet'
 ];
 
 function cleanString(v, max = 1000) {
@@ -53,6 +53,9 @@ function cleanField(k, v) {
   }
   if (k === 'questionType') {
     return TS.sanitize(v, { max: 20 });
+  }
+  if (k === 'questionTypeUserSet') {
+    return !!v;
   }
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
@@ -114,3 +117,7 @@ exports.main = async (event) => {
   if (!r.stats || !r.stats.updated) return { ok: false, code: 'permission_denied', msg: '记录不存在或无权限' };
   return { ok: true, stats: r.stats };
 };
+
+// 仅供测试
+exports._cleanField = cleanField;
+exports._ALLOWED = ALLOWED;
