@@ -41,6 +41,11 @@ Page({
 
     rawList: [],
     list: [],
+    // 虚拟滚动 lite：全集 filtered 仅切前 windowSize 条渲染，下滑加 step
+    _filtered: [], // 只读：过滤后的全集（不走 setData）
+    windowSize: 30,
+    windowStep: 30,
+    hasMore: false,
     loading: true,
 
     // 选择模式
@@ -194,8 +199,15 @@ Page({
     else if (time === '自定义') timeLabel = this.data.customLabel || '自定义';
     else timeLabel = time;
 
+    // === windowing：filtered 全集存实例，list 只取前 windowSize 条渲染 ===
+    this._filtered = list;
+    const win = this.data.windowSize || 30;
+    const sliced = list.slice(0, win);
+    const hasMore = list.length > sliced.length;
+
     this.setData({
-      list,
+      list: sliced,
+      hasMore,
       loading: false,
       selected: sel,
       selectedCount: Object.keys(sel).length,
@@ -205,6 +217,21 @@ Page({
       practiceLabel: practice === '全部' ? '练习次数' : practice
     });
   },
+
+  // 下滑加载下一批
+  loadMore() {
+    if (!this.data.hasMore) return;
+    const cur = this.data.list.length;
+    const next = Math.min(cur + (this.data.windowStep || 30), (this._filtered || []).length);
+    if (next <= cur) return;
+    this.setData({
+      list: (this._filtered || []).slice(0, next),
+      hasMore: next < (this._filtered || []).length
+    });
+  },
+
+  // 页面 onReachBottom 变量套 loadMore
+  onReachBottom() { this.loadMore(); },
 
   pickSubject(e) {
     this.setData({ activeSubject: e.currentTarget.dataset.s });

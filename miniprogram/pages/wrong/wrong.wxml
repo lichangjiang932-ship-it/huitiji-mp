@@ -58,6 +58,8 @@
           <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
+      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
+      <view wx:elif="{{list.length > 0}}" class="list-foot muted">到底了</view>
     </view>
   </block>
 
