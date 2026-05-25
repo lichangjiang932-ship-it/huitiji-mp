@@ -1,9 +1,35 @@
 {
-  "_comment": "P3-2: lightweight ESLint config; install with `npm i -D eslint` to enable. Banned console enforces utils/log.js usage.",
   "env": { "browser": true, "es2021": true, "node": true },
   "parserOptions": { "ecmaVersion": 2021, "sourceType": "script" },
+  "ignorePatterns": [
+    "node_modules/",
+    "miniprogram_npm/",
+    "**/node_modules/",
+    "cloudfunctions/*/node_modules/",
+    "miniprogram/lib/",
+    "coverage/"
+  ],
+  "globals": {
+    "wx": "readonly",
+    "App": "readonly",
+    "Page": "readonly",
+    "Component": "readonly",
+    "Behavior": "readonly",
+    "getApp": "readonly",
+    "getCurrentPages": "readonly",
+    "Buffer": "readonly",
+    "global": "readonly",
+    "globalThis": "readonly"
+  },
   "rules": {
-    "no-console": ["warn", { "allow": ["info", "warn", "error"] }]
+    "no-console": ["warn", { "allow": ["info", "warn", "error"] }],
+    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "no-undef": "error",
+    "no-empty": ["warn", { "allowEmptyCatch": true }],
+    "no-constant-condition": ["warn", { "checkLoops": false }],
+    "no-useless-escape": "warn",
+    "no-prototype-builtins": "off",
+    "no-async-promise-executor": "warn"
   },
   "overrides": [
     {

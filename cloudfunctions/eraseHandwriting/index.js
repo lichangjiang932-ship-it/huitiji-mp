@@ -105,6 +105,7 @@ async function eraseByJimp(buf) {
   catch (e) { throw new Error('jimp 未安装, 请在云函数 package.json 加 jimp 依赖并重新部署'); }
 
   const img = await Jimp.read(buf);
+  // eslint-disable-next-line no-unused-vars
   const W = img.bitmap.width, H = img.bitmap.height;
   const d = img.bitmap.data;
   for (let i = 0; i < d.length; i += 4) {

@@ -3,6 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
+// eslint-disable-next-line no-unused-vars
 function exists(p) { return fs.existsSync(path.join(__dirname, '..', p)); }
 
 // K1 上一道/下一道

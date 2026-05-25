@@ -54,6 +54,7 @@ exports.main = async (event) => {
   if (op === 'create') {
     const plan = PLAN_MAP[planId];
     if (!plan) return { ok: false, code: 'invalid_param', msg: '非法套餐' };
+    // eslint-disable-next-line no-unused-vars
     const now = new Date();
     const expire = new Date();
     expire.setMonth(expire.getMonth() + plan.months);

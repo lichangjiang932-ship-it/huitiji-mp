@@ -30,7 +30,7 @@ function makeDb() {
   }
   const db = {
     command: cmd,
-    collection(name) {
+    collection(_name) {
       return {
         where(cond) {
           return {

@@ -37,8 +37,7 @@
 
   <block wx:elif="{{results.length === 0}}">
     <view class="empty">
-      <view class="illu"><view class="icon icon-mascot"/></view>
-      <view class="muted">没找到「{{keyword}}」相关内容</view>
+      <empty-state icon="mascot" tip="没找到【{{keyword}}】相关内容"/>
     </view>
   </block>
 
