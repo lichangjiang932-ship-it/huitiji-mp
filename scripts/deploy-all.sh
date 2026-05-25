@@ -76,6 +76,7 @@ CLOUD_FUNCTIONS=(
 
   # 管理员
   migrateGrade
+  cleanupExpiredExports
 )
 
 # 新增 / 必建的数据库集合

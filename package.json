@@ -14,7 +14,8 @@
     "test": "npm run check-sync && npm run check-cf-deps && npm run lint && node tests/run-node-tests.js",
     "deploy": "bash scripts/deploy-all.sh",
     "deploy:list": "bash scripts/deploy-all.sh --list-only",
-    "init-db": "node scripts/init-db.js"
+    "init-db": "node scripts/init-db.js",
+    "bench": "node scripts/bench-load.js"
   },
   "repository": {
     "type": "git",

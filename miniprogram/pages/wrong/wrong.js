@@ -2,9 +2,12 @@ const app = getApp();
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const Perf = require('../../utils/page-perf.js');
+const LC = require('../../utils/list-cache.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 
 const REFRESH_TTL = 8000;
+const LC_SCOPE = 'wrong';
+const LC_TTL_MS = 30 * 1000;
 const LIST_FIELDS = {
   _id: true,
   id: true,
@@ -104,7 +107,14 @@ Page({
       this.applyFilter();
       return;
     }
-    this.setData({ loading: true });
+    // D2: storage 二级缓存 — 命中先渲染, 后台静默 refresh
+    const cached = LC.get(LC_SCOPE, refreshKey);
+    if (cached && Array.isArray(cached)) {
+      this.setData({ rawList: cached }, () => this.applyFilter());
+      // 不 return: 继续发网请拼拿最新
+    } else {
+      this.setData({ loading: true });
+    }
     await C.ready();
     const normDate = arr => arr.map(x => {
       const { iso, label } = C.fmtDate(x.createdAt);
@@ -121,6 +131,7 @@ Page({
         500
       );
       list = normDate(raw);
+      LC.set(LC_SCOPE, refreshKey, list, LC_TTL_MS); // 写缓存
     } catch (e) {
       const local = wx.getStorageSync('wrongList') || [];
       list = normDate(isAll ? local : local.filter(x => x.subject === sub));

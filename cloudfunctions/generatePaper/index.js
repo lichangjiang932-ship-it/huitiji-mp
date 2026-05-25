@@ -4,6 +4,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const { paperStyles } = require('./_shared/paper-styles');
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -173,107 +174,7 @@ function renderHTML(paper, wrongs) {
 <head>
 <meta charset="utf-8"/>
 <title>${esc(title || '错题练习卷')}</title>
-<style>
-  @page {
-    size: ${size};
-    margin: 18mm 16mm 16mm 16mm;
-    @bottom-center { content: "汇题辑·复习用·非原卷"; color: #999; font-size: 9pt; }
-  }
-  body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Source Han Serif SC",serif;
-         color: #1a1a1a; font-size: 12pt; line-height: 1.7; position: relative; }
-  .wm-watermark {
-    position: fixed; inset: 0; pointer-events: none; z-index: 9999;
-    overflow: hidden; user-select: none; -webkit-user-select: none;
-  }
-  .wm-cell {
-    position: absolute; transform: translate(-50%,-50%) rotate(-28deg);
-    color: rgba(0,0,0,0.08); font-size: 18pt; font-weight: 600;
-    white-space: nowrap; pointer-events: none; user-select: none;
-    letter-spacing: 1pt;
-  }
-  .qs { position: relative; }
-  .q { position: relative; }
-  .q::before {
-    content: "汇题辑·复习用·非原卷";
-    position: absolute; inset: 0; pointer-events: none; user-select: none;
-    color: rgba(0,0,0,0.05); font-size: 13pt; font-weight: 600;
-    display: flex; align-items: center; justify-content: center;
-    transform: rotate(-22deg); z-index: 1;
-  }
-  .q > * { position: relative; z-index: 2; }
-
-  /* === 考卷抬头 === */
-  h1 { font-size: 18pt; text-align: center; margin: 0 0 4pt; letter-spacing: 2pt; font-weight: 700; }
-  .subtitle { text-align: center; font-size: 10pt; color: #555; margin-bottom: 8pt; }
-  .header-box {
-    border: 1pt solid #1a1a1a; padding: 6pt 10pt; margin: 6pt 0 10pt;
-    display: flex; flex-wrap: wrap; gap: 4pt 20pt; font-size: 10.5pt;
-  }
-  .header-box .h-cell { white-space: nowrap; }
-  .header-box .h-cell .h-line {
-    display: inline-block; min-width: 90pt; border-bottom: 0.6pt solid #1a1a1a;
-    height: 13pt; vertical-align: bottom;
-  }
-  .header-box .h-cell .h-line.short { min-width: 50pt; }
-  .scoreline {
-    border-top: 1.6pt double #1a1a1a; margin: 4pt 0 14pt;
-  }
-  .notice {
-    font-size: 10pt; color: #444; margin: 0 0 12pt;
-    padding: 4pt 8pt; border-left: 2.5pt solid #1a1a1a; background: #f5f5f5;
-  }
-
-  /* === 题区 === */
-  .qs { column-count: ${cols}; column-gap: 18pt; }
-  .section { break-inside: auto; margin-bottom: 8pt; }
-  .section-head {
-    font-size: 13pt; font-weight: 700; margin: 10pt 0 8pt;
-    padding: 4pt 0 4pt 0; border-bottom: 0.8pt solid #1a1a1a;
-    letter-spacing: 1pt; break-after: avoid;
-  }
-  .tail-section { margin-bottom: 14pt; }
-  .tail-section-head {
-    font-size: 12pt; font-weight: 700; margin: 8pt 0 6pt;
-    border-bottom: 0.6pt solid #888;
-  }
-  .q { break-inside: avoid; margin-bottom: 16pt; padding-bottom: 4pt; }
-  .q-head { font-size: 12pt; font-weight: 600; margin-bottom: 6pt; }
-  .q-num { margin-right: 4pt; }
-  .q-score { font-size: 9.5pt; color: #666; font-weight: 400; margin-right: 8pt; }
-  .q-meta { font-size: 9pt; color: #888; font-weight: 400; }
-  .q-text { margin: 4pt 0 6pt; }
-  .q-body { margin: 0 0 4pt; line-height: 1.7; }
-  .q-body.muted { color: #999; font-style: italic; }
-  .q-img { max-width: 100%; max-height: 55mm; display: block; margin: 4pt 0 6pt; border: 0.4pt solid #ddd; }
-
-  /* 答题区横线 */
-  .answer-area { margin-top: 4pt; }
-  .answer-line { border-bottom: 0.5pt solid #888; height: 18pt; }
-
-  .ans { font-size: 10pt; color: #2a8d63; margin-top: 6pt; padding: 3pt 6pt; background: #f3faf5; border-left: 2pt solid #2a8d63; }
-
-  /* === 卷末 === */
-  .page-break { page-break-before: always; }
-  .tail { font-size: 11pt; }
-  .tail h2 { font-size: 15pt; text-align: center; margin: 0 0 12pt; letter-spacing: 2pt; }
-  .tail-ans { padding: 3pt 0; color: #1a1a1a; font-weight: 600; }
-  .tail-explain { margin-bottom: 8pt; }
-  .tail-explain-body { font-size: 10.5pt; color: #333; padding: 2pt 0 2pt 12pt; line-height: 1.7; }
-  .tail-tag { color: #2a8d63; font-weight: 600; margin-right: 4pt; }
-  .tail-step { padding: 1pt 0 1pt 12pt; }
-  .tail-sep { border-top: 0.4pt dashed #ccc; margin: 6pt 0; }
-
-  .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
-
-  .muted { color: #999; }
-
-  @media screen {
-    body { max-width: 820px; margin: 24px auto; padding: 0 24px; }
-    .hint { background: #fff8d6; padding: 12px 16px; border-left: 4px solid #f0b366;
-            margin-bottom: 24px; font-size: 13px; border-radius: 4px; }
-  }
-  @media print { .hint { display: none; } }
-</style>
+<style>${paperStyles({ size, cols })}</style>
 </head>
 <body>
   <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标“另存为 PDF”即可下载。当前设置：${esc(size)} · ${cols} 栏 · 原图${withImage ? '显示' : '隐藏'} · 解析${withExplain ? '含' : '不含'} · 答案${esc(answerPos)} · ${groupByType_ ? '按题型分大题' : '不分组'}。</div>
