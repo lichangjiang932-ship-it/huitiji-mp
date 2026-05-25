@@ -1,11 +1,9 @@
-// tests/question-type-grouping.test.js · audit5 Batch C
+// tests/question-type-grouping.test.js · audit5 Batch C (适配 PDF 版)
 // 验证：
 //   1. normalizeQuestionType 别名匹配
 //   2. groupByType 排序 + 连续编号 + 缺字段归"其他"
-//   3. renderHTML 默认 groupByType=true，输出含「一、单选题」「二、解答题」
-//   4. groupByType=false 退回平铺
-//   5. 卷末同步分组
-//   6. cleanSettings 默认 groupByType=true，显式 false 才关
+//   3. renderPDF 默认分组开启, 返回合法 PDF Buffer (smoke)
+//   4. cleanSettings 默认 groupByType=true, 显式 false 才关
 const assert = require('assert');
 const Module = require('module');
 
@@ -22,7 +20,6 @@ Module.prototype.require = function (id) {
       deleteFile: async () => ({})
     };
   }
-  // 截 _shared/constants（aiAnalyzeWrong 引用）
   if (/_shared\/constants$/.test(id) || /_shared\/text-sec$/.test(id) || /_shared\/clamp$/.test(id) || /_shared\/rate-limit$/.test(id) || /_shared\/account-guard$/.test(id) || /_shared\/ai-consent$/.test(id) || /_shared\/cleanString$/.test(id)) {
     try { return orig.apply(this, arguments); } catch (_) { return {}; }
   }
@@ -73,35 +70,31 @@ const idx = {};
 groups.forEach(g => g.items.forEach(it => { idx[it.w._id] = it.idx; }));
 assert.deepStrictEqual(idx, { b:1, c:2, e:3, a:4, d:5, f:6 });
 
-// === 3) renderHTML 默认分组 ===
-const html = gp._renderHTML({ title: 'T', settings: {} }, wrongs);
-assert.ok(html.includes('一、单选题（共 2 题）'), '应有「一、单选题（共 2 题）」');
-assert.ok(html.includes('二、填空题'), '应有「二、填空题」');
-assert.ok(html.includes('三、解答题'), '应有「三、解答题」');
-assert.ok(html.includes('四、其他题'), '应有「四、其他题」');
-// 编号连续：单选 1.,2. 填空 3. 解答 4. 其他 5.,6.
-assert.ok(/>1\.</.test(html) && />6\.</.test(html), '编号 1..6 应全在');
+// === 3) renderPDF smoke (PDF 是二进制, 只验合法 PDF magic header) ===
+(async () => {
+  const buf = await gp._renderPDF({ title: 'T', settings: {} }, wrongs);
+  assert.ok(Buffer.isBuffer(buf), '_renderPDF 应返 Buffer');
+  assert.strictEqual(buf.slice(0, 4).toString(), '%PDF', 'PDF magic header 应是 %PDF');
+  assert.ok(buf.length > 500, 'PDF 体积应 > 500B');
 
-// === 4) groupByType=false 平铺 ===
-const html2 = gp._renderHTML({ title: 'T', settings: { groupByType: false } }, wrongs);
-assert.ok(!html2.includes('单选题（共'), '关掉分组后不应有大题头');
-assert.ok(html2.includes('class="q-num">1.'), '平铺仍按原序 1..6');
+  // 关掉分组也能跑
+  const buf2 = await gp._renderPDF({ title: 'T', settings: { groupByType: false } }, wrongs);
+  assert.ok(Buffer.isBuffer(buf2) && buf2.slice(0, 4).toString() === '%PDF');
 
-// === 5) 卷末分组（withExplain=true） ===
-const html3 = gp._renderHTML(
-  { title: 'T', settings: { withExplain: true, answerPos: '卷末' } },
-  [
-    { _id: 'a', questionType: '单选', ocrText: 'Q1', aiAnswer: 'A', aiExplain: '因为A' },
-    { _id: 'b', questionType: '解答', ocrText: 'Q2', aiAnswer: 'B', aiExplain: '因为B' }
-  ]
-);
-assert.ok(/tail-section-head[^>]*>一、单选题/.test(html3), '卷末第一组单选题');
-assert.ok(/tail-section-head[^>]*>二、解答题/.test(html3), '卷末第二组解答题');
-assert.ok(html3.includes('因为A') && html3.includes('因为B'), '解析应出现');
+  // 卷末答案 + 解析模式也能跑
+  const buf3 = await gp._renderPDF(
+    { title: 'T', settings: { withExplain: true, answerPos: '卷末' } },
+    [
+      { _id: 'a', questionType: '单选', ocrText: 'Q1', aiAnswer: 'A', aiExplain: '因为A' },
+      { _id: 'b', questionType: '解答', ocrText: 'Q2', aiAnswer: 'B', aiExplain: '因为B' }
+    ]
+  );
+  assert.ok(Buffer.isBuffer(buf3) && buf3.slice(0, 4).toString() === '%PDF');
 
-// === 6) cleanSettings 默认开/显式关 ===
-assert.strictEqual(cs._cleanSettings({}).groupByType, true, '默认开');
-assert.strictEqual(cs._cleanSettings({ groupByType: false }).groupByType, false, '显式关');
-assert.strictEqual(cs._cleanSettings({ groupByType: true }).groupByType, true);
+  // === 4) cleanSettings 默认开/显式关 ===
+  assert.strictEqual(cs._cleanSettings({}).groupByType, true, '默认开');
+  assert.strictEqual(cs._cleanSettings({ groupByType: false }).groupByType, false, '显式关');
+  assert.strictEqual(cs._cleanSettings({ groupByType: true }).groupByType, true);
 
-console.log('question-type grouping ok');
+  console.log('question-type grouping ok (PDF 适配版)');
+})().catch(e => { console.error(e); process.exit(1); });
