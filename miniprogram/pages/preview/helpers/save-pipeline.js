@@ -110,24 +110,21 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
 }
 
 /**
- * 提取流：入库后串行调 aiAnalyzeWrong + writeBack 到 wrongs。
- * - 串行避免并发触发 aiAnalyzeWrong RL（2s/2 次）
- * - AI 后需调 updateWrong 写回 aiAnswer/ocrText 等，后续 detail / generatePaper 才拿得到
- * - 单条 AI 或 writeBack 任一失败都不计 successCount（用户感知为未成功）
- * @param {object} C   - utils/cloud.js
- * @param {Array<{id:string,fileID:string}>} pairs - saveX 返回的 pairs
- * @param {object} ctx - { gradeStr } （传给 AI 作 userGrade）
- * @returns {Promise<{successCount:number, total:number}>}
+ * 提取流：入库后调 aiAnalyzeWrong + writeBack 到 wrongs。
+ * - 并发度 2（贴 aiAnalyzeWrong 服务端 RL 2s/2 次设计），快 2x
+ * - AI 后调 updateWrong 写回 aiAnswer/ocrText 等
+ * - 单条 AI 或 writeBack 任一失败都不计 successCount
  */
+const { pMap } = require('../../../utils/p-map.js');
+const AI_CONCURRENCY = 2;
+
 async function runExtractAi(C, pairs, ctx) {
   const list = Array.isArray(pairs) ? pairs : [];
-  let successCount = 0;
-  for (const p of list) {
-    if (!p || !p.fileID || !p.id) continue;
+  const results = await pMap(list, AI_CONCURRENCY, async (p) => {
+    if (!p || !p.fileID || !p.id) return { ok: false };
     try {
       const r = await C.call('aiAnalyzeWrong', { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' });
-      if (!r || !r.ok) continue;
-      // 写回 wrongs：ocrText/aiAnswer/aiExplain/aiSteps/aiPlan/knowledge，跟 detail.js 保持一致
+      if (!r || !r.ok) return { ok: false };
       const patch = {
         aiAnswer: r.answer || '',
         aiExplain: r.explain || '',
@@ -138,16 +135,15 @@ async function runExtractAi(C, pairs, ctx) {
         aiHint: r.explain || '',
         tags: Array.isArray(r.knowledge) ? r.knowledge : []
       };
-      // title 空才补，不覆盖用户手填
       if (r.title) patch.title = r.title;
-      // questionType: 首次入库肯定没 userSet 标记，直接写。二次 AI 覆盖保护在 detail.js 中。
       if (r.questionType) patch.questionType = r.questionType;
       try {
         const up = await C.call('updateWrong', { id: p.id, patch });
-        if (up && up.ok !== false) successCount++;
-      } catch (_) { /* 写回失败不计成功 */ }
-    } catch (_) { /* AI 失败静默——入库已成功，detail 可重试 */ }
-  }
+        return up && up.ok !== false ? { ok: true } : { ok: false };
+      } catch (_) { return { ok: false }; }
+    } catch (_) { return { ok: false }; }
+  });
+  const successCount = results.filter(r => r && r.ok).length;
   return { successCount, total: list.length };
 }
 
