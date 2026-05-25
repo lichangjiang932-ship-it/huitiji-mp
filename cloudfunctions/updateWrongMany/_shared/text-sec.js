@@ -13,7 +13,7 @@
 // 设计：
 //   - sanitize: 纯函数，零依赖，幂等
 //   - check: 依赖 cloud.openapi.security.msgSecCheck
-//       * 抛 87014/risky/content → 返 { ok:false, code:'content_blocked' }
+  //       * 抛 87014/risky/content → 默认返 { ok:false, code:'content_blocked' }
 //       * 能力未接入：返 { ok:true, _skipped:'no_sdk' } （fail-open，写入路径
 //         如果选 fail-closed 会让一大批旧设备直接卡在「无法保存」上，UX 不可接受）
 //       * SDK 异常 → 返 { ok:true, _skipped:'sdk_error' }（fail-open）
@@ -62,14 +62,11 @@ async function check(cloud, openid, text) {
   } catch (e) {
     const errStr = JSON.stringify(e) + String(e && e.message || '');
     if (/87014|risky|content/i.test(errStr)) {
-      // P0-3: fail-close 策略：生产环境拒绝写入，非生产环境放行（便于调试）
-      const env = process.env.NODE_ENV || 'development';
-      const isProd = env === 'production' || process.env.ENV_TYPE === 'prod';
-      if (isProd) {
-        return { ok: false, code: 'content_blocked', reason: 'risky', env: 'prod_fail_close' };
-      } else {
-        return { ok: true, _skipped: 'non_prod_allow', reason: 'risky_but_non_prod' };
+      // P0-3: 内容命中风险词默认 fail-close；只有本地调试显式开关才允许放行。
+      if (process.env.TEXT_SEC_ALLOW_RISKY === '1') {
+        return { ok: true, _skipped: 'explicit_allow_risky', reason: 'risky_but_allowed' };
       }
+      return { ok: false, code: 'content_blocked', reason: 'risky' };
     }
     // SDK 异常 fail-open（写入路径不能因平台抖动整体瘫）
     return { ok: true, _skipped: 'sdk_error', errCode: e && (e.errCode || e.code) };

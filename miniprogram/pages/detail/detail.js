@@ -56,7 +56,8 @@ Page({
       this._hydrateLocalImages(item);
     } catch (e) {
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === id);
-      this.setData({ id, item: local });
+      // setData 不接受 undefined, 兜底 null
+      this.setData({ id, item: local || null });
     }
   },
   async _hydrateLocalImages(item) {

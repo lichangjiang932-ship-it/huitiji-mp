@@ -128,6 +128,27 @@ Page({
     }
   },
 
+  confirmDelete() {
+    if (!this.data.paperId) return;
+    const title = (this.data.paper && this.data.paper.title) || '这份试卷';
+    wx.showModal({
+      title: '删除组卷',
+      content: `确定删除「${title}」吗？\n会同步清掉云端 PDF 文件，本动作不可恢复。`,
+      confirmColor: '#e3504e',
+      success: async (r) => {
+        if (!r.confirm) return;
+        try {
+          const rsp = await C.call('delPaper', { id: this.data.paperId });
+          if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+          wx.showToast({ title: '已删除', icon: 'success' });
+          setTimeout(() => wx.navigateBack(), 600);
+        } catch (e) {
+          wx.showToast({ title: (e && e.message) || '删除失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
   async preview()  { await this.persistSettings(); await this.exportAndAct('preview'); },
   async download() {
     await this.persistSettings();
@@ -153,6 +174,15 @@ Page({
     }
     if (!r || !r.ok) {
       wx.hideLoading();
+      // font_missing 单独提示, 给具体操作指引
+      if (r && r.code === 'font_missing') {
+        wx.showModal({
+          title: 'PDF 中文字体未配置',
+          content: '云端缺中文字体文件，生成的 PDF 无法正常显示。请联系开发者放置 NotoSansSC-Regular.ttf 到云函数后重新部署。',
+          showCancel: false
+        });
+        return;
+      }
       wx.showModal({
         title: '生成失败',
         content: (r && (r.msg || r.code)) || '云函数返回异常',

@@ -58,10 +58,9 @@ function isOwnedPathStrict(filePath, openid) {
     if (p === openid) {
       // 1. openid 必须是目录（后面还有段）
       if (i >= parts.length - 1) return false;
-      // 2. 父目录必须在白名单中，或 openid 前至少有一层目录
+      // 2. 父目录必须在白名单中
       if (i === 0) return false; // 不能是顶层：cloud://e/oABC/xxx.jpg
-      // 3. 如果 i >= 1 且有父目录，则允许（已通过段匹配）
-      return true;
+      return ALLOWED_PARENT_DIRS.has(parts[i - 1]);
     }
   }
   return false;

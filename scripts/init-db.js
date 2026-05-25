@@ -34,41 +34,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const { COLLECTIONS, INDEXES } = require('./db-schema');
 
 // ---------- 配置 ----------
-
-const COLLECTIONS = [
-  'error_log',      // 云函数错误落盘
-  'rate_limit',     // 多实例限频桶
-  'papers_quota',   // 组卷原子上限
-  'vipOrders',      // 订单流水
-  // 历史集合不在这里 (wrongs/books/papers/users/messages/reports/ai_quota)
-  // 也尝试 ensure ai_quota, 老用户可能没建
-  'ai_quota'
-];
-
-// 每条索引: [集合, 索引名, [{字段, 方向}], unique?]
-// 方向: 1=升 / -1=降
-// unique=true 表示唯一索引（重复写报 conflict）
-const INDEXES = [
-  ['wrongs',       'idx_grade_subject_time',  [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'subject', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['wrongs',       'idx_grade_book_time',     [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'bookId', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['wrongs',       'idx_book_time',           [{ name: '_openid', direction: '1' }, { name: 'bookId', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['wrongs',       'idx_subject_time',        [{ name: '_openid', direction: '1' }, { name: 'subject', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['wrongs',       'idx_last_practice',       [{ name: '_openid', direction: '1' }, { name: 'lastPracticeAt', direction: '-1' }]],
-  ['wrongs',       'idx_id_owner',            [{ name: '_id', direction: '1' }, { name: '_openid', direction: '1' }]],
-  ['books',        'idx_grade_sort_time',     [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'sort', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['books',        'idx_name',                [{ name: '_openid', direction: '1' }, { name: 'name', direction: '1' }]],
-  ['papers',       'idx_grade_time',          [{ name: '_openid', direction: '1' }, { name: 'grade', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['papers',       'idx_subject_time',        [{ name: '_openid', direction: '1' }, { name: 'subject', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['messages',     'idx_read_time',           [{ name: '_openid', direction: '1' }, { name: 'read', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['users',        'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true], // 唤一唯一：防同 openid 多 user 文档绕配额
-  ['vipOrders',    'idx_status_time',         [{ name: '_openid', direction: '1' }, { name: 'status', direction: '1' }, { name: 'createdAt', direction: '-1' }]],
-  ['ai_quota',     'idx_date_unique',         [{ name: '_openid', direction: '1' }, { name: 'date', direction: '1' }], true], // 唯一：openid+date 一条额度文档
-  ['error_log',    'idx_openid_time',         [{ name: '_openid', direction: '1' }, { name: 'at', direction: '-1' }]],
-  ['error_log',    'idx_type_time',           [{ name: 'type', direction: '1' }, { name: 'at', direction: '-1' }]],
-  ['papers_quota', 'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true]  // 唯一：一人一条 quota 文档
-];
 
 // ---------- 鉴权 ----------
 

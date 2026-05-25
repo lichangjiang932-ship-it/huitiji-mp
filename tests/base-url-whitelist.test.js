@@ -23,13 +23,16 @@ function allowed(u) {
   return WHITELIST.some(r => r.test(u + '/'));
 }
 
-// 必须允许
+// 必须允许 (含 xiaomimimo.com / miopenai.com —— XIAOMI_MIMO_SETUP.md 文档要求)
 [
   'https://api.xiaomi.com/v1',
   'https://api.gateway.xiaomi.com/v1',
   'https://api.xiaomi.com:8080/v1',
   'https://xiaomi.com/v1',
   'https://api.mi.com/v1',
+  'https://api.xiaomimimo.com/v1',             // 小米 MiMo 官方平台 (P1-7 误删, 已恢复)
+  'https://xiaomimimo.com/v1',
+  'https://api.miopenai.com/v1',                // 小米 MiOpen 平台
   'http://127.0.0.1:8080/v1',
   'http://localhost:3000/v1',
 ].forEach(u => assert.strictEqual(allowed(u), true, 'should allow: ' + u));
@@ -40,9 +43,8 @@ function allowed(u) {
   'https://api.xiaomi.com.evil.com/v1',
   'https://evil.com/xiaomi.com/v1',
   'http://api.xiaomi.com/v1',                  // 非 localhost http 拒
-  'https://xiaomimimo.com/v1',                 // P1-7 已去除 xiaomimimo（typo squat 防御）
-  'https://api.xiaomimimo.com/v1',
   'https://api.xiaomi-fake.com/v1',
+  'https://api.xiaomimimo.com.evil.com/v1',    // 子域名混淆
   'ftp://api.xiaomi.com/v1',
 ].forEach(u => assert.strictEqual(allowed(u), false, 'should reject: ' + u));
 

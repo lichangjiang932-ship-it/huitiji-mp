@@ -2,6 +2,13 @@
 .topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
 .back { font-size: 52rpx; width: 60rpx; line-height: 1; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
+.topbar-del {
+  font-size: 26rpx; color: #e3504e;
+  padding: 8rpx 16rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+.topbar-del:active { background: #ffeceb; }
 
 .mock-paper {
   background: #fff; margin: 24rpx;

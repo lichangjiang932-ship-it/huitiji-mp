@@ -2,6 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">组卷打印</view>
+    <view wx:if="{{paperId}}" class="topbar-del" bindtap="confirmDelete" aria-label="删除组卷">删除</view>
   </view>
 
   <view wx:if="{{loading}}" class="empty muted">加载中...</view>

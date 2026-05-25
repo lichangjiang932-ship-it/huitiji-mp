@@ -65,6 +65,39 @@ Page({
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot' }); },
   open(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+    // 试卷打开 print 页, 错题打开 detail 页
+    if (this.data.type === 'paper') {
+      wx.navigateTo({ url: '/pages/print/print?paperId=' + id });
+    } else {
+      wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+    }
+  },
+  longpressItem(e) {
+    const { id, title } = e.currentTarget.dataset || {};
+    if (!id) return;
+    // 目前只为 paper 类型提供长按删除 (错题删除在 detail 页内已有)
+    if (this.data.type !== 'paper') return;
+    wx.showActionSheet({
+      itemList: ['删除该组卷'],
+      success: (r) => {
+        if (r.tapIndex !== 0) return;
+        wx.showModal({
+          title: '删除组卷',
+          content: `确定删除「${title || '这份试卷'}」吗？\n会同步清掉云端 PDF 文件，本动作不可恢复。`,
+          confirmColor: '#e3504e',
+          success: async (mr) => {
+            if (!mr.confirm) return;
+            try {
+              const rsp = await C.call('delPaper', { id });
+              if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+              wx.showToast({ title: '已删除' });
+              this.refresh();
+            } catch (err) {
+              wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
+            }
+          }
+        });
+      }
+    });
   }
 });

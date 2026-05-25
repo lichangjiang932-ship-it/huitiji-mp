@@ -1,0 +1,36 @@
+// tests/path-guard-strict.test.js
+// Strict mode must enforce the documented parent-directory allowlist.
+const assert = require('assert');
+const path = require('path');
+
+const { isOwnedPathStrict } = require(
+  path.join(__dirname, '..', 'cloudfunctions', 'common', 'lib', 'path-guard.js')
+);
+
+const OPENID = 'oABC';
+
+assert.strictEqual(
+  isOwnedPathStrict(`cloud://e.bucket/users/${OPENID}/x.jpg`, OPENID),
+  true,
+  'users/{openid}/... should be allowed in strict mode'
+);
+
+assert.strictEqual(
+  isOwnedPathStrict(`cloud://e.bucket/wrongs/${OPENID}/x.jpg`, OPENID),
+  true,
+  'wrongs/{openid}/... should be allowed in strict mode'
+);
+
+assert.strictEqual(
+  isOwnedPathStrict(`cloud://e.bucket/random/${OPENID}/x.jpg`, OPENID),
+  false,
+  'unknown parent directories must be rejected in strict mode'
+);
+
+assert.strictEqual(
+  isOwnedPathStrict(`cloud://e.bucket/${OPENID}/x.jpg`, OPENID),
+  false,
+  'top-level openid directories must be rejected in strict mode'
+);
+
+console.log('path-guard strict ok');

@@ -23,7 +23,8 @@
   <block wx:else>
     <view class="list">
       <view wx:for="{{list}}" wx:key="_id"
-            class="item" data-id="{{item._id||item.id}}" bindtap="open">
+            class="item" data-id="{{item._id||item.id}}" data-title="{{item.title}}"
+            bindtap="open" bindlongpress="longpressItem">
         <image wx:if="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
         <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
         <view wx:else class="thumb placeholder">无图</view>

@@ -184,6 +184,34 @@ Page({
     const id = e.currentTarget.dataset.id;
     wx.navigateTo({ url: '/pages/print/print?paperId=' + id });
   },
+  longpressPaper(e) {
+    const { id, title } = e.currentTarget.dataset || {};
+    if (!id) return;
+    wx.showActionSheet({
+      itemList: ['删除该组卷'],
+      success: (r) => {
+        if (r.tapIndex === 0) this._delPaper(id, title);
+      }
+    });
+  },
+  _delPaper(id, title) {
+    wx.showModal({
+      title: '删除组卷',
+      content: `确定删除「${title || '这份试卷'}」吗？\n会同步清掉云端 PDF 文件，本动作不可恢复。`,
+      confirmColor: '#e3504e',
+      success: async (r) => {
+        if (!r.confirm) return;
+        try {
+          const rsp = await C.call('delPaper', { id });
+          if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+          wx.showToast({ title: '已删除' });
+          this.onShow();
+        } catch (e) {
+          wx.showToast({ title: friendly(e) || '暂时删不掉，稍后再试', icon: 'none' });
+        }
+      }
+    });
+  },
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });

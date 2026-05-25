@@ -41,6 +41,26 @@ function cleanSettings(settings = {}) {
   };
 }
 
+async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged) {
+  const _ = db.command;
+  if (quotaCharged) {
+    try {
+      await db.collection('papers_quota').doc(papersKey)
+        .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
+    } catch (e) {
+      console.warn('[composeAndSave] papers_quota refund failed:', e && e.message);
+    }
+  }
+  if (dailyQuotaCharged && composeKey) {
+    try {
+      await db.collection('ai_quota').doc(composeKey)
+        .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } });
+    } catch (e) {
+      console.warn('[composeAndSave] daily quota refund failed:', e && e.message);
+    }
+  }
+}
+
 exports.main = async (event) => {
   event = event || {};
   const wrongIds = cleanIdList(event.wrongIds);
@@ -66,6 +86,8 @@ exports.main = async (event) => {
   //   3. 后续 papers.add 失败时，回滚 total: _.inc(-1) 避免锁定名额。
   const papersKey = `papers:${openid}`;
   let quotaCharged = false;
+  let composeKey = '';
+  let dailyQuotaCharged = false;
   try {
     const ur = await db.collection('papers_quota').doc(papersKey)
       .where({ total: _.lt(500) })
@@ -110,19 +132,47 @@ exports.main = async (event) => {
   // H1: 当日调用次数 ≤ 50（事务不必，多生一个试卷圈子小不代表严重超卖）
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const composeKey = `compose:${openid}:${today}`;
+    composeKey = `compose:${openid}:${today}`;
     const r = await db.collection('ai_quota').doc(composeKey)
       .where({ count: _.lt(50) })
       .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
     if (!r || !r.stats || !r.stats.updated) {
       // 可能是首次创建，也可能是已超 50
-      try {
-        await db.collection('ai_quota').doc(composeKey).set({
-          data: { _openid: openid, date: today, kind: 'compose', count: 1, updatedAt: db.serverDate() }
-        });
-      } catch (_) {
-        return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+      const probe = await db.collection('ai_quota').doc(composeKey).get().catch(() => null);
+      if (probe && probe.data) {
+        if ((probe.data.count || 0) >= 50) {
+          await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
+          return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+        }
+        const r2 = await db.collection('ai_quota').doc(composeKey)
+          .where({ count: _.lt(50) })
+          .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+        if (r2 && r2.stats && r2.stats.updated) {
+          dailyQuotaCharged = true;
+        } else {
+          await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
+          return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+        }
+      } else {
+        try {
+          await db.collection('ai_quota').doc(composeKey).set({
+            data: { _openid: openid, date: today, kind: 'compose', count: 1, updatedAt: db.serverDate() }
+          });
+          dailyQuotaCharged = true;
+        } catch (_) {
+          const r2 = await db.collection('ai_quota').doc(composeKey)
+            .where({ count: _.lt(50) })
+            .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+          if (r2 && r2.stats && r2.stats.updated) {
+            dailyQuotaCharged = true;
+          } else {
+            await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
+            return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
+          }
+        }
       }
+    } else {
+      dailyQuotaCharged = true;
     }
   } catch (e) {
     // 限频本身出错不阻断主链，但落个日志
@@ -148,6 +198,7 @@ exports.main = async (event) => {
     });
   }
   if (foundCount !== wrongIds.length) {
+    await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
     return { ok: false, code: 'permission_denied', msg: '部分错题不存在或无权限' };
   }
   const subjects = [...subjSet];
@@ -174,13 +225,8 @@ exports.main = async (event) => {
       }
     });
   } catch (e) {
-    // P0-6: papers.add 失败时回滚 papers_quota，不要锁定名额
-    if (quotaCharged) {
-      try {
-        await db.collection('papers_quota').doc(papersKey)
-          .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
-      } catch (_) {}
-    }
+    // P0-6: papers.add 失败时回滚 quota，不要锁定名额
+    await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
     throw e;
   }
 
@@ -189,3 +235,4 @@ exports.main = async (event) => {
 
 // 仅供测试：不影响云函数运行时。
 exports._cleanSettings = cleanSettings;
+exports._refundQuota = refundQuota;

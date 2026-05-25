@@ -54,13 +54,48 @@ function getAnswerText(w) {
   return w.aiAnswer || w.answer || '';
 }
 
+// 按题型给作答留白 (pt, 1pt ≈ 1/72 inch)
+// 真实试卷不画分隔线, 留对应大小空白让学生写
+function answerSpacePt(w) {
+  const t = w && w.questionType;
+  switch (t) {
+    case '单选': case '多选': case '判断': return 14;   // 一行内写字母
+    case '填空':                         return 36;   // 2 行短答
+    case '阅读':                         return 70;   // 5 行
+    case '计算': case '应用': case '解答': return 90;   // 7 行竖式 / 推演
+    case '作文':                         return 220;  // 接近一页
+    default:                             return 50;   // 4 行
+  }
+}
+
+// 直接 require, 不允许静默降级 (path-guard 漏部署 → 部署阶段就该崩)
+const { isOwnedPath } = require('./_shared/path-guard');
+
+async function attachQuestionImages(wrongs, openid) {
+  for (const w of wrongs) {
+    const fileID = w && (w.erasedFileID || w.imageFileID);
+    if (!fileID) continue;
+    if (!isOwnedPath(fileID, openid)) continue;
+    try {
+      const r = await cloud.downloadFile({ fileID });
+      if (r && r.fileContent) {
+        w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
+      }
+    } catch (e) {
+      w._imageError = e && e.message ? e.message : 'download_failed';
+    }
+  }
+}
+
 function renderPDF(paper, wrongs) {
   return new Promise((resolve, reject) => {
     try {
       const s = paper.settings || {};
-      const size = s.size === 'B5' ? 'B5' : 'A4';
+      const size = ['A4', 'A5', 'B5'].includes(s.size) ? s.size : 'A4';
+      const cols = Math.max(1, Math.min(4, parseInt(s.cols, 10) || 1));
       const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
       const withScoreLine = s.withScoreLine !== false;
+      const withImage = s.withImage === true;
       const withExplain = s.withExplain === true;
       // 默认开启按题型分大题（本轮新功能默认体验）
       const groupOn = s.groupByType !== false;
@@ -84,7 +119,13 @@ function renderPDF(paper, wrongs) {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const fullWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const columnGap = cols > 1 ? 16 : 0;
+      const columnWidth = Math.max(120, (fullWidth - columnGap * (cols - 1)) / cols);
+      let currentColumn = 0;
+      let contentTopY = doc.y;
+      const colX = () => doc.page.margins.left + currentColumn * (columnWidth + columnGap);
+      const resetColumnX = () => { doc.x = colX(); };
       const setFontReg = () => HAS_FONT && doc.font('zh');
       const setFontBold = () => HAS_FONT && doc.font('zh-bold');
 
@@ -113,30 +154,62 @@ function renderPDF(paper, wrongs) {
       doc.moveDown(0.6);
 
       const bottomY = doc.page.height - doc.page.margins.bottom;
+      contentTopY = doc.y;
+      resetColumnX();
+
+      function nextColumnOrPage() {
+        if (currentColumn < cols - 1) {
+          currentColumn += 1;
+          doc.x = colX();
+          doc.y = contentTopY;
+        } else {
+          doc.addPage();
+          currentColumn = 0;
+          doc.x = colX();
+          doc.y = doc.page.margins.top;
+          contentTopY = doc.y;
+        }
+      }
+
+      function ensureQuestionSpace(minHeight) {
+        if (doc.y > bottomY - minHeight) nextColumnOrPage();
+        resetColumnX();
+      }
 
       function renderOneQ(w, idx) {
+        // 预估高度: 标题/元信息 60pt + 图 160pt(可选) + 答题区按题型
+        const reserve = 60 + answerSpacePt(w) + (withImage && w._imageBuffer ? 160 : 0);
+        ensureQuestionSpace(reserve);
         const qText = getQuestionText(w);
         const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
         const ans = getAnswerText(w);
 
         setFontBold();
-        doc.fontSize(11).fillColor('#1a1a1a').text(`${idx}. `, { continued: true });
+        doc.fontSize(11).fillColor('#1a1a1a')
+           .text(`${idx}. `, colX(), doc.y, { continued: true, width: columnWidth });
         setFontReg();
-        doc.text(qText, { width: pageWidth });
+        doc.text(qText, { width: columnWidth });
         if (meta) {
-          doc.fontSize(8).fillColor('#888').text(meta, { width: pageWidth });
+          resetColumnX();
+          doc.fontSize(8).fillColor('#888').text(meta, { width: columnWidth });
         }
-        // 作答留白
+        if (withImage && w._imageBuffer) {
+          ensureQuestionSpace(170);
+          try {
+            const imageY = doc.y;
+            doc.image(w._imageBuffer, colX(), imageY, { fit: [columnWidth, 150], align: 'center' });
+            doc.y = imageY + 158;
+          } catch (_) {
+            resetColumnX();
+            doc.fontSize(8).fillColor('#999').text('（原图暂无法嵌入 PDF）', { width: columnWidth });
+          }
+        }
+        // 作答区: 按题型留对应大小空白, 不画线 (像真实试卷一样自然)
         doc.moveDown(0.3);
-        doc.lineWidth(0.5).strokeColor('#bbb').dash(2, { space: 2 });
-        const lineX1 = doc.x, lineX2 = doc.x + pageWidth;
-        for (let line = 0; line < 4; line++) {
-          doc.moveTo(lineX1, doc.y).lineTo(lineX2, doc.y).stroke();
-          doc.moveDown(0.7);
-        }
-        doc.undash();
+        doc.y += answerSpacePt(w);
         if (answerPos === '题后' && ans) {
-          doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${ans}`, { width: pageWidth });
+          resetColumnX();
+          doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${ans}`, { width: columnWidth });
           doc.fillColor('#000');
         }
         doc.moveDown(0.7);
@@ -148,21 +221,19 @@ function renderPDF(paper, wrongs) {
         groups = groupByType(wrongs);
         groups.forEach((g, gi) => {
           const cn = CN_NUMS[gi] || String(gi + 1);
-          if (doc.y > bottomY - 80) doc.addPage();
+          ensureQuestionSpace(80);
           setFontBold();
           doc.fontSize(13).fillColor('#1a1a1a')
-             .text(`${cn}、${g.label}（共 ${g.items.length} 题）`);
+             .text(`${cn}、${g.label}（共 ${g.items.length} 题）`, { width: columnWidth });
           setFontReg();
           doc.moveDown(0.3);
           g.items.forEach(({ w, idx }) => {
-            if (doc.y > bottomY - 100) doc.addPage();
             renderOneQ(w, idx);
           });
           doc.moveDown(0.4);
         });
       } else {
         wrongs.forEach((w, i) => {
-          if (doc.y > bottomY - 100) doc.addPage();
           renderOneQ(w, i + 1);
         });
       }
@@ -170,6 +241,9 @@ function renderPDF(paper, wrongs) {
       // ===== 卷末答案 / 解析 (同样分组) =====
       if (answerPos === '卷末' || withExplain) {
         doc.addPage();
+        currentColumn = 0;
+        doc.x = doc.page.margins.left;
+        contentTopY = doc.y;
         setFontBold();
         doc.fontSize(16).fillColor('#1a1a1a')
            .text(withExplain ? '参考答案与解析' : '参考答案', { align: 'center' });
@@ -181,12 +255,12 @@ function renderPDF(paper, wrongs) {
           doc.fontSize(11).fillColor('#333').text(`${idx}. ${ans || '—'}`);
           if (withExplain && w.aiExplain) {
             doc.fontSize(10).fillColor('#666')
-               .text(`   【解析】${w.aiExplain}`, { width: pageWidth });
+               .text(`   【解析】${w.aiExplain}`, { width: fullWidth });
           }
           if (withExplain && w.aiSteps && w.aiSteps.length) {
             doc.fontSize(10).fillColor('#666').text('   【步骤】');
             w.aiSteps.forEach((st, k) => {
-              doc.fontSize(10).text(`     ${k + 1}) ${st}`, { width: pageWidth });
+              doc.fontSize(10).text(`     ${k + 1}) ${st}`, { width: fullWidth });
             });
           }
           doc.fillColor('#000');
@@ -224,12 +298,12 @@ function renderPDF(paper, wrongs) {
         setFontReg();
         doc.fontSize(9).fillColor('#999')
            .text('汇题辑 · 复习用 · 非原卷',
-                 doc.page.margins.left, footerY,
-                 { width: pageWidth, align: 'center' });
+                  doc.page.margins.left, footerY,
+                  { width: fullWidth, align: 'center' });
         doc.fontSize(8).fillColor('#999')
            .text(`${p + 1} / ${range.count}`,
-                 doc.page.margins.left, footerY + 14,
-                 { width: pageWidth, align: 'center' });
+                  doc.page.margins.left, footerY + 14,
+                  { width: fullWidth, align: 'center' });
       }
 
       doc.end();
@@ -264,7 +338,8 @@ exports.main = async (event) => {
           _id: true, title: true, subject: true, grade: true,
           ocrText: true, answer: true, aiAnswer: true,
           aiExplain: true, aiSteps: true,
-          questionType: true, source: true
+          questionType: true, source: true,
+          imageFileID: true, erasedFileID: true
         })
         .get();
       wrongs.push(...(r.data || []));
@@ -274,6 +349,20 @@ exports.main = async (event) => {
       (idx.get(a._id) != null ? idx.get(a._id) : wrongIds.length) -
       (idx.get(b._id) != null ? idx.get(b._id) : wrongIds.length)
     );
+  }
+
+  // 字体未配置时早返, 避免生成 "中文全方框" 的坏 PDF
+  // (微信 wx.openDocument 会把这种 PDF 当文件损坏)
+  if (!HAS_FONT) {
+    return {
+      ok: false,
+      code: 'font_missing',
+      msg: 'PDF 中文字体未配置，无法生成可读试卷。请在 cloudfunctions/generatePaper/fonts/ 放 NotoSansSC-Regular.ttf 后重新部署 generatePaper。详见 fonts/README.md。'
+    };
+  }
+
+  if (paper.settings && paper.settings.withImage === true) {
+    await attachQuestionImages(wrongs, openid);
   }
 
   // 3. 清旧 PDF

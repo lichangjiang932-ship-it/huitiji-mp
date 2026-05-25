@@ -56,6 +56,7 @@ CLOUD_FUNCTIONS=(
   updateWrong
   updateWrongMany
   delWrong
+  delPaper
   moveWrong
   bookOps
   composeAndSave

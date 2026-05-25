@@ -124,7 +124,8 @@
   <block wx:else>
     <view class="paper-list card">
       <view wx:for="{{papers}}" wx:key="_id" class="paper-item"
-            data-id="{{item._id||item.id}}" bindtap="openPaper">
+            data-id="{{item._id||item.id}}" data-title="{{item.displayTitle}}"
+            bindtap="openPaper" bindlongpress="longpressPaper">
         <view class="p-icon"><view class="icon icon-document"/></view>
         <view class="p-body">
           <view class="p-title">{{item.displayTitle}}</view>
