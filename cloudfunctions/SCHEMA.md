@@ -113,6 +113,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `subject` / `grade` / `gradeBase` / `term` | string | normalizeGradeMeta 归一 | addWrong / updateWrong |
 | `bookId` | string | 所属错题本 | addWrong / preview.next |
 | `title` / `source` / `answer` / `knowledge` / `steps` / `explain` / `plan` | mixed | AI/手工编辑 | updateWrong / aiAnalyzeWrong |
+| `questionType` | string | 题型：单选/多选/判断/填空/计算/应用/解答/阅读/作文/其他，供 generatePaper 按题型分大题 | aiAnalyzeWrong / updateWrong |
 | `lastCorrect` | number | mastery 计算用 | updateWrong |
 | `createdAt` | date | serverDate | addWrong |
 

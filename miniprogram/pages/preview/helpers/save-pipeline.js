@@ -140,6 +140,8 @@ async function runExtractAi(C, pairs, ctx) {
       };
       // title 空才补，不覆盖用户手填
       if (r.title) patch.title = r.title;
+      // questionType: AI 给了就写（多轮提取会覆盖，用户在 detail 改后依赖 detail 未覆盖逻辑——下版加手动保护）
+      if (r.questionType) patch.questionType = r.questionType;
       try {
         const up = await C.call('updateWrong', { id: p.id, patch });
         if (up && up.ok !== false) successCount++;

@@ -11,6 +11,38 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// === 题型分组 ===
+const TYPE_ORDER = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+const TYPE_LABELS = { '单选':'单选题','多选':'多选题','判断':'判断题','填空':'填空题','计算':'计算题','应用':'应用题','解答':'解答题','阅读':'阅读题','作文':'作文题','其他':'其他题' };
+const CN_NUMS = ['一','二','三','四','五','六','七','八','九','十'];
+
+// 按 TYPE_ORDER 分组，组内保持 wrongs 原顺序。
+// 返回 [{type, label, items:[{w, idx}]}] —— idx 是全卷连续编号，从 1 起。
+function groupByType(wrongs) {
+  const buckets = new Map();
+  TYPE_ORDER.forEach(t => buckets.set(t, []));
+  wrongs.forEach((w, i) => {
+    const t = (w && w.questionType && TYPE_ORDER.includes(w.questionType)) ? w.questionType : '其他';
+    buckets.get(t).push({ w, origIdx: i });
+  });
+  // 连续编号
+  let n = 0;
+  const groups = [];
+  TYPE_ORDER.forEach(t => {
+    const arr = buckets.get(t);
+    if (!arr.length) return;
+    groups.push({
+      type: t,
+      label: TYPE_LABELS[t] || t,
+      items: arr.map(({ w, origIdx }) => ({ w, idx: ++n, origIdx }))
+    });
+  });
+  return groups;
+}
+
+exports._groupByType = groupByType;
+exports._TYPE_ORDER = TYPE_ORDER;
+
 // 只允许安全协议的 URL，防止 javascript: / data: 等注入
 function escUrl(u) {
   const s = esc(u);
@@ -46,6 +78,8 @@ function renderHTML(paper, wrongs) {
   const withScoreLine = s.withScoreLine !== false;
   const withImage = s.withImage === true;
   const withExplain = s.withExplain === true;
+  // 默认开启按题型分大题（本轮新功能默认体验）
+  const groupByType_ = s.groupByType !== false;
   const title = paper.title || '错题练习卷';
 
   // 题干：ocrText 优先 > title > 占位。按换行划段、转为 <p>
@@ -55,9 +89,8 @@ function renderHTML(paper, wrongs) {
     return raw.split(/\n+/).map(line => `<p class="q-body">${esc(line)}</p>`).join('');
   }
 
-  // 题目区——考卷版：题号 + 题干 + 答题区（4 行横线）
-  const qBlocks = wrongs.map((w, i) => {
-    const idx = i + 1;
+  // 单题渲染（题号可传入）
+  function renderOneQ(w, idx) {
     const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
     const tailAns = answerPos === '题后' && (w.aiAnswer || w.answer)
       ? `<div class="ans">【答案】${esc(w.aiAnswer || w.answer)}</div>` : '';
@@ -82,27 +115,56 @@ function renderHTML(paper, wrongs) {
         </div>
         ${tailAns}
       </div>`;
-  }).join('');
+  }
 
-  // 卷末参考答案 （+ 可选解析）
+  // 题目区——考卷版（可选按题型分大题）
+  let qBlocks;
+  let groups; // 供卷末同步分组使用
+  if (groupByType_ && wrongs.length) {
+    groups = groupByType(wrongs);
+    qBlocks = groups.map((g, gi) => {
+      const cn = CN_NUMS[gi] || (gi + 1);
+      const head = `<div class="section-head">${cn}、${esc(g.label)}（共 ${g.items.length} 题）</div>`;
+      const body = g.items.map(it => renderOneQ(it.w, it.idx)).join('');
+      return `<div class="section">${head}${body}</div>`;
+    }).join('');
+  } else {
+    qBlocks = wrongs.map((w, i) => renderOneQ(w, i + 1)).join('');
+  }
+
+  // 卷末参考答案 （+ 可选解析）——同步分组
+  function renderAnswerLine(w, idx, showAns, withExp) {
+    const ansLine = showAns
+      ? `<div class="tail-ans">${idx}. ${esc(w.aiAnswer || w.answer || '—')}</div>` : '';
+    const explainBlock = (withExp && (w.aiExplain || (w.aiSteps && w.aiSteps.length))) ? `
+      <div class="tail-explain">
+        ${!showAns ? `<div class="tail-ans">${idx}. ${esc(w.aiAnswer || w.answer || '—')}</div>` : ''}
+        ${w.aiExplain ? `<div class="tail-explain-body"><span class="tail-tag">【解析】</span>${esc(w.aiExplain)}</div>` : ''}
+        ${(w.aiSteps && w.aiSteps.length) ? `<div class="tail-explain-body"><span class="tail-tag">【步骤】</span>${w.aiSteps.map((st, k) => `<div class="tail-step">${k + 1}) ${esc(st)}</div>`).join('')}</div>` : ''}
+      </div>` : '';
+    return ansLine + explainBlock;
+  }
+
   const tailAnswers = (answerPos === '卷末' || withExplain) ? (() => {
     const showAnswerHere = answerPos === '卷末';
-    const lines = wrongs.map((w, i) => {
-      const ansLine = showAnswerHere
-        ? `<div class="tail-ans">${i + 1}. ${esc(w.aiAnswer || w.answer || '—')}</div>`
-        : '';
-      const explainBlock = (withExplain && (w.aiExplain || (w.aiSteps && w.aiSteps.length))) ? `
-        <div class="tail-explain">
-          ${!showAnswerHere ? `<div class="tail-ans">${i + 1}. ${esc(w.aiAnswer || w.answer || '—')}</div>` : ''}
-          ${w.aiExplain ? `<div class="tail-explain-body"><span class="tail-tag">【解析】</span>${esc(w.aiExplain)}</div>` : ''}
-          ${(w.aiSteps && w.aiSteps.length) ? `<div class="tail-explain-body"><span class="tail-tag">【步骤】</span>${w.aiSteps.map((st, k) => `<div class="tail-step">${k + 1}) ${esc(st)}</div>`).join('')}</div>` : ''}
-        </div>` : '';
-      return ansLine + explainBlock;
-    }).join('<div class="tail-sep"></div>');
+    let body;
+    if (groupByType_ && wrongs.length) {
+      const grps = groups || groupByType(wrongs);
+      body = grps.map((g, gi) => {
+        const cn = CN_NUMS[gi] || (gi + 1);
+        const head = `<div class="section-head tail-section-head">${cn}、${esc(g.label)}</div>`;
+        const lines = g.items.map(it => renderAnswerLine(it.w, it.idx, showAnswerHere, withExplain))
+          .join('<div class="tail-sep"></div>');
+        return `<div class="tail-section">${head}${lines}</div>`;
+      }).join('');
+    } else {
+      body = wrongs.map((w, i) => renderAnswerLine(w, i + 1, showAnswerHere, withExplain))
+        .join('<div class="tail-sep"></div>');
+    }
     return `<div class="page-break"></div>
        <div class="tail">
          <h2>${withExplain ? '参考答案与解析' : '参考答案'}</h2>
-         ${lines}
+         ${body}
        </div>`;
   })() : '';
 
@@ -163,6 +225,17 @@ function renderHTML(paper, wrongs) {
 
   /* === 题区 === */
   .qs { column-count: ${cols}; column-gap: 18pt; }
+  .section { break-inside: auto; margin-bottom: 8pt; }
+  .section-head {
+    font-size: 13pt; font-weight: 700; margin: 10pt 0 8pt;
+    padding: 4pt 0 4pt 0; border-bottom: 0.8pt solid #1a1a1a;
+    letter-spacing: 1pt; break-after: avoid;
+  }
+  .tail-section { margin-bottom: 14pt; }
+  .tail-section-head {
+    font-size: 12pt; font-weight: 700; margin: 8pt 0 6pt;
+    border-bottom: 0.6pt solid #888;
+  }
   .q { break-inside: avoid; margin-bottom: 16pt; padding-bottom: 4pt; }
   .q-head { font-size: 12pt; font-weight: 600; margin-bottom: 6pt; }
   .q-num { margin-right: 4pt; }
@@ -203,7 +276,7 @@ function renderHTML(paper, wrongs) {
 </style>
 </head>
 <body>
-  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标“另存为 PDF”即可下载。当前设置：${esc(size)} · ${cols} 栏 · 原图${withImage ? '显示' : '隐藏'} · 解析${withExplain ? '含' : '不含'} · 答案${esc(answerPos)}。</div>
+  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标“另存为 PDF”即可下载。当前设置：${esc(size)} · ${cols} 栏 · 原图${withImage ? '显示' : '隐藏'} · 解析${withExplain ? '含' : '不含'} · 答案${esc(answerPos)} · ${groupByType_ ? '按题型分大题' : '不分组'}。</div>
   <h1>${esc(title)}</h1>
   <div class="subtitle">（汇题辑 · 复习用 · 非原卷）</div>
   <div class="header-box">

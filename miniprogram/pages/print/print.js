@@ -17,7 +17,8 @@ Page({
     showAnswer: true,
     withScoreLine: true,
     withImage: false,
-    withExplain: false
+    withExplain: false,
+    groupByType: true
   },
 
   onLoad(q) {
@@ -79,6 +80,7 @@ Page({
       withScoreLine: s.withScoreLine !== false,
       withImage: s.withImage === true,
       withExplain: s.withExplain === true,
+      groupByType: s.groupByType !== false,
       loading: false
     });
   },
@@ -94,6 +96,7 @@ Page({
   toggleScoreLine() { this.setData({ withScoreLine: !this.data.withScoreLine }); },
   toggleImage() { this.setData({ withImage: !this.data.withImage }); },
   toggleExplain() { this.setData({ withExplain: !this.data.withExplain }); },
+  toggleGroup() { this.setData({ groupByType: !this.data.groupByType }); },
   copiesMinus() { this.setData({ copies: Math.max(1, this.data.copies - 1) }); },
   copiesPlus()  { this.setData({ copies: Math.min(99, this.data.copies + 1) }); },
   onCopiesInput(e) {
@@ -112,6 +115,7 @@ Page({
       withScoreLine: this.data.withScoreLine,
       withImage: this.data.withImage,
       withExplain: this.data.withExplain,
+      groupByType: this.data.groupByType,
       copies: this.data.copies
     };
     try {

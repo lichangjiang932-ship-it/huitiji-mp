@@ -11,7 +11,8 @@ const C = require('./_shared/clamp');
 const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
-  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan'
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan',
+  'questionType'
 ];
 
 function cleanString(v, max = 1000) {
@@ -49,6 +50,9 @@ function cleanField(k, v) {
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });
+  }
+  if (k === 'questionType') {
+    return TS.sanitize(v, { max: 20 });
   }
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
