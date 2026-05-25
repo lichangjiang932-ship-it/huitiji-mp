@@ -24,7 +24,8 @@ Page({
     hasPrev: false,
     hasNext: false,
     QUESTION_TYPES,
-    questionTypeIdx: -1
+    questionTypeIdx: -1,
+    imgLoadErr: false
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -118,6 +119,25 @@ Page({
 
   back() { wx.navigateBack(); },
   toggleAns() { this.setData({ showAnswer: !this.data.showAnswer }); },
+
+  onImgErr(e) {
+    Log.warn('detail 图片加载失败', e && e.detail);
+    this.setData({ imgLoadErr: true });
+  },
+  onImgLoad() {
+    if (this.data.imgLoadErr) this.setData({ imgLoadErr: false });
+  },
+  onImgErrTap() {
+    // 重试：清 src 再赋值触发 reload
+    const item = this.data.item;
+    if (!item) return;
+    this.setData({ imgLoadErr: false, 'item.localImg': '' });
+    setTimeout(() => {
+      this.setData({
+        'item.localImg': item.erasedFileID || item.imageFileID || item.tempPath || ''
+      });
+    }, 50);
+  },
 
   async onPickQuestionType(e) {
     const i = Number(e.detail.value);
