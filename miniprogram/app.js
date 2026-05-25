@@ -2,21 +2,14 @@ const { SUBJECTS } = require('./utils/constants.js');
 const ReportQueue = require('./utils/report-queue.js');
 const Log = require('./utils/log.js');
 
-// 环境配置：必须从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
-// P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则启动阻断。
+// 环境配置：优先从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
+// P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则兜底为 local 环境。
 let ENV_CFG = null;
 try {
   ENV_CFG = require('./env.local.js');
 } catch (e) {
-  Log.error('[env] miniprogram/env.local.js 未生成，请运行：node scripts/set-env.js prod|staging|local');
-  if (typeof wx !== 'undefined' && wx.showModal) {
-    wx.showModal({
-      title: '未配置环境',
-      content: '请先运行：node scripts/set-env.js local（或 prod / staging）后重启开发者工具。',
-      showCancel: false
-    });
-  }
-  throw new Error('env.local.js missing - run scripts/set-env.js');
+  Log.warn('[env] miniprogram/env.local.js 未生成，已自动兜底为 local 环境。如需连接云端请运行：node scripts/set-env.js prod|staging');
+  ENV_CFG = { envType: 'local', envId: '' };
 }
 if (!ENV_CFG.envId && ENV_CFG.envType !== 'local') {
   Log.error('[env] envId 为空且非 local 环境，云能力不可用');

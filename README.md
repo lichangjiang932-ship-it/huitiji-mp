@@ -3,11 +3,67 @@
 > 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
 **仓库**：https://github.com/lichangjiang932-ship-it/huitiji-mp
-**版本**：v0.3 · UI 全壳 + 微信云开发 (B 档)
+**版本**：v0.4 · 审计修复版 (P0-8 安全加固 + 体验优化)
 
 ---
 
-## 首次运行必跑
+## 快速开始
+
+### 首次运行
+```bash
+# 1. 安装依赖
+npm install
+
+# 2. 配置环境（三选一）
+node scripts/set-env.js local   # 本地开发不连云
+node scripts/set-env.js staging # 预发环境
+node scripts/set-env.js prod    # 生产环境（谨慎）
+
+# 3. 同步共享代码（重要！）
+npm run sync
+
+# 4. 打开微信开发者工具，导入本项目
+```
+
+### 项目结构
+```
+huitiji-mp/
+├── miniprogram/          # 小程序前端代码
+│   ├── pages/           # 页面文件
+│   ├── components/      # 组件
+│   └── utils/           # 工具函数
+├── cloudfunctions/       # 云函数
+│   ├── common/lib/      # 共享代码（需同步到各云函数 _shared/）
+│   └── [function-name]/ # 各业务云函数
+├── tests/               # 测试文件
+├── scripts/             # 构建脚本
+└── docs/                # 文档
+```
+
+### 核心功能
+- **错题管理**：拍照 → 框选 → 分类 → 入库
+- **错题本**：按科目/年级/来源组织
+- **组卷打印**：勾选错题生成试卷
+- **AI讲题**：可选AI解析（需配置API）
+- **试卷擦除**：智能擦除手写笔迹
+- **复习分析**：学习数据可视化
+
+### 测试方法
+- **单元测试**：`npm test` 或 `node tests/run-node-tests.js`
+- **E2E测试**：参考 `tests/E2E_CHECKLIST.md` 清单
+- **安全测试**：包含路径校验、内容安全、权限控制等
+
+### 部署指南
+详细部署步骤请参考 `DEPLOY.md`，包含：
+1. 云开发环境配置
+2. 数据库集合创建与索引建立
+3. 云函数部署清单
+4. 上线前功能验证清单
+5. 常见故障排查
+
+---
+
+## 环境说明
 
 ```bash
 node scripts/set-env.js local   # 本地开发不连云
@@ -15,9 +71,16 @@ node scripts/set-env.js prod    # 连生产环境（谨慎）
 node scripts/set-env.js status  # 查看当前环境
 ```
 
-> 未生成 `miniprogram/env.local.js` 时小程序启动会被防护弹窗阻断，以免新人误连生产账号污染数据。
+> 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
----
+
+## 测试方法
+- **单元测试**：`npm test` 或 `node tests/run-node-tests.js`
+- **E2E测试**：参考 `tests/E2E_CHECKLIST.md` 真机测试清单
+
+## 部署指南
+详细部署步骤请参考 `DEPLOY.md`
+
 
 ## 功能架构（31 页 + 8 组件 + 20 云函数）
 

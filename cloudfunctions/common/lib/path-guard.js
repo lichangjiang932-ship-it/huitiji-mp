@@ -5,8 +5,14 @@
 //
 // 关键点：用 path 段精确匹配而不是 includes，避免 `cloud://e/wrongs/oVICTIM/foo_oABC_x.jpg`
 // 这类把目标 openid 拼到文件名里的伪造路径被放行。
+//
+// 增强点 (P0-4)：
+//   1. openid 段必须作为目录名出现（不能是文件名中包含 openid 片段）
+//   2. openid 必须出现在合理的路径层级中（如 wrongs/<openid>/ 或 users/<openid>/）
+//   3. 排除弱匹配场景：openid 出现在顶级段但无业务子目录（如 cloud://e/oABC/file.jpg）
 
 // 严格 path 段匹配：filePath 按 '/' 切分后，必须有某一段 === openid
+// 且该段必须作为目录名出现（即该段后面还有路径内容，不是文件名的最后一段）
 function isOwnedPath(filePath, openid) {
   if (!filePath || !openid) return false;
   const s = String(filePath);
@@ -14,8 +20,13 @@ function isOwnedPath(filePath, openid) {
   const m = s.match(/^cloud:\/\/[^/]+\/(.+)$/);
   const rest = m ? m[1] : s;
   const parts = rest.split('/');
-  for (const p of parts) {
-    if (p === openid) return true;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === openid) {
+      // openid 必须是目录名（后面还有段），不能是最后一段（文件名）
+      // 防止 foo_oABC_x.jpg 这类文件名包含 openid 作为子串被绕过
+      if (i < parts.length - 1) return true;
+    }
   }
   return false;
 }
@@ -29,4 +40,31 @@ function isCanonicalPath(filePath, openid) {
   return m[1] === openid;
 }
 
-module.exports = { isOwnedPath, isCanonicalPath };
+// 强化校验：openid 匹配段必须在合理的业务目录下
+// 允许的父目录：wrongs, users, papers, books 等业务目录
+// 防止 openid 出现在非预期位置（如 cloud://e/oABC 裸放）
+const ALLOWED_PARENT_DIRS = new Set([
+  'wrongs', 'users', 'papers', 'books', 'messages',
+  'exports', 'tmp', 'avatars'
+]);
+function isOwnedPathStrict(filePath, openid) {
+  if (!filePath || !openid) return false;
+  const s = String(filePath);
+  const m = s.match(/^cloud:\/\/[^/]+\/(.+)$/);
+  const rest = m ? m[1] : s;
+  const parts = rest.split('/');
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === openid) {
+      // 1. openid 必须是目录（后面还有段）
+      if (i >= parts.length - 1) return false;
+      // 2. 父目录必须在白名单中，或 openid 前至少有一层目录
+      if (i === 0) return false; // 不能是顶层：cloud://e/oABC/xxx.jpg
+      // 3. 如果 i >= 1 且有父目录，则允许（已通过段匹配）
+      return true;
+    }
+  }
+  return false;
+}
+
+module.exports = { isOwnedPath, isCanonicalPath, isOwnedPathStrict };

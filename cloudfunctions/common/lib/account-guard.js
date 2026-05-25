@@ -7,13 +7,13 @@
 //
 // 设计：
 // - 读 users.deleting + deletingAt，命中则抛 account_deleting
-// - TTL 10min：如果 deletingAt 超过 10 分钟（删除流程异常中断），允许重试
-//   防永久卡死。10min 兜底假设：deleteAccount 流程必须 10min 内完成或重试。
+// - TTL 30min：如果 deletingAt 超过 30 分钟（删除流程异常中断），允许重试
+//   防永久卡死。30min 兜底假设：deleteAccount 流程（含数据库删除+云存储清理）在弱网下可能超时。
 // - 不存在 users 记录视为未注销
 // - 任何 DB 异常都按"未注销"处理（fail-open），避免读盘故障导致写入全挂
 //   注销标志本身只是软锁，真正硬保障是 deleteAccount 的 collectFileIDs 二轮清理
 
-const DELETING_TTL_MS = 10 * 60 * 1000;
+const DELETING_TTL_MS = 30 * 60 * 1000; // 从10分钟延长到30分钟，考虑弱网和大量数据清理场景
 
 async function assertNotDeleting(db, openid) {
   if (!openid) return;

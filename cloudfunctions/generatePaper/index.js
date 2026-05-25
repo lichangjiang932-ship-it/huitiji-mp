@@ -1,147 +1,197 @@
-// generatePaper: 把 paper 渲染成可打印 HTML, 上传云存储, 返回可访问 tempURL
-// 调用: { paperId } → { ok, fileID, tempURL }
+// generatePaper v2: 渲染 PDF (而非 HTML), 题目用 AI 提取文本, wx.openDocument 直接预览
+// 调用: { paperId } → { ok, fileID, count, authDownload: true }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const PDFDocument = require('pdfkit');
+const fs = require('fs');
+const path = require('path');
 
-function esc(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+// 中文字体文件 (用户需放在 fonts/ 下, 见 fonts/README.md)
+const FONT_PATH = path.join(__dirname, 'fonts/NotoSansSC-Regular.ttf');
+const FONT_BOLD_PATH = path.join(__dirname, 'fonts/NotoSansSC-Bold.ttf');
+const HAS_FONT = fs.existsSync(FONT_PATH);
+const HAS_BOLD = fs.existsSync(FONT_BOLD_PATH);
+
+// 拼装题目文字: AI 提取优先, 退化到 title, 都没有则提示用户先 AI 讲题
+function getQuestionText(w) {
+  if (w.ocrText && String(w.ocrText).trim()) return String(w.ocrText).trim();
+  if (w.title && String(w.title).trim()) return String(w.title).trim();
+  return '（此题尚未 AI 解析，组卷前请到错题详情页点"AI 讲题"提取题干）';
 }
 
-// 只允许安全协议的 URL，防止 javascript: / data: 等注入
-function escUrl(u) {
-  const s = esc(u);
-  if (!s) return '';
-  const lower = s.toLowerCase();
-  if (/^(https?:|cloud:)/.test(lower)) return s;
-  // 相对路径或未知协议直接丢弃
-  return '';
+function getAnswerText(w) {
+  return w.answer || w.aiAnswer || '';
 }
 
-// 多点平铺水印：6 列 × 8 行 = 48 个点；F12 删除任意单个 div 后剩余 ≥ 47 个仍可见
-function renderTiledWatermark(text) {
-  const cols = 6, rows = 8;
-  const cells = [];
-  const safeText = esc(text);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const left = ((c + 0.5) * (100 / cols)).toFixed(2);
-      const top = ((r + 0.5) * (100 / rows)).toFixed(2);
-      // 错位排列：奇数行左移半格
-      const offset = (r % 2) ? (50 / cols).toFixed(2) : '0';
-      cells.push(`<div class="wm-cell" style="left:calc(${left}% - ${offset}rpx);top:${top}%">${safeText}</div>`);
+function renderPDF(paper, wrongs) {
+  return new Promise((resolve, reject) => {
+    try {
+      const s = paper.settings || {};
+      const size = s.size === 'B5' ? 'B5' : 'A4';
+      const cols = Math.max(1, Math.min(3, parseInt(s.cols) || 2));
+      const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
+      const withScoreLine = s.withScoreLine !== false;
+      const title = paper.title || '错题练习卷';
+
+      const doc = new PDFDocument({
+        size,
+        margins: { top: 50, bottom: 60, left: 40, right: 40 },
+        bufferPages: true,
+        info: {
+          Title: title,
+          Author: '汇题辑',
+          Subject: '错题练习卷'
+        }
+      });
+
+      // 注册字体
+      if (HAS_FONT) {
+        doc.registerFont('zh', FONT_PATH);
+        doc.registerFont('zh-bold', HAS_BOLD ? FONT_BOLD_PATH : FONT_PATH);
+        doc.font('zh');
+      }
+      // 没字体时 PDFKit 用 Helvetica, 中文会显示空白方框
+
+      const chunks = [];
+      doc.on('data', c => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+      // ===== 卷头 =====
+      if (HAS_FONT) doc.font('zh-bold');
+      doc.fontSize(20).fillColor('#1a1a1a').text(title, { align: 'center' });
+      if (HAS_FONT) doc.font('zh');
+      doc.fontSize(10).fillColor('#555')
+         .text(`姓名：________  得分：________  日期：________  共 ${wrongs.length} 题`,
+               { align: 'center' });
+      doc.moveDown(0.4);
+
+      if (withScoreLine) {
+        const y = doc.y;
+        doc.lineWidth(1).strokeColor('#1a1a1a')
+           .moveTo(doc.page.margins.left, y)
+           .lineTo(doc.page.width - doc.page.margins.right, y)
+           .stroke();
+        doc.moveDown(0.8);
+      }
+
+      // ===== 题目列表 (按 cols 分列) =====
+      const colGap = 16;
+      const colWidth = (pageWidth - colGap * (cols - 1)) / cols;
+      const topY = doc.y;
+      const bottomY = doc.page.height - doc.page.margins.bottom;
+      let curCol = 0;
+      let colY = topY;
+
+      function moveToCol(c) {
+        const x = doc.page.margins.left + c * (colWidth + colGap);
+        doc.x = x;
+        doc.y = colY;
+      }
+
+      function newPageReset() {
+        doc.addPage();
+        curCol = 0;
+        colY = doc.page.margins.top;
+        moveToCol(0);
+      }
+
+      moveToCol(0);
+
+      wrongs.forEach((w, i) => {
+        const num = i + 1;
+        const qText = getQuestionText(w);
+        const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
+        const ans = getAnswerText(w);
+
+        // 测算块高
+        const blockTopY = doc.y;
+        // 题号 + 题文
+        if (HAS_FONT) doc.font('zh-bold');
+        doc.fontSize(11).fillColor('#1a1a1a')
+           .text(`${num}. `, { continued: true });
+        if (HAS_FONT) doc.font('zh');
+        doc.text(qText, { width: colWidth });
+
+        if (meta) {
+          doc.fontSize(8).fillColor('#888').text(meta, { width: colWidth });
+        }
+
+        // 作答留白 (2 条虚线)
+        doc.moveDown(0.3);
+        doc.lineWidth(0.5).strokeColor('#bbb').dash(2, { space: 2 });
+        const lineX1 = doc.x, lineX2 = doc.x + colWidth;
+        for (let line = 0; line < 3; line++) {
+          doc.moveTo(lineX1, doc.y).lineTo(lineX2, doc.y).stroke();
+          doc.moveDown(0.7);
+        }
+        doc.undash();
+
+        // 题后答案
+        if (answerPos === '题后' && ans) {
+          doc.fontSize(9).fillColor('#2a8d63')
+             .text(`【答案】${ans}`, { width: colWidth });
+          doc.fillColor('#000');
+        }
+
+        doc.moveDown(0.8);
+
+        // 越界处理: 换列, 满列换页
+        if (doc.y > bottomY) {
+          colY = doc.page.margins.top;
+          curCol++;
+          if (curCol >= cols) {
+            newPageReset();
+          } else {
+            moveToCol(curCol);
+          }
+        } else {
+          colY = doc.y;
+        }
+      });
+
+      // ===== 卷末答案 =====
+      if (answerPos === '卷末') {
+        doc.addPage();
+        if (HAS_FONT) doc.font('zh-bold');
+        doc.fontSize(16).fillColor('#1a1a1a').text('参考答案', { align: 'center' });
+        if (HAS_FONT) doc.font('zh');
+        doc.moveDown(0.5);
+        wrongs.forEach((w, i) => {
+          const ans = getAnswerText(w);
+          doc.fontSize(11).fillColor('#333').text(`${i + 1}. ${ans || '—'}`);
+        });
+      }
+
+      // ===== 每页底部水印 + 页码 =====
+      const range = doc.bufferedPageRange();
+      for (let p = range.start; p < range.start + range.count; p++) {
+        doc.switchToPage(p);
+        // 底部水印
+        const footerY = doc.page.height - 30;
+        if (HAS_FONT) doc.font('zh');
+        doc.fontSize(9).fillColor('#999')
+           .text('汇题辑 · 复习用 · 非原卷',
+                 doc.page.margins.left,
+                 footerY,
+                 { width: pageWidth, align: 'center' });
+        // 页码
+        doc.fontSize(8).fillColor('#999')
+           .text(`${p + 1} / ${range.count}`,
+                 doc.page.margins.left,
+                 footerY + 14,
+                 { width: pageWidth, align: 'center' });
+      }
+
+      doc.end();
+    } catch (e) {
+      reject(e);
     }
-  }
-  return `<div class="wm-watermark" aria-hidden="true">${cells.join('')}</div>`;
-}
-
-function renderHTML(paper, wrongs) {
-  const s = paper.settings || {};
-  const cols = s.cols || 2;
-  const size = s.size || 'A4';
-  const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
-  const withScoreLine = s.withScoreLine !== false;
-  const title = paper.title || '错题练习卷';
-
-  // 题目区
-  const qBlocks = wrongs.map((w, i) => {
-    const idx = i + 1;
-    const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
-    const tailAns = answerPos === '题后' && w.answer
-      ? `<div class="ans">【答案】${esc(w.answer)}</div>` : '';
-    const img = w.imageUrl
-      ? `<img class="q-img" src="${escUrl(w.imageUrl)}" />` : '';
-    return `
-      <div class="q">
-        <div class="q-title">${idx}. ${esc(w.title || ('错题 #' + (w._id || w.id)))}</div>
-        ${meta ? `<div class="q-meta">${esc(meta)}</div>` : ''}
-        ${img}
-        <div class="blank"></div>
-        <div class="blank"></div>
-        ${tailAns}
-      </div>`;
-  }).join('');
-
-  // 卷末答案
-  const tailAnswers = (answerPos === '卷末')
-    ? `<div class="page-break"></div>
-       <div class="tail">
-         <h2>参考答案</h2>
-         ${wrongs.map((w, i) => `<div class="tail-line">${i + 1}. ${esc(w.answer || '—')}</div>`).join('')}
-       </div>`
-    : '';
-
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8"/>
-<title>${esc(title || '错题练习卷')}</title>
-<style>
-  @page {
-    size: ${size};
-    margin: 18mm 14mm;
-    @bottom-center { content: "汇题辑·复习用·非原卷"; color: #999; font-size: 9pt; }
-  }
-  body { font-family: -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-         color: #1a1a1a; font-size: 13pt; line-height: 1.6; position: relative; }
-  .wm-watermark {
-    position: fixed; inset: 0; pointer-events: none; z-index: 9999;
-    overflow: hidden; user-select: none; -webkit-user-select: none;
-  }
-  .wm-cell {
-    position: absolute; transform: translate(-50%,-50%) rotate(-28deg);
-    color: rgba(0,0,0,0.10); font-size: 18pt; font-weight: 600;
-    white-space: nowrap; pointer-events: none; user-select: none;
-    letter-spacing: 1pt;
-  }
-  /* 题目区也内嵌一层平铺水印，删除外层 wm-watermark 后仍剩 */
-  .qs { position: relative; }
-  .q { position: relative; }
-  .q::before {
-    content: "汇题辑·复习用·非原卷";
-    position: absolute; inset: 0; pointer-events: none; user-select: none;
-    color: rgba(0,0,0,0.06); font-size: 14pt; font-weight: 600;
-    display: flex; align-items: center; justify-content: center;
-    transform: rotate(-22deg); z-index: 1;
-  }
-  .q > * { position: relative; z-index: 2; }
-  .wm-foot { text-align: center; color: #999; font-size: 9pt; margin-top: 16pt; }
-  h1 { font-size: 20pt; text-align: center; margin: 0 0 6pt; }
-  .meta { text-align: center; font-size: 10pt; color: #555; }
-  .scoreline { border-bottom: 1pt solid #1a1a1a; margin: 6pt 0 14pt; }
-  .qs { column-count: ${cols}; column-gap: 14pt; }
-  .q { break-inside: avoid; margin-bottom: 12pt; }
-  .q-title { font-size: 11pt; margin-bottom: 4pt; }
-  .q-meta { font-size: 9pt; color: #888; margin-bottom: 4pt; }
-  .q-img { max-width: 100%; max-height: 60mm; display: block; margin: 4pt 0; border: 0.5pt solid #ddd; }
-  .blank { border-bottom: 0.5pt dashed #bbb; height: 9pt; margin: 5pt 0; }
-  .ans { font-size: 10pt; color: #2a8d63; margin-top: 4pt; }
-  .page-break { page-break-before: always; }
-  .tail { font-size: 11pt; }
-  .tail h2 { font-size: 14pt; text-align: center; }
-  .tail-line { padding: 2pt 0; color: #333; }
-  @media screen {
-    body { max-width: 800px; margin: 24px auto; padding: 0 24px; }
-    .hint { background: #fff8d6; padding: 12px 16px; border-left: 4px solid #f0b366;
-            margin-bottom: 24px; font-size: 13px; border-radius: 4px; }
-  }
-  @media print { .hint { display: none; } }
-</style>
-</head>
-<body>
-  <div class="hint">浏览器菜单 → 打印（Ctrl/⌘ + P）→ 目标"另存为 PDF"即可下载。设置已按试卷预设：${esc(size)} · ${cols} 列 · 答案${esc(answerPos)}。</div>
-  <h1>${esc(title)}</h1>
-  <div class="meta">姓名：________ &nbsp; 得分：________ &nbsp; 日期：________ &nbsp; 共 ${wrongs.length} 题</div>
-  ${withScoreLine ? '<div class="scoreline"></div>' : ''}
-  <div class="qs">${qBlocks}</div>
-  ${tailAnswers}
-  ${renderTiledWatermark('汇题辑 · 复习用 · 非原卷')}
-  <div class="wm-foot">本卷仅供自测复习使用，请勿用于考试、出版或商业用途。</div>
-</body>
-</html>`;
+  });
 }
 
 exports.main = async (event) => {
@@ -154,64 +204,66 @@ exports.main = async (event) => {
   const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
   const paper = pr && pr.data;
   if (!paper) return { ok: false, code: 'not_found', msg: 'paper 不存在' };
-  // 严格归属校验：不接受 _openid 缺失的老文档被距读
   if (paper._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
 
-  // 2. 拉错题（带 imageUrl 转换：把 imageFileID 换成 temp URL 给 HTML 用）
-  //    _.in 数组单次上限 100, getTempFileURL 单次上限 50, 都要分批
+  // 2. 拉错题正文 (含 ocrText / answer / aiAnswer 字段)
   const wrongIds = paper.wrongIds || [];
   let wrongs = [];
   if (wrongIds.length) {
     for (let i = 0; i < wrongIds.length; i += 100) {
       const slice = wrongIds.slice(i, i + 100);
-      const r = await db.collection('wrongs').where({ _id: _.in(slice), _openid: openid }).get();
+      const r = await db.collection('wrongs')
+        .where({ _id: _.in(slice), _openid: openid })
+        .field({
+          _id: true, title: true, subject: true, grade: true,
+          ocrText: true, answer: true, aiAnswer: true, source: true
+        })
+        .get();
       wrongs.push(...(r.data || []));
     }
-    const fids = [...new Set(wrongs.map(w => w.imageFileID).filter(Boolean))];
-    const urlMap = {};
-    for (let i = 0; i < fids.length; i += 50) {
-      const slice = fids.slice(i, i + 50);
-      const urlRsp = await cloud.getTempFileURL({ fileList: slice });
-      (urlRsp.fileList || []).forEach(x => { urlMap[x.fileID] = x.tempFileURL; });
-    }
-    wrongs = wrongs.map(w => ({ ...w, imageUrl: w.imageFileID ? (urlMap[w.imageFileID] || '') : '' }));
     // 保持与 wrongIds 顺序一致
     const idx = new Map(wrongIds.map((id, i) => [id, i]));
-    wrongs.sort((a, b) => (idx.get(a._id) != null ? idx.get(a._id) : wrongIds.length) - (idx.get(b._id) != null ? idx.get(b._id) : wrongIds.length));
+    wrongs.sort((a, b) =>
+      (idx.get(a._id) != null ? idx.get(a._id) : wrongIds.length) -
+      (idx.get(b._id) != null ? idx.get(b._id) : wrongIds.length)
+    );
   }
 
-  // 3. 渲染 HTML 并上传前先清同 paper 的旧 HTML（避免孤儿）
-  try {
-    const dir = `papers/${openid}/`;
-    // 云存储无原生 list 接口，用数据库阅历：记录上次生成的 fileID 在 paper.exportFileID
-    if (paper.exportFileID) {
-      await cloud.deleteFile({ fileList: [paper.exportFileID] }).catch(() => {});
-    }
-  } catch (e) { /* 清理失败不阻断 */ }
+  // 3. 清旧 PDF
+  if (paper.exportFileID) {
+    await cloud.deleteFile({ fileList: [paper.exportFileID] }).catch(() => {});
+  }
 
-  const html = renderHTML(paper, wrongs);
+  // 4. 渲染 PDF
+  let pdfBuf;
+  try {
+    pdfBuf = await renderPDF(paper, wrongs);
+  } catch (e) {
+    return { ok: false, code: 'pdf_render_failed', msg: 'PDF 生成失败: ' + (e && e.message || e) };
+  }
+
+  // 5. 上传云存储
   const ts = Date.now();
-  const cloudPath = `papers/${openid}/${paperId}-${ts}.html`;
-  const up = await cloud.uploadFile({ cloudPath, fileContent: Buffer.from(html, 'utf8') });
-  // P2-1: 不再返公开 tempURL；只返 fileID。
-  // 前端用 wx.cloud.downloadFile({ fileID }) 走鉴权下载，云存储规则仅放行 owner。
-  // 老调用方若依赖 tempURL，仍可短期 fallback：返 600s tempURL 但只在 ALLOW_TEMP_URL=1 时
-  let tempURL = '';
-  if (process.env.ALLOW_TEMP_URL === '1') {
-    try {
-      const tempRsp = await cloud.getTempFileURL({ fileList: [{ fileID: up.fileID, maxAge: 600 }] });
-      tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
-    } catch (e) {
-      try {
-        const tempRsp = await cloud.getTempFileURL({ fileList: [up.fileID] });
-        tempURL = (tempRsp.fileList && tempRsp.fileList[0] && tempRsp.fileList[0].tempFileURL) || '';
-      } catch (e2) { /* 忽略：前端走 downloadFile */ }
-    }
+  const cloudPath = `papers/${openid}/${paperId}-${ts}.pdf`;
+  let up;
+  try {
+    up = await cloud.uploadFile({ cloudPath, fileContent: pdfBuf });
+  } catch (e) {
+    return { ok: false, code: 'upload_failed', msg: '上传失败: ' + (e && e.message || e) };
   }
 
-  // 4. 回写 paper.exportFileID（前端通过 downloadFile 鉴权拉取，必须配合云存储读权限=仅创建者）
+  // 6. 回写 paper.exportFileID
   try {
-    await db.collection('papers').doc(paperId).update({ data: { exportFileID: up.fileID, exportAt: db.serverDate() } });
-  } catch (e) { /* 回写失败不影响本次返回 */ }
-  return { ok: true, fileID: up.fileID, tempURL, count: wrongs.length, authDownload: true };
+    await db.collection('papers').doc(paperId).update({
+      data: { exportFileID: up.fileID, exportAt: db.serverDate(), exportFormat: 'pdf' }
+    });
+  } catch (e) { /* 回写失败不阻断本次返回 */ }
+
+  return {
+    ok: true,
+    fileID: up.fileID,
+    count: wrongs.length,
+    authDownload: true,
+    fontMissing: !HAS_FONT
+  };
 };

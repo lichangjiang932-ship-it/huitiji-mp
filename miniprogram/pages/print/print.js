@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const Log = require('../../utils/log.js');
 
 Page({
   data: {
@@ -125,34 +126,83 @@ Page({
 
   async exportAndAct(mode) {
     if (!this.data.paperId) { wx.showToast({ title: '试卷不存在', icon: 'none' }); return; }
-    wx.showLoading({ title: '生成中...', mask: true });
-    let url = '';
+    wx.showLoading({ title: '生成 PDF 中...', mask: true });
+    let r;
     try {
-      const r = await C.call('generatePaper', { paperId: this.data.paperId });
-      // H7 注：tempURL 有效期 2 小时。如果以后加「历史导出列表」，
-      // 必须在展示前用 wx.cloud.getTempFileURL(paper.exportFileID) 重签。
-      url = r && r.tempURL;
+      r = await C.call('generatePaper', { paperId: this.data.paperId });
     } catch (e) {
       wx.hideLoading();
       wx.showModal({
         title: '生成失败',
-        content: '请确认云函数 generatePaper 已部署。\n' + (e && e.message ? e.message : ''),
+        content: '云函数 generatePaper 调用失败。\n' + (e && e.message ? e.message : ''),
         showCancel: false
       });
       return;
     }
-    wx.hideLoading();
-    if (!url) { wx.showToast({ title: '未获取到下载链接', icon: 'none' }); return; }
-    wx.setClipboardData({
-      data: url,
-      success: () => {
-        const tip = mode === 'download'
-          ? '下载链接已复制\n电脑浏览器打开后 Ctrl/⌘ + P 保存为 PDF'
-          : mode === 'share'
-            ? '试卷链接已复制\n可发送给学生 / 家长 / 微信群'
-            : '预览链接已复制\n电脑浏览器打开查看完整试卷';
-        wx.showModal({ title: '完成', content: tip, showCancel: false, confirmText: '知道了' });
+    if (!r || !r.ok) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '生成失败',
+        content: (r && (r.msg || r.code)) || '云函数返回异常',
+        showCancel: false
+      });
+      return;
+    }
+    if (r.fontMissing) {
+      // 友情提示, 不阻断
+      Log.warn('[generatePaper] 中文字体未配置, PDF 中文将显示为方框。详见 cloudfunctions/generatePaper/fonts/README.md');
+    }
+    if (!r.fileID) {
+      wx.hideLoading();
+      wx.showToast({ title: '云函数未返 fileID', icon: 'none' });
+      return;
+    }
+
+    // 下载到本地 + wx.openDocument 直接打开
+    try {
+      const dl = await new Promise((resolve, reject) => {
+        wx.cloud.downloadFile({
+          fileID: r.fileID,
+          success: resolve,
+          fail: reject
+        });
+      });
+      wx.hideLoading();
+      const filePath = dl.tempFilePath;
+
+      if (mode === 'share') {
+        // 分享: 把本地 PDF 暂存 + 给用户提示分享 paperId 给好友 (好友各自下载)
+        // 微信小程序的分享对象是页面而非文件, 没办法直接发 PDF 给好友
+        wx.showModal({
+          title: '分享试卷',
+          content: '点"右上角 ⋯" → "发送给朋友" 把本页分享给学生 / 家长, 对方进入后可下载同一份试卷。',
+          showCancel: false,
+          confirmText: '知道了'
+        });
+        return;
       }
-    });
+
+      // preview / download: 都走 openDocument, 微信内置 PDF 阅读器
+      wx.openDocument({
+        filePath,
+        fileType: 'pdf',
+        showMenu: true,  // 右上角菜单可"发送给朋友 / 保存到手机"
+        success: () => { /* 用户可以从打开页里的菜单做后续操作 */ },
+        fail: (e) => {
+          wx.showModal({
+            title: '打开失败',
+            content: '微信打不开此 PDF。可能是字体或文件格式问题。\n' + (e && e.errMsg || ''),
+            showCancel: false
+          });
+        }
+      });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showModal({
+        title: '下载失败',
+        content: '云存储下载失败, 可能权限未放行。\n请到云开发控制台 → 云存储 → 权限, 把 papers/ 设为"仅创建者可读写"。\n' + (e && e.errMsg || ''),
+        showCancel: false
+      });
+    }
   }
 });

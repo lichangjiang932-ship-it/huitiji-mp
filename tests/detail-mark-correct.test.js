@@ -40,8 +40,9 @@ assert.ok(/timeout|504003/.test(errMsg), 'err-msg should translate timeout');
 assert.ok(/网络/.test(errMsg) && /AI/.test(errMsg), 'err-msg should have Chinese friendly text');
 assert.ok(/friendly\(/.test(djs), 'detail.js should call friendly()');
 
-// H7 文档注释（前端按下重生成，长期需续期）
-assert.ok(/getTempFileURL/.test(read('miniprogram/pages/print/print.js')),
-  'print.js should comment about future tempURL renewal');
+// H7 PDF 直接预览：print.js 走 wx.cloud.downloadFile + wx.openDocument（已不再依赖 tempURL）
+const printJs = read('miniprogram/pages/print/print.js');
+assert.ok(/wx\.cloud\.downloadFile/.test(printJs) && /wx\.openDocument/.test(printJs),
+  'print.js should download fileID via wx.cloud.downloadFile and open via wx.openDocument');
 
 console.log('H batch ok');

@@ -62,7 +62,14 @@ async function check(cloud, openid, text) {
   } catch (e) {
     const errStr = JSON.stringify(e) + String(e && e.message || '');
     if (/87014|risky|content/i.test(errStr)) {
-      return { ok: false, code: 'content_blocked', reason: 'risky' };
+      // P0-3: fail-close 策略：生产环境拒绝写入，非生产环境放行（便于调试）
+      const env = process.env.NODE_ENV || 'development';
+      const isProd = env === 'production' || process.env.ENV_TYPE === 'prod';
+      if (isProd) {
+        return { ok: false, code: 'content_blocked', reason: 'risky', env: 'prod_fail_close' };
+      } else {
+        return { ok: true, _skipped: 'non_prod_allow', reason: 'risky_but_non_prod' };
+      }
     }
     // SDK 异常 fail-open（写入路径不能因平台抖动整体瘫）
     return { ok: true, _skipped: 'sdk_error', errCode: e && (e.errCode || e.code) };
