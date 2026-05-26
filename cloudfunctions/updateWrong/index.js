@@ -75,6 +75,7 @@ exports.main = async (event) => {
   const id = cleanString(event && event.id, 80);
   if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }

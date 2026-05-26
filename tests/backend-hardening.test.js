@@ -19,5 +19,19 @@ const ai = read('cloudfunctions/aiAnalyzeWrong/index.js');
 assert.ok(/runTransaction/.test(ai), 'ai quota should prefer db.runTransaction for first-create concurrency');
 assert.ok(/chargeQuota/.test(ai), 'ai quota logic should be isolated in chargeQuota helper');
 assert.ok(!/quotaCharged/.test(ai), 'ai quota should not keep unused quotaCharged state');
+assert.ok(/assertNotDeleting\(db,\s*openid\)/.test(ai),
+  'aiAnalyzeWrong should reject account-deleting users before external AI work');
+
+const gp = read('cloudfunctions/generatePaper/index.js');
+assert.ok(/assertNotDeleting\(db,\s*openid\)/.test(gp),
+  'generatePaper should reject account-deleting users before rendering/uploading PDFs');
+
+const up = read('cloudfunctions/updateWrong/index.js');
+assert.ok(/if \(!openid\) return \{ ok: false, code: 'unauthenticated'/.test(up),
+  'updateWrong should explicitly reject anonymous callers before account guard/rate-limit');
+
+const dw = read('cloudfunctions/delWrong/index.js');
+assert.ok(/if \(!openid\) return \{ ok: false, code: 'unauthenticated'/.test(dw),
+  'delWrong should explicitly reject anonymous callers before account guard');
 
 console.log('backend hardening ok');

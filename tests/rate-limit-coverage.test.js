@@ -5,7 +5,8 @@ const path = require('path');
 
 const TARGETS = [
   'addWrong', 'aiAnalyzeWrong', 'eraseHandwriting', 'composeAndSave',
-  'updateWrong', 'updateWrongMany', 'moveWrong', 'vipOrder'
+  'updateWrong', 'updateWrongMany', 'moveWrong', 'vipOrder',
+  'generatePaper'
 ];
 
 for (const fn of TARGETS) {

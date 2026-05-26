@@ -11,6 +11,7 @@ function cleanString(v, max = 80) {
 
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   // P0-5: deleting 账号闸门
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }

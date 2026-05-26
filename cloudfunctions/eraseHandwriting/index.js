@@ -66,7 +66,7 @@ exports.main = async (event) => {
   if (!outBuf) return { ok: false, code: 'internal', msg: '擦除返回空', provider: PROVIDER, pending: true };
 
   // 上传擦除后的图
-  const cloudPath = `erased/${Date.now()}_${Math.random().toString(36).slice(2,8)}.jpg`;
+  const cloudPath = `erased/${openid}/${Date.now()}_${Math.random().toString(36).slice(2,8)}.jpg`;
   let erasedFileID;
   try {
     const up = await cloud.uploadFile({ cloudPath, fileContent: outBuf });

@@ -29,4 +29,17 @@ const lm = fs.readFileSync(path.join(__dirname, '../cloudfunctions/listMine/inde
 assert.ok(/_\.or\(\[\{\s*grade:\s*gradeKey\s*\},\s*\{\s*gradeBase:\s*gradeKey/.test(lm),
   'listMine grade filter should use OR');
 
+function targetsFromScript(file) {
+  const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const m = src.match(/^TARGETS="([^"]+)"/m);
+  assert.ok(m, `${file} should declare TARGETS`);
+  return m[1].split(/\s+/).filter(Boolean).sort();
+}
+
+assert.deepStrictEqual(
+  targetsFromScript('scripts/check-sync.sh'),
+  targetsFromScript('scripts/sync-common.sh'),
+  'check-sync TARGETS should exactly match sync-common TARGETS'
+);
+
 console.log('where + bookOps + sync ok');

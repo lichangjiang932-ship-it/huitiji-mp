@@ -24,6 +24,8 @@ assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test
   'eraseHandwriting 应 where {_openid, imageFileID}');
 assert.ok(/isOwnedPath\s*\(\s*fileID\s*,\s*openid\s*\)/.test(er),
   'eraseHandwriting 兜底分支应 isOwnedPath');
+assert.ok(/cloudPath\s*=\s*`erased\/\$\{openid\}\//.test(er),
+  'eraseHandwriting 上传 erasedFileID 的 cloudPath 应包含 openid 目录，便于后续归属校验');
 
 // === generatePaper: paper._openid + wrongs _openid 二段校验 ===
 const gp = readCf('generatePaper');
@@ -31,5 +33,7 @@ assert.ok(/paper\._openid\s*!==\s*openid/.test(gp),
   'generatePaper 应校验 paper._openid === openid');
 assert.ok(/\.where\(\{\s*_id:\s*_\.in\(slice\),\s*_openid:\s*openid\s*\}\)/.test(gp),
   'generatePaper 拉 wrongs 应带 _openid 过滤');
+assert.ok(/pickOwnedImageFileID/.test(gp) && /w\.imageFileID/.test(gp),
+  'generatePaper 对历史无 openid 的 erasedFileID 应回退 imageFileID，避免 PDF 嵌图为空');
 
 console.log('fileID ownership guard ok');

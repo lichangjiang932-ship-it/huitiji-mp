@@ -7,6 +7,8 @@ const _ = db.command;
 const PDFDocument = require('pdfkit');
 const fs = require('fs');
 const path = require('path');
+const RL = require('./_shared/rate-limit');
+const { assertNotDeleting } = require('./_shared/account-guard');
 
 // === 题型分组（与远程 HTML 版 contract 一致, 供 tests 取 _groupByType/_TYPE_ORDER）===
 const TYPE_ORDER = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
@@ -71,11 +73,20 @@ function answerSpacePt(w) {
 // 直接 require, 不允许静默降级 (path-guard 漏部署 → 部署阶段就该崩)
 const { isOwnedPath } = require('./_shared/path-guard');
 
+function pickOwnedImageFileID(w, openid) {
+  const erased = w && w.erasedFileID;
+  if (erased && isOwnedPath(erased, openid)) return erased;
+  const original = w && w.imageFileID;
+  if (original && isOwnedPath(original, openid)) return original;
+  return '';
+}
+
+exports._pickOwnedImageFileID = pickOwnedImageFileID;
+
 async function attachQuestionImages(wrongs, openid) {
   for (const w of wrongs) {
-    const fileID = w && (w.erasedFileID || w.imageFileID);
+    const fileID = pickOwnedImageFileID(w, openid);
     if (!fileID) continue;
-    if (!isOwnedPath(fileID, openid)) continue;
     try {
       const r = await cloud.downloadFile({ fileID });
       if (r && r.fileContent) {
@@ -319,6 +330,13 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!paperId) return { ok: false, code: 'missing_param', msg: '缺 paperId' };
+
+  try { await assertNotDeleting(db, openid); }
+  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+
+  if (!await RL.allow(db, 'generatePaper:' + openid, 3000, 2)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+  }
 
   // 1. 拉 paper
   const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
