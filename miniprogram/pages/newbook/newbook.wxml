@@ -7,11 +7,12 @@
     </view>
   </view>
 
-  <!-- 封皮预览 (用 book-card 同款样式) -->
+  <!-- 封皮预览 (用 book-card 同款样式; 图片封面 → image 铺满) -->
   <view class="preview-wrap">
-    <view class="book-card {{pickedCover}}">
-      <view class="bc-spine"></view>
-      <view class="bc-rings">
+    <view class="book-card {{pickedCover}} {{pickedCoverImage ? 'has-img' : ''}}">
+      <image wx:if="{{pickedCoverImage}}" src="{{pickedCoverImage}}" mode="aspectFill" class="bc-img"/>
+      <view wx:if="{{!pickedCoverImage}}" class="bc-spine"></view>
+      <view wx:if="{{!pickedCoverImage}}" class="bc-rings">
         <view class="bc-ring"></view>
         <view class="bc-ring"></view>
         <view class="bc-ring"></view>
@@ -24,7 +25,7 @@
       <view class="bc-sticker">
         <text class="bc-name">{{name || '错题本名称'}}</text>
       </view>
-      <view class="bc-deco"></view>
+      <view wx:if="{{!pickedCoverImage}}" class="bc-deco"></view>
       <view class="bc-count">0 道</view>
     </view>
   </view>
@@ -57,6 +58,12 @@
       <view wx:for="{{covers}}" wx:key="id"
             class="cover {{item.cls}} {{pickedCover===item.id?'on':''}}"
             data-id="{{item.id}}" bindtap="pickCover">
+        <image wx:if="{{item.imageUrl}}" src="{{item.imageUrl}}" mode="aspectFill" class="cover-img" lazy-load="{{true}}"/>
+        <!-- 上传占位 (尚未真上传时显示 +) -->
+        <view wx:if="{{item.id === 'upload' && !item.image}}" class="cover-upload">
+          <view class="cover-upload-plus">+</view>
+          <view class="cover-upload-txt">上传</view>
+        </view>
         <view wx:if="{{pickedCover===item.id}}" class="check"><view class="icon icon-check"/></view>
       </view>
     </view>

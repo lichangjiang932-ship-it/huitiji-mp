@@ -58,10 +58,12 @@
           class="book"
           data-id="{{item._id}}" data-name="{{item.name}}" data-virtual="{{item.virtual}}" data-subject="{{item.firstSubject}}"
           bindtap="goWrong" bindlongpress="longpressBook">
-      <view class="book-card {{item.cover||'cream'}}">
-        <!-- 左侧装订: 实线 cover 用 spine, 螺旋 cover 用 rings -->
-        <view class="bc-spine"></view>
-        <view class="bc-rings">
+      <view class="book-card {{item.cover||'cream'}} {{item.coverImage ? 'has-img' : ''}}">
+        <!-- 图片封面: image 铺满, 其他装饰隐藏 -->
+        <image wx:if="{{item.coverImage}}" src="{{item.coverImage}}" mode="aspectFill" class="bc-img" lazy-load="{{true}}"/>
+        <!-- 非图片封面: 装订线 + 环 -->
+        <view wx:if="{{!item.coverImage}}" class="bc-spine"></view>
+        <view wx:if="{{!item.coverImage}}" class="bc-rings">
           <view class="bc-ring"></view>
           <view class="bc-ring"></view>
           <view class="bc-ring"></view>
@@ -72,13 +74,10 @@
           <view class="bc-ring"></view>
         </view>
         <view wx:if="{{item.virtual}}" class="book-badge">全科</view>
-        <!-- 中央贴纸标签 (位置由各 cover 控制) -->
         <view class="bc-sticker">
           <text class="bc-name">{{item.name}}</text>
         </view>
-        <!-- 装饰元素 (各 cover 自行定位) -->
-        <view class="bc-deco"></view>
-        <!-- 题数 -->
+        <view wx:if="{{!item.coverImage}}" class="bc-deco"></view>
         <view class="bc-count">{{item.count||0}} 道</view>
       </view>
       <view class="book-meta">

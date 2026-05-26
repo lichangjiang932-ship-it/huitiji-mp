@@ -1,28 +1,60 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
+const Covers = require('../../utils/cover-presets.js');
+const Log = require('../../utils/log.js');
 
 Page({
   data: {
     name: '',
     // 学科列表带 selected flag (WXML indexOf 在某些场景不重渲, 直接维护带 flag 的列表)
     subjectList: SUBJECTS.map(s => ({ name: s, selected: false })),
-    covers: [
-      { id: 'cream',  cls: 'cream'  },
-      { id: 'mint',   cls: 'mint'   },
-      { id: 'kraft',  cls: 'kraft'  },
-      { id: 'paper',  cls: 'paper'  },
-      { id: 'sky',    cls: 'sky'    },
-      { id: 'pill',   cls: 'pill'   },
-      { id: 'ocean',  cls: 'ocean'  },
-      { id: 'leaf',   cls: 'leaf'   }
-    ],
-    pickedCover: 'cream',
+    // 5 张预设图 + 1 个上传占位 (utils/cover-presets.js 统一)
+    covers: [...Covers.IMG_COVERS, Covers.UPLOAD_PLACEHOLDER],
+    pickedCover: 'img1',
+    pickedCoverImage: '',  // _signCoverImages 跑完才填; 避免初始用 cloud:// 直绑撞 500
     saving: false,
 
     // 排序弹层
     sortVisible: false,
     sortList: []
+  },
+
+  onLoad() {
+    // 批量把图片封面的 cloud:// fileID 签成 https tempURL, 给 <image> 用
+    this._signCoverImages();
+  },
+
+  async _signCoverImages() {
+    await C.ready();
+    const signed = await Covers.signCoverImages(this.data.covers);
+    const cur = signed.find(c => c.id === this.data.pickedCover);
+    this.setData({
+      covers: signed,
+      pickedCoverImage: (cur && cur.imageUrl) || ''
+    });
+  },
+
+  async tryUploadCustom() {
+    try {
+      wx.showLoading({ title: '上传中...', mask: true });
+      const { fileID, tempURL } = await Covers.uploadCustomCover();
+      wx.hideLoading();
+      // 把 'upload' 占位换成真实自定义 cover
+      const covers = this.data.covers.map(c =>
+        c.id === 'upload' ? { id: 'upload', cls: 'img custom', image: fileID, imageUrl: tempURL } : c
+      );
+      this.setData({
+        covers,
+        pickedCover: 'upload',
+        pickedCoverImage: tempURL
+      });
+      wx.showToast({ title: '已设为封面' });
+    } catch (e) {
+      wx.hideLoading();
+      Log.warn('[newbook] 上传自定义封面失败:', e && (e.errMsg || e.message));
+      wx.showToast({ title: '上传失败', icon: 'none' });
+    }
   },
 
   back()  { wx.navigateBack(); },
@@ -36,7 +68,19 @@ Page({
     );
     this.setData({ subjectList: list });
   },
-  pickCover(e) { this.setData({ pickedCover: e.currentTarget.dataset.id }); },
+  pickCover(e) {
+    const id = e.currentTarget.dataset.id;
+    // upload 占位 (还未真上传) → 触发上传; 已上传过的 'upload' 当普通封面切
+    const found = this.data.covers.find(c => c.id === id);
+    if (id === 'upload' && !(found && found.image)) {
+      this.tryUploadCustom();
+      return;
+    }
+    this.setData({
+      pickedCover: id,
+      pickedCoverImage: (found && found.imageUrl) || ''
+    });
+  },
 
   async finish() {
     if (this.data.saving) return;
@@ -48,9 +92,13 @@ Page({
       wx.showToast({ title: '至少选 1 个学科', icon: 'none' }); return;
     }
     this.setData({ saving: true });
+    // 数据库存原始 cloud:// fileID, 渲染时各页用 getTempFileURL 自签
+    const picked = this.data.covers.find(c => c.id === this.data.pickedCover);
+    const coverImageFileID = (picked && picked.image) || '';
     const book = {
       name: this.data.name.trim(),
       cover: this.data.pickedCover,
+      coverImage: coverImageFileID,
       grade: G.filterKey(G.getGrade()),
       subjects: selectedSubjects,
       createdAt: new Date().toISOString()
@@ -61,6 +109,7 @@ Page({
         op: 'add',
         name: book.name,
         cover: book.cover,
+        coverImage: book.coverImage,
         grade: book.grade,
         subjects: book.subjects
       });

@@ -278,6 +278,46 @@
   transform: rotate(-15deg); opacity: 0.7;
 }
 .cover.on { border-color: #3ec28f; box-shadow: 0 4rpx 16rpx rgba(62,194,143,0.35); }
+
+/* 图片封面缩略图 */
+.cover.img { background: #f4f6f8; }
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  border-radius: 12rpx;
+}
+/* 上传占位 */
+.cover.upload {
+  background: #f4f6f8;
+  border: 2rpx dashed #b6bcc6;
+}
+.cover-upload {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: #8a8f99;
+}
+.cover-upload-plus { font-size: 56rpx; line-height: 1; }
+.cover-upload-txt { font-size: 20rpx; margin-top: 8rpx; }
+
+/* 预览大卡的图片样式 (跟 home.wxss 同步) */
+.preview-wrap .book-card .bc-img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+}
+.preview-wrap .book-card.has-img .bc-sticker {
+  background: rgba(255,255,255,0.92);
+  z-index: 2;
+}
+.preview-wrap .book-card.has-img .bc-name { color: #1f2328; }
+.preview-wrap .book-card.has-img .bc-count {
+  color: #fff;
+  text-shadow: 0 1rpx 3rpx rgba(0,0,0,0.6);
+  z-index: 2;
+}
 .check {
   position: absolute; top: 8rpx; right: 8rpx;
   background: #3ec28f; color: #fff;

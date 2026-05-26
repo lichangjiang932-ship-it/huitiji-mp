@@ -70,13 +70,25 @@
   border: 2rpx solid #3ec28f;
 }
 
-.hero .manage {
-  position: absolute; top: 88rpx; right: 32rpx;
-  font-size: 26rpx; color: #fff;
-  padding: 8rpx 24rpx;
-  border: 2rpx solid rgba(255,255,255,0.6);
-  border-radius: 28rpx;
+.hero-actions {
+  position: absolute;
+  /* 紧贴胶囊左侧: 胶囊宽约 188rpx + 14rpx 间隙 = 202rpx 是最小值; 加 4rpx 余量 */
+  top: 88rpx; right: 206rpx;
+  display: flex; gap: 8rpx; align-items: center;
+  z-index: 5;
 }
+.hero-act {
+  font-size: 22rpx; color: #fff;
+  padding: 8rpx 14rpx;
+  line-height: 1.2;
+  background: rgba(0,0,0,0.35);
+  border-radius: 22rpx;
+  border: 2rpx solid transparent;  /* 占位避免 ghost 加边框时高度跳 */
+  white-space: nowrap;
+}
+.hero-act.danger { background: rgba(227,80,78,0.9); }
+.hero-act.ghost { background: transparent; border-color: rgba(255,255,255,0.6); }
+.hero-act:active { opacity: 0.65; }
 .item.mng { display: flex; align-items: center; gap: 20rpx; }
 .item.mng .i-text { flex: 1; }
 .item .check {

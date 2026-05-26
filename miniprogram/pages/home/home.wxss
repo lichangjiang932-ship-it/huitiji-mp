@@ -258,6 +258,22 @@
   display: flex; flex-direction: column;
 }
 
+/* 图片封面: image 铺满整个卡片 */
+.bc-img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+}
+/* 图片封面: 让图片自己表达, 不再叠贴纸 (书名在卡片下方 book-meta 仍可见) */
+.book-card.has-img .bc-sticker { display: none; }
+.book-card.has-img .bc-count {
+  color: #fff;
+  text-shadow: 0 1rpx 3rpx rgba(0,0,0,0.6);
+  z-index: 2;
+}
+.book-card.has-img .book-badge { z-index: 3; }
+
 /* 左侧实线 spine (cream/mint/sky/ocean 这种侧脊) */
 .bc-spine {
   position: absolute;

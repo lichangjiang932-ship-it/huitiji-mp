@@ -136,9 +136,44 @@ Page({
       const cover = COVER_MIGRATE[b.cover] || b.cover || 'cream';
       return { ...b, firstSubject, coverChar, cover };
     });
-    // "全科错题本" 永远是第一张 (虚拟本, 代表全部错题)
-    const allBook = { _id: 'all', name: '全科错题本', cover: 'cream', count: wrongCount, virtual: true, coverChar: '全' };
-    this.setData({ books: [allBook, ...books], wrongCount, booksLoaded: true });
+    // "全科错题本" 永远是第一张 (虚拟本); 用固定 cloud:// 封面图
+    const allBook = {
+      _id: 'all',
+      name: '全科错题本',
+      cover: 'cream',
+      coverImage: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 18_19_48.png',
+      count: wrongCount,
+      virtual: true,
+      coverChar: '全'
+    };
+    const allList = [allBook, ...books];
+    // 批量把所有 coverImage cloud:// 一次性签成 https tempURL (含虚拟本)
+    await this._signBookCoverImages(allList);
+    this.setData({ books: allList, wrongCount, booksLoaded: true });
+  },
+
+  async _signBookCoverImages(books) {
+    const fileIDs = [...new Set(books.map(b => b.coverImage).filter(Boolean))];
+    if (!fileIDs.length) return;
+    try {
+      const r = await new Promise((res, rej) => {
+        wx.cloud.getTempFileURL({ fileList: fileIDs, success: res, fail: rej });
+      });
+      const okMap = {};
+      const failed = new Set();
+      (r.fileList || []).forEach(it => {
+        if (it && it.fileID && it.tempFileURL) okMap[it.fileID] = it.tempFileURL;
+        else if (it && it.fileID) failed.add(it.fileID);
+      });
+      books.forEach(b => {
+        if (!b.coverImage) return;
+        if (okMap[b.coverImage]) b.coverImage = okMap[b.coverImage];
+        else if (failed.has(b.coverImage)) b.coverImage = '';  // 签失败清空, CSS 兜底, 避免 cloud:// 撞 500
+      });
+    } catch (e) {
+      // 整体失败也清空, 全部 fall back 到 CSS
+      books.forEach(b => { if (b.coverImage) b.coverImage = ''; });
+    }
   },
 
   async _loadPapers(grade, where) {
@@ -238,10 +273,11 @@ Page({
     }
     if (!id) return;
     wx.showActionSheet({
-      itemList: ['重命名', '删除错题本'],
+      itemList: ['重命名', '更换封面', '删除错题本'],
       success: (r) => {
         if (r.tapIndex === 0) this._renameBook(id, name);
-        else if (r.tapIndex === 1) this._delBook(id, name);
+        else if (r.tapIndex === 1) wx.navigateTo({ url: '/pages/change-cover/change-cover?id=' + id + '&name=' + encodeURIComponent(name || '') });
+        else if (r.tapIndex === 2) this._delBook(id, name);
       }
     });
   },

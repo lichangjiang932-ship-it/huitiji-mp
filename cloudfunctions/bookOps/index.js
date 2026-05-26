@@ -36,6 +36,8 @@ exports.main = async (event) => {
   const id = cleanString(event.id, 80);
   const name = cleanString(event.name, 80);
   const cover = cleanString(event.cover, 40);
+  // 图片封面 fileID (cloud://...) 长度 100+, 单独字段
+  const coverImage = cleanString(event.coverImage, 300);
   const grade = cleanString(event.grade, 40);
   const term = cleanString(event.term, 20);
   const subject = cleanString(event.subject, 40);
@@ -86,6 +88,7 @@ exports.main = async (event) => {
       data: {
         _openid: openid,
         name, cover: cover || 'beige',
+        coverImage: coverImage || '',
         grade: gradeMeta.grade,
         gradeBase: gradeMeta.gradeBase,
         term: gradeMeta.term,
@@ -131,6 +134,7 @@ exports.main = async (event) => {
     } catch (e) { return { ok: false, code: 'book_not_found', msg: '本子不存在' }; }
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
+    if (Object.prototype.hasOwnProperty.call(event, 'coverImage')) patch.coverImage = coverImage; // 允许设空字符串清空
     if (hasSubject) patch.subject = subject || '';
     if (hasGrade || hasTerm) {
       const gradeMeta = normalizeGradeMeta(grade, term);

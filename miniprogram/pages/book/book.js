@@ -83,6 +83,37 @@ Page({
     this.setData({ list, loading: false });
   },
   back() { wx.navigateBack(); },
+
+  goChangeCover() {
+    if (!this.data.bookId || this.data.bookId === 'all') {
+      wx.showToast({ title: '全科本不可改', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/change-cover/change-cover?id=' + this.data.bookId + '&name=' + encodeURIComponent(this.data.bookName || '') });
+  },
+
+  confirmDelBook() {
+    if (!this.data.bookId || this.data.bookId === 'all') {
+      wx.showToast({ title: '全科本不可删', icon: 'none' });
+      return;
+    }
+    wx.showModal({
+      title: '删除错题本',
+      content: `确定删除「${this.data.bookName || '该错题本'}」吗？\n本内错题不会删除, 会归入「全科错题本」。`,
+      confirmColor: '#e3504e',
+      success: async (r) => {
+        if (!r.confirm) return;
+        try {
+          await C.call('bookOps', { op: 'del', id: this.data.bookId });
+          wx.showToast({ title: '已删除' });
+          setTimeout(() => wx.navigateBack(), 500);
+        } catch (e) {
+          wx.showToast({ title: '删除失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
   pickSub(e) {
     this.setData({ activeSub: e.currentTarget.dataset.s }, () => this.applyFilter());
   },

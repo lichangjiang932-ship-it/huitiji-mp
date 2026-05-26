@@ -1,0 +1,36 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
+    <view class="title">更换封面</view>
+    <view class="topbar-right">
+      <view class="save-btn {{!pickedCover ? 'dis' : ''}}" bindtap="save">保存</view>
+    </view>
+  </view>
+
+  <view class="hint">为「{{bookName || '错题本'}}」选个新封面</view>
+
+  <!-- 预览 -->
+  <view wx:if="{{pickedCoverImage}}" class="preview-wrap">
+    <view class="preview-card">
+      <image src="{{pickedCoverImage}}" mode="aspectFill" class="preview-img"/>
+      <view class="preview-name">{{bookName}}</view>
+    </view>
+  </view>
+
+  <!-- 封面网格 -->
+  <view class="field">
+    <view class="f-label">选择封面</view>
+    <view class="covers">
+      <view wx:for="{{covers}}" wx:key="id"
+            class="cover {{item.cls}} {{pickedCover===item.id?'on':''}}"
+            data-id="{{item.id}}" bindtap="pickCover">
+        <image wx:if="{{item.imageUrl}}" src="{{item.imageUrl}}" mode="aspectFill" class="cover-img" lazy-load="{{true}}"/>
+        <view wx:if="{{item.id === 'upload' && !item.image}}" class="cover-upload">
+          <view class="cover-upload-plus">+</view>
+          <view class="cover-upload-txt">上传</view>
+        </view>
+        <view wx:if="{{pickedCover===item.id}}" class="check"><view class="icon icon-check"/></view>
+      </view>
+    </view>
+  </view>
+</view>
