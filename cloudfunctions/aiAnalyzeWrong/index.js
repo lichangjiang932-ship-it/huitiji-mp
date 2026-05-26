@@ -286,13 +286,30 @@ async function chargeQuota(openid) {
       return { ok: true, limit, used: -1 };
     }
     // updated===0：可能是 doc 不存在（首次），也可能是已超额
+    const probe = await db.collection('ai_quota').doc(quotaKey).get().catch(() => null);
+    if (probe && probe.data) {
+      const used = probe.data.count || 0;
+      if (used >= limit) return overLimit();
+      const r2 = await db.collection('ai_quota').doc(quotaKey)
+        .where({ count: _.lt(limit) })
+        .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+      if (r2 && r2.stats && r2.stats.updated > 0) {
+        return { ok: true, limit, used: used + 1 };
+      }
+      return overLimit();
+    }
     try {
       await db.collection('ai_quota').doc(quotaKey).set({
         data: { _openid: openid, date: today, count: 1, updatedAt: db.serverDate() }
       });
       return { ok: true, limit, used: 1 };
     } catch (setErr) {
-      // set 失败 = doc 已存在且超额
+      const r2 = await db.collection('ai_quota').doc(quotaKey)
+        .where({ count: _.lt(limit) })
+        .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+      if (r2 && r2.stats && r2.stats.updated > 0) {
+        return { ok: true, limit, used: -1 };
+      }
       return overLimit();
     }
   } catch (e) {

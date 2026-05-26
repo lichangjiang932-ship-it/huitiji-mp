@@ -2,14 +2,11 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 
-// newbook 默认勾选 = SUBJECTS 去掉 '信息技术' 和 '其他'。保留主学科为默认。
-const DEFAULT_SELECTED = SUBJECTS.filter(s => s !== '信息技术' && s !== '其他');
-
 Page({
   data: {
     name: '',
-    selectedSubjects: DEFAULT_SELECTED,
-    subjectPool: SUBJECTS,
+    // 学科列表带 selected flag (WXML indexOf 在某些场景不重渲, 直接维护带 flag 的列表)
+    subjectList: SUBJECTS.map(s => ({ name: s, selected: false })),
     covers: [
       { id: 'cream',  cls: 'cream'  },
       { id: 'mint',   cls: 'mint'   },
@@ -32,17 +29,12 @@ Page({
   close() { wx.navigateBack(); },
   onName(e) { this.setData({ name: e.detail.value }); },
 
-  addSubject() {
-    const remaining = this.data.subjectPool.filter(s => !this.data.selectedSubjects.includes(s));
-    if (!remaining.length) { wx.showToast({ title: '已全部添加', icon: 'none' }); return; }
-    wx.showActionSheet({
-      itemList: remaining,
-      success: (r) => this.setData({ selectedSubjects: [...this.data.selectedSubjects, remaining[r.tapIndex]] })
-    });
-  },
-  removeSubject(e) {
+  toggleSubject(e) {
     const s = e.currentTarget.dataset.s;
-    this.setData({ selectedSubjects: this.data.selectedSubjects.filter(x => x !== s) });
+    const list = this.data.subjectList.map(it =>
+      it.name === s ? { ...it, selected: !it.selected } : it
+    );
+    this.setData({ subjectList: list });
   },
   pickCover(e) { this.setData({ pickedCover: e.currentTarget.dataset.id }); },
 
@@ -51,12 +43,16 @@ Page({
     if (!this.data.name || !this.data.name.trim()) {
       wx.showToast({ title: '请输入名称', icon: 'none' }); return;
     }
+    const selectedSubjects = this.data.subjectList.filter(it => it.selected).map(it => it.name);
+    if (!selectedSubjects.length) {
+      wx.showToast({ title: '至少选 1 个学科', icon: 'none' }); return;
+    }
     this.setData({ saving: true });
     const book = {
       name: this.data.name.trim(),
       cover: this.data.pickedCover,
       grade: G.filterKey(G.getGrade()),
-      subjects: this.data.selectedSubjects,
+      subjects: selectedSubjects,
       createdAt: new Date().toISOString()
     };
     try {

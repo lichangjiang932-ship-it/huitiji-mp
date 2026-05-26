@@ -12,6 +12,38 @@ function cleanString(v, max = 80) {
   return String(v).slice(0, max);
 }
 
+async function logFileDeleteFailure(openid, fileIDs, err) {
+  try {
+    await db.collection('error_log').add({ data: {
+      _openid: openid,
+      type: 'delPaper_delete_file_failed',
+      fileIDs: (fileIDs || []).join(',').slice(0, 1000),
+      msg: String(err && (err.errMsg || err.message) || err).slice(0, 200),
+      at: db.serverDate()
+    }});
+  } catch (_) {}
+}
+
+async function deleteExportFiles(openid, fileIDs) {
+  for (let i = 0; i < fileIDs.length; i += 50) {
+    const slice = fileIDs.slice(i, i + 50);
+    try {
+      const r = await cloud.deleteFile({ fileList: slice });
+      const failed = (r.fileList || []).filter(x =>
+        !(x.status === 0 || x.code === 'SUCCESS')
+      );
+      if (failed.length) {
+        await logFileDeleteFailure(openid, failed.map(x => x.fileID || x.fileid || '').filter(Boolean), failed[0]);
+        return { ok: false, code: 'delete_file_failed', msg: '云端 PDF 删除失败，请稍后重试' };
+      }
+    } catch (e) {
+      await logFileDeleteFailure(openid, slice, e);
+      return { ok: false, code: 'delete_file_failed', msg: '云端 PDF 删除失败，请稍后重试' };
+    }
+  }
+  return { ok: true };
+}
+
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
@@ -39,7 +71,13 @@ exports.main = async (event) => {
     });
   }
 
-  // 2. 删 papers 文档 (只删属于本 openid 的, 防越权)
+  // 2. 先删云存储 PDF。失败时保留 paper.exportFileID，避免丢失后续重试线索。
+  if (fileIDs.length) {
+    const delRes = await deleteExportFiles(openid, fileIDs);
+    if (!delRes.ok) return delRes;
+  }
+
+  // 3. 删 papers 文档 (只删属于本 openid 的, 防越权)
   let removed = 0;
   for (let i = 0; i < list.length; i += 100) {
     const slice = list.slice(i, i + 100);
@@ -49,26 +87,16 @@ exports.main = async (event) => {
     removed += (r.stats && r.stats.removed) || 0;
   }
 
-  // 3. 异步清云存储 PDF (失败不阻断)
-  if (fileIDs.length) {
-    for (let i = 0; i < fileIDs.length; i += 50) {
-      try {
-        await cloud.deleteFile({ fileList: fileIDs.slice(i, i + 50) });
-      } catch (e) { /* 忽略, 孤儿可后续 cleanupExpiredExports */ }
-    }
-  }
-
   // 4. 释放 papers_quota 槽位 (跟 composeAndSave 配对)
-  // 用按当月计数: papersKey = openid_YYYY-MM
+  // composeAndSave 使用 papers:${openid} + total，这里必须改同一份账。
   let freed = 0;
   if (removed > 0) {
-    const ym = new Date().toISOString().slice(0, 7);
-    const papersKey = `${openid}_${ym}`;
+    const papersKey = `papers:${openid}`;
     try {
-      await db.collection('papers_quota').doc(papersKey)
-        .where({ count: _.gt(0) })
-        .update({ data: { count: _.inc(-removed), updatedAt: db.serverDate() } });
-      freed = removed;
+      const r = await db.collection('papers_quota').doc(papersKey)
+        .where({ total: _.gt(0) })
+        .update({ data: { total: _.inc(-removed), updatedAt: db.serverDate() } });
+      if (r && r.stats && r.stats.updated > 0) freed = removed;
     } catch (e) {
       // 配额释放失败不阻断, papers 已经删了
       try {

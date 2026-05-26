@@ -154,8 +154,76 @@ async function scenarioTxFail() {
   assert.strictEqual(logged[0].data.type, 'quota_tx_failed');
 }
 
+// ---- 场景 3：无事务 fallback 下，已达上限不能 set 覆盖为 1 ----
+async function scenarioFallbackOverLimitDoesNotReset() {
+  let quotaDoc = { _id: 'oTEST_2099-01-01', _openid: 'oTEST', date: '2099-01-01', count: 20 };
+  const dbStub = {
+    command: {
+      inc: (n) => ({ __op: 'inc', n }),
+      lt: (n) => ({ __op: 'lt', n })
+    },
+    serverDate() { return new Date('2099-01-01T00:00:00Z'); },
+    collection(name) {
+      return {
+        doc() {
+          return {
+            get: () => Promise.resolve({ data: name === 'ai_quota' ? quotaDoc : null }),
+            where(cond) {
+              return {
+                update: ({ data }) => {
+                  if (name !== 'ai_quota') return Promise.resolve({ stats: { updated: 0 } });
+                  const lt = cond.count && cond.count.__op === 'lt' ? cond.count.n : undefined;
+                  if (typeof lt === 'number' && !(quotaDoc.count < lt)) {
+                    return Promise.resolve({ stats: { updated: 0 } });
+                  }
+                  if (data.count && data.count.__op === 'inc') quotaDoc.count += data.count.n;
+                  return Promise.resolve({ stats: { updated: 1 } });
+                }
+              };
+            },
+            set: ({ data }) => {
+              quotaDoc = { _id: quotaDoc._id, ...data };
+              return Promise.resolve({});
+            }
+          };
+        },
+        where() {
+          return {
+            limit: () => ({ get: () => Promise.resolve({ data: [] }) })
+          };
+        },
+        add() { return Promise.resolve({}); }
+      };
+    }
+  };
+
+  const fs = require('fs');
+  const src = fs.readFileSync(ai, 'utf8');
+  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
+  const fn = new Function('db', `${m[0]}\nreturn chargeQuota;`)(dbStub);
+
+  const realDate = Date;
+  global.Date = class extends realDate {
+    constructor(...args) {
+      if (args.length) return new realDate(...args);
+      return new realDate('2099-01-01T00:00:00Z');
+    }
+    static now() { return new realDate('2099-01-01T00:00:00Z').getTime(); }
+    static parse(v) { return realDate.parse(v); }
+    static UTC(...args) { return realDate.UTC(...args); }
+  };
+  try {
+    const r = await fn('oTEST');
+    assert.strictEqual(r.ok, false, 'over-limit fallback path must reject');
+    assert.strictEqual(quotaDoc.count, 20, 'over-limit fallback path must not reset count to 1');
+  } finally {
+    global.Date = realDate;
+  }
+}
+
 (async () => {
   await scenarioTxConcurrent();
   await scenarioTxFail();
+  await scenarioFallbackOverLimitDoesNotReset();
   console.log('quota-atomic ok');
 })().catch(e => { console.error(e); process.exit(1); });

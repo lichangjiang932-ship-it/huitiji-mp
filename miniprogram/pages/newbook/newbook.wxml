@@ -38,18 +38,16 @@
     </view>
   </view>
 
-  <!-- 学科（横滚 + 长按可删） -->
+  <!-- 学科（点击选择，可单选可多选） -->
   <view class="field">
-    <view class="f-label">选择学科</view>
-    <scroll-view scroll-x class="subjects-scroll">
-      <view class="subjects">
-        <view class="sub-add" bindtap="addSubject">+ 添加</view>
-        <view wx:for="{{selectedSubjects}}" wx:key="*this"
-              class="sub"
-              data-s="{{item}}" bindlongpress="removeSubject">{{item}}</view>
+    <view class="f-label">选择学科 <text class="muted f-label-sub">（可多选；至少选 1 个）</text></view>
+    <view class="subjects-grid">
+      <view wx:for="{{subjectList}}" wx:key="name"
+            class="sub {{item.selected ? 'on' : ''}}"
+            data-s="{{item.name}}" bindtap="toggleSubject">
+        {{item.name}}
       </view>
-    </scroll-view>
-    <view class="hint muted">长按学科可移除</view>
+    </view>
   </view>
 
   <!-- 封面 -->

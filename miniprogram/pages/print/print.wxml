@@ -12,7 +12,11 @@
     <view class="mock-paper">
       <view class="mp-title">{{paper.title || '错题练习卷'}}</view>
       <view class="mp-meta">
-        姓名：________ &nbsp; 得分：________ &nbsp; 日期：________
+        <text>姓名：________</text>
+        <text class="mp-meta-gap"></text>
+        <text>得分：________</text>
+        <text class="mp-meta-gap"></text>
+        <text>日期：________</text>
       </view>
       <view wx:if="{{withScoreLine}}" class="mp-scoreline"></view>
 
@@ -22,9 +26,7 @@
         <view class="mp-q-title">{{index+1}}. <text class="mp-q-score">（    分）</text></view>
         <view class="mp-q-meta muted">{{item.subject || ''}}<text wx:if="{{item.grade}}"> · {{item.grade}}</text></view>
         <view class="mp-q-body">{{item.ocrText || item.title || '（未提取题文，请查看原图）'}}</view>
-        <view class="mp-q-blank"></view>
-        <view class="mp-q-blank"></view>
-        <view class="mp-q-blank"></view>
+        <view class="mp-q-space"></view>
         <view wx:if="{{showAnswer && answerPos==='题后' && (item.aiAnswer || item.answer)}}" class="mp-ans">
           【答案】{{item.aiAnswer || item.answer}}
         </view>

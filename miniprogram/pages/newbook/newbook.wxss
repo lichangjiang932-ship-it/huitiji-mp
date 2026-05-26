@@ -198,19 +198,26 @@
   margin-left: 16rpx; font-size: 26rpx;
 }
 
-.subjects-scroll { white-space: nowrap; }
-.subjects {
-  display: inline-flex; gap: 16rpx; padding: 4rpx 0;
+.subjects-grid {
+  display: flex; flex-wrap: wrap; gap: 14rpx;
+  padding: 4rpx 0;
 }
-.sub, .sub-add {
-  display: inline-block;
+.sub {
   padding: 14rpx 28rpx; border-radius: 28rpx;
   font-size: 26rpx;
   background: #f4f6f8;
   color: #5a606b;
   white-space: nowrap;
+  border: 2rpx solid transparent;
+  transition: all 0.15s;
 }
-.sub-add { color: #3ec28f; border: 2rpx dashed #3ec28f; background: transparent; }
+.sub.on {
+  background: #e8f7ef;
+  color: #2e865a;
+  border-color: #3ec28f;
+  font-weight: 600;
+}
+.f-label-sub { font-size: 22rpx; font-weight: normal; margin-left: 6rpx; }
 .hint { font-size: 22rpx; margin-top: 16rpx; }
 
 .covers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14rpx; }
