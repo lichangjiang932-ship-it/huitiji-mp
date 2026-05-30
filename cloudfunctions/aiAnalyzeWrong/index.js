@@ -6,6 +6,12 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const fetch = require('node-fetch');
+// AbortController polyfill：node 12 没有全局 AbortController（node 15+ 才有），云函数 runtime 可能是 12
+// node 18+ 时 global 已有，下面 try 块只在缺失时引入 polyfill
+let _AbortController = global.AbortController;
+if (typeof _AbortController === 'undefined') {
+  try { _AbortController = require('abort-controller'); } catch (_) { /* runtime ≥ 15 */ }
+}
 const { isOwnedPath } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
@@ -15,6 +21,9 @@ const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY ||
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 const MODEL = process.env.XIAOMI_MIMO_MODEL || process.env.OPENAI_MODEL || 'mimo-v2.5';
 const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
+
+// AbortController 超时（必须 < 云函数 config.json timeout 180s，留足时间让 refundQuota 跑完）
+const AI_FETCH_TIMEOUT_MS = 90_000;
 
 // BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
 // 只允许 https + 指定国内域名。修改请同步更新 third 协议。
@@ -30,9 +39,6 @@ const BASE_URL_WHITELIST = [
   /^https:\/\/([a-z0-9-]+\.)*mi\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*xiaomimimo\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*miopenai\.com(?::\d+)?\//i,
-  // 允许本地调试 / 内网中转（如需严格可删）
-  /^http:\/\/127\.0\.0\.1(?::\d+)?\//i,
-  /^http:\/\/localhost(?::\d+)?\//i
 ];
 function isAllowedBaseUrl(u) {
   if (process.env.ALLOW_ANY_AI_DOMAIN === '1') return true;
@@ -183,6 +189,7 @@ function tryRepairTruncatedJson(raw) {
   } catch (_) { return null; }
 }
 exports._tryRepairTruncatedJson = tryRepairTruncatedJson;
+exports._isAllowedBaseUrl = isAllowedBaseUrl;
 
 function isImageInputUnsupported(text) {
   return /image_url|image|vision|multimodal|modal|图片|图像|多模态|不支持.*图/i.test(String(text || ''));
@@ -196,12 +203,19 @@ async function callChatCompletions(payload) {
     // 小米 MiMo 兼容接口资料中常见写法；双头不影响标准 Bearer 服务
     'api-key': API_KEY
   };
-  const resp = await fetch(`${BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload)
-  });
-  return resp;
+  const controller = new _AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    return resp;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const { tierFor } = require('./_shared/quota-tier');
@@ -562,6 +576,9 @@ async function callAIAndShape(imgBuf, input, openid) {
     }
   } catch (e) {
     await refundQuota(openid);
+    if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
+      return { ok: false, code: 'ai_timeout', msg: 'AI 解题超时，已退回今天的额度' };
+    }
     return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
   }
 

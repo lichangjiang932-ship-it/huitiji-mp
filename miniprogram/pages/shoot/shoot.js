@@ -86,6 +86,7 @@ Page({
   },
   async handleImage(tempPath) {
     if (this.data.uploading) return;
+    if (!tempPath) { wx.showToast({ title: '图片路径无效', icon: 'none' }); return; }
     if (this.data.pageMode === '跨页拍摄') {
       // 跨页模式：这里收集，不跳预览
       const pages = [...this.data.multiPages, tempPath];
@@ -95,7 +96,7 @@ Page({
     }
     this.setData({ uploading: true });
     wx.navigateTo({
-      url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + (this.data.bookId || '') + '&flow=' + this.data.mode,
+      url: '/pages/preview/preview?src=' + encodeURIComponent(tempPath) + '&bookId=' + encodeURIComponent(this.data.bookId || '') + '&flow=' + encodeURIComponent(this.data.mode),
       complete: () => this.setData({ uploading: false })
     });
   },
@@ -114,7 +115,7 @@ Page({
     const app = getApp();
     app.globalData.multiPagesTemp = this.data.multiPages;
     wx.navigateTo({
-      url: '/pages/preview/preview?multi=1&bookId=' + (this.data.bookId || '') + '&flow=' + this.data.mode
+      url: '/pages/preview/preview?multi=1&bookId=' + encodeURIComponent(this.data.bookId || '') + '&flow=' + encodeURIComponent(this.data.mode)
     });
     this.setData({ multiPages: [], lastPage: '' });
   },

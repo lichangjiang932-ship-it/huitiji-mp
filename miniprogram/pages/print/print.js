@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
 const Log = require('../../utils/log.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 Page({
   data: {
@@ -45,8 +46,15 @@ Page({
       }
     }
 
+    // paper 不存在（云端被删 / 本地缓存丢）→ 立即终止，不要继续走 wrongIds 拉全表
+    if (!paper) {
+      this.setData({ wrongs: [], previewQs: [], loading: false });
+      wx.showToast({ title: '试卷不存在或已被删除', icon: 'none' });
+      return;
+    }
+
     // 2. 拉错题正文（按 wrongIds，分批 100，拉完后按 wrongIds 原顺序排序）
-    if (paper && paper.wrongIds && paper.wrongIds.length) {
+    if (paper.wrongIds && paper.wrongIds.length) {
       const ids = paper.wrongIds;
       try {
         const _ = C.db().command;
@@ -185,7 +193,7 @@ Page({
       }
       wx.showModal({
         title: '生成失败',
-        content: (r && (r.msg || r.code)) || '云函数返回异常',
+        content: friendly(r),
         showCancel: false
       });
       return;

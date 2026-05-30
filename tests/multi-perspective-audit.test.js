@@ -38,7 +38,7 @@ assert.ok(/本子数量已达上限/.test(book), 'P7: bookOps must reject with u
 // P3: utils/cloud.js 拒绝 local_ oid 调云
 const cloudUtil = read('miniprogram/utils/cloud.js');
 assert.ok(/\/\^local_\//.test(cloudUtil), 'P3: cloud.js must block local_ oid');
-assert.ok(/GUEST_BLOCK/.test(cloudUtil), 'P3: cloud.js should expose guest error code');
+assert.ok(/guest_blocked/.test(cloudUtil), 'P3: cloud.js should expose guest error code');
 
 // P3: profile.js 不再无脑生 local_ oid
 const profile = read('miniprogram/pages/profile/profile.js');

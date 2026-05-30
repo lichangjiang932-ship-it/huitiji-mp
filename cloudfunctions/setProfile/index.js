@@ -17,14 +17,38 @@ exports.main = async (event) => {
   // audit4-A: 接 account-guard。注销中用户不能再改 aiConsent / ageGroup，
   // 避免「注销前最后一刻重新打开 AI 同意」走告合规的跨状态场景。
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code || 'account_deleting', msg:'account_deleting' }; }
+  catch (e) { return { ok:false, code:e.code || 'already_deleting', msg:'already_deleting' }; }
+
+  // 先读当前 doc 用于 minor 锁 / aiConsent 锁判定
+  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
+  const cur = (ur.data && ur.data[0]) || null;
 
   const patch = {};
+  const auditFrom = {};
+  const auditTo = {};
   if (event && typeof event.ageGroup === 'string' && ALLOWED_AGE.has(event.ageGroup)) {
-    patch.ageGroup = event.ageGroup;
+    // P0-3: minor 是不可逆决策——一旦标过 minor，不允许前端把它翻回 adult
+    // 绕过 AI 同意闸门。改 adult 必须走人工申诉/客服流程（这里直接拒绝）。
+    if (cur && cur.ageGroup === 'minor' && event.ageGroup === 'adult') {
+      return { ok: false, code: 'minor_locked', detail: '未成年人组别不可自行修改' };
+    }
+    if (!cur || cur.ageGroup !== event.ageGroup) {
+      auditFrom.ageGroup = cur ? cur.ageGroup : null;
+      auditTo.ageGroup = event.ageGroup;
+      patch.ageGroup = event.ageGroup;
+    }
   }
   if (event && typeof event.aiConsent === 'boolean') {
-    patch.aiConsent = event.aiConsent;
+    // P0-3: aiConsent false→true 也不允许前端直翻——授权重新打开必须走显式重确认流程
+    // （前端弹监护人确认窗后调专用入口，不走此接口）。撤销 true→false 始终允许。
+    if (cur && cur.aiConsent === false && event.aiConsent === true) {
+      return { ok: false, code: 'consent_locked', detail: 'AI 授权不可自行重新打开，需重新确认' };
+    }
+    if (!cur || cur.aiConsent !== event.aiConsent) {
+      auditFrom.aiConsent = cur ? cur.aiConsent : null;
+      auditTo.aiConsent = event.aiConsent;
+      patch.aiConsent = event.aiConsent;
+    }
   }
   if (event && typeof event.policyVersion === 'number' && event.policyVersion > 0 && event.policyVersion < 1000) {
     patch.policyVersion = event.policyVersion;
@@ -36,11 +60,20 @@ exports.main = async (event) => {
   if (Object.keys(patch).length === 0) return { ok: false, code: 'no_valid_field' };
   patch.updatedAt = db.serverDate();
 
-  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
-  if (ur.data && ur.data.length) {
-    await db.collection('users').doc(ur.data[0]._id).update({ data: patch });
+  // 落 audit 到 consentHistory（append）。only when ageGroup/aiConsent 实际变化才记。
+  const _ = db.command;
+  const auditEntry = (Object.keys(auditTo).length > 0)
+    ? { from: auditFrom, to: auditTo, at: Date.now() }
+    : null;
+
+  if (cur) {
+    const upd = { data: { ...patch } };
+    if (auditEntry) upd.data.consentHistory = _.push([auditEntry]);
+    await db.collection('users').doc(cur._id).update(upd);
   } else {
-    await db.collection('users').add({ data: { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch } });
+    const addData = { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch };
+    if (auditEntry) addData.consentHistory = [auditEntry];
+    await db.collection('users').add({ data: addData });
   }
   return { ok: true, patch };
 };

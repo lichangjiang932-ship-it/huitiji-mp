@@ -44,7 +44,7 @@ async function callRaw(name, data = {}) {
   const oid = (app && app.globalData && app.globalData.openid) || '';
   if (oid && /^local_/.test(oid)) {
     const err = new Error('访客身份不能执行此操作，请重新登录');
-    err.code = 'GUEST_BLOCK';
+    err.code = 'guest_blocked';
     throw err;
   }
   try {
@@ -62,7 +62,7 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   const oid = await readyOpenid();
   if (!oid) {
     const err = new Error('云登录未完成，无法上传到云端，请稍后重试或重新登录');
-    err.code = 'OPENID_REQUIRED';
+    err.code = 'openid_required';
     reportLocal('upload:openid:' + prefix, err);
     throw err;
   }

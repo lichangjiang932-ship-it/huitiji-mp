@@ -211,6 +211,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `quota_busy` | 配额事务并发冲突 | aiAnalyzeWrong (chargeQuota) |
 | `rate_limited` | rate-limit middleware 拒绝 | bookOps.reorder 等 |
 | `papers_over_limit` | 组卷/本子数量已达上限 | composeAndSave / bookOps.create |
+| `wrongs_over_limit` | 错题总数已达上限（10000） | addWrong |
 | **内容安全** |  |  |
 | `content_blocked` | 文本/图片/AI 输出涉敏 | secCheck / aiAnalyzeWrong |
 | `image_risky` | 图片安全检测命中 | aiAnalyzeWrong |
@@ -235,6 +236,9 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `image_format` | 不支持的图片格式 | wx 上传 |
 | `upload_failed` | 上传失败 | eraseHandwriting |
 | `download_failed` | 图片下载失败 | aiAnalyzeWrong / eraseHandwriting |
+| `delete_file_failed` | 云存储文件删除失败 | delWrong / cleanupExpiredExports |
+| `pdf_render_failed` | PDF 渲染失败 | generatePaper |
+| `font_missing` | 字体文件缺失，无法渲染 PDF | generatePaper |
 | **兜底** |  |  |
 | `internal` | 未分类内部错误 | catch-all |
 | `unknown` | 没有 code 的旧返回 | fallback |

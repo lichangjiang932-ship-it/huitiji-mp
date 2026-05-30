@@ -500,7 +500,7 @@ Page({
 
       // 提取流 + 单条 → 直跳 detail 看 AI 结果；其他走原路由
       if (isExtract && ids && ids.length === 1) {
-        wx.redirectTo({ url: `/pages/detail/detail?id=${ids[0]}` });
+        wx.redirectTo({ url: `/pages/detail/detail?id=${encodeURIComponent(ids[0])}` });
       } else {
         SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
       }

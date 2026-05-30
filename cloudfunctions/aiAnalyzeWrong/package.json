@@ -4,6 +4,7 @@
   "main": "index.js",
   "dependencies": {
     "wx-server-sdk": "~2.6.3",
-    "node-fetch": "^2.7.0"
+    "node-fetch": "^2.7.0",
+    "abort-controller": "^3.0.0"
   }
 }

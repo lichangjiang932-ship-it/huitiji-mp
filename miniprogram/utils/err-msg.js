@@ -21,6 +21,7 @@ const CODE_MAP = {
   guest_blocked:       '账号登录已过期，请重新打开小程序',
   openid_required:     '登录尚未完成，稍等片刻再试',
   already_deleting:    '账号注销中，请稍候',
+  account_deleting:    '账号正在注销中，请稍后再试',
   permission_denied:   '这道题不属于当前账号',
   path_not_owned:      '这道题不属于当前账号，登一下试试',
 
@@ -29,6 +30,8 @@ const CODE_MAP = {
   quota_busy:          '请求过于频繁，稍后再试',
   rate_limited:        '请求太快了，歇一会再试',
   papers_over_limit:   '组卷数量已达上限',
+  compose_over_limit:  '今日组卷次数已达上限（50 次/天）',
+  wrongs_over_limit:   '错题数量已达上限（10000 道）',
 
   // 内容安全
   content_blocked:     '内容包含敏感信息，无法处理',
@@ -39,6 +42,7 @@ const CODE_MAP = {
   feature_disabled:    '该功能暂未开放',
   mock_disabled:       '演示模式已关闭',
   vip_required:        'AI 定制复习方案为 VIP 专属功能，开通后可用',
+  vip_grant_failed:    '权益开通失败，请稍后再试',
   no_valid_field:      '没有可更新的字段',
   no_wrongs:           '还没有错题，先去收集几道再来',
   ai_consent_required: '小于 14 岁需监护人勾选第三方 AI 授权才能使用',
@@ -52,13 +56,16 @@ const CODE_MAP = {
   // 外部依赖
   ai_not_configured:   'AI 讲题未配置，请联系管理员',
   ai_domain_blocked:   'AI 服务域名未授权，请联系管理员',
-  ai_timeout:          'AI 算得有点慢，等几秒再试一下吧',
+  ai_timeout:          'AI 解题超时，已退回今天的额度，请重试',
   ai_network:          '网络不太稳，连上 WiFi 再试',
   ai_bad_response:     'AI 这次答得不规整，再试一次',
   image_too_large:     '图片太大了，换张小一点的再试',
   image_format:        '图片格式看不懂，建议用相机直接拍',
   upload_failed:       '上传失败，请重试',
   download_failed:     '图片下载失败，请重试',
+  delete_file_failed:  '文件删除失败，请稍后重试',
+  pdf_render_failed:   'PDF 生成失败，请重试或更换试卷设置',
+  font_missing:        '字体加载失败，请稍后重试',
 
   // 兜底
   internal:            '出了点小问题，稍后再试',

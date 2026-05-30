@@ -53,7 +53,9 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
     }
   }
 
-  // 无事务环境降级：条件 update + set
+  // 无事务环境降级：条件 update + probe + set
+  // 关键：updated===0 不能直接 set，doc.set 是整文档覆盖，会把已超额的 count 刷回 1。
+  // 必须先 probe，区分 doc 已存在且超额 vs doc 不存在两种情形。
   try {
     const r = await db.collection(collection).doc(quotaKey)
       .where({ count: _.lt(limit) })
@@ -61,12 +63,30 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
     if (r && r.stats && r.stats.updated > 0) {
       return { ok: true, limit, used: -1 };
     }
+    const probe = await db.collection(collection).doc(quotaKey).get().catch(() => null);
+    if (probe && probe.data) {
+      const used = probe.data.count || 0;
+      if (used >= limit) return overLimit();
+      const r2 = await db.collection(collection).doc(quotaKey)
+        .where({ count: _.lt(limit) })
+        .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+      if (r2 && r2.stats && r2.stats.updated > 0) {
+        return { ok: true, limit, used: used + 1 };
+      }
+      return overLimit();
+    }
     try {
       await db.collection(collection).doc(quotaKey).set({
         data: { _openid: openid, date: today, key, count: 1, updatedAt: db.serverDate() }
       });
       return { ok: true, limit, used: 1 };
-    } catch (_) {
+    } catch (setErr) {
+      const r2 = await db.collection(collection).doc(quotaKey)
+        .where({ count: _.lt(limit) })
+        .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
+      if (r2 && r2.stats && r2.stats.updated > 0) {
+        return { ok: true, limit, used: -1 };
+      }
       return overLimit();
     }
   } catch (e) {
