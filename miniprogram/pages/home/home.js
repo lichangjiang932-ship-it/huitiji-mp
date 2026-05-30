@@ -28,6 +28,7 @@ Page({
     reviewMsg: '',
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
+    level: { level: 1, name: '青铜', icon: '🥉', xp: 0, progress: 0, color: '#cd7f32' },
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -61,9 +62,9 @@ Page({
     } catch (_) {}
   },
   async onShow() {
-    // ★ 每日打卡（容错：打卡/徽章逻辑异常绝不能拖垮整个首页加载）
+    // ★ 每日打卡 + XP 等级（容错）
     try {
-      this.setData({ streak: Streak.dailyCheckin() })
+      this.setData({ streak: Streak.dailyCheckin(), level: Streak.getLevel() })
     } catch (e) { /* 打卡失败不阻断首页 */ }
 
     let user = wx.getStorageSync('user') || {};

@@ -27,6 +27,43 @@ const BADGES = {
   allRounder: { id: 'allRounder', name: '全科覆盖', icon: '🎯', desc: '录入过 5 个以上学科' },
 }
 
+// ★ XP 等级系统 — 7 级
+const LEVELS = [
+  { level: 1, name: '青铜',  icon: '🥉', minXP: 0,    color: '#cd7f32' },
+  { level: 2, name: '白银',  icon: '🥈', minXP: 100,  color: '#c0c0c0' },
+  { level: 3, name: '黄金',  icon: '🥇', minXP: 300,  color: '#ffd700' },
+  { level: 4, name: '铂金',  icon: '💠', minXP: 800,  color: '#4fc3f7' },
+  { level: 5, name: '钻石',  icon: '💎', minXP: 2000, color: '#7c4dff' },
+  { level: 6, name: '星耀',  icon: '⭐', minXP: 5000, color: '#ff6d00' },
+  { level: 7, name: '王者',  icon: '👑', minXP: 10000,color: '#e53935' },
+]
+
+/**
+ * 计算 XP：练习 1 次 = 10 XP，连续打卡 1 天 = 5 XP，徽章 = 50 XP
+ */
+function calculateXP() {
+  const streak = getStreak()
+  let xp = (streak.totalPractice || 0) * 10
+  xp += (streak.longestStreak || 0) * 5
+  xp += (streak.badges || []).length * 50
+  return xp
+}
+
+/**
+ * 获取当前等级
+ */
+function getLevel() {
+  const xp = calculateXP()
+  let current = LEVELS[0]
+  for (let i = LEVELS.length - 1; i >= 0; i--) {
+    if (xp >= LEVELS[i].minXP) { current = LEVELS[i]; break }
+  }
+  const nextIdx = LEVELS.indexOf(current) + 1
+  const next = nextIdx < LEVELS.length ? LEVELS[nextIdx] : null
+  const progress = next ? Math.round((xp - current.minXP) / (next.minXP - current.minXP) * 100) : 100
+  return { ...current, xp, nextLevel: next, progress }
+}
+
 function localDateKey(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000)
   const y = d.getFullYear()
@@ -133,9 +170,12 @@ function getBadgeList() {
 
 module.exports = {
   BADGES,
+  LEVELS,
   getStreak,
   dailyCheckin,
   recordPractice,
   recordFirstWrong,
   getBadgeList,
+  calculateXP,
+  getLevel,
 }

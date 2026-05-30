@@ -145,6 +145,16 @@
     </view>
   </block>
 
+  <!-- ★ XP 等级卡片 -->
+  <view class="level-card">
+    <view class="lc-badge" style="background:{{level.color}}">{{level.icon}}</view>
+    <view class="lc-body">
+      <view class="lc-name" style="color:{{level.color}}">{{level.name}} · Lv.{{level.level}}</view>
+      <view class="lc-xp-bar"><view class="lc-xp-fill" style="width:{{level.progress}}%;background:{{level.color}}"></view></view>
+      <view class="lc-xp-text">{{level.xp}} / {{level.nextLevel ? level.nextLevel.minXP : 'MAX'}} XP</view>
+    </view>
+  </view>
+
   <!-- ★ 学习激励：打卡条（移到页面底部，不打扰拍题/组卷主操作） -->
   <view class="streak-bar">
     <view class="sb-item">
