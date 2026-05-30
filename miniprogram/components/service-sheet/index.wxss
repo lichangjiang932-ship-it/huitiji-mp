@@ -16,7 +16,6 @@
   padding: 24rpx 16rpx;
   border-bottom: 2rpx solid #f1f3f5;
 }
-.row:last-of-type { border-bottom: none; }
 @import "/assets/icons.wxss";
 .row-icon {
   width: 72rpx; height: 72rpx; border-radius: 16rpx;
@@ -25,7 +24,6 @@
   margin-right: 20rpx;
 }
 .row-icon.wx  { background: #3ec28f; }
-.row-icon.tel { background: #5ba8f5; }
 .info { flex: 1; }
 .lab { font-size: 26rpx; font-weight: 600; }
 .val { font-size: 24rpx; color: #5a606b; margin-top: 4rpx; }
@@ -40,17 +38,3 @@
   border-top: 2rpx solid #f1f3f5;
   color: #1f2328; font-size: 30rpx;
 }
-
-/* J6/J8: 微信原生 button 复用 row 样式 */
-.btn-flat {
-  background: transparent;
-  border: none;
-  padding: 0;
-  width: 100%;
-  margin: 0;
-  line-height: normal;
-  text-align: left;
-  display: flex;
-  align-items: center;
-}
-.btn-flat::after { border: none; }
