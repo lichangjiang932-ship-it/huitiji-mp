@@ -52,7 +52,7 @@ const CODE_MAP = {
   // 外部依赖
   ai_not_configured:   'AI 讲题未配置，请联系管理员',
   ai_domain_blocked:   'AI 服务域名未授权，请联系管理员',
-  ai_timeout:          'AI 算得有点慢，等几秒再试一下吧',
+  ai_timeout:          'AI 解题超时，已退回今天的额度，请重试',
   ai_network:          '网络不太稳，连上 WiFi 再试',
   ai_bad_response:     'AI 这次答得不规整，再试一次',
   image_too_large:     '图片太大了，换张小一点的再试',
