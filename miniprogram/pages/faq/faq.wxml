@@ -3,13 +3,25 @@
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">常见问题</view>
   </view>
-  <view class="list">
-    <view wx:for="{{list}}" wx:key="q" class="item">
-      <view class="q" data-i="{{index}}" bindtap="toggle">
-        <text>{{item.q}}</text>
-        <text class="arrow {{open===index?'on':''}}">›</text>
+
+  <scroll-view scroll-y class="body">
+    <view wx:for="{{sections}}" wx:key="title" class="section {{item.open ? 'open' : ''}}">
+      <view class="sec-head" data-idx="{{index}}" bindtap="toggleSection">
+        <view class="sh-left">
+          <view class="sh-num">{{index + 1}}</view>
+          <view class="sh-title">{{item.title}}</view>
+        </view>
+        <view class="sh-arrow {{item.open ? 'rotated' : ''}}">▾</view>
       </view>
-      <view wx:if="{{open===index}}" class="a muted">{{item.a}}</view>
+
+      <view wx:if="{{item.open}}" class="sec-body">
+        <view wx:for="{{item.items}}" wx:key="q" class="qa-item">
+          <view class="qa-q">Q: {{item.q}}</view>
+          <view class="qa-a">{{item.a}}</view>
+        </view>
+      </view>
     </view>
-  </view>
+
+    <view class="footer muted">没找到答案？通过「联系客服」直接向我们反馈</view>
+  </scroll-view>
 </view>
