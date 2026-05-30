@@ -6,7 +6,6 @@
 
   <!-- 我的等级卡片 -->
   <view wx:if="{{level}}" class="my-card" style="background:{{level.color}}">
-    <view class="mc-icon">{{level.icon}}</view>
     <view class="mc-name">{{level.name}} · Lv.{{level.level}}</view>
     <view class="mc-xp">{{level.xp}} XP</view>
     <view wx:if="{{myRank}}" class="mc-rank">排名 #{{myRank}}</view>
@@ -17,15 +16,10 @@
   <block wx:else>
     <view wx:if="{{list.length === 0}}" class="empty muted">暂无排行数据</view>
     <view wx:else class="rank-list">
-      <view wx:for="{{list}}" wx:key="openid" class="rank-item {{item.rank <= 3 ? 'top-' + item.rank : ''}}">
-        <view class="ri-rank">
-          <text wx:if="{{item.rank === 1}}">🥇</text>
-          <text wx:elif="{{item.rank === 2}}">🥈</text>
-          <text wx:elif="{{item.rank === 3}}">🥉</text>
-          <text wx:else class="ri-num">{{item.rank}}</text>
-        </view>
+      <view wx:for="{{list}}" wx:key="rank" class="rank-item {{item.rank <= 3 ? 'top-' + item.rank : ''}} {{item.isMe ? 'is-me' : ''}}">
+        <view class="ri-rank"><text class="ri-num">{{item.rank}}</text></view>
         <view class="ri-body">
-          <view class="ri-name">练习 {{item.practice}} 次</view>
+          <view class="ri-name">练习 {{item.practice}} 次<text wx:if="{{item.isMe}}" class="ri-me"> · 我</text></view>
           <view class="ri-sub muted">{{item.wrongs}} 道错题</view>
         </view>
       </view>

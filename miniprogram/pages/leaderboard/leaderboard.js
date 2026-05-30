@@ -20,12 +20,8 @@ Page({
       await C.ready()
       const r = await C.call('leaderboard')
       if (r && r.ok && Array.isArray(r.list)) {
-        this.setData({ list: r.list })
-        // 找到自己的排名
-        const app = getApp()
-        const myOpenid = app.globalData.openid
-        const me = r.list.find(item => item.openid === myOpenid)
-        if (me) this.setData({ myRank: me.rank })
+        // 云端已脱敏：直接用 isMe / myRank，不再依赖外泄的 openid
+        this.setData({ list: r.list, myRank: r.myRank || null })
       }
     } catch (e) {
       wx.showToast({ title: '加载失败', icon: 'none' })

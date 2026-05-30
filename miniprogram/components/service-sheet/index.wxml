@@ -12,6 +12,24 @@
       <view class="action">复制</view>
     </view>
 
+    <button class="row btn-row" open-type="contact">
+      <view class="row-icon wx"><view class="icon icon-chat"/></view>
+      <view class="info">
+        <view class="lab">在线客服</view>
+        <view class="val muted">微信客服会话</view>
+      </view>
+      <view class="action">进入</view>
+    </button>
+
+    <button class="row btn-row" open-type="feedback">
+      <view class="row-icon wx"><view class="icon icon-edit"/></view>
+      <view class="info">
+        <view class="lab">意见反馈</view>
+        <view class="val muted">向微信提交问题反馈</view>
+      </view>
+      <view class="action">前往</view>
+    </button>
+
     <view class="cancel" bindtap="close">取消</view>
   </view>
 </view>

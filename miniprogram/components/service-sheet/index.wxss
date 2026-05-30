@@ -38,3 +38,9 @@
   border-top: 2rpx solid #f1f3f5;
   color: #1f2328; font-size: 30rpx;
 }
+/* 原生能力按钮（在线客服 / 意见反馈）复用 .row 布局，去掉 button 默认外观 */
+button.btn-row {
+  width: 100%; background: transparent; border: none; border-radius: 0;
+  line-height: 1.4; margin: 0; text-align: left;
+}
+button.btn-row::after { border: none; }

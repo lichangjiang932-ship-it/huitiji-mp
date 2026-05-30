@@ -412,6 +412,10 @@ Page({
 
   // ★ 订阅消息：提醒用户开启复习提醒
   _maybeAskSubscribe() {
+    // 申请到微信订阅消息模板后，把模板 ID 填入 TMPL_IDS，并补后端 sendSubscribeMessage 下发逻辑。
+    // 未配置（空）时直接 return：否则用户点「去开启」会因 tmplIds 为空而静默失败、毫无反应。
+    const TMPL_IDS = []
+    if (!TMPL_IDS.length) return
     if (!this.data.reviewOverdue || this.data.reviewOverdue === 0) return
     const asked = wx.getStorageSync('subscribeAsked')
     if (asked && Date.now() - asked < 7 * 86400000) return
@@ -424,7 +428,7 @@ Page({
         wx.setStorageSync('subscribeAsked', Date.now())
         if (res.confirm) {
           wx.requestSubscribeMessage({
-            tmplIds: [], // 需在微信公众平台申请模板后填入
+            tmplIds: TMPL_IDS,
             success: () => wx.showToast({ title: '已开启提醒', icon: 'success' }),
             fail: () => {}
           })
