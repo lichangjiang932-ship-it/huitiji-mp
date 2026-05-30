@@ -1,22 +1,57 @@
-.page { min-height: 100vh; background: #f4f6f8; padding-bottom: 60rpx; }
-.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
+.page { min-height: 100vh; background: #f4f6f8; display: flex; flex-direction: column; }
+.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 20rpx; background: #fff; flex-shrink: 0; }
 .back { font-size: 52rpx; width: 60rpx; line-height: 1; }
-.title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
-.steps { padding: 32rpx 40rpx; }
-.step { position: relative; padding-left: 80rpx; padding-bottom: 32rpx; }
-.num {
-  position: absolute; left: 0; top: 0;
-  width: 56rpx; height: 56rpx; border-radius: 50%;
-  background: #3ec28f; color: #fff;
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 26rpx;
-  z-index: 2;
+.title { flex: 1; text-align: center; font-size: 34rpx; font-weight: 700; }
+
+.body { flex: 1; padding: 24rpx; }
+
+/* 章节 */
+.section {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 32rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,.03);
 }
-.line {
-  position: absolute; left: 26rpx; top: 56rpx; bottom: 0; width: 4rpx;
-  background: #c5e8d5;
+
+/* 章节标题 */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+  padding-bottom: 20rpx;
+  border-bottom: 2rpx solid #f5f5f7;
 }
-.content { background: #fff; padding: 24rpx; border-radius: 16rpx; display: flex; gap: 20rpx; align-items: center; }
-.ico { font-size: 44rpx; }
-.body { flex: 1; }
-.t { font-size: 30rpx; font-weight: 600; margin-bottom: 6rpx; }
+.sh-icon {
+  width: 64rpx; height: 64rpx;
+  background: linear-gradient(135deg, #fef3c7, #fffbeb);
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36rpx;
+}
+.sh-title { font-size: 32rpx; font-weight: 700; color: #1a1a2e; }
+
+/* 步骤 */
+.sec-steps { display: flex; flex-direction: column; gap: 20rpx; }
+.ss-item { display: flex; gap: 20rpx; }
+.ss-num {
+  flex-shrink: 0;
+  width: 48rpx; height: 48rpx;
+  border-radius: 50%;
+  background: #fef9f0;
+  color: #f97316;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  margin-top: 2rpx;
+}
+.ss-body { flex: 1; min-width: 0; }
+.ss-t { font-size: 28rpx; font-weight: 600; color: #1a1a2e; margin-bottom: 8rpx; }
+.ss-d { font-size: 26rpx; color: #666; line-height: 1.7; }
+
+.footer { text-align: center; padding: 40rpx 0; font-size: 22rpx; }

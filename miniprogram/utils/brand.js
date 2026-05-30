@@ -7,7 +7,7 @@ module.exports = {
   BRAND_NAME: '汇题辑',
   AVATAR_FALLBACK: '汇',          // 头像兜底字（旧值 '布' 是历史品牌残留）
   ASSISTANT_NAME: '',             // aiChat 助手未上线前留空，调用方需做空值兜底
-  SERVICE_WECHAT_ID: 'huitiji-service',
+  SERVICE_WECHAT_ID: 'YUWYN_2573',
   // P4-1: 未上线功能的统一灰态文案 —— 弹窗 title/content。
   // 散落在 home.js / scan.js / preview.js 的「功能开发中」字面量统一收口于此，
   // 真正上线时只需置空对应 feature-flag，无需再 grep 改文案。

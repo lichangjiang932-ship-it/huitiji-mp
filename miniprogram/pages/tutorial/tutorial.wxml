@@ -3,17 +3,27 @@
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">使用教程</view>
   </view>
-  <view class="steps">
-    <view wx:for="{{steps}}" wx:key="n" class="step">
-      <view class="num">{{item.n}}</view>
-      <view class="line" wx:if="{{index !== steps.length - 1}}"></view>
-      <view class="content">
-        <view class="ico"><view class="icon icon-{{item.icon}}"/></view>
-        <view class="body">
-          <view class="t">{{item.t}}</view>
-          <view class="muted">{{item.d}}</view>
+
+  <scroll-view scroll-y class="body">
+    <view wx:for="{{sections}}" wx:key="title" class="section">
+      <!-- 章节标题 -->
+      <view class="sec-head">
+        <view class="sh-icon"><view class="icon icon-{{item.icon}}"/></view>
+        <view class="sh-title">{{item.title}}</view>
+      </view>
+
+      <!-- 步骤列表 -->
+      <view class="sec-steps">
+        <view wx:for="{{item.steps}}" wx:for-item="step" wx:key="t" class="ss-item">
+          <view class="ss-num">{{index + 1}}</view>
+          <view class="ss-body">
+            <view class="ss-t">{{step.t}}</view>
+            <view class="ss-d">{{step.d}}</view>
+          </view>
         </view>
       </view>
     </view>
-  </view>
+
+    <view class="footer muted">更新于 2026 年 5 月 · 汇题辑团队</view>
+  </scroll-view>
 </view>
