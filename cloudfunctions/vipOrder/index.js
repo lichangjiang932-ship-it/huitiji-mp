@@ -85,7 +85,16 @@ exports.main = async (event) => {
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
     if (!or || !or.data) return { ok: false, code: 'not_found', msg: '订单不存在' };
     if (or.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
-    if (or.data.status === 'paid') return { ok: false, code: 'invalid_param', msg: '订单已支付' };
+
+    // P0-C 幂等：已 paid 直接返回，防重复回调 / 重复点击触发二次发放
+    if (or.data.status === 'paid') {
+      return {
+        ok: true,
+        alreadyPaid: true,
+        mockConfirm: true,
+        expireAt: or.data.expireAt ? new Date(or.data.expireAt).toISOString().slice(0, 10) : null
+      };
+    }
 
     // 订单超过 30 分钟未支付不允许 confirm
     const createdAtMs = or.data.createdAt ? new Date(or.data.createdAt).getTime() : 0;
@@ -106,19 +115,27 @@ exports.main = async (event) => {
     const expire = new Date(baseExpire);
     expire.setMonth(expire.getMonth() + plan.months);
 
+    // P0-C 两阶段写补事务：先发权益（users.update），再标订单 paid（vipOrders.update）。
+    // 若 users.update 失败 → 直接 throw VIP_GRANT_FAILED，订单仍 pending，下次 confirm 可重试。
+    // 若 vipOrders.update 失败（权益已发） → 静默吞掉，下次 confirm 走幂等会重新标 paid。
+    // 旧顺序「先标 paid 再发权益」一旦中间失败就出现「用户付钱、订单 paid、权益没发」黑洞，无法自愈。
+    try {
+      await db.collection('users').doc(user._id).update({
+        data: {
+          vip: true,
+          vipExpireAt: expire,
+          vipPlan: or.data.planId,
+          vipSource: 'mock_trial',   // P0-1: 标记体验版，与真付费 paid 区开配额
+          updatedAt: db.serverDate()
+        }
+      });
+    } catch (e) {
+      throw { code: 'VIP_GRANT_FAILED', msg: '权益发放失败，订单未标记已支付，稍后请重试 confirm' };
+    }
+
     await db.collection('vipOrders').doc(orderId).update({
       data: { status: 'paid', paidAt: db.serverDate(), expireAt: expire }
-    });
-
-    await db.collection('users').doc(user._id).update({
-      data: {
-        vip: true,
-        vipExpireAt: expire,
-        vipPlan: or.data.planId,
-        vipSource: 'mock_trial',   // P0-1: 标记体验版，与真付费 paid 区开配额
-        updatedAt: db.serverDate()
-      }
-    });
+    }).catch(() => { /* 权益已发，下次 confirm 走幂等修正 */ });
 
     return { ok: true, mockConfirm: true, expireAt: expire.toISOString().slice(0, 10) };
   }
