@@ -59,7 +59,7 @@ const fakeDb = {
         }),
         get: async () => ({ data: [] })
       }),
-      add: async ({ data }) => {
+      add: async ({ data: _data }) => {
         calls.push(`${name}.add`);
         return { _id: 'NEW_' + name };
       }
