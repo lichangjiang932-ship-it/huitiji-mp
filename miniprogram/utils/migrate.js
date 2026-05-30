@@ -33,7 +33,7 @@ const migrations = {
   3: () => {
     const log = wx.getStorageSync('__err_log');
     if (Array.isArray(log) && log.length > 50) {
-      wx.setStorageSync('__err_log', log.slice(0, 50));
+      wx.setStorageSync('__err_log', log.slice(-50));
     }
   }
 };

@@ -98,8 +98,10 @@ exports.main = async () => {
       }
     }
   } catch (e) {
-    // 锁请求本身出错不开摄子：转完整删除流程，避免看似成功实则未删
+    // P0-5: 锁请求本身出错 → fail-closed。原先"裸跑双删"会让两路并发都进级联删除，
+    // 同一 fileID 被 deleteFile 两次，且 deletingAt 永远没标，永远不能用 TTL 释放。
     console.warn('[deleteAccount] lock failed:', e && e.message);
+    return { ok: false, code: 'lock_failed', detail: '账号操作冲突，请稍后重试' };
   }
 
   // 1. 先收集云存储文件（删数据库前必须先拿）

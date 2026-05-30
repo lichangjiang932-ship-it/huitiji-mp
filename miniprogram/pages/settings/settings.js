@@ -54,14 +54,18 @@ Page({
               try {
                 await C.call('deleteAccount');
               } catch (e) {
-                // 即使云端失败也继续清本地，保证用户能退出
                 Log.warn('云端注销失败', e);
+                wx.hideLoading();
+                wx.showModal({
+                  title: '注销失败',
+                  content: '请检查网络后重试。若多次失败请联系客服。',
+                  showCancel: false,
+                });
+                return;
               }
               wx.hideLoading();
               wx.clearStorageSync();
-              getApp().onLaunch();
-              this.onShow();
-              wx.showToast({ title: '账号已注销' });
+              wx.reLaunch({ url: '/pages/splash/splash' });
             }
           });
         }
@@ -94,7 +98,7 @@ Page({
         content: warn,
         confirmText: '确认退出',
         confirmColor: '#e3504e',
-        success: (r) => { if (r.confirm) { wx.clearStorageSync(); app.onLaunch(); this.onShow(); wx.showToast({ title: '已退出' }); } }
+        success: (r) => { if (r.confirm) { wx.clearStorageSync(); wx.reLaunch({ url: '/pages/splash/splash' }); } }
       });
       return;
     }

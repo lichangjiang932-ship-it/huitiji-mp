@@ -45,7 +45,9 @@ async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCh
   const _ = db.command;
   if (quotaCharged) {
     try {
+      // P0-4: total > 0 条件防止并发 refund 把 total 推到负数（导致 500 道上限失效）
       await db.collection('papers_quota').doc(papersKey)
+        .where({ total: _.gt(0) })
         .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
       console.warn('[composeAndSave] papers_quota refund failed:', e && e.message);
@@ -54,6 +56,7 @@ async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCh
   if (dailyQuotaCharged && composeKey) {
     try {
       await db.collection('ai_quota').doc(composeKey)
+        .where({ count: _.gt(0) })
         .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
       console.warn('[composeAndSave] daily quota refund failed:', e && e.message);

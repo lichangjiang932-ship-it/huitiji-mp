@@ -7,6 +7,9 @@
 // 注意: 需要在 miniprogram-app/cloudbase 控制台开通 security.msgSecCheck/imgSecCheck 能力
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
+const { isOwnedPath } = require('./_shared/path-guard');
+const RL = require('./_shared/rate-limit');
 
 function notEnabledCode(code, errStr) {
   // 87014 业务码; 604100 / -604100 平台能力未开通
@@ -20,6 +23,10 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, safe: false, reason: 'unauthenticated' };
   const type = event && event.type;
+  // 防刷：10s/20 次，超过即拒
+  if (!await RL.allow(db, 'secCheck:' + openid, 10000, 20)) {
+    return { ok: false, safe: false, reason: 'rate_limited', code: 'rate_limited' };
+  }
   try {
     if (type === 'text') {
       const value = String(event.value || '').slice(0, 500);
@@ -35,6 +42,10 @@ exports.main = async (event) => {
     if (type === 'image') {
       const fileID = String(event.fileID || '');
       if (!fileID) return { ok: false, safe: false, reason: 'missing_fileid' };
+      // 越权防护：只允许检测属于本人的 fileID，否则任意已登录用户可下载任意云存储文件
+      if (!isOwnedPath(fileID, openid)) {
+        return { ok: false, safe: false, code: 'permission_denied', reason: 'path_not_owned' };
+      }
       if (!cloud.openapi || !cloud.openapi.security || !cloud.openapi.security.imgSecCheck) {
         return { ok: false, safe: null, reason: 'sec_not_enabled' };
       }

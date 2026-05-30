@@ -113,24 +113,24 @@ Page({
       return;
     }
     wx.showLoading({ title: '上传图片...', mask: true });
+    let compressed = this.data.originalSrc;
     try {
-      const fileID = await C.uploadImage(this.data.originalSrc, 'erase');
-      wx.showLoading({ title: '擦除中...', mask: true });
-      const r = await C.call('eraseHandwriting', { fileID });
+      const cr = await wx.compressImage({ src: this.data.originalSrc, quality: 80 });
+      if (cr && cr.tempFilePath) compressed = cr.tempFilePath;
+    } catch (_) { /* 压缩失败用原图 */ }
+    let fileID;
+    try {
+      fileID = await C.uploadImage(compressed, 'erase');
+    } catch (e) {
       wx.hideLoading();
-      const ok = r && r.ok;
-      if (!ok) {
-        wx.showModal({
-          title: '功能开发中',
-          content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
-          showCancel: false
-        });
-        return;
-      }
-      // 下载 tempURL 到本地以便预览
-      const dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
-      this.setData({ erasedSrc: dl.tempFilePath, imgSrc: dl.tempFilePath });
-      wx.showToast({ title: '擦除完成' });
+      wx.showToast({ title: '上传失败，请检查网络', icon: 'none' });
+      return;
+    }
+    let r;
+    try {
+      wx.showLoading({ title: '擦除中...', mask: true });
+      r = await C.call('eraseHandwriting', { fileID });
+      wx.hideLoading();
     } catch (e) {
       wx.hideLoading();
       wx.showModal({
@@ -138,7 +138,26 @@ Page({
         content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
         showCancel: false
       });
+      return;
     }
+    const ok = r && r.ok;
+    if (!ok) {
+      wx.showModal({
+        title: '功能开发中',
+        content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
+        showCancel: false
+      });
+      return;
+    }
+    let dl;
+    try {
+      dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
+    } catch (e) {
+      wx.showToast({ title: '下载原图失败，请重试', icon: 'none' });
+      return;
+    }
+    this.setData({ erasedSrc: dl.tempFilePath, imgSrc: dl.tempFilePath });
+    wx.showToast({ title: '擦除完成' });
   },
 
   // 保存到相册

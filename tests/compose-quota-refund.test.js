@@ -16,7 +16,8 @@ function makeDb(state) {
   const command = {
     inc: (n) => ({ __op: 'inc', n }),
     in: (arr) => ({ __op: 'in', arr }),
-    lt: (v) => ({ __op: 'lt', v })
+    lt: (v) => ({ __op: 'lt', v }),
+    gt: (v) => ({ __op: 'gt', v })
   };
 
   function applyPatch(cur, data) {
@@ -36,6 +37,8 @@ function makeDb(state) {
         if (!q.arr.includes(doc[k])) return false;
       } else if (q && q.__op === 'lt') {
         if (!(doc[k] < q.v)) return false;
+      } else if (q && q.__op === 'gt') {
+        if (!(doc[k] > q.v)) return false;
       } else if (doc[k] !== q) {
         return false;
       }

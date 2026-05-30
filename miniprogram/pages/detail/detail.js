@@ -255,9 +255,14 @@ Page({
         this.setData({ analyzing: false });
         return;
       }
+      const truncate = (s, max = 50 * 1024) => {
+        if (typeof s !== 'string') return s;
+        if (s.length <= max) return s;
+        return s.slice(0, max) + '\n…（内容过长已截断）';
+      };
       const patch = {
-        aiAnswer: r.answer, aiExplain: r.explain,
-        aiSteps: r.steps, aiPlan: r.plan,
+        aiAnswer: truncate(r.answer), aiExplain: truncate(r.explain),
+        aiSteps: truncate(r.steps), aiPlan: r.plan,
         knowledge: r.knowledge,
         ocrText: r.ocrText
       };

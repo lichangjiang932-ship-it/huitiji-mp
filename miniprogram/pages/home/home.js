@@ -279,7 +279,7 @@ Page({
           const rsp = await C.call('delPaper', { id });
           if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
           wx.showToast({ title: '已删除' });
-          this.onShow();
+          this._scheduleRefresh();
         } catch (e) {
           wx.showToast({ title: friendly(e) || '暂时删不掉，稍后再试', icon: 'none' });
         }
@@ -289,6 +289,15 @@ Page({
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
+  },
+  _scheduleRefresh() {
+    if (this._refreshing) return;
+    this._refreshing = true;
+    clearTimeout(this._refreshTimer);
+    this._refreshTimer = setTimeout(() => {
+      this._refreshing = false;
+      this.onShow();
+    }, 800);
   },
   goWrong(e) {
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
@@ -330,7 +339,7 @@ Page({
         try {
           await C.call('bookOps', { op: 'rename', id, name: r.content.trim() });
           wx.showToast({ title: '已重命名' });
-          this.onShow();
+          this._scheduleRefresh();
         } catch (e) {
           wx.showToast({ title: friendly(e) || '暂时保不上，稍后再试', icon: 'none' });
         }
@@ -347,7 +356,7 @@ Page({
         try {
           await C.call('bookOps', { op: 'del', id });
           wx.showToast({ title: '已删除' });
-          this.onShow();
+          this._scheduleRefresh();
         } catch (e) {
           wx.showToast({ title: friendly(e) || '暂时删不掉，稍后再试', icon: 'none' });
         }

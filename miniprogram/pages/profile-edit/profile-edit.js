@@ -18,6 +18,7 @@ Page({
     const paths = await Auth.chooseImage({ count: 1 }).catch(() => null);
     if (!paths || !paths[0]) return;
     const local = paths[0];
+    const originalAvatar = (this.data.edit && this.data.edit.avatar) || '';
     this.setData({ 'edit.avatar': local });
     // 后台上传云存储
     try {
@@ -25,7 +26,9 @@ Page({
       const fileID = await C.uploadImage(local, 'avatar');
       this.setData({ 'edit.avatar': fileID });
     } catch (e) {
-      // 云未通 → 保留本地路径
+      // 上传失败：回滚到原 avatar，避免把 wxfile:// 临时路径持久化
+      this.setData({ 'edit.avatar': originalAvatar });
+      wx.showToast({ title: '头像上传失败，请重试', icon: 'none' });
     }
   },
   onName(e) { this.setData({ 'edit.nickname': e.detail.value }); },
@@ -57,26 +60,28 @@ Page({
         }
       }
     } catch (e) { /* 检测出错不阻断 */ }
-    wx.setStorageSync('user', this.data.edit);
+    // 合并写本地缓存：edit 是 onLoad 时的浅拷贝，期间云端可能更新 vip 等字段，
+    // 整对象覆盖会丢，必须 merge。
+    const cur = wx.getStorageSync('user') || {};
+    wx.setStorageSync('user', { ...cur, ...this.data.edit, updatedAt: Date.now() });
     // 就读年级同步到全局年级源，所有页面下次 onShow 自动跟上
     if (this.data.edit && this.data.edit.studentGrade) {
       G.setGrade(this.data.edit.studentGrade);
     }
-    // 同步到云（可选）：按 openid 查现有档案，有则更新，无则新增
+    // 同步合规字段到云：只走 setProfile 白名单（ageGroup / aiConsent / hintDismissed），
+    // 不再直写 users 集合 —— 否则前端可绕过白名单写任意字段（vip/vipExpireAt 等）。
+    // 其余资料（nickname/avatar/region/gender/studentGrade）目前只落本地缓存，
+    // 公司主体落地后再迁云。
     try {
-      await C.ready();
-      const app = getApp();
-      const openid = (app && app.globalData && app.globalData.openid) || '';
-      if (openid) {
-        const r = await C.db().collection('users').where({ _openid: openid }).limit(1).get();
-        const payload = { ...this.data.edit, updatedAt: C.db().serverDate() };
-        if (r.data && r.data.length) {
-          await C.db().collection('users').doc(r.data[0]._id).update({ data: payload });
-        } else {
-          await C.db().collection('users').add({ data: { ...payload, _openid: openid } });
-        }
+      const edit = this.data.edit || {};
+      const payload = {};
+      if (typeof edit.ageGroup === 'string') payload.ageGroup = edit.ageGroup;
+      if (typeof edit.aiConsent === 'boolean') payload.aiConsent = edit.aiConsent;
+      if (typeof edit.hintDismissed === 'boolean') payload.hintDismissed = edit.hintDismissed;
+      if (Object.keys(payload).length) {
+        await C.call('setProfile', payload);
       }
-    } catch (e) { /* 云未通也无妨 */ }
+    } catch (e) { /* 云未通也无妨，本地已落盘 */ }
     this.setData({ saving: false });
     wx.showToast({ title: '已保存' });
     setTimeout(() => wx.navigateBack(), 500);

@@ -32,8 +32,8 @@ async function assertNotDeleting(db, openid) {
   if (d.deleting !== true) return;
   const at = Number(d.deletingAt) || 0;
   if (at && Date.now() - at > DELETING_TTL_MS) return;   // TTL 兜底放行
-  const err = new Error('account_deleting');
-  err.code = 'account_deleting';
+  const err = new Error('already_deleting');
+  err.code = 'already_deleting';
   throw err;
 }
 
