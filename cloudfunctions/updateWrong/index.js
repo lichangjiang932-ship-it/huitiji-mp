@@ -12,7 +12,10 @@ const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan',
-  'questionType', 'questionTypeUserSet'
+  'questionType', 'questionTypeUserSet',
+  // ★ 智能教练新增字段
+  'knowledgePoints', 'errorType', 'difficulty',
+  'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex'
 ];
 
 function cleanString(v, max = 1000) {
@@ -45,9 +48,13 @@ function cleanField(k, v) {
     return C.clampField(k, v); // P1-6: 边界钳
   }
   if (k === 'lastCorrect') return !!v;
-  if (k === 'tags' || k === 'knowledge' || k === 'aiSteps' || k === 'aiPlan') {
+  if (k === 'tags' || k === 'knowledge' || k === 'knowledgePoints' || k === 'aiSteps' || k === 'aiPlan') {
     return cleanStringArray(v);
   }
+  if (k === 'errorType') return cleanString(v, 30);
+  if (k === 'difficulty') return C.clampField(k, v); // 1-5
+  if (['lastReviewedAt', 'nextReviewAt'].includes(k)) return cleanString(v, 40);
+  if (k === 'reviewIntervalIndex') return C.clampField(k, v); // 0-5
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });

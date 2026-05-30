@@ -30,8 +30,8 @@
     "pages/detail/detail",
     "pages/profile-edit/profile-edit",
     "pages/subject-list/subject-list",
-    "pages/compose/compose",
-    "pages/change-cover/change-cover"
+    "pages/change-cover/change-cover",
+    "pages/method/method"
   ],
   "window": {
     "backgroundTextStyle": "light",
@@ -67,15 +67,5 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents",
-  "preloadRule": {
-    "pages/home/home": {
-      "network": "all",
-      "packages": ["__APP__"]
-    },
-    "pages/book/book": {
-      "network": "all",
-      "packages": ["__APP__"]
-    }
-  }
+  "lazyCodeLoading": "requiredComponents"
 }

@@ -1,6 +1,7 @@
 const { SUBJECTS } = require('./utils/constants.js');
 const ReportQueue = require('./utils/report-queue.js');
 const Log = require('./utils/log.js');
+const { pMap } = require('./utils/p-map.js');
 
 // 环境配置：优先从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
 // P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则兜底为 local 环境。
@@ -18,7 +19,9 @@ if (!ENV_CFG.envId && ENV_CFG.envType !== 'local') {
 
 App({
   globalData: {
-    version: '0.3.0',
+    // 版本号单源：与 package.json 的 version 保持一致，发版时一起改
+    //（小程序运行时读不到 package.json，故此处需手动同步；设置页展示的就是这个值）。
+    version: '2.0.0',
     subjects: SUBJECTS,
     // 切环境改 scripts/set-env.js 后重跑
     env: ENV_CFG.envId,
@@ -60,50 +63,52 @@ App({
     wx.cloud.init(initOptions);
     this.globalData.cloudReady = true;
 
-    // 拉 openid（可选，做用户区分用）
-    wx.cloud.callFunction({
-      name: 'quickstart',
-      success: (r) => {
-        this.globalData.openid = r.result && r.result.openid || '';
-        // 兜底建一个用户档案，本地缓存一份
-        const u = wx.getStorageSync('user') || {};
-        const merged = {
-          ...u,
-          nickname: u.nickname || '汇题辑秘密基地',
-          id: (this.globalData.openid || '').slice(-6) || '131680',
-          region: u.region || '河南',
-          vip: u.vip || false,
-          bindPhone: u.bindPhone || false,
-          bindWechat: true
-        };
-        wx.setStorageSync('user', merged);
-        // 静默同步云端 VIP 状态（防止本地篡改）
-        wx.cloud.callFunction({
-          name: 'vipOrder',
-          data: { op: 'status' },
-          success: (vr) => {
-            if (vr.result && vr.result.ok && vr.result.vip) {
-              merged.vip = true;
-              if (vr.result.expireAt) merged.vipExpireAt = vr.result.expireAt;
-              wx.setStorageSync('user', merged);
-            }
-          },
-          fail: () => {}
-        });
-      },
-      fail: (e) => Log.warn('quickstart fail', e)
-    });
+    // 拉 openid（可选，做用户区分用）。串行 async/await，避免回调金字塔且异常可控。
+    this._initSession();
 
     // G5: 离线举报队列后台重传（每次启动尝试一次）
     setTimeout(() => this.flushPendingReports(), 3000);
+  },
+
+  // 登录态初始化：quickstart 拿 openid → 兜底建用户档案 → 静默同步云端 VIP。
+  // 用 async/await 平铺原来的两层嵌套回调，任一步抛错都被收口在本方法内。
+  async _initSession() {
+    try {
+      const r = await wx.cloud.callFunction({ name: 'quickstart' });
+      this.globalData.openid = (r.result && r.result.openid) || '';
+      // 兜底建一个用户档案，本地缓存一份
+      const u = wx.getStorageSync('user') || {};
+      // openid 还没到时不写死 id 占位；migrate v2 把 region 默认 '河南' 清掉，这里也不要再写回。
+      const merged = {
+        ...u,
+        nickname: u.nickname || '汇题辑秘密基地',
+        id: (this.globalData.openid || '').slice(-6) || u.id || '',
+        region: u.region || '',
+        vip: u.vip || false,
+        bindPhone: u.bindPhone || false,
+        bindWechat: true
+      };
+      wx.setStorageSync('user', merged);
+      // 静默同步云端 VIP 状态（防止本地篡改）。非关键，失败忽略。
+      try {
+        const vr = await wx.cloud.callFunction({ name: 'vipOrder', data: { op: 'status' } });
+        if (vr.result && vr.result.ok && vr.result.vip) {
+          merged.vip = true;
+          if (vr.result.expireAt) merged.vipExpireAt = vr.result.expireAt;
+          wx.setStorageSync('user', merged);
+        }
+      } catch (e) { /* VIP 状态非关键路径，离线/失败不阻断 */ }
+    } catch (e) {
+      Log.warn('quickstart fail', e);
+    }
   },
 
   async flushPendingReports() {
     const queue = ReportQueue.getQueue();
     if (!queue.length || !this.globalData.cloudReady) return;
     const db = wx.cloud.database();
-    const remain = [];
-    for (const item of queue) {
+    // 并发写入（限流 3），不再逐条串行 await；失败项原样保留待下次启动重传。
+    const settled = await pMap(queue, 3, async (item) => {
       try {
         await db.collection('reports').add({
           data: {
@@ -114,10 +119,11 @@ App({
             serverAt: db.serverDate()
           }
         });
+        return null;
       } catch (e) {
-        remain.push(item);
+        return item;
       }
-    }
-    ReportQueue.setQueue(remain);
+    });
+    ReportQueue.setQueue(settled.filter(Boolean));
   }
 });

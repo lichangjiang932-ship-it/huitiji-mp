@@ -539,3 +539,20 @@
 }
 .book-card.leaf .bc-motto { color: #6ab891; }
 .book-card.leaf .bc-count { color: #2e865a; }
+
+/* ★ 智能教练：复习提醒横幅 */
+.review-banner {
+  margin: 0 24rpx 16rpx;
+  padding: 20rpx 24rpx;
+  background: linear-gradient(135deg, #fef3c7, #fef9c3);
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  border: 1rpx solid #fcd34d;
+}
+.rb-icon { font-size: 40rpx; flex-shrink: 0; }
+.rb-body { flex: 1; min-width: 0; }
+.rb-title { font-size: 28rpx; font-weight: 700; color: #92400e; }
+.rb-sub { font-size: 22rpx; color: #a16207; margin-top: 4rpx; }
+.rb-arrow { font-size: 32rpx; color: #d97706; }

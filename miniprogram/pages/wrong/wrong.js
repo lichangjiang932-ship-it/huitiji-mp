@@ -80,6 +80,11 @@ Page({
   onLoad(q) {
     if (q && q.compose === '1') this._autoCompose = true;
     if (q && q.subject) this.setData({ activeSubject: q.subject });
+    // 支持外部按「练习次数」预筛跳入（如「专属复习方法」页的"去复习未练习的题"）。
+    // 白名单校验，避免 URL 注入非法值打乱筛选。applyFilter 会自动回填 practiceLabel。
+    if (q && q.practice && this.data.practiceOptions.indexOf(q.practice) >= 0) {
+      this.setData({ practice: q.practice });
+    }
   },
 
   async onShow() {
@@ -131,6 +136,11 @@ Page({
         500
       );
       list = normDate(raw);
+      // 列表上限 500 条（getAll cap）。命中即一次性提示，避免大错题量用户「悄悄丢数据」。
+      if (raw.length >= 500 && !this._capHinted) {
+        this._capHinted = true;
+        wx.showToast({ title: '错题较多，当前仅展示最近 500 条', icon: 'none', duration: 2600 });
+      }
       LC.set(LC_SCOPE, refreshKey, list, LC_TTL_MS); // 写缓存
     } catch (e) {
       const local = wx.getStorageSync('wrongList') || [];

@@ -15,7 +15,7 @@
 | `papers` | 组卷快照 | `_openid + grade + createdAt desc` | composeAndSave / generatePaper |
 | `messages` | 消息中心 | `_openid + read + createdAt desc` | markRead / 前端 |
 | `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
-| `ai_quota` | AI 讲题每日配额（I3 新增） | `_openid + date` 或 `_id = openid_YYYY-MM-DD` | aiAnalyzeWrong |
+| `ai_quota` | AI 每日配额：讲题 `openid_YYYY-MM-DD` + 复习方案 `openid_review_YYYY-MM-DD` 两个独立桶 | `_openid + date` | aiAnalyzeWrong |
 
 ## 必建索引（运行时控制台已给出警告，**必须**在云控制台手动创建）
 
@@ -152,7 +152,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 ### `ai_quota`
 | 字段 | 类型 | 含义 | 写入者 |
 |---|---|---|---|
-| `_id` | `${openid}_${YYYY-MM-DD}` | 每日唯一 key | aiAnalyzeWrong |
+| `_id` | `${openid}_${date}`（讲题）/ `${openid}_review_${date}`（复习方案 op=reviewPlan） | 每日唯一 key，按用途分独立桶 | aiAnalyzeWrong |
 | `count` | number | 当日已用，**原子 inc**（P5） | aiAnalyzeWrong |
 | `date` | string | 'YYYY-MM-DD' | aiAnalyzeWrong |
 

@@ -90,8 +90,9 @@ Page({
       avatar: this.data.tempAvatar || u.avatar || '',
       nickname: this.data.tempNickname || u.nickname || '微信用户',
       openid: oid,
-      id: oid ? oid.slice(-6) : (u.id || '131680'),
-      region: u.region || '中国',
+      // 已校验过 oid 存在（无 oid 走访客分支），不需要再用占位 ID。
+      id: oid.slice(-6),
+      region: u.region || '',
       bindWechat: true
     });
     wx.setStorageSync('user', merged);
@@ -120,7 +121,7 @@ Page({
     if (k === 'report')   { wx.navigateTo({ url: '/pages/report/report' }); return; }
     if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }
     if (k === 'faq')      { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
-    if (k === 'method')   { wx.navigateTo({ url: '/pages/hint/hint' }); return; }
+    if (k === 'method')   { wx.navigateTo({ url: '/pages/method/method' }); return; }
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

@@ -68,7 +68,6 @@ Page({
     if (p === '整页拍摄') this.setData({ multiPages: [], lastPage: '' });
     this._scheduleHideModeTip();
   },
-  setMode(e) { this.setData({ mode: e.currentTarget.dataset.m }); },
   async album() {
     const paths = await Auth.chooseImage({ count: 1, sourceType: ['album'] }).catch(() => null);
     if (paths && paths[0]) this.handleImage(paths[0]);
@@ -120,10 +119,4 @@ Page({
     this.setData({ multiPages: [], lastPage: '' });
   },
 
-  // 删掉某一页
-  delPage(e) {
-    const i = e.currentTarget.dataset.i;
-    const pages = this.data.multiPages.filter((_, idx) => idx !== i);
-    this.setData({ multiPages: pages, lastPage: pages.length ? pages[pages.length - 1] : '' });
-  }
 });

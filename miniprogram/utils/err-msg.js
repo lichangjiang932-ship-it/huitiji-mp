@@ -38,7 +38,9 @@ const CODE_MAP = {
   // 业务校验
   feature_disabled:    '该功能暂未开放',
   mock_disabled:       '演示模式已关闭',
+  vip_required:        'AI 定制复习方案为 VIP 专属功能，开通后可用',
   no_valid_field:      '没有可更新的字段',
+  no_wrongs:           '还没有错题，先去收集几道再来',
   ai_consent_required: '小于 14 岁需监护人勾选第三方 AI 授权才能使用',
 
   // 输入校验
@@ -86,12 +88,12 @@ function friendly(err) {
     if (CODE_MAP[err]) return CODE_MAP[err];
   }
 
-  // 2. wx 框架级 errMsg → 正则
+  // 2. wx 框架级 errMsg（无 code）→ 用 RULES 正则归类。
+  //    不再对 CODE_MAP 的 key 做子串匹配：那层 fallback 既无法命中正常 wx errMsg
+  //    （key 是带下划线的 enum，自然语言里不会出现），又会被恰巧含 enum 串的文本误伤。
+  //    code 已在第 1 步按 err.code 精确命中，这里只负责框架级文案。
   const raw = (err && (err.errMsg || err.message)) || (typeof err === 'string' ? err : '');
   if (raw) {
-    for (const k in CODE_MAP) {
-      if (raw.indexOf(k) >= 0) return CODE_MAP[k];
-    }
     for (const r of RULES) {
       if (r.match.test(raw)) return r.say;
     }

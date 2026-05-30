@@ -1,0 +1,85 @@
+/**
+ * 知识点选择器组件 — knowledge-picker
+ *
+ * 用法：
+ *   <knowledge-picker subject="{{subject}}" value="{{knowledgePoints}}" bind:change="onKpChange"/>
+ */
+
+// eslint-disable-next-line no-undef
+const _data = require('../../utils/knowledge-data.js')
+const KNOWLEDGE_POINTS = _data.KNOWLEDGE_POINTS
+
+Component({
+  properties: {
+    subject: { type: String, value: '数学' },
+    value: { type: Array, value: [] },
+    visible: { type: Boolean, value: false }
+  },
+
+  data: {
+    points: [],
+    selected: {},
+    searchText: '',
+    filteredPoints: []
+  },
+
+  observers: {
+    'subject, visible': function (subject, visible) {
+      if (!visible) return
+      const all = KNOWLEDGE_POINTS[subject] || KNOWLEDGE_POINTS['数学'] || []
+      const selected = {}
+      const currentValue = this.data.value || []
+      currentValue.forEach(name => { selected[name] = true })
+      this.setData({ points: all, selected, filteredPoints: all, searchText: '' })
+    }
+  },
+
+  methods: {
+    onSearch(e) {
+      const text = (e.detail.value || '').trim().toLowerCase()
+      const points = this.data.points
+      if (!text) { this.setData({ filteredPoints: points, searchText: '' }); return }
+
+      const filtered = points.filter(p => {
+        if (p.name.toLowerCase().includes(text)) return true
+        if (p.aliases && p.aliases.some(a => a.toLowerCase().includes(text))) return true
+        return false
+      })
+      this.setData({ filteredPoints: filtered, searchText: text })
+    },
+
+    onTap(e) {
+      const name = e.currentTarget.dataset.name
+      const selected = { ...this.data.selected }
+      if (selected[name]) {
+        delete selected[name]
+      } else {
+        if (Object.keys(selected).length >= 5) {
+          wx.showToast({ title: '最多选 5 个知识点', icon: 'none' })
+          return
+        }
+        selected[name] = true
+      }
+      this.setData({ selected })
+    },
+
+    onConfirm() {
+      const selected = Object.keys(this.data.selected)
+      this.triggerEvent('change', { value: selected })
+      this.onClose()
+    },
+
+    onClose() {
+      this.triggerEvent('close')
+    },
+
+    onQuickAdd() {
+      // 快速添加：搜索框内容直接作为自定义知识点
+      const text = this.data.searchText
+      if (!text || text.length < 2) return
+      const selected = { ...this.data.selected }
+      selected[text] = true
+      this.setData({ selected, searchText: '' })
+    }
+  }
+})

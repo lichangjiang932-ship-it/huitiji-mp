@@ -1,0 +1,33 @@
+<view wx:if="{{visible}}" class="mask" bindtap="onClose">
+  <view class="sheet" catchtap="">
+    <view class="head">
+      <view class="title">选择知识点（{{subject}}）</view>
+      <view class="close" bindtap="onClose" aria-label="关闭">×</view>
+    </view>
+
+    <view class="search-bar">
+      <input class="search-input" placeholder="搜索或输入自定义知识点" value="{{searchText}}" bindinput="onSearch" confirm-type="search"/>
+      <view wx:if="{{searchText && searchText.length >= 2}}" class="quick-add" bindtap="onQuickAdd">+ 添加「{{searchText}}」</view>
+    </view>
+
+    <scroll-view scroll-y class="kp-list">
+      <view wx:for="{{filteredPoints}}" wx:key="name"
+            class="kp-item {{selected[item.name] ? 'on' : ''}}"
+            data-name="{{item.name}}" bindtap="onTap">
+        <view class="kp-check">
+          <view wx:if="{{selected[item.name]}}" class="kp-check-on">✓</view>
+        </view>
+        <view class="kp-body">
+          <view class="kp-name">{{item.name}}</view>
+          <view wx:if="{{item.aliases && item.aliases.length}}" class="kp-aliases">{{item.aliases.join('、')}}</view>
+        </view>
+        <view wx:if="{{item.parent}}" class="kp-parent muted">{{item.parent}}</view>
+      </view>
+    </scroll-view>
+
+    <view class="foot">
+      <view class="selected-count muted">已选 {{selected.length || 0}} / 5</view>
+      <view class="btn-primary" bindtap="onConfirm">确定</view>
+    </view>
+  </view>
+</view>

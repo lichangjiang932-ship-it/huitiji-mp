@@ -26,6 +26,16 @@
     </view>
   </view>
 
+  <!-- ★ 智能教练：复习提醒横幅 -->
+  <view wx:if="{{reviewOverdue > 0}}" class="review-banner" bindtap="goAllWrong">
+    <text class="rb-icon">🔥</text>
+    <view class="rb-body">
+      <view class="rb-title">{{reviewOverdue}} 道错题待复习</view>
+      <view class="rb-sub">点击查看逾期未复习的错题</view>
+    </view>
+    <text class="rb-arrow">›</text>
+  </view>
+
   <!-- 三张功能卡：白底 + 左 icon 右文字 -->
   <view class="func-row">
     <view class="func-card" data-mode="wrong" bindtap="goShoot">

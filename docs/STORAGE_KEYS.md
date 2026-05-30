@@ -28,12 +28,13 @@
 | `__perf` | utils/perf.js | 关键路径 P50/P95 打点 | 上报后 | queue（→ 云端 perf_logs） |
 | `__vip_status_cache` | utils/vip-cache.js | getVipStatus 拉到后 | TTL 过期 / 退出登录 | cache（云端 users.vip 权威） |
 | `__img_cache_v1` | utils/image-cache.js | 拍摄后图像 base64 落本地 | 容量超限 LRU / 退出登录 | cache（云端 cos fileID 权威） |
+| `__review_plan_cache` | pages/method | 点「生成 AI 复习方案」成功后 | 退出登录（clearStorage）/ 重新生成覆盖 | cache（AI 文本结果，云端不存；年级变更不复用） |
 
 ## 退出登录清空清单
 
 参见 `pages/settings/settings.js#logout`。当前应清：
 - `user`, `current_grade`, `books`, `wrongList`, `paperList`, `messages`
-- 各 `__` 缓存：`__vip_status_cache`, `__img_cache_v1`
+- 各 `__` 缓存：`__vip_status_cache`, `__img_cache_v1`, `__review_plan_cache`
 - `__reports_pending` 谨慎处理（用户切号但未上报的反馈会丢，建议保留至下次成功上报）
 
 ## 新增 key 的规范

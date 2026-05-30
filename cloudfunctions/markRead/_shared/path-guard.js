@@ -43,9 +43,16 @@ function isCanonicalPath(filePath, openid) {
 // 强化校验：openid 匹配段必须在合理的业务目录下
 // 允许的父目录：wrongs, users, papers, books 等业务目录
 // 防止 openid 出现在非预期位置（如 cloud://e/oABC 裸放）
+// 单数 wrong/avatar 是 utils/cloud.js#uploadImage 现网用的前缀；保留复数兼容历史与未来规范。
 const ALLOWED_PARENT_DIRS = new Set([
-  'wrongs', 'users', 'papers', 'books', 'messages',
-  'exports', 'tmp', 'avatars'
+  'wrongs', 'wrong',
+  'users',
+  'papers', 'paper',
+  'books', 'book',
+  'messages', 'message',
+  'exports',
+  'tmp',
+  'avatars', 'avatar'
 ]);
 function isOwnedPathStrict(filePath, openid) {
   if (!filePath || !openid) return false;

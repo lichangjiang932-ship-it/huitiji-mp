@@ -9,7 +9,7 @@ const { normalizeGrade } = require('./_shared/grade');
 exports.main = async (event = {}) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) {
-    return { stats: { wrong: 0, paper: 0, book: 0, accuracy: 0, practiced: 0 } };
+    return { ok: false, code: 'unauthenticated', stats: { wrong: 0, paper: 0, book: 0, accuracy: 0, practiced: 0 } };
   }
   const gradeKey = normalizeGrade(event.grade);
   const baseWhere = { _openid: openid };
@@ -72,6 +72,7 @@ exports.main = async (event = {}) => {
   const accuracy = practiced ? Math.round(correct / practiced * 100) : 0;
 
   return {
+    ok: true,
     stats: {
       wrong: wrongTotal,
       paper: paperTotal,

@@ -53,20 +53,37 @@ function makeDb(state) {
     collection(name) {
       return {
         doc(id) {
+          const applyInc = (cur, data) => {
+            const patched = { ...cur };
+            for (const k in data) {
+              const v = data[k];
+              if (v && v.__op === 'inc') patched[k] = (patched[k] || 0) + v.n;
+              else patched[k] = v;
+            }
+            return patched;
+          };
+          // doc(id).where(cond).update() —— 条件原子 update。
+          // 现网 wx-server-sdk 支持；本 mock 简化只处理 _.lt / _.gt 对应的字段比较。
+          const condMatches = (cur, cond) => {
+            if (!cur) return false;
+            for (const k in cond) {
+              const c = cond[k];
+              if (c && c.__op === 'lt') { if (!(cur[k] < c.v)) return false; }
+              else if (c && c.__op === 'gt') { if (!(cur[k] > c.v)) return false; }
+              else if (c && c.__op === 'gte') { if (!(cur[k] >= c.v)) return false; }
+              else if (c && c.__op === 'lte') { if (!(cur[k] <= c.v)) return false; }
+              else if (c && typeof c === 'object') { /* 其他 op 不处理 */ }
+              else if (cur[k] !== c) return false;
+            }
+            return true;
+          };
           return {
             get: () => Promise.resolve({ data: (state[name] || {})[id] || null }),
             update: ({ data }) => {
               state[name] = state[name] || {};
               const cur = state[name][id];
               if (!cur) return Promise.resolve({ stats: { updated: 0 } });
-              // 处理 inc op
-              const patched = { ...cur };
-              for (const k in data) {
-                const v = data[k];
-                if (v && v.__op === 'inc') patched[k] = (patched[k] || 0) + v.n;
-                else patched[k] = v;
-              }
-              state[name][id] = patched;
+              state[name][id] = applyInc(cur, data);
               return Promise.resolve({ stats: { updated: 1 } });
             },
             set: ({ data }) => {
@@ -75,6 +92,16 @@ function makeDb(state) {
               return Promise.resolve({});
             },
             remove: () => { if (state[name]) delete state[name][id]; return Promise.resolve({ stats: { removed: 1 } }); },
+            where(cond) {
+              return {
+                update: ({ data }) => {
+                  const cur = (state[name] || {})[id];
+                  if (!condMatches(cur, cond)) return Promise.resolve({ stats: { updated: 0 } });
+                  state[name][id] = applyInc(cur, data);
+                  return Promise.resolve({ stats: { updated: 1 } });
+                }
+              };
+            }
           };
         },
         where(q) { return chainFor(name, q); },

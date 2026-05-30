@@ -20,6 +20,50 @@
       <text class="time muted">{{item.dateStr}}</text>
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
+
+    <!-- ★ 智能教练：掌握度进度条 -->
+    <view class="mastery-bar">
+      <view class="mb-head">
+        <text class="mb-emoji">{{masteryLabel.emoji || '📊'}}</text>
+        <text class="mb-label" style="color:{{masteryLabel.color}}">{{masteryLabel.label || '未评估'}}</text>
+        <text class="mb-score">{{item.mastery || 0}}%</text>
+      </view>
+      <view class="mb-track">
+        <view class="mb-fill" style="width:{{item.mastery || 0}}%;background:{{masteryLabel.color}}"></view>
+      </view>
+    </view>
+
+    <!-- ★ 知识点标签 -->
+    <view class="tag-section">
+      <view class="tag-head" bindtap="openKpPicker">
+        <text class="tag-title">🏷️ 知识点</text>
+        <text class="tag-edit muted">编辑 ›</text>
+      </view>
+      <view class="tag-list">
+        <view wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}">
+          <text wx:for="{{item.knowledgePoints}}" wx:key="*this" class="chip kp-chip">{{item}}</text>
+        </view>
+        <text wx:else class="muted tag-empty">点击标记知识点，精准复习</text>
+      </view>
+    </view>
+
+    <!-- ★ 错因 + 难度行 -->
+    <view class="meta-row">
+      <view class="meta-item" bindtap="openErrorSheet">
+        <text class="mi-label">❓ 错因</text>
+        <text class="{{item.errorType ? 'mi-val' : 'mi-empty'}}">{{item.errorType ? item.errorType : '未设置'}}</text>
+      </view>
+      <view class="meta-item" bindtap="openDiffSheet">
+        <text class="mi-label">📊 难度</text>
+        <text class="{{item.difficulty ? 'mi-val' : 'mi-empty'}}">{{item.difficulty ? '⭐'.repeat(item.difficulty) : '未评'}}</text>
+      </view>
+    </view>
+
+    <!-- ★ 下次复习提醒 -->
+    <view wx:if="{{item.nextReviewAt}}" class="review-hint">
+      <text class="rh-icon">{{item.mastery >= 70 ? '✅' : '📅'}}</text>
+      <text class="rh-text">{{item.mastery >= 70 ? '已掌握，无需复习' : '下次复习：' + item.nextReviewAt}}</text>
+    </view>
     <view class="img-wrap">
       <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
@@ -78,5 +122,34 @@
     <view class="btn-ai" bindtap="aiAnalyze">{{analyzing ? 'AI 解析中...' : 'AI 讲题'}}</view>
     <view class="btn-wrong" bindtap="markWrong" aria-label="这道还没掌握">还要练</view>
     <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
+  </view>
+
+  <!-- ★ 知识点选择器 -->
+  <knowledge-picker subject="{{item.subject || '数学'}}" value="{{item.knowledgePoints || []}}" visible="{{kpVisible}}" bind:change="onKpChange" bind:close="closeKpPicker"/>
+
+  <!-- ★ 错因选择 sheet -->
+  <view wx:if="{{errorSheetVisible}}" class="mask" bindtap="closeErrorSheet">
+    <view class="sheet" catchtap="">
+      <view class="head"><view class="title">为什么做错了？</view><view class="close" bindtap="closeErrorSheet">×</view></view>
+      <view wx:for="{{ERROR_TYPES}}" wx:key="id" class="error-item {{item.errorType === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onErrorPick">
+        <text class="e-icon">{{item.icon}}</text>
+        <view class="e-body">
+          <view class="e-name">{{item.name}}</view>
+          <view class="e-desc">{{item.desc}}</view>
+        </view>
+        <view class="e-strategy muted">{{item.strategy}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ★ 难度选择 sheet -->
+  <view wx:if="{{difficultySheetVisible}}" class="mask" bindtap="closeDiffSheet">
+    <view class="sheet diff-sheet" catchtap="">
+      <view class="head"><view class="title">这道题有多难？</view><view class="close" bindtap="closeDiffSheet">×</view></view>
+      <view wx:for="{{DIFFICULTY_LEVELS}}" wx:key="value" class="diff-item {{item.difficulty === item.value ? 'on' : ''}}" data-v="{{item.value}}" bindtap="onDiffPick">
+        <view class="d-label">{{item.label}}</view>
+        <view class="d-desc muted">{{item.desc}}</view>
+      </view>
+    </view>
   </view>
 </view>

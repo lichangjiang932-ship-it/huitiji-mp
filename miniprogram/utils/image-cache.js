@@ -15,8 +15,20 @@ function getCache() {
   _mem = wx.getStorageSync(CACHE_KEY) || {};
   return _mem;
 }
+function scheduleFlush() {
+  _dirty = true;
+  if (_flushTimer) return;
+  // 200ms 后批量 flush；连续写入只 flush 一次。异步 setStorage，不阻塞主线程
+  _flushTimer = setTimeout(() => {
+    _flushTimer = null;
+    if (!_dirty) return;
+    _dirty = false;
+    try { wx.setStorage({ key: CACHE_KEY, data: _mem }); } catch (e) {}
+  }, 200);
+}
+
+// 新增 key 时调用：仅当超 200 条才排序删一半（LRU）。
 function setCache(m) {
-  // LRU 简单实现: 超 200 条删一半
   const keys = Object.keys(m);
   if (keys.length > MAX_CACHE_ITEMS) {
     const sorted = keys.sort((a, b) => (m[a].at || 0) - (m[b].at || 0));
@@ -24,15 +36,14 @@ function setCache(m) {
     drop.forEach(k => { delete m[k]; });
   }
   _mem = m;
-  _dirty = true;
-  if (_flushTimer) return;
-  // 200ms 后批量 flush；连续 setCache 只 flush 一次。改用异步 setStorage，不阻塞主线程
-  _flushTimer = setTimeout(() => {
-    _flushTimer = null;
-    if (!_dirty) return;
-    _dirty = false;
-    try { wx.setStorage({ key: CACHE_KEY, data: _mem }); } catch (e) {}
-  }, 200);
+  scheduleFlush();
+}
+
+// 命中已有 key 时调用：只更新 .at 时间戳并排期 flush，跳过排序/裁剪，
+// 避免每次读图都做一次 O(n log n) 排序阻塞主线程。
+function touchCache(m) {
+  _mem = m;
+  scheduleFlush();
 }
 
 // 输入: 一个 cloud:// 的 fileID 或 https URL
@@ -42,7 +53,7 @@ async function localOf(idOrUrl) {
   const cache = getCache();
   if (cache[idOrUrl] && cache[idOrUrl].path) {
     cache[idOrUrl].at = Date.now();
-    setCache(cache);
+    touchCache(cache);
     return cache[idOrUrl].path;
   }
   let url = idOrUrl;

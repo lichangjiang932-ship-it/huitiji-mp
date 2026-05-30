@@ -9,6 +9,7 @@ const fetch = require('node-fetch');
 const { isOwnedPath } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
+const { chargeDailyQuota } = require('./_shared/quota');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -221,13 +222,12 @@ async function chargeQuota(openid) {
         : { ai: 20, source: 'free' });
   const limit = _tier.ai;
 
+  // P0-1: 配额错误必须带 code='quota_exhausted'，前端 err-msg 才能映射成正确文案。
+  // 当前全免费阶段统一文案，不再引导 VIP（vipOrder mock 默认关闭，没法升级）。
   const overLimit = () => ({
     ok: false,
-    msg: _tier.source === 'paid'
-      ? `今日 AI 讲题额度已用完 (${limit}次)`
-      : _tier.source === 'mock_trial'
-        ? `今日体验版 AI 额度已用完 (${limit}次)`
-        : `今日免费 AI 额度已用完 (${limit}次)，开通 VIP 可获得更多次数`
+    code: 'quota_exhausted',
+    msg: `今日 AI 讲题额度已用完 (${limit} 次)，明天再来`
   });
 
   const _ = db.command;
@@ -356,9 +356,11 @@ exports.main = async (event) => {
   // 拆分（Batch C / AUDIT3-P1）：main 只负责 dispatch，业务节点各自返 { ok, ... }。
   // 任何节点返 ok:false 立即短路返回。quota refund 由各节点内部负责。
 
-  const input = parseInput(event);
   const openid = cloud.getWXContext().OPENID;
+  // op='reviewPlan'：基于本人全部错题生成「专属复习方案」（纯文本，不走单题图片 pipeline）。
+  if (event && event.op === 'reviewPlan') return handleReviewPlan(event, openid);
 
+  const input = parseInput(event);
   const earlyFail = validatePrerequisites(openid, input);
   if (earlyFail) return earlyFail;
 
@@ -678,4 +680,243 @@ async function runAIOutputSecCheck(openid, parsed) {
     console.warn('[msgSecCheck] SDK error, fail-open:', secErr && (secErr.errCode || secErr.message));
     return null; // fail-open: 继续返回 AI 结果
   }
+}
+
+// ===== 专属复习方法 · AI 版（op='reviewPlan'）=====
+// 复用本文件的 callChatCompletions / verifyConsent / RL / sanitize / 内容安全设施，
+// 但走纯文本：云端聚合本人错题摘要 → 让模型生成整体复习方案。
+// 独立配额桶 key='review'，不占用单题讲题额度。
+const REVIEW_DAILY_LIMIT = Number(process.env.AI_REVIEW_DAILY_LIMIT) || 5;
+
+function buildReviewSystemPrompt(userGrade) {
+  const gradeLine = userGrade
+    ? `学生当前就读年级：${userGrade}。复习方案的章节、题型、难度、用词都要贴合该年级，不要超纲或低龄化。`
+    : '学生年级未知，请按错题内容判断学段，建议尽量通俗、可执行。';
+  return `你是中小学学习规划老师。下面给你一名学生的错题统计摘要，请据此制定一份"专属复习方案"。
+${gradeLine}
+要求：建议必须具体、可执行、紧扣给出的数据（学科分布、薄弱点、遗忘情况），不要空话套话。
+严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
+JSON 结构:
+{
+  "overview": "一句话总体诊断（≤40 字）",
+  "priorities": ["优先复习方向（含原因或数据）", "..."],
+  "plan": ["按天或按步的复习安排", "..."],
+  "tips": ["可执行的学习建议", "..."]
+}`;
+}
+
+// 云端聚合本人错题摘要文本（不依赖前端传值，口径可信、防篡改）
+async function buildReviewDigest(openid) {
+  const r = await db.collection('wrongs')
+    .where({ _openid: openid })
+    .field({ subject: true, practiced: true, lastCorrect: true, lastPracticeAt: true, title: true, knowledge: true })
+    .orderBy('createdAt', 'desc')
+    .limit(500)
+    .get()
+    .catch(() => ({ data: [] }));
+  const list = r.data || [];
+  const total = list.length;
+  if (!total) return { total: 0, text: '' };
+
+  const bySub = {};
+  list.forEach(w => { const s = w.subject || '其他'; bySub[s] = (bySub[s] || 0) + 1; });
+  const subLine = Object.entries(bySub).sort((a, b) => b[1] - a[1])
+    .map(([s, c]) => `${s} ${c} 道`).join('、');
+
+  const now = Date.now();
+  const DAY = 86400 * 1000;
+  let never = 0;
+  let weak = 0;
+  let stale = 0;
+  list.forEach(w => {
+    const p = w.practiced || 0;
+    if (p === 0) never++;
+    if (p <= 1 || (p >= 2 && w.lastCorrect === false)) weak++;
+    const last = w.lastPracticeAt ? new Date(w.lastPracticeAt).getTime() : 0;
+    if (p > 0 && last && now - last > 7 * DAY) stale++;
+  });
+
+  const kw = {};
+  list.forEach(w => (Array.isArray(w.knowledge) ? w.knowledge : []).forEach(k => {
+    const kk = cleanString(k, 30).trim();
+    if (kk) kw[kk] = (kw[kk] || 0) + 1;
+  }));
+  const topKw = Object.entries(kw).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(([k, c]) => `${k}(${c})`).join('、');
+
+  const titles = list.slice(0, 15)
+    .map(w => sanitizeHint(w.title))
+    .filter(Boolean)
+    .map(t => '・' + t)
+    .join('\n');
+
+  const text = [
+    `错题总数：${total} 道`,
+    `学科分布：${subLine}`,
+    `从未复习：${never} 道；掌握薄弱（练习≤1 次或最近仍做错）：${weak} 道；超 7 天未复习：${stale} 道`,
+    topKw ? `高频知识点：${topKw}` : '',
+    titles ? `近期错题（部分标题）：\n${titles}` : ''
+  ].filter(Boolean).join('\n');
+
+  return { total, text };
+}
+
+// 退 review 桶配额（chargeDailyQuota key='review' → docId openid_review_YYYY-MM-DD）
+async function refundReviewQuota(openid) {
+  if (!openid) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const _ = db.command;
+    await db.collection('ai_quota').doc(`${openid}_review_${today}`)
+      .where({ count: _.gt(0) })
+      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
+      .catch(() => {});
+  } catch (_) { /* 退配额失败只忽略，不影响主链 */ }
+}
+
+async function reviewOutputSecCheck(openid, parsed) {
+  const text = [
+    parsed.overview,
+    Array.isArray(parsed.priorities) ? parsed.priorities.join('\n') : '',
+    Array.isArray(parsed.plan) ? parsed.plan.join('\n') : '',
+    Array.isArray(parsed.tips) ? parsed.tips.join('\n') : ''
+  ].filter(Boolean).join('\n').slice(0, 2500);
+  if (!text) return null;
+  try {
+    if (cloud.openapi && cloud.openapi.security &&
+        typeof cloud.openapi.security.msgSecCheck === 'function') {
+      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
+      return null;
+    }
+    if (process.env.STRICT_SEC === '1') {
+      await refundReviewQuota(openid);
+      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled' };
+    }
+    return null;
+  } catch (secErr) {
+    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
+    if (/87014|risky|content/i.test(errStr)) {
+      await refundReviewQuota(openid);
+      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'ai_output_risky' };
+    }
+    return null; // SDK 异常 fail-open（教育类无 UGC）
+  }
+}
+
+// 付费闸门：AI 定制复习方案为 VIP 专属。云端权威校验，防前端绕过直接调函数。
+// 与 consent 的 fail-open 不同，付费功能 fail-closed：读不到 VIP 状态宁可拒。
+async function verifyReviewVip(openid) {
+  try {
+    const u = await db.collection('users').where({ _openid: openid })
+      .field({ vip: true, vipExpireAt: true }).limit(1).get();
+    const ud = (u.data && u.data[0]) || {};
+    const vipOk = !!ud.vip && (!ud.vipExpireAt || Number(ud.vipExpireAt) > Date.now());
+    if (!vipOk) return { ok: false, code: 'vip_required', msg: 'AI 定制复习方案为 VIP 专属功能' };
+  } catch (_) {
+    return { ok: false, code: 'vip_required', msg: 'AI 定制复习方案为 VIP 专属功能' };
+  }
+  return null;
+}
+
+async function handleReviewPlan(event, openid) {
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!API_KEY) {
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+  }
+  if (!isAllowedBaseUrl(BASE_URL)) {
+    return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
+  }
+
+  try { await assertNotDeleting(db, openid); }
+  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+
+  // AI 调用贵且慢，限频 3s/1 次
+  if (!await RL.allow(db, 'aiReviewPlan:' + openid, 3000, 1)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后再试' };
+  }
+
+  // 儿童 + 未勾选第三方 AI 同意：云端二次闸门（复用单题逻辑）
+  const consentErr = await verifyConsent(openid);
+  if (consentErr) return consentErr;
+
+  // 付费闸门：VIP 专属（云端权威，防前端绕过）
+  const vipErr = await verifyReviewVip(openid);
+  if (vipErr) return vipErr;
+
+  // 先聚合摘要；没有错题则不扣配额直接返回
+  const digest = await buildReviewDigest(openid);
+  if (!digest.total) return { ok: false, code: 'no_wrongs', msg: '还没有错题，先去收集几道再来生成方案' };
+
+  // 扣配额（独立 review 桶，不占用单题讲题额度）
+  const quota = await chargeDailyQuota(db, { openid, key: 'review', limit: REVIEW_DAILY_LIMIT });
+  if (!quota || !quota.ok) {
+    return quota || { ok: false, code: 'quota_exhausted', msg: '今日复习方案额度已用完' };
+  }
+
+  const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
+  const payload = {
+    model: MODEL,
+    messages: [
+      { role: 'system', content: buildReviewSystemPrompt(userGrade) },
+      { role: 'user', content: '【学生错题统计摘要】\n' + digest.text + '\n\n请据此输出 JSON 复习方案。' }
+    ],
+    response_format: { type: 'json_object' },
+    temperature: 0.4,
+    max_tokens: 1500
+  };
+
+  let resp;
+  try {
+    resp = await callChatCompletions(payload);
+    if (resp.status === 400 || resp.status === 422) {
+      const txt = await resp.text();
+      if (/response_format|json_object|unsupported|不支持/i.test(txt)) {
+        const retry = { ...payload };
+        delete retry.response_format;
+        resp = await callChatCompletions(retry);
+      } else {
+        await refundReviewQuota(openid);
+        return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
+      }
+    }
+  } catch (e) {
+    await refundReviewQuota(openid);
+    return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
+  }
+
+  if (!resp.ok) {
+    const t = await resp.text();
+    await refundReviewQuota(openid);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
+  }
+
+  const j = await resp.json();
+  const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!content) { await refundReviewQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(stripJsonFence(content));
+  } catch (_) {
+    const repaired = tryRepairTruncatedJson(content);
+    try { parsed = repaired ? JSON.parse(repaired) : null; } catch (_e) { parsed = null; }
+    if (!parsed) {
+      await refundReviewQuota(openid);
+      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 300) };
+    }
+  }
+
+  const blocked = await reviewOutputSecCheck(openid, parsed);
+  if (blocked) return blocked;
+
+  return {
+    ok: true,
+    provider: PROVIDER,
+    model: MODEL,
+    overview: cleanString(parsed.overview, 200),
+    priorities: cleanStringArray(parsed.priorities, 6, 200),
+    plan: cleanStringArray(parsed.plan, 8, 300),
+    tips: cleanStringArray(parsed.tips, 6, 200),
+    usage: j.usage
+  };
 }

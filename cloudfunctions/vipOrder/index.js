@@ -3,10 +3,13 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
+// 套餐 ID 用「时长描述」命名，避免 `half` 让人误以为是半年（实际是 1.5 年）。
+// 保留 `half` 作为历史别名，老 vipOrders 记录仍可 confirm。
 const PLAN_MAP = {
-  half:   { months: 18, name: '1年半会员' },
-  year:   { months: 12, name: '1年会员' },
-  season: { months: 3,  name: '季度会员' }
+  eighteen: { months: 18, name: '1年半会员' },
+  year:     { months: 12, name: '1年会员' },
+  season:   { months: 3,  name: '季度会员' },
+  half:     { months: 18, name: '1年半会员' }
 };
 
 exports.main = async (event) => {

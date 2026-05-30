@@ -12,7 +12,7 @@
   <view class="skip" bindtap="skip">跳过</view>
 
   <view class="dots">
-    <view wx:for="{{slides}}" wx:key="*this" class="dot {{current===index?'on':''}}"/>
+    <view wx:for="{{slides}}" wx:key="title" class="dot {{current===index?'on':''}}"/>
   </view>
 
   <view class="next" bindtap="next">

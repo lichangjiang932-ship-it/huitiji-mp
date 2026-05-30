@@ -209,9 +209,17 @@ exports.main = async (event) => {
       allBooks.push(...docs);
       skip += docs.length;
     }
-    for (const b of allBooks) {
-      const c = await db.collection('wrongs').where({ bookId: b._id, _openid: openid }).count();
-      await db.collection('books').doc(b._id).update({ data: { count: c.total } });
+    // 并发重算：原来逐本 count→update 串行 = 2N 次往返（100 本 = 200 次）。
+    // 改成限流 5 并发，桶内单本仍 count 完再 update（有依赖），桶之间并行。
+    const CONC = 5;
+    for (let i = 0; i < allBooks.length; i += CONC) {
+      const slice = allBooks.slice(i, i + CONC);
+      await Promise.all(slice.map(async (b) => {
+        try {
+          const c = await db.collection('wrongs').where({ bookId: b._id, _openid: openid }).count();
+          await db.collection('books').doc(b._id).update({ data: { count: c.total } });
+        } catch (e) { /* 单本失败不影响其它本 */ }
+      }));
     }
     return { ok: true, synced: allBooks.length };
   }

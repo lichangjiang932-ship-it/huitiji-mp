@@ -30,7 +30,7 @@
 - [ ] `wrongs` 上：`_openid`, `bookId`, `createdAt`
 - [ ] `books` 上：`_openid`, `sort`
 - [ ] `papers` 上：`_openid`, `createdAt`
-- [ ] `orders` 上：`orderId (unique)`, `_openid`
+- [ ] `vipOrders` 上：`_openid`, `status`
 - [ ] `rate_limit / quota_xxx` 上：`_openid + key`
 
 ### 4. 云函数权限

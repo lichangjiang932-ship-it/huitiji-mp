@@ -8,11 +8,11 @@ Page({
     // 体验版：仅保留套餐时长（用于后端写 vipExpireAt 计算），
     // 不再展示价格 / 原价 / 月均，避免被审核认定为虚假支付宣传。
     plans: [
-      { id: 'half',    name: '1年半 · 体验版', tag: '推荐' },
-      { id: 'year',    name: '1年 · 体验版',   tag: '' },
-      { id: 'season',  name: '季度 · 体验版',  tag: '' }
+      { id: 'eighteen', name: '1年半 · 体验版', tag: '推荐' },
+      { id: 'year',     name: '1年 · 体验版',   tag: '' },
+      { id: 'season',   name: '季度 · 体验版',  tag: '' }
     ],
-    pickId: 'half',
+    pickId: 'eighteen',
     payMethod: 'wechat', // wechat | alipay
     agreed: false,
     showLeaveModal: false,

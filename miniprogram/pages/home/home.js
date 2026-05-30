@@ -5,6 +5,9 @@ const G = require('../../utils/grade-state.js');
 const VipCache = require('../../utils/vip-cache.js');
 const FLAGS = require('../../utils/feature-flags.js');
 const BRAND = require('../../utils/brand.js');
+const CONTACT = require('../../utils/contact.js');
+const _rs = require('../../utils/review-scheduler.js');
+const { getReviewQueue } = _rs;
 
 Page({
   data: {
@@ -17,7 +20,11 @@ Page({
     privacyVisible: false,
     papers: [],
     unreadCount: 0,
-    hintDismissed: false // K10
+    hintDismissed: false, // K10
+    // ★ 智能教练：复习提醒
+    reviewOverdue: 0,
+    reviewUpcoming: 0,
+    reviewMsg: '',
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -28,7 +35,6 @@ Page({
     }
     const ag = wx.getStorageSync('privacyAgreed');
     // P0-3: 按版本号重弹 —— 老用户存储的 policyVersion < CONTACT.POLICY_VERSION 则重弹
-    const CONTACT = require('../../utils/contact.js');
     const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
     if (!ag || !ag.v || storedVersion < CONTACT.POLICY_VERSION) {
       this.setData({ privacyVisible: true });
@@ -44,7 +50,6 @@ Page({
     // P0-4: 同步 ageGroup / aiConsent / policyVersion 到云端，aiAnalyzeWrong 将服务端二次闸门
     try {
       const ag = wx.getStorageSync('privacyAgreed') || {};
-      const CONTACT = require('../../utils/contact.js');
       C.call('setProfile', {
         ageGroup,
         aiConsent: !!ag.aiConsent,
@@ -69,8 +74,30 @@ Page({
     await Promise.all([
       this._loadCloudUnread(),
       this._loadBooks(grade, where),
-      this._loadPapers(grade, where)
+      this._loadPapers(grade, where),
+      this._loadReviewStats(where),
     ]);
+  },
+
+  async _loadReviewStats(where) {
+    try {
+      let q = C.db().collection('wrongs')
+      if (where) q = q.where(where)
+      // 只拉需要复习的字段，减少带宽
+      const r = await q.field({
+        _id: true, nextReviewAt: true, mastery: true, practiced: true
+      }).limit(500).get()
+      const wrongs = (r && r.data) || []
+      const { overdue, upcoming } = getReviewQueue(wrongs)
+      const reviewOverdue = overdue.length
+      const reviewUpcoming = upcoming.length
+      const reviewMsg = reviewOverdue > 0
+        ? `🔥 ${reviewOverdue} 道错题待复习`
+        : reviewUpcoming > 0
+          ? `📅 ${reviewUpcoming} 道明日需复习`
+          : '暂无待复习错题'
+      this.setData({ reviewOverdue, reviewUpcoming, reviewMsg })
+    } catch (e) { /* 离线跳过 */ }
   },
 
   async _loadCloudUnread() {
@@ -333,7 +360,10 @@ Page({
   // P4-3/D7: 从云端拉 hintDismissed，并做老用户迁移
   async _syncHintDismissed() {
     try {
-      const r = await C.db().collection('users').where({}).field({ hintDismissed: true }).limit(1).get();
+      // 显式按 _openid 过滤，不靠 DB 安全规则隐式兜底，规则失配也不会读到别人的资料
+      const openid = (app && app.globalData && app.globalData.openid) || '';
+      if (!openid) return;
+      const r = await C.db().collection('users').where({ _openid: openid }).field({ hintDismissed: true }).limit(1).get();
       const cloudVal = r && r.data && r.data[0] && r.data[0].hintDismissed;
       const localVal = !!wx.getStorageSync('homeHintDismissed');
       if (typeof cloudVal === 'boolean') {
@@ -363,6 +393,9 @@ Page({
   },
   // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
   goErase() { this.goExtract(); },
+  goAllWrong() {
+    wx.switchTab({ url: '/pages/docs/docs' })
+  },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },

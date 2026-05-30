@@ -74,9 +74,16 @@ exports.main = async () => {
         // P0-5: 增加 TTL 兑底——上次删除超过 10min 未完成则释锁重试
         const at = Number(probe.data[0].deletingAt) || 0;
         if (at && Date.now() - at > 10 * 60 * 1000) {
-          await db.collection('users').doc(probe.data[0]._id).update({
-            data: { deletingAt: Date.now(), updatedAt: db.serverDate() }
-          });
+          // 原子重夺锁：只更新 deletingAt 仍等于刚读到旧值的那一行。
+          // 并发两路同时判定「已过期」时，只有第一条 update 命中（updated=1），
+          // 第二条因 deletingAt 已被改而命中 0 行 → 让出，避免两路同时删除、
+          // 对同一 fileID 重复 cloud.deleteFile 浪费配额。
+          const reclaim = await db.collection('users')
+            .where({ _openid: openid, deletingAt: at })
+            .update({ data: { deletingAt: Date.now(), updatedAt: db.serverDate() } });
+          if (!reclaim || !reclaim.stats || reclaim.stats.updated === 0) {
+            return { ok: false, code: 'already_deleting', msg: 'already_deleting' };
+          }
         } else {
           return { ok: false, code: 'already_deleting', msg: 'already_deleting' };
         }

@@ -4,6 +4,12 @@ const Img = require('../../utils/image-cache.js');
 const G = require('../../utils/grade-state.js');
 const Log = require('../../utils/log.js');
 const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
+const _kd = require('../../utils/knowledge-data.js');
+const ERROR_TYPES = _kd.ERROR_TYPES;
+const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
+const _rs = require('../../utils/review-scheduler.js');
+const refreshReviewPlan = _rs.refreshReviewPlan;
+const getMasteryLabel = _rs.getMasteryLabel;
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
@@ -25,7 +31,14 @@ Page({
     hasNext: false,
     QUESTION_TYPES,
     questionTypeIdx: -1,
-    imgLoadErr: false
+    imgLoadErr: false,
+    // ★ 智能教练新增
+    kpVisible: false,
+    errorSheetVisible: false,
+    difficultySheetVisible: false,
+    ERROR_TYPES,
+    DIFFICULTY_LEVELS,
+    masteryLabel: null,
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -44,6 +57,9 @@ Page({
       item.dateStr = label;
       const hasErased = !!item.erasedFileID;
       item.localImg = hasErased ? item.erasedFileID : item.imageFileID;
+      // ★ 计算掌握度
+      const masteryScore = item.mastery || 0
+      const masteryLabel = getMasteryLabel(masteryScore)
       this.setData({
         id,
         item,
@@ -51,7 +67,8 @@ Page({
         originalLocal: '',
         erasedLocal: '',
         imgMode: hasErased ? 'erased' : 'original',
-        questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || ''))
+        questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || '')),
+        masteryLabel,
       });
       this._hydrateLocalImages(item);
     } catch (e) {
@@ -80,7 +97,13 @@ Page({
     try {
       await C.ready();
       let q = C.db().collection('wrongs');
-      if (bookId && bookId !== 'all') q = q.where({ bookId });
+      if (bookId && bookId !== 'all') {
+        q = q.where({ bookId });
+      } else {
+        // 全错题视图：按全局年级过滤，避免拉到 200 条跨年级数据导致 prev/next 跳到无关学段
+        const where = G.whereClause();
+        if (where) q = q.where(where);
+      }
       const r = await q.orderBy('createdAt', 'desc').limit(200).field({ _id: true }).get();
       const ids = (r.data || []).map(x => x._id);
       const idx = ids.indexOf(this.data.id);
@@ -302,32 +325,43 @@ Page({
     }
   },
   async _recordPractice(correct) {
-    const next = this.data.practiced + 1;
-    this.setData({ practiced: next });
+    const item = this.data.item || {}
+    // ★ 智能教练：用艾宾浩斯调度器计算下次复习
+    const review = refreshReviewPlan(item)
+    const masteryLabel = getMasteryLabel(review.mastery)
+    this.setData({ practiced: review.practiced, masteryLabel })
+
     const patch = {
       lastPracticeAt: Date.now(),
-      lastCorrect: !!correct
-    };
+      lastCorrect: !!correct,
+      lastReviewedAt: review.lastReviewedAt,
+      nextReviewAt: review.nextReviewAt,
+      mastery: review.mastery,
+      reviewIntervalIndex: review.reviewIntervalIndex,
+      practiced: review.practiced,
+    }
     try {
       await C.call('updateWrong', {
         id: this.data.id,
-        inc: { practiced: 1 },
         patch
       });
     } catch (e) {
       const list = wx.getStorageSync('wrongList') || [];
       const idx = list.findIndex(x => (x._id||x.id) === this.data.id);
       if (idx > -1) {
-        list[idx].practiced = next;
-        list[idx].lastCorrect = !!correct;
+        list[idx].practiced = review.practiced;
+        list[idx].mastery = review.mastery;
+        list[idx].nextReviewAt = review.nextReviewAt;
         list[idx].lastPracticeAt = patch.lastPracticeAt;
         wx.setStorageSync('wrongList', list);
       }
     }
-    wx.showToast({
-      title: correct ? '记上了·会了' : '记上了·下次再来',
-      icon: 'none'
-    });
+
+    const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
+    const toast = correct
+      ? `已掌握度 ${review.mastery}% · ${intervalDays} 天后复习`
+      : `仍需练习 · ${review.mastery}%`
+    wx.showToast({ title: toast, icon: 'none' });
   },
   markCorrect() { this._recordPractice(true); },
   markWrong() { this._recordPractice(false); },
@@ -350,6 +384,37 @@ Page({
       }
     });
   },
+  // ★ 知识点选择器
+  openKpPicker() { this.setData({ kpVisible: true }) },
+  closeKpPicker() { this.setData({ kpVisible: false }) },
+  async onKpChange(e) {
+    const knowledgePoints = e.detail.value || []
+    this.setData({ kpVisible: false, 'item.knowledgePoints': knowledgePoints })
+    try {
+      await C.call('updateWrong', { id: this.data.id, patch: { knowledgePoints } })
+    } catch (e) { Log.warn('知识点保存失败', e) }
+  },
+  // ★ 错因选择
+  openErrorSheet() { this.setData({ errorSheetVisible: true }) },
+  closeErrorSheet() { this.setData({ errorSheetVisible: false }) },
+  async onErrorPick(e) {
+    const errorType = e.currentTarget.dataset.id
+    this.setData({ errorSheetVisible: false, 'item.errorType': errorType })
+    try {
+      await C.call('updateWrong', { id: this.data.id, patch: { errorType } })
+    } catch (e) { Log.warn('错因保存失败', e) }
+  },
+  // ★ 难度选择
+  openDiffSheet() { this.setData({ difficultySheetVisible: true }) },
+  closeDiffSheet() { this.setData({ difficultySheetVisible: false }) },
+  async onDiffPick(e) {
+    const difficulty = Number(e.currentTarget.dataset.v)
+    this.setData({ difficultySheetVisible: false, 'item.difficulty': difficulty })
+    try {
+      await C.call('updateWrong', { id: this.data.id, patch: { difficulty } })
+    } catch (e) { Log.warn('难度保存失败', e) }
+  },
+
   onShareAppMessage() {
     const it = this.data.item || {};
     const title = it.title ? `错题分享：${it.title}`.slice(0, 30) : '这道题我家娃错了，求指点';

@@ -3,7 +3,7 @@
 > 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
 **仓库**：https://github.com/lichangjiang932-ship-it/huitiji-mp
-**版本**：v0.4 · 审计修复版 (P0-8 安全加固 + 体验优化)
+**版本**：v2.0.0 · 二轮审计收口版（详见 `RELEASE_NOTES_V2.md`）
 
 ---
 
@@ -74,15 +74,7 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 测试方法
-- **单元测试**：`npm test` 或 `node tests/run-node-tests.js`
-- **E2E测试**：参考 `tests/E2E_CHECKLIST.md` 真机测试清单
-
-## 部署指南
-详细部署步骤请参考 `DEPLOY.md`
-
-
-## 功能架构（31 页 + 8 组件 + 20 云函数）
+## 功能架构（32 页 + 8 组件 + 20 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -93,11 +85,10 @@ node scripts/set-env.js status  # 查看当前环境
 `shoot`（高清/普通/演示 + 整页/跨页）→ `preview`（框选/裁剪/旋转/标注）→ 标签 → 科目年级 → `success` → 错题本
 
 ### 错题管理
-- `wrong` — 4 popover 真过滤（年级 / 来源 / 时间窗 / 练习次数）
+- `wrong` — 4 popover 真过滤（年级 / 来源 / 时间窗 / 练习次数）；`?compose=1` 进入勾选组卷模式 → `print` 打印预览
 - `book` — 封皮 hero + 学科 tabs + **管理态**（多选 / 批量删除 / 移动到其他本）
 - `detail` — 答案区折叠 / 练习计数 / 图片本地缓存
 - `subject-list` — 按学科 + 年级筛错题/试卷
-- `compose` — 勾选错题 → `print` 组卷打印预览
 
 ### 工具
 - `erase` 试卷擦除（智能 + 手动笔触）
@@ -109,6 +100,7 @@ node scripts/set-env.js status  # 查看当前环境
 - `vip` 3 套餐 + 微信/支付宝 + 协议复选 + 离开确认 → `vip-privilege` 会员特权
 - `profile-edit` 头像传云存储 + ID 绑真 openid
 - `settings` 通知/隐私/权限/协议/注销/退出
+- `method` 专属复习方法（按学科分布 / 掌握度 / 遗忘曲线规则生成个性化建议，闭环跳错题列表 / 组卷）
 - `agreement` 5 种协议（privacy/terms/child/info/third）
 - `faq` / `tutorial` / `report` / `hint`
 

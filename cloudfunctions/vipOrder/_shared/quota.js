@@ -16,7 +16,8 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
   const today = new Date().toISOString().slice(0, 10);
   const quotaKey = `${openid}_${key}_${today}`;
   const _ = db.command;
-  const overLimit = () => ({ ok: false, msg: `今日额度已用完 (${limit})` });
+  // 错误码必须设 quota_exhausted，前端 err-msg.js 才能映射到友好文案。
+  const overLimit = () => ({ ok: false, code: 'quota_exhausted', msg: `今日额度已用完 (${limit})` });
 
   if (typeof db.runTransaction === 'function') {
     try {
