@@ -67,6 +67,9 @@ Page({
       this.setData({ streak: Streak.dailyCheckin(), level: Streak.getLevel() })
     } catch (e) { /* 打卡失败不阻断首页 */ }
 
+    // ★ 订阅消息：有逾期复习时提示用户开启提醒
+    this._maybeAskSubscribe()
+
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
     const unread = msgs.filter(m => !m.read).length;
@@ -405,6 +408,29 @@ Page({
   goAllWrong() {
     // 复习横幅 → 错题列表并直接定位「待复习（逾期）」
     wx.navigateTo({ url: '/pages/wrong/wrong?review=overdue' })
+  },
+
+  // ★ 订阅消息：提醒用户开启复习提醒
+  _maybeAskSubscribe() {
+    if (!this.data.reviewOverdue || this.data.reviewOverdue === 0) return
+    const asked = wx.getStorageSync('subscribeAsked')
+    if (asked && Date.now() - asked < 7 * 86400000) return
+    wx.showModal({
+      title: '开启复习提醒',
+      content: `你有 ${this.data.reviewOverdue} 道错题待复习。开启微信提醒，系统会在错题需要复习时通知你。`,
+      confirmText: '去开启',
+      cancelText: '暂不',
+      success: (res) => {
+        wx.setStorageSync('subscribeAsked', Date.now())
+        if (res.confirm) {
+          wx.requestSubscribeMessage({
+            tmplIds: [], // 需在微信公众平台申请模板后填入
+            success: () => wx.showToast({ title: '已开启提醒', icon: 'success' }),
+            fail: () => {}
+          })
+        }
+      }
+    })
   },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
