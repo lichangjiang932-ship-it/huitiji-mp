@@ -1,9 +1,10 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS_ALL } = require('../../utils/constants.js');
+const Mastery = require('../../utils/mastery.js');
 
-// 6 档掌握程度（对齐视频）
-const MASTERY = ['完全不懂','略懂','基本懂','完全懂','举一反三','信手拈来'];
+// 6 档掌握程度（单一口径，见 utils/mastery.js）
+const MASTERY = Mastery.MASTERY_LABELS;
 
 function fmtMMDD(d) {
   const m = d.getMonth() + 1, day = d.getDate();
@@ -140,20 +141,8 @@ Page({
     const masteryCnt = {};
     MASTERY.forEach(l => masteryCnt[l] = 0);
     wForMastery.forEach(w => {
-      const p = w.practiced || 0;
-      let bucket = w.mastery;
-      if (!bucket || MASTERY.indexOf(bucket) < 0) {
-        if (p === 0) bucket = '完全不懂';
-        else if (p === 1) bucket = '略懂';
-        else if (p === 2) bucket = '基本懂';
-        else if (p === 3) bucket = '完全懂';
-        else if (p === 4) bucket = '举一反三';
-        else bucket = '信手拈来';
-        // 修正: “练了多次但最近一次仍错” → 上限拉回“基本懂”
-        if (p >= 2 && w.lastCorrect === false) {
-          bucket = '基本懂';
-        }
-      }
+      // 单一口径：由数值分（含错因/难度/逾期）映射档位，不再只数练习次数
+      const bucket = Mastery.labelOf(w);
       masteryCnt[bucket] = (masteryCnt[bucket] || 0) + 1;
     });
     const masteryData = MASTERY.map(label => ({ label, val: masteryCnt[label] || 0 }));

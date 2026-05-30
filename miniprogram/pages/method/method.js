@@ -5,28 +5,14 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
 const VipCache = require('../../utils/vip-cache.js');
+const Mastery = require('../../utils/mastery.js');
 
 // AI 复习方案本地缓存：点一次留存，下次进页面直接展示，不重复烧配额
 const REVIEW_CACHE_KEY = '__review_plan_cache';
 
-// 6 档掌握度，口径对齐 analysis.js
-const MASTERY = ['完全不懂', '略懂', '基本懂', '完全懂', '举一反三', '信手拈来'];
-const MASTERY_WEAK = ['完全不懂', '略懂'];
-
-// 单条错题推导掌握档：优先用已存的 w.mastery，否则按练习次数推导，
-// 并对“练了多次但最近一次仍错”做向下修正（同 analysis 规则）。
-function masteryOf(w) {
-  const b = w.mastery;
-  if (b && MASTERY.indexOf(b) >= 0) return b;
-  const p = w.practiced || 0;
-  if (p >= 2 && w.lastCorrect === false) return '基本懂';
-  if (p === 0) return '完全不懂';
-  if (p === 1) return '略懂';
-  if (p === 2) return '基本懂';
-  if (p === 3) return '完全懂';
-  if (p === 4) return '举一反三';
-  return '信手拈来';
-}
+// 熟练度档位 → 单一口径（utils/mastery.js）：由数值分映射，含两条业务修正
+const MASTERY_WEAK = Mastery.WEAK_LABELS;   // 完全不懂 + 略懂
+const masteryOf = Mastery.labelOf;
 
 Page({
   data: {

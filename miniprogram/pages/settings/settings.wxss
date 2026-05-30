@@ -1,18 +1,35 @@
-.page { min-height: 100vh; padding: 24rpx 0 40rpx; }
+.page { min-height: 100vh; padding: 16rpx 0 40rpx; background: #f4f6f8; }
+
 .group { background: #fff; margin: 16rpx 24rpx; border-radius: 20rpx; padding: 0 24rpx; }
+.group-head {
+  padding: 24rpx 8rpx 16rpx;
+  font-size: 24rpx;
+  color: #8a8f99;
+  letter-spacing: 1rpx;
+}
+
 .item {
-  padding: 32rpx 8rpx;
+  padding: 30rpx 8rpx;
   border-bottom: 2rpx solid #f1f3f5;
   font-size: 30rpx;
+  color: #1a1a2e;
 }
 .item:last-child { border-bottom: none; }
+
 .arrow { color: #c0c6cf; font-size: 36rpx; }
 .value { color: #8a8f99; font-size: 26rpx; }
+.value.on { color: #3ec28f; }
+.value.off { color: #c0c6cf; }
+.hint { font-size: 22rpx; margin-top: 6rpx; }
+.col { display: flex; flex-direction: column; gap: 0; }
+.danger { color: #e3504e; }
 
 .logout {
   background: #fff; color: #e3504e;
-  margin: 24rpx; padding: 32rpx;
+  margin: 24rpx; padding: 30rpx;
   text-align: center;
   border-radius: 20rpx; font-size: 30rpx;
 }
-.icp { text-align: center; padding: 24rpx; font-size: 22rpx; }
+.logout:active { background: #fafafa; }
+
+.icp { text-align: center; padding: 12rpx 24rpx; font-size: 22rpx; color: #b6bbc4; }

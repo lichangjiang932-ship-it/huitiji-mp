@@ -12,28 +12,13 @@
  *   practiceCount = 4 → 第 4 次复习完成 → 安排第 30 天
  *   practiceCount >= 5 → 已掌握，不再主动提醒
  *
- * 掌握度计算：综合练习次数、错因类型、难度、距上次复习天数。
+ * 掌握度数值分与档位标签统一在 utils/mastery.js，此处只负责复习排期。
  */
+
+const M = require('./mastery.js')
 
 // 艾宾浩斯复习间隔（天）
 const REVIEW_INTERVALS = [1, 3, 7, 15, 30]
-
-// 掌握度权重
-const MASTERY_WEIGHTS = {
-  practiceBonus: 15,   // 每次练习加 15 分
-  errorTypePenalty: {   // 不同错因的掌握度惩罚
-    careless: 0,        // 粗心不扣
-    concept: -10,       // 概念不清较重
-    method: -5,         // 方法不知中等
-    read: -5,           // 审题偏差中等
-    forget: -10,        // 遗忘较重
-    noid: -15,          // 毫无思路最重
-  },
-  difficultyPenalty: {   // 难度越大，掌握越慢
-    1: 0, 2: -3, 3: -5, 4: -8, 5: -10,
-  },
-  overduePenalty: 2,     // 每逾期一天扣 2 分
-}
 
 /**
  * 计算下次复习时间
@@ -55,50 +40,11 @@ function calculateNextReview(practiceCount, lastPracticeAt) {
   return { nextReviewAt, interval, overdue, overdueDays }
 }
 
-/**
- * 计算掌握度 (0-100)
- * @param {object} item 错题对象
- * @returns {number}
- */
-function calculateMastery(item) {
-  let score = 30 // 基础分（刚录入）
+// 掌握度数值分 → 统一到 mastery.js（保留同名导出，兼容旧引用）
+const calculateMastery = M.calculateMastery
 
-  // 练习次数加分
-  const practiced = Math.min(item.practiced || 0, 5)
-  score += practiced * MASTERY_WEIGHTS.practiceBonus
-  if (practiced >= 5) score = 100 // 练习 5 次以上 = 完全掌握
-
-  // 错因惩罚
-  const errPenalty = MASTERY_WEIGHTS.errorTypePenalty[item.errorType] || 0
-  score += errPenalty
-
-  // 难度惩罚
-  const diffPenalty = MASTERY_WEIGHTS.difficultyPenalty[item.difficulty] || 0
-  score += diffPenalty
-
-  // 逾期惩罚（超期未复习 = 遗忘风险）
-  if (item.nextReviewAt) {
-    const now = new Date()
-    const nextReview = new Date(item.nextReviewAt)
-    if (now > nextReview) {
-      const overdueDays = Math.floor((now - nextReview) / 86400000)
-      score -= Math.min(overdueDays * MASTERY_WEIGHTS.overduePenalty, 30)
-    }
-  }
-
-  return Math.max(0, Math.min(100, Math.round(score)))
-}
-
-/**
- * 掌握度等级文案
- */
-function getMasteryLabel(score) {
-  if (score >= 90) return { label: '已掌握', color: '#10b981' }
-  if (score >= 70) return { label: '较熟练', color: '#6366f1' }
-  if (score >= 50) return { label: '需加强', color: '#f59e0b' }
-  if (score >= 30) return { label: '薄弱', color: '#ec4899' }
-  return { label: '未掌握', color: '#ef4444' }
-}
+// 掌握度等级文案 → 统一 6 档（完全不懂…信手拈来），由 mastery.js 提供
+const getMasteryLabel = M.labelFromScore
 
 /**
  * 获取需要复习的错题列表（逾期或即将到期）

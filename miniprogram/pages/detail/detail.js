@@ -9,7 +9,7 @@ const ERROR_TYPES = _kd.ERROR_TYPES;
 const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
 const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
-const getMasteryLabel = _rs.getMasteryLabel;
+const Mastery = require('../../utils/mastery.js');
 const Streak = require('../../utils/streak.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
@@ -58,9 +58,9 @@ Page({
       item.dateStr = label;
       const hasErased = !!item.erasedFileID;
       item.localImg = hasErased ? item.erasedFileID : item.imageFileID;
-      // ★ 计算掌握度
-      const masteryScore = item.mastery || 0
-      const masteryLabel = getMasteryLabel(masteryScore)
+      // ★ 熟练度：统一口径重算（含错因/难度/逾期），档位与进度条宽度保持一致
+      const masteryLabel = Mastery.tierOf(item)
+      item.mastery = masteryLabel.score
       this.setData({
         id,
         item,
@@ -334,7 +334,14 @@ Page({
     const item = this.data.item || {}
     // ★ 智能教练：用艾宾浩斯调度器计算下次复习
     const review = refreshReviewPlan(item)
-    const masteryLabel = getMasteryLabel(review.mastery)
+    // 用练习后的完整状态算档位（含「练 ≥2 次但最近仍错 → 封顶基本懂」修正）
+    const masteryLabel = Mastery.tierOf({
+      ...item,
+      practiced: review.practiced,
+      mastery: review.mastery,
+      nextReviewAt: review.nextReviewAt,
+      lastCorrect: !!correct,
+    })
     const patch = {
       lastPracticeAt: Date.now(),
       lastCorrect: !!correct,
@@ -379,15 +386,15 @@ Page({
     Streak.recordPractice()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
-    // ★ 庆祝动画：会了用表情 + 振动
-    if (correct && review.mastery >= 70) {
+    // ★ 反馈：按统一熟练度档位给文案 + 振动（无 emoji，与全站一致）
+    if (correct && masteryLabel.index >= 3) {
       wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
-      wx.showToast({ title: `🎉 掌握了！${intervalDays}天后复习`, icon: 'none', duration: 2000 })
+      wx.showToast({ title: `${masteryLabel.label} · ${intervalDays}天后复习`, icon: 'none', duration: 2000 })
     } else if (correct) {
       wx.vibrateShort && wx.vibrateShort({ type: 'light' })
-      wx.showToast({ title: `💪 进步中！掌握度 ${review.mastery}%`, icon: 'none' })
+      wx.showToast({ title: `进步中 · ${masteryLabel.label} ${review.mastery}%`, icon: 'none' })
     } else {
-      wx.showToast({ title: `🔄 继续加油 · ${review.mastery}%`, icon: 'none' })
+      wx.showToast({ title: `继续加油 · ${masteryLabel.label}`, icon: 'none' })
     }
   },
   markCorrect() { this._recordPractice(true); },

@@ -27,6 +27,6 @@
       </view>
     </view>
 
-    <view class="footer muted">更新于 2026 年 5 月 · 汇题辑团队</view>
+    <view class="footer muted">更新于 2026 年 5 月 · 汇题辑团队 · 共 {{sections.length}} 章</view>
   </scroll-view>
 </view>

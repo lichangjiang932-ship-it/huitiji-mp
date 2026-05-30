@@ -60,7 +60,7 @@
 
     <!-- ★ 下次复习提醒 -->
     <view wx:if="{{item.nextReviewAt}}" class="review-hint">
-      <text class="rh-text">{{item.mastery >= 70 ? '已掌握，无需复习' : '建议尽快复习'}}</text>
+      <text class="rh-text">{{item.mastery >= 83 ? '熟练度较高，可放缓复习' : '建议尽快复习'}}</text>
     </view>
     <view class="img-wrap">
       <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>

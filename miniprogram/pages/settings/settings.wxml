@@ -1,23 +1,50 @@
 <view class="page">
+  <!-- 帮助与反馈 -->
   <view class="group">
-    <view class="row between item" data-k="perm" bindtap="tap"><text>权限管理</text><text class="arrow">›</text></view>
+    <view class="group-head muted">帮助与反馈</view>
+    <view class="row between item" data-k="tutorial" bindtap="tap">
+      <text>使用教程</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="row between item" data-k="faq" bindtap="tap">
+      <text>常见问题</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="row between item" data-k="service" bindtap="tap">
+      <text>联系客服</text>
+      <text class="value">微信会话 / 复制客服微信</text>
+    </view>
+    <view class="row between item" data-k="rate" bindtap="tap">
+      <text>给汇题辑评分</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="row between item" data-k="report" bindtap="tap">
+      <text>投诉与举报</text>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+
+  <!-- 隐私与协议 -->
+  <view class="group">
+    <view class="group-head muted">隐私与协议</view>
+    <view class="row between item" data-k="perm" bindtap="tap"><text>系统权限管理</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="privacy" bindtap="tap"><text>隐私政策</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="terms" bindtap="tap"><text>用户协议</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="child" bindtap="tap"><text>儿童隐私政策</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="info" bindtap="tap"><text>个人信息收集清单</text><text class="arrow">›</text></view>
     <view class="row between item" data-k="third" bindtap="tap"><text>第三方信息共享清单</text><text class="arrow">›</text></view>
     <view class="row between item" bindtap="toggleAiConsent">
-      <text>第三方 AI 授权</text>
-      <text class="value">{{aiConsent ? '已开启' : '已关闭'}}</text>
-    </view>
-    <!-- P4-3/D7: 重新打开首页「汇题辑能做什么」引导 -->
-    <view class="row between item" bindtap="reopenHint">
-      <text>重新显示首页功能介绍</text>
-      <text class="arrow">›</text>
+      <view class="col">
+        <text>第三方 AI 授权</text>
+        <text class="hint muted">关闭后将无法使用 AI 讲题与定制方案</text>
+      </view>
+      <text class="value {{aiConsent ? 'on' : 'off'}}">{{aiConsent ? '已开启' : '已关闭'}}</text>
     </view>
   </view>
 
+  <!-- 账号与绑定 -->
   <view class="group">
+    <view class="group-head muted">账号</view>
     <view class="row between item" data-k="phone" bindtap="tap">
       <text>绑定手机号</text>
       <text class="value">{{user.bindPhone ? '已绑定' : '未绑定'}}</text>
@@ -26,16 +53,29 @@
       <text>绑定微信</text>
       <text class="value">{{user.bindWechat ? '已绑定' : '未绑定'}}</text>
     </view>
+    <view class="row between item" data-k="cancel" bindtap="tap">
+      <text class="danger">注销账号</text>
+      <text class="arrow">›</text>
+    </view>
   </view>
 
+  <!-- 通用 -->
   <view class="group">
+    <view class="group-head muted">通用</view>
+    <view class="row between item" data-k="reopenHint" bindtap="tap">
+      <text>重新显示首页功能介绍</text>
+      <text class="arrow">›</text>
+    </view>
     <view class="row between item" data-k="clear" bindtap="tap">
       <text>清除缓存</text>
       <text class="value">{{cache}}</text>
     </view>
-    <view class="row between item" data-k="cancel" bindtap="tap"><text>注销账号</text><text class="arrow">›</text></view>
+    <view class="row between item" data-k="about" bindtap="tap">
+      <text>关于汇题辑</text>
+      <text class="arrow">›</text>
+    </view>
     <view class="row between item">
-      <text>汇题辑版本</text>
+      <text>当前版本</text>
       <text class="value">{{version}}</text>
     </view>
   </view>
@@ -43,4 +83,6 @@
   <view class="logout" bindtap="tap" data-k="logout">退出登录</view>
   <view wx:if="{{icp}}" class="icp muted">{{icp}}</view>
   <view class="icp muted">© 2026 汇题辑 · 仅供错题整理与复习辅助使用</view>
+
+  <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
 </view>

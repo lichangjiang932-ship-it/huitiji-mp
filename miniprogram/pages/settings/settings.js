@@ -11,13 +11,14 @@ Page({
     version: '',
     debug: FF.debug,
     icp: '',
-    aiConsent: true   // P0-4: 第三方 AI 授权开关
+    aiConsent: true,
+    serviceVisible: false
   },
   onShow() {
     const ag = wx.getStorageSync('privacyAgreed') || {};
     this.setData({
       user: wx.getStorageSync('user') || {},
-      version: 'mp' + app.globalData.version,
+      version: 'v' + app.globalData.version,
       cache: this.calcCache(),
       icp: CONTACT.ICP || '',
       aiConsent: ag.aiConsent !== false
@@ -37,6 +38,13 @@ Page({
       return;
     }
     if (k === 'perm') { wx.openSetting(); return; }
+    if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }
+    if (k === 'faq') { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
+    if (k === 'service') { this.setData({ serviceVisible: true }); return; }
+    if (k === 'report') { wx.navigateTo({ url: '/pages/report/report' }); return; }
+    if (k === 'about') { this.showAbout(); return; }
+    if (k === 'rate') { this.showRate(); return; }
+    if (k === 'reopenHint') { this.reopenHint(); return; }
     if (k === 'cancel') {
       wx.showModal({
         title: '注销账号',
@@ -121,6 +129,32 @@ Page({
     wx.removeStorageSync('homeHintDismissed');
     C.call('setProfile', { hintDismissed: false }).catch(() => {});
     wx.showToast({ title: '已重新显示，返回首页查看', icon: 'none' });
-  }
+  },
+
+  // 关于汇题辑：版本与版权信息
+  showAbout() {
+    const v = app.globalData.version;
+    wx.showModal({
+      title: '关于汇题辑',
+      content: `版本：v${v}\n\n汇题辑是一款服务中小学生的错题收集与复习辅助工具，帮助你拍照建本、AI 讲解、个性化复习。\n\n© 2026 汇题辑`,
+      showCancel: false,
+      confirmText: '我知道了'
+    });
+  },
+
+  // 给汇题辑评分：引导到微信"投诉"或"反馈"页（小程序无原生评分入口）
+  showRate() {
+    wx.showModal({
+      title: '给汇题辑一个好评',
+      content: '小程序暂无原生评分入口。喜欢汇题辑，可在微信中点右上角「···」→「转发给朋友」推荐给同学；遇到问题欢迎通过「联系客服」反馈。',
+      confirmText: '联系客服',
+      cancelText: '关闭',
+      success: (r) => {
+        if (r.confirm) this.setData({ serviceVisible: true });
+      }
+    });
+  },
+
+  closeService() { this.setData({ serviceVisible: false }); }
 
 });
