@@ -5,18 +5,21 @@
   </view>
 
   <scroll-view scroll-y class="body">
-    <view wx:for="{{sections}}" wx:key="title" class="section">
-      <!-- 章节标题 -->
-      <view class="sec-head">
-        <view class="sh-icon"><view class="icon icon-{{item.icon}}"/></view>
-        <view class="sh-title">{{item.title}}</view>
+    <view wx:for="{{sections}}" wx:key="id" class="section {{item.open ? 'open' : ''}}">
+      <!-- 章节标题（点击展开/收起） -->
+      <view class="sec-head" data-id="{{item.id}}" bindtap="toggleSection">
+        <view class="sh-left">
+          <view class="sh-num">{{index + 1}}</view>
+          <view class="sh-title">{{item.title}}</view>
+        </view>
+        <view class="sh-arrow {{item.open ? 'rotated' : ''}}">▾</view>
       </view>
 
-      <!-- 步骤列表 -->
-      <view class="sec-steps">
+      <!-- 展开内容 -->
+      <view wx:if="{{item.open}}" class="sec-body">
         <view wx:for="{{item.steps}}" wx:for-item="step" wx:key="t" class="ss-item">
-          <view class="ss-num">{{index + 1}}</view>
-          <view class="ss-body">
+          <view class="ss-dot"></view>
+          <view class="ss-content">
             <view class="ss-t">{{step.t}}</view>
             <view class="ss-d">{{step.d}}</view>
           </view>
