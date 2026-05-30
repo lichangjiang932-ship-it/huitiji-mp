@@ -330,8 +330,6 @@ Page({
     // ★ 智能教练：用艾宾浩斯调度器计算下次复习
     const review = refreshReviewPlan(item)
     const masteryLabel = getMasteryLabel(review.mastery)
-    this.setData({ practiced: review.practiced, masteryLabel })
-
     const patch = {
       lastPracticeAt: Date.now(),
       lastCorrect: !!correct,
@@ -341,6 +339,17 @@ Page({
       reviewIntervalIndex: review.reviewIntervalIndex,
       practiced: review.practiced,
     }
+    this.setData({
+      practiced: review.practiced,
+      masteryLabel,
+      'item.practiced': review.practiced,
+      'item.mastery': review.mastery,
+      'item.nextReviewAt': review.nextReviewAt,
+      'item.reviewIntervalIndex': review.reviewIntervalIndex,
+      'item.lastReviewedAt': review.lastReviewedAt,
+      'item.lastPracticeAt': patch.lastPracticeAt,
+      'item.lastCorrect': patch.lastCorrect,
+    })
     try {
       await C.call('updateWrong', {
         id: this.data.id,
@@ -354,6 +363,9 @@ Page({
         list[idx].mastery = review.mastery;
         list[idx].nextReviewAt = review.nextReviewAt;
         list[idx].lastPracticeAt = patch.lastPracticeAt;
+        list[idx].lastReviewedAt = review.lastReviewedAt;
+        list[idx].reviewIntervalIndex = review.reviewIntervalIndex;
+        list[idx].lastCorrect = patch.lastCorrect;
         wx.setStorageSync('wrongList', list);
       }
     }
@@ -362,10 +374,16 @@ Page({
     Streak.recordPractice()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
-    const toast = correct
-      ? `已掌握度 ${review.mastery}% · ${intervalDays} 天后复习`
-      : `仍需练习 · ${review.mastery}%`
-    wx.showToast({ title: toast, icon: 'none' });
+    // ★ 庆祝动画：会了用表情 + 振动
+    if (correct && review.mastery >= 70) {
+      wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
+      wx.showToast({ title: `🎉 掌握了！${intervalDays}天后复习`, icon: 'none', duration: 2000 })
+    } else if (correct) {
+      wx.vibrateShort && wx.vibrateShort({ type: 'light' })
+      wx.showToast({ title: `💪 进步中！掌握度 ${review.mastery}%`, icon: 'none' })
+    } else {
+      wx.showToast({ title: `🔄 继续加油 · ${review.mastery}%`, icon: 'none' })
+    }
   },
   markCorrect() { this._recordPractice(true); },
   markWrong() { this._recordPractice(false); },

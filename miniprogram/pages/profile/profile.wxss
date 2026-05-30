@@ -21,13 +21,34 @@
 .login-title { font-size: 36rpx; font-weight: 700; margin-bottom: 12rpx; }
 .login-sub { font-size: 24rpx; margin-bottom: 32rpx; }
 .login-btn {
-  height: 88rpx; line-height: 88rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: linear-gradient(135deg, #3ec28f, #5fcf9f);
   color: #fff; font-size: 30rpx; font-weight: 600;
   border-radius: 48rpx;
   border: none;
 }
 .login-btn::after { border: none; }
+
+/* 成就徽章展示 */
+.badge-card {
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 28rpx;
+  margin: 0 24rpx 16rpx;
+}
+.badge-title { font-size: 28rpx; font-weight: 600; margin-bottom: 16rpx; }
+.badge-list { display: flex; flex-wrap: wrap; gap: 14rpx; }
+.badge-chip {
+  background: #f3faf6;
+  color: #3ec28f;
+  border-radius: 24rpx;
+  padding: 8rpx 22rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+}
 
 /* 登录表单内联(头像 + 昵称) */
 .login-avatar-btn {

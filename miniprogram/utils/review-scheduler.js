@@ -93,11 +93,11 @@ function calculateMastery(item) {
  * 掌握度等级文案
  */
 function getMasteryLabel(score) {
-  if (score >= 90) return { label: '已掌握', color: '#10b981', emoji: '✅' }
-  if (score >= 70) return { label: '较熟练', color: '#6366f1', emoji: '💪' }
-  if (score >= 50) return { label: '需加强', color: '#f59e0b', emoji: '🔄' }
-  if (score >= 30) return { label: '薄弱', color: '#ec4899', emoji: '⚠️' }
-  return { label: '未掌握', color: '#ef4444', emoji: '❌' }
+  if (score >= 90) return { label: '已掌握', color: '#10b981' }
+  if (score >= 70) return { label: '较熟练', color: '#6366f1' }
+  if (score >= 50) return { label: '需加强', color: '#f59e0b' }
+  if (score >= 30) return { label: '薄弱', color: '#ec4899' }
+  return { label: '未掌握', color: '#ef4444' }
 }
 
 /**
@@ -138,12 +138,12 @@ function getReviewMessage(wrongs) {
 
   let msg = ''
   if (overdue.length > 0) {
-    msg += `🔥 你有 ${overdue.length} 道错题已逾期未复习`
+    msg += `你有 ${overdue.length} 道错题已逾期未复习`
     if (overdue.length > 5) msg += '（快去消灭它们！）'
     msg += '\n'
   }
   if (upcoming.length > 0) {
-    msg += `📅 还有 ${upcoming.length} 道错题明天需要复习`
+    msg += `还有 ${upcoming.length} 道错题明天需要复习`
   }
   return msg
 }

@@ -173,11 +173,11 @@ const ERROR_TYPES = [
  * 难度自评
  */
 const DIFFICULTY_LEVELS = [
-  { value: 1, label: '⭐ 很简单', desc: '只是不小心做错了' },
-  { value: 2, label: '⭐⭐ 一般', desc: '正常难度，需要巩固' },
-  { value: 3, label: '⭐⭐⭐ 较难', desc: '有点吃力，需要多练' },
-  { value: 4, label: '⭐⭐⭐⭐ 很难', desc: '考试压轴题级别' },
-  { value: 5, label: '⭐⭐⭐⭐⭐ 超难', desc: '竞赛级别，暂时超纲' },
+  { value: 1, label: '很简单', desc: '只是不小心做错了' },
+  { value: 2, label: '一般', desc: '正常难度，需要巩固' },
+  { value: 3, label: '较难', desc: '有点吃力，需要多练' },
+  { value: 4, label: '很难', desc: '考试压轴题级别' },
+  { value: 5, label: '超难', desc: '竞赛级别，暂时超纲' },
 ]
 
 module.exports = { KNOWLEDGE_POINTS, ERROR_TYPES, DIFFICULTY_LEVELS }

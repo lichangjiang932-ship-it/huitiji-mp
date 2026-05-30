@@ -21,7 +21,11 @@ const LIST_FIELDS = {
   lastCorrect: true,
   aiAnswer: true,
   aiExplain: true,
-  createdAt: true
+  createdAt: true,
+  // ★ 智能教练：列表掌握度圆点 / 知识点内联 / 逾期复习筛选所需
+  mastery: true,
+  knowledgePoints: true,
+  nextReviewAt: true
 };
 
 Page({
@@ -39,6 +43,7 @@ Page({
     // ★ 智能教练：知识点筛选
     knowledgePoint: '',
     kpLabel: '知识点',
+    kpOptions: ['全部知识点'],
 
     // 显示在筛选条上的短文案
     gradeLabel: '年级',
@@ -89,6 +94,8 @@ Page({
     if (q && q.practice && this.data.practiceOptions.indexOf(q.practice) >= 0) {
       this.setData({ practice: q.practice });
     }
+    // 复习横幅进入：直接定位逾期待复习（复用 quickFilter，点其他快筛即退出）
+    if (q && q.review === 'overdue') this.setData({ quickFilter: 'overdue' });
   },
 
   async onShow() {
@@ -156,7 +163,7 @@ Page({
 
   applyFilter() {
     let list = [...(this.data.rawList || [])];
-    const { grade, source, time, timeOrder, practice } = this.data;
+    const { grade, source, time, timeOrder, practice, knowledgePoint } = this.data;
 
     // 年级:走 grade-state 统一过滤
     list = G.filterList(list, grade);
@@ -205,12 +212,22 @@ Page({
         return true;
       });
     }
+    // 知识点
+    if (knowledgePoint && knowledgePoint !== '全部知识点') {
+      list = list.filter(x =>
+        Array.isArray(x.knowledgePoints) && x.knowledgePoints.includes(knowledgePoint)
+      );
+    }
 
     // K6 快筛
     const qf = this.data.quickFilter || 'all';
     if (qf === 'retry') list = list.filter(x => x.lastCorrect === false);
     else if (qf === 'done') list = list.filter(x => x.lastCorrect === true);
     else if (qf === 'noai') list = list.filter(x => !x.aiAnswer && !x.aiExplain);
+    else if (qf === 'overdue') {
+      const now = Date.now();
+      list = list.filter(x => x.nextReviewAt && new Date(x.nextReviewAt).getTime() < now);
+    }
 
     // 选择态保留
     const ids = new Set(list.map(x => x._id || x.id));
@@ -267,6 +284,7 @@ Page({
   openPop(e) {
     const k = e.currentTarget.dataset.k;
     this.setData({ popKey: k });
+    if (k === 'kp') this._loadKpOptions();
   },
   closePop() { this.setData({ popKey: '' }); },
 
@@ -340,6 +358,10 @@ Page({
   // ★ 知识点筛选
   pickKp(e) {
     const v = e.currentTarget.dataset.v || ''
+    if (!v || v === '全部知识点') {
+      this.setData({ knowledgePoint: '', kpLabel: '知识点', popKey: '' }, () => this.applyFilter())
+      return
+    }
     this.setData({ knowledgePoint: v, kpLabel: v || '知识点', popKey: '' }, () => this.applyFilter())
   },
   clearKp() {

@@ -25,6 +25,7 @@
   <!-- K6: 快筛类别 chips (仅非选择模式) -->
   <view wx:if="{{!selectMode}}" class="quick-tabs">
     <view class="qtab {{quickFilter==='all'?'on':''}}" data-q="all" bindtap="pickQuick">全部</view>
+    <view class="qtab {{quickFilter==='overdue'?'on':''}}" data-q="overdue" bindtap="pickQuick">待复习</view>
     <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick">还要练</view>
     <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick">会了</view>
     <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick">未解析</view>

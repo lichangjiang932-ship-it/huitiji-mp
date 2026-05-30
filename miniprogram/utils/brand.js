@@ -5,7 +5,7 @@
 
 module.exports = {
   BRAND_NAME: '汇题辑',
-  AVATAR_FALLBACK: '会',          // 头像兜底字（旧值 '布' 是历史品牌残留）
+  AVATAR_FALLBACK: '汇',          // 头像兜底字（旧值 '布' 是历史品牌残留）
   ASSISTANT_NAME: '',             // aiChat 助手未上线前留空，调用方需做空值兜底
   SERVICE_WECHAT_ID: 'huitiji-service',
   // P4-1: 未上线功能的统一灰态文案 —— 弹窗 title/content。

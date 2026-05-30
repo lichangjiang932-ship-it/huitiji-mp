@@ -1,4 +1,4 @@
-.page { min-height: 100vh; background: #f4f6f8; padding-bottom: 200rpx; }
+.page { min-height: 100vh; background: linear-gradient(180deg, #fef9f0 0%, #f4f6f8 30%); padding-bottom: 200rpx; }
 /* 右侧留 190rpx 给微信胶囊(约 87px 宽 + 7px 右边距)，让导航按钮与"删除"不被遮挡 */
 .topbar { display: flex; align-items: center; padding: 88rpx 190rpx 16rpx 24rpx; background: #fff; }
 .back { font-size: 52rpx; width: 60rpx; line-height: 1; flex-shrink: 0; }
@@ -36,7 +36,7 @@
 
 .loading { text-align: center; padding: 200rpx 0; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
-.practice { flex: 1; height: 92rpx; line-height: 92rpx; background: #3ec28f; color: #fff; border-radius: 46rpx; text-align: center; font-weight: 600; }
+.practice { flex: 1; height: 92rpx; line-height: 92rpx; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border-radius: 46rpx; text-align: center; font-weight: 600; box-shadow: 0 4rpx 16rpx rgba(249,115,22,.25); }
 .btn-wrong {
   flex: 0 0 auto;
   padding: 0 28rpx;
@@ -53,7 +53,7 @@
   flex: 0 0 auto;
   padding: 0 32rpx;
   height: 88rpx; line-height: 88rpx;
-  background: linear-gradient(135deg, #5ba8f5, #6f7ff5);
+  background: linear-gradient(135deg, #8b5cf6, #a78bfa);
   color: #fff; border-radius: 44rpx;
   font-size: 28rpx; font-weight: 600;
   margin-right: 16rpx;
@@ -150,17 +150,17 @@
 /* 错因 sheet */
 .sheet { width: 100%; max-height: 70vh; background: #fff; border-radius: 20rpx 20rpx 0 0; overflow-y: auto; }
 .head { display: flex; align-items: center; justify-content: space-between; padding: 28rpx 32rpx 16rpx; border-bottom: 1rpx solid #f0f0f0; }
-.error-item { display: flex; align-items: flex-start; gap: 16rpx; padding: 24rpx 32rpx; border-bottom: 1rpx solid #f5f5f7; }
-.error-item.on { background: #f0fdf4; }
-.e-icon { font-size: 36rpx; flex-shrink: 0; }
+.error-item { display: flex; align-items: flex-start; gap: 20rpx; padding: 28rpx 32rpx; border-bottom: 1rpx solid #f5f5f7; transition: background .2s; }
+.error-item.on { background: linear-gradient(135deg, #fef3c7, #fffbeb); }
+.e-icon { font-size: 48rpx; flex-shrink: 0; width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center; background: #fef9f0; border-radius: 20rpx; }
 .e-body { flex: 1; min-width: 0; }
-.e-name { font-size: 28rpx; font-weight: 600; color: #1a1a2e; margin-bottom: 4rpx; }
-.e-desc { font-size: 24rpx; color: #666; }
-.e-strategy { font-size: 22rpx; color: #3ec28f; flex-shrink: 0; max-width: 200rpx; text-align: right; line-height: 1.4; }
+.e-name { font-size: 30rpx; font-weight: 700; color: #1a1a2e; margin-bottom: 6rpx; }
+.e-desc { font-size: 24rpx; color: #888; line-height: 1.5; }
+.e-strategy { font-size: 22rpx; color: #f97316; flex-shrink: 0; max-width: 200rpx; text-align: right; line-height: 1.4; padding: 8rpx 12rpx; background: #fff7ed; border-radius: 12rpx; }
 
 /* 难度 sheet */
 .diff-sheet { padding-bottom: 30rpx; }
-.diff-item { padding: 24rpx 32rpx; border-bottom: 1rpx solid #f5f5f7; }
-.diff-item.on { background: #fefce8; }
-.d-label { font-size: 28rpx; font-weight: 600; color: #1a1a2e; margin-bottom: 4rpx; }
-.d-desc { font-size: 24rpx; }
+.diff-item { padding: 28rpx 32rpx; border-bottom: 1rpx solid #f5f5f7; display: flex; align-items: center; gap: 24rpx; transition: background .2s; }
+.diff-item.on { background: linear-gradient(135deg, #fef3c7, #fffbeb); }
+.d-label { font-size: 32rpx; font-weight: 700; color: #1a1a2e; flex: 1; }
+.d-desc { font-size: 22rpx; color: #aaa; flex-shrink: 0; }

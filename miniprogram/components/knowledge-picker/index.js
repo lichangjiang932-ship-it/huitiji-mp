@@ -19,6 +19,7 @@ Component({
   data: {
     points: [],
     selected: {},
+    selectedCount: 0,
     searchText: '',
     filteredPoints: []
   },
@@ -30,7 +31,7 @@ Component({
       const selected = {}
       const currentValue = this.data.value || []
       currentValue.forEach(name => { selected[name] = true })
-      this.setData({ points: all, selected, filteredPoints: all, searchText: '' })
+      this.setData({ points: all, selected, selectedCount: Object.keys(selected).length, filteredPoints: all, searchText: '' })
     }
   },
 
@@ -60,7 +61,7 @@ Component({
         }
         selected[name] = true
       }
-      this.setData({ selected })
+      this.setData({ selected, selectedCount: Object.keys(selected).length })
     },
 
     onConfirm() {
@@ -79,7 +80,7 @@ Component({
       if (!text || text.length < 2) return
       const selected = { ...this.data.selected }
       selected[text] = true
-      this.setData({ selected, searchText: '' })
+      this.setData({ selected, selectedCount: Object.keys(selected).length, searchText: '' })
     }
   }
 })

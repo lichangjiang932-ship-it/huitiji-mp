@@ -10,6 +10,7 @@
 // 抽出来后调用方可以聚焦在 setData / loading / 路由 这三件事
 
 const GT = require('./grade-text.js');
+const Streak = require('../../../utils/streak.js');
 
 /**
  * 多图保存：fids 并行上传 → addWrong 串行入库
@@ -38,6 +39,8 @@ async function saveMultiPages(C, pages, ctx) {
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i] }); }
   }
+  // ★ 学习激励：录入成功即触发「初次录入」徽章（recordFirstWrong 幂等，仅首次写入）
+  if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
   return { ids, firstFileID, pairs };
 }
 
@@ -64,6 +67,7 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID }); }
   }
+  if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
   return { ids, firstFileID: fileID, pairs };
 }
 

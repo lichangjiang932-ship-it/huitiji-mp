@@ -61,9 +61,10 @@ Page({
     } catch (_) {}
   },
   async onShow() {
-    // ★ 每日打卡
-    const streak = Streak.dailyCheckin()
-    this.setData({ streak })
+    // ★ 每日打卡（容错：打卡/徽章逻辑异常绝不能拖垮整个首页加载）
+    try {
+      this.setData({ streak: Streak.dailyCheckin() })
+    } catch (e) { /* 打卡失败不阻断首页 */ }
 
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
@@ -99,9 +100,9 @@ Page({
       const reviewOverdue = overdue.length
       const reviewUpcoming = upcoming.length
       const reviewMsg = reviewOverdue > 0
-        ? `🔥 ${reviewOverdue} 道错题待复习`
+        ? `${reviewOverdue} 道错题待复习`
         : reviewUpcoming > 0
-          ? `📅 ${reviewUpcoming} 道明日需复习`
+          ? `${reviewUpcoming} 道明日需复习`
           : '暂无待复习错题'
       this.setData({ reviewOverdue, reviewUpcoming, reviewMsg })
     } catch (e) { /* 离线跳过 */ }
@@ -401,7 +402,8 @@ Page({
   // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
   goErase() { this.goExtract(); },
   goAllWrong() {
-    wx.switchTab({ url: '/pages/docs/docs' })
+    // 复习横幅 → 错题列表并直接定位「待复习（逾期）」
+    wx.navigateTo({ url: '/pages/wrong/wrong?review=overdue' })
   },
   goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },

@@ -84,13 +84,16 @@ exports.main = async (event) => {
   const safe = escapeReg(kw);
   const re = db.RegExp({ regexp: safe, options: 'i' });
 
-  // H2: 砸 5 字段 or 为 3 个主要字段（ocrText > title > aiHint），避免 全表扫字段过多
+  // H2: 控制搜索字段数量，同时覆盖 UI 承诺的错题、知识点、学科。
   const conds = [
     { _openid: openid },
     _.or([
       { ocrText: re },
       { title: re },
-      { aiHint: re }
+      { aiHint: re },
+      { knowledgePoints: re },
+      { tags: re },
+      { subject: re }
     ])
   ];
   const ANY_SUBJECT = new Set(['', '全部', '全部科目', '科目']);
@@ -111,19 +114,24 @@ exports.main = async (event) => {
   const hasMore = docs.length > size;
   const slice = hasMore ? docs.slice(0, size) : docs;
 
-  const list = slice.map(w => ({
-    _id: w._id,
-    subject: w.subject,
-    grade: w.grade,
-    gradeBase: w.gradeBase,
-    term: w.term,
-    bookId: w.bookId,
-    createdAt: w.createdAt,
-    imageFileID: w.imageFileID,
-    practiced: w.practiced,
-    snippet: highlight(w.title || w.ocrText || '', kw),
-    title: w.title
-  }));
+  const list = slice.map(w => {
+    const knowledgeText = Array.isArray(w.knowledgePoints) ? w.knowledgePoints.join(' ') : '';
+    const tagsText = Array.isArray(w.tags) ? w.tags.join(' ') : '';
+    const snippetSource = w.title || w.ocrText || w.aiHint || knowledgeText || tagsText || w.subject || '';
+    return {
+      _id: w._id,
+      subject: w.subject,
+      grade: w.grade,
+      gradeBase: w.gradeBase,
+      term: w.term,
+      bookId: w.bookId,
+      createdAt: w.createdAt,
+      imageFileID: w.imageFileID,
+      practiced: w.practiced,
+      snippet: highlight(snippetSource, kw),
+      title: w.title
+    };
+  });
 
   return { ok: true, list, hasMore, page, size };
 };

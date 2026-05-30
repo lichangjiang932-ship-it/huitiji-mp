@@ -19,8 +19,14 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 
-// ⚠️ 白名单管理员 openid（部署前手动填入；空数组 = 谁都不能跑，安全默认）
-const ADMIN_OPENIDS = [];
+// ⚠️ 白名单管理员 openid：通过云函数环境变量 ADMIN_OPENIDS 配置，逗号分隔。
+// 空值 = 谁都不能跑，安全默认。
+function adminOpenids() {
+  return String(process.env.ADMIN_OPENIDS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+}
 
 const { GRADE_ALIAS, normalizeGrade, gradeStem } = require('./_shared/grade');
 
@@ -74,8 +80,8 @@ async function migrateCollection(name, dry, limit) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
-  if (!ADMIN_OPENIDS.includes(openid)) {
-    return { ok: false, code: 'permission_denied', msg: '非管理员，拒绝执行。部署前把你的 openid 加到 ADMIN_OPENIDS' };
+  if (!adminOpenids().includes(openid)) {
+    return { ok: false, code: 'permission_denied', msg: '非管理员，拒绝执行。请在云函数环境变量 ADMIN_OPENIDS 中配置你的 openid' };
   }
   const op = event && event.op === 'run' ? 'run' : 'dry';
   const limit = Math.min(parseInt(event && event.limit) || 1000, 5000);

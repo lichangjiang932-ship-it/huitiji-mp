@@ -27,12 +27,24 @@ const BADGES = {
   allRounder: { id: 'allRounder', name: '全科覆盖', icon: '🎯', desc: '录入过 5 个以上学科' },
 }
 
+function localDateKey(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function getStreak() {
-  try {
-    const s = wx.getStorageSync(STREAK_KEY)
-    return s || { currentStreak: 0, longestStreak: 0, lastActiveDate: '', totalPractice: 0, badges: [] }
-  } catch (e) {
-    return { currentStreak: 0, longestStreak: 0, lastActiveDate: '', totalPractice: 0, badges: [] }
+  let s = {}
+  try { s = wx.getStorageSync(STREAK_KEY) || {} } catch (e) { s = {} }
+  // 规范化字段：老数据/部分写入可能缺 badges，直接 .includes 会 TypeError 拖垮 onShow
+  return {
+    currentStreak: s.currentStreak || 0,
+    longestStreak: s.longestStreak || 0,
+    lastActiveDate: s.lastActiveDate || '',
+    totalPractice: s.totalPractice || 0,
+    badges: Array.isArray(s.badges) ? s.badges : []
   }
 }
 
@@ -44,12 +56,12 @@ function saveStreak(streak) {
  * 每日打卡 — 在 onShow 时调用
  */
 function dailyCheckin() {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateKey()
   const streak = getStreak()
 
   if (streak.lastActiveDate === today) return streak // 今天已打卡
 
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  const yesterday = localDateKey(-1)
   if (streak.lastActiveDate === yesterday) {
     streak.currentStreak += 1
   } else {
@@ -64,11 +76,17 @@ function dailyCheckin() {
   // 检查连续打卡徽章
   if (streak.currentStreak >= 7 && !streak.badges.includes('streak7')) {
     streak.badges.push('streak7')
-    wx.showToast({ title: '🎉 获得徽章：坚持7天', icon: 'none', duration: 2000 })
+    wx.vibrateShort && wx.vibrateShort({ type: 'heavy' })
+    wx.showToast({ title: '🎉 获得徽章：坚持7天！', icon: 'none', duration: 2500 })
   }
   if (streak.currentStreak >= 30 && !streak.badges.includes('streak30')) {
     streak.badges.push('streak30')
-    wx.showToast({ title: '🌟 获得徽章：坚持30天', icon: 'none', duration: 2000 })
+    wx.vibrateShort && wx.vibrateShort({ type: 'heavy' })
+    wx.showToast({ title: '🌟 获得徽章：坚持30天！', icon: 'none', duration: 2500 })
+  }
+  // ★ 里程碑振动
+  if ([3, 5, 10, 20, 50, 100].includes(streak.currentStreak)) {
+    wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
   }
 
   saveStreak(streak)
@@ -84,11 +102,11 @@ function recordPractice() {
 
   if (streak.totalPractice >= 50 && !streak.badges.includes('kill50')) {
     streak.badges.push('kill50')
-    wx.showToast({ title: '⚡ 获得徽章：消灭50题', icon: 'none', duration: 2000 })
+    wx.showToast({ title: '获得徽章：消灭 50 题', icon: 'none', duration: 2000 })
   }
   if (streak.totalPractice >= 100 && !streak.badges.includes('kill100')) {
     streak.badges.push('kill100')
-    wx.showToast({ title: '💎 获得徽章：消灭100题', icon: 'none', duration: 2000 })
+    wx.showToast({ title: '获得徽章：消灭 100 题', icon: 'none', duration: 2000 })
   }
 
   saveStreak(streak)

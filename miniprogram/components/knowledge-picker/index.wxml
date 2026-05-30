@@ -1,3 +1,12 @@
+<wxs module="fmt">
+// WXML 的 {{}} 不支持方法调用（arr.join 等），别名拼接放 wxs。
+function joinList(arr) {
+  if (!arr || !arr.length) return '';
+  return arr.join('、');
+}
+module.exports = { joinList: joinList };
+</wxs>
+
 <view wx:if="{{visible}}" class="mask" bindtap="onClose">
   <view class="sheet" catchtap="">
     <view class="head">
@@ -19,14 +28,14 @@
         </view>
         <view class="kp-body">
           <view class="kp-name">{{item.name}}</view>
-          <view wx:if="{{item.aliases && item.aliases.length}}" class="kp-aliases">{{item.aliases.join('、')}}</view>
+          <view wx:if="{{item.aliases && item.aliases.length}}" class="kp-aliases">{{fmt.joinList(item.aliases)}}</view>
         </view>
         <view wx:if="{{item.parent}}" class="kp-parent muted">{{item.parent}}</view>
       </view>
     </scroll-view>
 
     <view class="foot">
-      <view class="selected-count muted">已选 {{selected.length || 0}} / 5</view>
+      <view class="selected-count muted">已选 {{selectedCount}} / 5</view>
       <view class="btn-primary" bindtap="onConfirm">确定</view>
     </view>
   </view>

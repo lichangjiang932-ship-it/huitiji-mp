@@ -1,4 +1,4 @@
-.page { padding: 140rpx 0 40rpx; min-height: 100vh; }
+.page { padding: 140rpx 0 280rpx; min-height: 100vh; }
 
 .top {
   position: relative;
@@ -568,7 +568,10 @@
   box-shadow: 0 2rpx 12rpx rgba(0,0,0,.04);
 }
 .sb-item { flex: 1; text-align: center; }
-.sb-emoji { font-size: 32rpx; display: block; margin-bottom: 4rpx; }
+.sb-ico { display: block; width: 40rpx; height: 40rpx; margin: 0 auto 8rpx; }
+.sb-c1 { color: #ff9f43; }
+.sb-c2 { color: #f4b400; }
+.sb-c3 { color: #3ec28f; }
 .sb-num { font-size: 36rpx; font-weight: 800; color: #1a1a2e; display: block; }
 .sb-lab { font-size: 22rpx; color: #888; }
 .sb-divider { width: 2rpx; height: 56rpx; background: #f0f0f0; }

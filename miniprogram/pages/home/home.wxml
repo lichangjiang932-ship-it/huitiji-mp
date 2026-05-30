@@ -28,33 +28,11 @@
 
   <!-- ★ 智能教练：复习提醒横幅 -->
   <view wx:if="{{reviewOverdue > 0}}" class="review-banner" bindtap="goAllWrong">
-    <text class="rb-icon">🔥</text>
     <view class="rb-body">
       <view class="rb-title">{{reviewOverdue}} 道错题待复习</view>
       <view class="rb-sub">点击查看逾期未复习的错题</view>
     </view>
     <text class="rb-arrow">›</text>
-  </view>
-
-  <!-- ★ 学习激励：打卡条 -->
-  <view class="streak-bar">
-    <view class="sb-item">
-      <text class="sb-emoji">🔥</text>
-      <text class="sb-num">{{streak.currentStreak}}</text>
-      <text class="sb-lab">连续天数</text>
-    </view>
-    <view class="sb-divider"></view>
-    <view class="sb-item">
-      <text class="sb-emoji">⭐</text>
-      <text class="sb-num">{{streak.longestStreak}}</text>
-      <text class="sb-lab">最长记录</text>
-    </view>
-    <view class="sb-divider"></view>
-    <view class="sb-item">
-      <text class="sb-emoji">💪</text>
-      <text class="sb-num">{{streak.totalPractice}}</text>
-      <text class="sb-lab">累计练习</text>
-    </view>
   </view>
 
   <!-- 三张功能卡：白底 + 左 icon 右文字 -->
@@ -166,6 +144,27 @@
       <view class="btn-primary compose-btn" bindtap="goCompose">再组一卷</view>
     </view>
   </block>
+
+  <!-- ★ 学习激励：打卡条（移到页面底部，不打扰拍题/组卷主操作） -->
+  <view class="streak-bar">
+    <view class="sb-item">
+      <view class="sb-ico icon icon-flash sb-c1"/>
+      <text class="sb-num">{{streak.currentStreak}}</text>
+      <text class="sb-lab">连续天数</text>
+    </view>
+    <view class="sb-divider"></view>
+    <view class="sb-item">
+      <view class="sb-ico icon icon-crown sb-c2"/>
+      <text class="sb-num">{{streak.longestStreak}}</text>
+      <text class="sb-lab">最长记录</text>
+    </view>
+    <view class="sb-divider"></view>
+    <view class="sb-item">
+      <view class="sb-ico icon icon-check sb-c3"/>
+      <text class="sb-num">{{streak.totalPractice}}</text>
+      <text class="sb-lab">累计练习</text>
+    </view>
+  </view>
 
   <!-- K9: 主 FAB 改为拍错题 (学生 90% 高频操作)；扫码批改已迁到顶栏 -->
   <view class="fab-shoot" bindtap="goShoot" data-mode="wrong" aria-label="拍错题">

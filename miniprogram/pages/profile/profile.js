@@ -2,6 +2,7 @@ const Auth = require('../../utils/auth.js');
 // eslint-disable-next-line no-unused-vars
 const C = require('../../utils/cloud.js');
 const VipCache = require('../../utils/vip-cache.js');
+const Streak = require('../../utils/streak.js');
 
 const FULL_MENU = [
   { key: 'method',   label: '查看专属复习方法' },
@@ -22,7 +23,8 @@ Page({
     tempAvatar: '',
     tempNickname: '',
     isMinor: false,
-    menu: FULL_MENU
+    menu: FULL_MENU,
+    badges: []
   },
   onShow() {
     // P2-4: minor 过滤 share 菜单
@@ -34,6 +36,8 @@ Page({
       this.setData({ user: freshUser });
     });
     this.setData({ user, isMinor, menu });
+    // ★ 已获得的成就徽章（本地 streak）
+    try { this.setData({ badges: Streak.getBadgeList() }); } catch (_) {}
   },
   // 一键登录:静默 wx.login 拿 openid，再切换到登录表单(内联,非弹窗)
   async quickLogin() {

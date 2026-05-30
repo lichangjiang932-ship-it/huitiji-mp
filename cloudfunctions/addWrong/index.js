@@ -107,6 +107,11 @@ exports.main = async (event) => {
       source,
       rect,
       practiced: 0,
+      // ★ 智能教练：录入即初始化艾宾浩斯复习排期（默认明天第一次复习）。
+      // 否则新题 nextReviewAt 为空，永远不会进首页「待复习」提醒（initialReviewPlan 的云端等价实现）。
+      mastery: 30,
+      reviewIntervalIndex: 0,
+      nextReviewAt: new Date(Date.now() + 86400000).toISOString(),
       createdAt: db.serverDate(),
       updatedAt: db.serverDate()
     }
