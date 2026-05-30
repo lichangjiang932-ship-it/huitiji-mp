@@ -1,11 +1,9 @@
-.page { min-height: 100vh; background: #f4f6f8; padding: 88rpx 0 40rpx; }
+.page { min-height: 100vh; background: #f4f6f8; padding: 0 0 40rpx; }
 
 .topbar {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 20rpx 32rpx;
   font-size: 32rpx;
 }
-.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .topbar-right { width: 100rpx; text-align: right; }
 .save-btn {

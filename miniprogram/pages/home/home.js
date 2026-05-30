@@ -9,6 +9,7 @@ const CONTACT = require('../../utils/contact.js');
 const _rs = require('../../utils/review-scheduler.js');
 const { getReviewQueue } = _rs;
 const Streak = require('../../utils/streak.js');
+const { prettyBookName } = require('../../utils/book-name.js');
 
 Page({
   data: {
@@ -173,7 +174,7 @@ Page({
       }
       const coverChar = SUBJECT_CHAR[firstSubject] || COVER_CHAR_DEFAULT[b.cover || 'beige'] || '题';
       const cover = COVER_MIGRATE[b.cover] || b.cover || 'cream';
-      return { ...b, firstSubject, coverChar, cover };
+      return { ...b, firstSubject, coverChar, cover, displayName: prettyBookName(b.name) };
     });
     // "全科错题本" 永远是第一张 (虚拟本); 用固定 cloud:// 封面图
     const allBook = {

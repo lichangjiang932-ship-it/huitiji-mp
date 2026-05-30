@@ -1,6 +1,5 @@
 .page { min-height: 100vh; background: #f4f6f8; padding-bottom: 200rpx; }
-.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; background: #fff; }
-.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.topbar { display: flex; align-items: center; background: #fff; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .filter-row { display: flex; align-items: center; padding: 16rpx 24rpx; background: #fff; border-bottom: 2rpx solid #eef0f3; gap: 16rpx; }
 .filter { padding: 10rpx 22rpx; border-radius: 28rpx; background: #f4f6f8; font-size: 24rpx; color: #5a606b; }

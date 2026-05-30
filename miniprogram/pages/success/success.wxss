@@ -1,11 +1,9 @@
 .page { min-height: 100vh; background: #fff; }
 .topbar {
   display: flex; align-items: center;
-  padding: 88rpx 24rpx 16rpx;
 }
-.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
-.home { font-size: 40rpx; width: 60rpx; text-align: right; color: #5a606b; }
+.home { font-size: 40rpx; width: 64rpx; text-align: right; color: #5a606b; }
 
 .hero { padding: 160rpx 40rpx 80rpx; text-align: center; }
 .illu {

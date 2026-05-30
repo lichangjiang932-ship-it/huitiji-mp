@@ -26,6 +26,7 @@ async function saveMultiPages(C, pages, ctx) {
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
   const firstFileID = fids[0] || '';
   for (let i = 0; i < fids.length; i++) {
+    const title = GT.pagedTitle(sharedLabel, i, pages.length);
     const rsp = await C.call('addWrong', {
       bookId,
       subject,
@@ -33,11 +34,11 @@ async function saveMultiPages(C, pages, ctx) {
       gradeBase: gradeMeta.gradeBase,
       term: gradeMeta.term,
       imageFileID: fids[i],
-      title: GT.pagedTitle(sharedLabel, i, pages.length),
+      title,
       source: '跨页',
       rect: { x: 0, y: 0, w: 0, h: 0 }
     });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i] }); }
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i], manualTitle: title }); }
   }
   // ★ 学习激励：录入成功即触发「初次录入」徽章（recordFirstWrong 幂等，仅首次写入）
   if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
@@ -54,6 +55,7 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
   const pairs = [];
   const fileID = await C.uploadImage(imgSrc, 'wrong');
   for (const r of rects) {
+    const title = r.label || '';
     const rsp = await C.call('addWrong', {
       bookId,
       subject,
@@ -61,11 +63,11 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       gradeBase: gradeMeta.gradeBase,
       term: gradeMeta.term,
       imageFileID: fileID,
-      title: r.label || '',
+      title,
       source: '框选',
       rect: r
     });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID }); }
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
   }
   if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
   return { ids, firstFileID: fileID, pairs };
@@ -114,35 +116,32 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
 }
 
 /**
- * 提取流：入库后调 aiAnalyzeWrong + writeBack 到 wrongs。
- * - 并发度 2（贴 aiAnalyzeWrong 服务端 RL 2s/2 次设计），快 2x
- * - AI 后调 updateWrong 写回 aiAnswer/ocrText 等
- * - 单条 AI 或 writeBack 任一失败都不计 successCount
+ * 试题提取：复用错题收集主流程，入库后只用 AI 补标题。
+ * 不写答案/解析/OCR，避免把"提取题目"变成"AI 讲题"。
  */
 const { pMap } = require('../../../utils/p-map.js');
 const AI_CONCURRENCY = 2;
 
-async function runExtractAi(C, pairs, ctx) {
+function pickAiTitle(r) {
+  const title = r && typeof r.title === 'string' ? r.title.trim() : '';
+  if (title) return title.slice(0, 120);
+  const ocr = r && typeof r.ocrText === 'string' ? r.ocrText.trim() : '';
+  if (!ocr) return '';
+  return ocr.split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0].slice(0, 60);
+}
+
+async function fillExtractTitles(C, pairs, ctx) {
   const list = Array.isArray(pairs) ? pairs : [];
   const results = await pMap(list, AI_CONCURRENCY, async (p) => {
     if (!p || !p.fileID || !p.id) return { ok: false };
+    if (p.manualTitle) return { ok: false };
     try {
       const r = await C.call('aiAnalyzeWrong', { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' });
       if (!r || !r.ok) return { ok: false };
-      const patch = {
-        aiAnswer: r.answer || '',
-        aiExplain: r.explain || '',
-        aiSteps: Array.isArray(r.steps) ? r.steps : [],
-        aiPlan: Array.isArray(r.plan) ? r.plan : [],
-        knowledge: Array.isArray(r.knowledge) ? r.knowledge : [],
-        ocrText: r.ocrText || '',
-        aiHint: r.explain || '',
-        tags: Array.isArray(r.knowledge) ? r.knowledge : []
-      };
-      if (r.title) patch.title = r.title;
-      if (r.questionType) patch.questionType = r.questionType;
+      const title = pickAiTitle(r);
+      if (!title) return { ok: false };
       try {
-        const up = await C.call('updateWrong', { id: p.id, patch });
+        const up = await C.call('updateWrong', { id: p.id, patch: { title } });
         return up && up.ok !== false ? { ok: true } : { ok: false };
       } catch (_) { return { ok: false }; }
     } catch (_) { return { ok: false }; }
@@ -151,4 +150,4 @@ async function runExtractAi(C, pairs, ctx) {
   return { successCount, total: list.length };
 }
 
-module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave, runExtractAi };
+module.exports = { saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave, fillExtractTitles };

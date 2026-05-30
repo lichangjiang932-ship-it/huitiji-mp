@@ -17,7 +17,7 @@ if [ ! -d "$SRC" ]; then
 fi
 
 # 与 scripts/sync-common.sh 中的 TARGETS 必须一致
-TARGETS="addWrong listMine searchWrongs bookOps updateWrong updateWrongMany aiAnalyzeWrong eraseHandwriting moveWrong delWrong delPaper migrateGrade composeAndSave generatePaper markRead vipOrder setProfile cleanupExpiredExports deleteAccount leaderboard quickstart secCheck"
+TARGETS="addWrong listMine searchWrongs bookOps updateWrong updateWrongMany aiAnalyzeWrong eraseHandwriting moveWrong delWrong delPaper migrateGrade composeAndSave generatePaper markRead vipOrder setProfile cleanupExpiredExports deleteAccount quickstart secCheck"
 
 bad=0
 for fn in $TARGETS; do

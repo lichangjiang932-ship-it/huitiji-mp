@@ -3,8 +3,7 @@
   background: linear-gradient(180deg, #fff0d0 0%, #fff5e0 240rpx, #f4f6f8 700rpx);
   padding-bottom: 60rpx;
 }
-.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; }
-.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.topbar { display: flex; align-items: center; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .act { font-size: 26rpx; color: #5a606b; padding: 8rpx 16rpx; }
 

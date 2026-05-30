@@ -1,6 +1,5 @@
 .page { min-height: 100vh; background: #fff; padding-bottom: 200rpx; }
-.topbar { display: flex; align-items: center; padding: 88rpx 24rpx 16rpx; }
-.back { font-size: 52rpx; width: 60rpx; line-height: 1; }
+.topbar { display: flex; align-items: center; }
 .title { flex: 1; text-align: center; font-size: 32rpx; font-weight: 600; }
 .hero { padding: 32rpx 40rpx 16rpx; text-align: center; }
 .ico {

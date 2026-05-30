@@ -10,8 +10,7 @@
     <view wx:else class="hero-actions">
       <view class="hero-act ghost" bindtap="exitManage">完成</view>
     </view>
-    <view class="hero-en">汇题辑</view>
-    <view class="hero-name">{{bookName}}</view>
+    <view class="hero-name">{{bookDisplayName}}</view>
     <view class="hero-motto">Good good study, day day up</view>
     <view class="hero-meta">共 {{list.length}} 道错题</view>
   </view>

@@ -1,11 +1,13 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
+const { prettyBookName } = require('../../utils/book-name.js');
 
 Page({
   data: {
     bookId: '',
     bookName: '全科错题本',
+    bookDisplayName: '全科错题本',
     cover: 'beige',
     subjects: SUBJECTS,
     activeSub: '语文',
@@ -29,6 +31,7 @@ Page({
       const subs = this.data.subjects;
       this.setData({ activeSub: subs.includes(s) ? s : subs[0] });
     }
+    this.setData({ bookDisplayName: prettyBookName(this.data.bookName) });
   },
   async onShow() {
     const grade = G.getGrade();

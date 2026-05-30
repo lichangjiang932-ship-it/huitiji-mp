@@ -90,7 +90,7 @@
         <view class="bc-count">{{item.count||0}} 道</view>
       </view>
       <view class="book-meta">
-        <view class="book-name-line">{{item.name}}</view>
+        <view class="book-name-line">{{item.displayName || item.name}}</view>
         <view class="book-sub muted">{{item.virtual?'全部错题':'错题本'}} · {{item.count||0}} 道</view>
       </view>
     </view>

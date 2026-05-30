@@ -31,8 +31,7 @@
     "pages/profile-edit/profile-edit",
     "pages/subject-list/subject-list",
     "pages/change-cover/change-cover",
-    "pages/method/method",
-    "pages/leaderboard/leaderboard"
+    "pages/method/method"
   ],
   "window": {
     "backgroundTextStyle": "light",

@@ -121,9 +121,8 @@ Page({
       this.setData({ mode: this.data.cropReturnMode, cropReturnMode: '' });
       return;
     }
-    const mode = (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select';
     this.setData({
-      mode,
+      mode: 'select',
       firstCropDone: true,
       cropReturnMode: '',
       printMode: true
@@ -268,7 +267,7 @@ Page({
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
     if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
-      this.openNativeCrop({ returnMode: (this.data.flow === 'extract' || this.data.flow === 'erase') ? 'editor' : 'select' });
+      this.openNativeCrop({ returnMode: 'select' });
     }
   },
 
@@ -481,29 +480,15 @@ Page({
         bookId = await SP.ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids });
       }
 
-      // 提取流：入库后自动调 aiAnalyzeWrong。失败不拦，用户可在 detail 重试。
+      // 提取流：复用错题收集，只补 AI 题目标题；失败不拦保存/归档。
       const isExtract = (this.data.flow === 'extract' || this.data.flow === 'erase');
-      let extractStats = null;
       if (isExtract && pairs && pairs.length) {
-        wx.showLoading({ title: 'AI 提取试题中…', mask: true });
-        try {
-          extractStats = await SP.runExtractAi(C, pairs, { gradeStr });
-        } catch (_) { /* 静默 */ }
+        wx.showLoading({ title: 'AI 生成题目中…', mask: true });
+        try { await SP.fillExtractTitles(C, pairs, { gradeStr }); } catch (_) { /* 静默 */ }
       }
       wx.hideLoading();
-      if (extractStats && extractStats.total > 0 && extractStats.successCount < extractStats.total) {
-        wx.showToast({
-          title: `AI 提取成功 ${extractStats.successCount}/${extractStats.total}，可在详情页重试`,
-          icon: 'none', duration: 2500
-        });
-      }
 
-      // 提取流 + 单条 → 直跳 detail 看 AI 结果；其他走原路由
-      if (isExtract && ids && ids.length === 1) {
-        wx.redirectTo({ url: `/pages/detail/detail?id=${encodeURIComponent(ids[0])}` });
-      } else {
-        SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
-      }
+      SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
     } catch (err) {
       wx.hideLoading();
       wx.showModal({ title: '保存失败', content: '错题需云端保存才算成功。' + friendly(err), showCancel: false });

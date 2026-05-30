@@ -4,8 +4,7 @@
   padding-bottom: 40rpx;
 }
 
-.topbar { padding: 88rpx 24rpx 8rpx; }
-.back { font-size: 52rpx; color: #1f2328; line-height: 1; }
+.back { color: #1f2328; }
 
 .hero { padding: 16rpx 40rpx 32rpx; }
 .hero-sub { font-size: 26rpx; color: #b89055; margin-bottom: 8rpx; }
