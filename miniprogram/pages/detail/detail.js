@@ -10,6 +10,7 @@ const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
 const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const getMasteryLabel = _rs.getMasteryLabel;
+const Streak = require('../../utils/streak.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
@@ -356,6 +357,9 @@ Page({
         wx.setStorageSync('wrongList', list);
       }
     }
+
+    // ★ 学习激励：记录练习
+    Streak.recordPractice()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
     const toast = correct

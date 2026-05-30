@@ -36,6 +36,27 @@
     <text class="rb-arrow">›</text>
   </view>
 
+  <!-- ★ 学习激励：打卡条 -->
+  <view class="streak-bar">
+    <view class="sb-item">
+      <text class="sb-emoji">🔥</text>
+      <text class="sb-num">{{streak.currentStreak}}</text>
+      <text class="sb-lab">连续天数</text>
+    </view>
+    <view class="sb-divider"></view>
+    <view class="sb-item">
+      <text class="sb-emoji">⭐</text>
+      <text class="sb-num">{{streak.longestStreak}}</text>
+      <text class="sb-lab">最长记录</text>
+    </view>
+    <view class="sb-divider"></view>
+    <view class="sb-item">
+      <text class="sb-emoji">💪</text>
+      <text class="sb-num">{{streak.totalPractice}}</text>
+      <text class="sb-lab">累计练习</text>
+    </view>
+  </view>
+
   <!-- 三张功能卡：白底 + 左 icon 右文字 -->
   <view class="func-row">
     <view class="func-card" data-mode="wrong" bindtap="goShoot">

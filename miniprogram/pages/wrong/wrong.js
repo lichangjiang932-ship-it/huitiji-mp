@@ -36,6 +36,10 @@ Page({
     timeOrder: '由近及远',
     practice: '全部',
 
+    // ★ 智能教练：知识点筛选
+    knowledgePoint: '',
+    kpLabel: '知识点',
+
     // 显示在筛选条上的短文案
     gradeLabel: '年级',
     sourceLabel: '错题来源',
@@ -331,6 +335,28 @@ Page({
   pickPractice(e) {
     const v = e.currentTarget.dataset.v;
     this.setData({ practice: v, popKey: '' }, () => this.applyFilter());
+  },
+
+  // ★ 知识点筛选
+  pickKp(e) {
+    const v = e.currentTarget.dataset.v || ''
+    this.setData({ knowledgePoint: v, kpLabel: v || '知识点', popKey: '' }, () => this.applyFilter())
+  },
+  clearKp() {
+    this.setData({ knowledgePoint: '', kpLabel: '知识点', popKey: '' }, () => this.applyFilter())
+  },
+  async _loadKpOptions() {
+    try {
+      await C.ready()
+      const r = await C.db().collection('wrongs').field({ knowledgePoints: true }).limit(500).get()
+      const kpSet = new Set()
+      ;(r && r.data || []).forEach(item => {
+        if (Array.isArray(item.knowledgePoints)) {
+          item.knowledgePoints.forEach(kp => kpSet.add(kp))
+        }
+      })
+      this.setData({ kpOptions: ['全部知识点', ...Array.from(kpSet).sort()] })
+    } catch (e) { /* 离线跳过 */ }
   },
 
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },

@@ -556,3 +556,19 @@
 .rb-title { font-size: 28rpx; font-weight: 700; color: #92400e; }
 .rb-sub { font-size: 22rpx; color: #a16207; margin-top: 4rpx; }
 .rb-arrow { font-size: 32rpx; color: #d97706; }
+
+/* ★ 学习激励打卡条 */
+.streak-bar {
+  margin: 8rpx 24rpx 16rpx;
+  padding: 24rpx 20rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,.04);
+}
+.sb-item { flex: 1; text-align: center; }
+.sb-emoji { font-size: 32rpx; display: block; margin-bottom: 4rpx; }
+.sb-num { font-size: 36rpx; font-weight: 800; color: #1a1a2e; display: block; }
+.sb-lab { font-size: 22rpx; color: #888; }
+.sb-divider { width: 2rpx; height: 56rpx; background: #f0f0f0; }

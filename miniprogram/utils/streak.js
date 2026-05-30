@@ -1,0 +1,123 @@
+/**
+ * 学习激励系统 — 连续打卡 + 徽章 + 统计
+ *
+ * 存储：wx.getStorageSync('streak')
+ * 结构：{ currentStreak, longestStreak, lastActiveDate, totalPractice, badges: [] }
+ *
+ * 徽章定义：
+ *   - 初次录入：录入第一道错题
+ *   - 坚持7天：连续 7 天使用
+ *   - 消灭50题：累计练习 50 次
+ *   - 消灭100题：累计练习 100 次
+ *   - 全部掌握：某道题练习 5 次以上
+ *   - 组卷达人：生成过试卷
+ *   - 全科覆盖：录入过 5 个以上学科的错题
+ */
+
+const STREAK_KEY = 'streak'
+
+const BADGES = {
+  firstWrong: { id: 'firstWrong', name: '初次录入', icon: '🌱', desc: '录入第一道错题' },
+  streak7: { id: 'streak7', name: '坚持7天', icon: '🔥', desc: '连续 7 天使用' },
+  streak30: { id: 'streak30', name: '坚持30天', icon: '🌟', desc: '连续 30 天使用' },
+  kill50: { id: 'kill50', name: '消灭50题', icon: '⚡', desc: '累计练习 50 次' },
+  kill100: { id: 'kill100', name: '消灭100题', icon: '💎', desc: '累计练习 100 次' },
+  master: { id: 'master', name: '完全掌握', icon: '👑', desc: '某道题练习 5 次以上' },
+  composer: { id: 'composer', name: '组卷达人', icon: '📝', desc: '生成过试卷' },
+  allRounder: { id: 'allRounder', name: '全科覆盖', icon: '🎯', desc: '录入过 5 个以上学科' },
+}
+
+function getStreak() {
+  try {
+    const s = wx.getStorageSync(STREAK_KEY)
+    return s || { currentStreak: 0, longestStreak: 0, lastActiveDate: '', totalPractice: 0, badges: [] }
+  } catch (e) {
+    return { currentStreak: 0, longestStreak: 0, lastActiveDate: '', totalPractice: 0, badges: [] }
+  }
+}
+
+function saveStreak(streak) {
+  wx.setStorageSync(STREAK_KEY, streak)
+}
+
+/**
+ * 每日打卡 — 在 onShow 时调用
+ */
+function dailyCheckin() {
+  const today = new Date().toISOString().slice(0, 10)
+  const streak = getStreak()
+
+  if (streak.lastActiveDate === today) return streak // 今天已打卡
+
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  if (streak.lastActiveDate === yesterday) {
+    streak.currentStreak += 1
+  } else {
+    streak.currentStreak = 1
+  }
+
+  streak.lastActiveDate = today
+  if (streak.currentStreak > streak.longestStreak) {
+    streak.longestStreak = streak.currentStreak
+  }
+
+  // 检查连续打卡徽章
+  if (streak.currentStreak >= 7 && !streak.badges.includes('streak7')) {
+    streak.badges.push('streak7')
+    wx.showToast({ title: '🎉 获得徽章：坚持7天', icon: 'none', duration: 2000 })
+  }
+  if (streak.currentStreak >= 30 && !streak.badges.includes('streak30')) {
+    streak.badges.push('streak30')
+    wx.showToast({ title: '🌟 获得徽章：坚持30天', icon: 'none', duration: 2000 })
+  }
+
+  saveStreak(streak)
+  return streak
+}
+
+/**
+ * 记录一次练习
+ */
+function recordPractice() {
+  const streak = getStreak()
+  streak.totalPractice += 1
+
+  if (streak.totalPractice >= 50 && !streak.badges.includes('kill50')) {
+    streak.badges.push('kill50')
+    wx.showToast({ title: '⚡ 获得徽章：消灭50题', icon: 'none', duration: 2000 })
+  }
+  if (streak.totalPractice >= 100 && !streak.badges.includes('kill100')) {
+    streak.badges.push('kill100')
+    wx.showToast({ title: '💎 获得徽章：消灭100题', icon: 'none', duration: 2000 })
+  }
+
+  saveStreak(streak)
+}
+
+/**
+ * 记录第一次录入
+ */
+function recordFirstWrong() {
+  const streak = getStreak()
+  if (!streak.badges.includes('firstWrong')) {
+    streak.badges.push('firstWrong')
+    saveStreak(streak)
+  }
+}
+
+/**
+ * 获取徽章详情列表
+ */
+function getBadgeList() {
+  const streak = getStreak()
+  return streak.badges.map(id => BADGES[id]).filter(Boolean)
+}
+
+module.exports = {
+  BADGES,
+  getStreak,
+  dailyCheckin,
+  recordPractice,
+  recordFirstWrong,
+  getBadgeList,
+}

@@ -8,6 +8,7 @@ const BRAND = require('../../utils/brand.js');
 const CONTACT = require('../../utils/contact.js');
 const _rs = require('../../utils/review-scheduler.js');
 const { getReviewQueue } = _rs;
+const Streak = require('../../utils/streak.js');
 
 Page({
   data: {
@@ -25,6 +26,8 @@ Page({
     reviewOverdue: 0,
     reviewUpcoming: 0,
     reviewMsg: '',
+    // ★ 学习激励
+    streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -58,6 +61,10 @@ Page({
     } catch (_) {}
   },
   async onShow() {
+    // ★ 每日打卡
+    const streak = Streak.dailyCheckin()
+    this.setData({ streak })
+
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
     const unread = msgs.filter(m => !m.read).length;

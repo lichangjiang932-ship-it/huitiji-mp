@@ -234,3 +234,10 @@
   color: #fff;
   font-weight: 600;
 }
+
+/* ★ 智能教练：掌握度圆点 + 知识点标签 */
+.mastery-dot { width: 14rpx; height: 14rpx; border-radius: 50%; flex-shrink: 0; display: inline-block; margin-right: 10rpx; vertical-align: middle; }
+.kp-inline { font-size: 20rpx; background: #eef2ff; color: #6366f1; padding: 2rpx 10rpx; border-radius: 10rpx; }
+.kp-scroll { max-height: 50vh; }
+.ps-footer { padding: 16rpx 32rpx; text-align: center; }
+.pop-clear { color: #e3504e; font-size: 26rpx; padding: 12rpx; }

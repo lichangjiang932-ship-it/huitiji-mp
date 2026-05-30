@@ -19,6 +19,7 @@
     <view class="filter {{popKey==='source'?'on':''}}"   data-k="source"   bindtap="openPop">{{sourceLabel}} ▾</view>
     <view class="filter {{popKey==='time'?'on':''}}"     data-k="time"     bindtap="openPop">{{timeLabel}} ▾</view>
     <view class="filter {{popKey==='practice'?'on':''}}" data-k="practice" bindtap="openPop">{{practiceLabel}} ▾</view>
+    <view class="filter {{popKey==='kp'?'on':''}}" data-k="kp" bindtap="openPop">{{kpLabel}} ▾</view>
   </view>
 
   <!-- K6: 快筛类别 chips (仅非选择模式) -->
@@ -52,8 +53,13 @@
           <view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/>
         </view>
         <view class="i-body">
-          <view class="item-title">{{item.title || '错题 #' + (item._id||item.id)}}</view>
-          <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
+          <view class="item-title">
+            <view wx:if="{{item.mastery}}" class="mastery-dot" style="background:{{item.mastery >= 90 ? '#10b981' : item.mastery >= 70 ? '#6366f1' : item.mastery >= 50 ? '#f59e0b' : item.mastery >= 30 ? '#ec4899' : '#ef4444'}}"></view>
+            {{item.title || '错题 #' + (item._id||item.id)}}
+          </view>
+          <view class="muted">{{item.subject}} · {{item.dateStr}}
+            <text wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}" class="kp-inline"> · {{item.knowledgePoints[0]}}</text>
+          </view>
         </view>
       </view>
       <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
@@ -151,6 +157,24 @@
             data-v="{{item}}" bindtap="pickPractice">
         {{item}}
         <view wx:if="{{practice===item}}" class="dot"/>
+      </view>
+    </view>
+  </view>
+
+  <!-- ★ 知识点筛选 sheet -->
+  <view wx:if="{{popKey==='kp'}}" class="pop-mask" bindtap="closePop">
+    <view class="pop-sheet" catchtap="">
+      <view class="ps-title">知识点筛选</view>
+      <scroll-view scroll-y class="kp-scroll">
+        <view wx:for="{{kpOptions}}" wx:key="*this"
+              class="pop-item {{knowledgePoint === item ? 'on' : ''}}"
+              data-v="{{item}}" bindtap="pickKp">
+          {{item}}
+          <view wx:if="{{knowledgePoint === item}}" class="dot"/>
+        </view>
+      </scroll-view>
+      <view class="ps-footer">
+        <view wx:if="{{knowledgePoint}}" class="pop-clear" bindtap="clearKp">清除筛选</view>
       </view>
     </view>
   </view>
