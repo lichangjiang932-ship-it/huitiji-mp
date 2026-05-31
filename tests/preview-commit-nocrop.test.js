@@ -30,4 +30,11 @@ assert.ok(/if \(this\.data\.rects\.length\) \{ this\.setData\(\{ showPicker: tru
 assert.ok(/rects:\s*\[full\]/.test(commitBlock),
   '无 pendingRect 且无框时应把整张图当一道错题');
 
+// —— 修复③：图片加载失败必须 hideLoading（否则 onLoad 的 mask 一直挂着 → 整页冻结）——
+const errIdx = preview.indexOf('onImgError()');
+assert.ok(errIdx > -1, '应有 onImgError');
+const errBlock = preview.slice(errIdx, errIdx + 200);
+assert.ok(/wx\.hideLoading\(\)/.test(errBlock),
+  'onImgError 必须 hideLoading，避免图片加载失败时整页卡在「正在打开...」');
+
 console.log('preview commit no-crop ok');

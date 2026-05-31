@@ -104,22 +104,15 @@
   <view wx:if="{{showExportSheet}}" class="mask" bindtap="closeExport">
     <view class="export-sheet" catchtap="">
       <view class="export-head">
-        <view class="sheet-tab on">打印版</view>
-        <view class="sheet-tab muted">原图</view>
+        <view class="export-title">导出 / 收集</view>
         <view class="preview-pdf" bindtap="exportPdf">预览 PDF</view>
-      </view>
-
-      <view class="sheet-select-row">
-        <view class="circle-check"><view class="icon icon-check"/></view>
-        <view class="sheet-select-title">全选</view>
-        <view class="sheet-select-count">已选择{{isMulti ? multiPages.length : 1}}张图片</view>
       </view>
 
       <view class="thumb-row">
         <view class="thumb-card">
           <image src="{{imgSrc}}" mode="aspectFill" class="thumb-img"/>
-          <view class="thumb-check"><view class="icon icon-check"/></view>
         </view>
+        <view class="thumb-count muted">共 {{isMulti ? multiPages.length : 1}} 张</view>
       </view>
 
       <view class="es-grid">

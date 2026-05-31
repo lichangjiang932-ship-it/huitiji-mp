@@ -28,7 +28,6 @@ Page({
     curRect: null,
     curStroke: null,
     showHintToast: true,
-    showOriginal: true,
     showLabelInput: false,
     labelText: '',
     showPicker: false,
@@ -132,28 +131,6 @@ Page({
       cropReturnMode: ''
     });
   },
-  // 原图 / 去手迹 切换: 首次点会上传并调云函数 eraseHandwriting,
-  // 拿到擦除后的图缓存到 erasedSrc, 下次点仅本地切换
-  async toggleOriginal() {
-    // 已有缓存 → 本地切换
-    if (this.data.erasedSrc) {
-      const showOrig = this.data.imgSrc === this.data.originalSrc;
-      this.setData({
-        imgSrc: showOrig ? this.data.erasedSrc : this.data.originalSrc,
-        showOriginal: !showOrig
-      });
-      return;
-    }
-    // 首次: 调后端
-    if (!this.data.originalSrc) return;
-    // U11: 去手迹/擦除未上线，统一提示
-    wx.showModal({
-      title: '功能开发中',
-      content: '扫码批改正在测试，预计下个版本上线',
-      showCancel: false
-    });
-  },
-
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
   async rotate() {
     if (this.data.rects.length > 0 || this.data.annotations.length > 0) {
@@ -249,7 +226,9 @@ Page({
   },
 
   onImgError() {
-    wx.showToast({ title: '图片加载失败', icon: 'none' });
+    // 必须 hideLoading：否则 onLoad 的「正在打开...」mask 一直挂着 → 整页点不了
+    wx.hideLoading();
+    wx.showToast({ title: '图片加载失败，请返回重拍', icon: 'none' });
   },
 
   // 微信原生图片编辑器:长方形边框 + 4 角拖动 + 旋转,体验和微信聊天里编辑图片一致
