@@ -59,7 +59,12 @@ function buildSystemPrompt(userGrade) {
 3. 给出标准答案
 4. 用孩子能懂的语言一步步讲解
 5. 制定下一步复习计划, 让学生知道接下来怎么练
-6. 严格输出 JSON, 不要 markdown 围栏, 不要任何 JSON 以外的话
+6. 公式必须「手机纯文本可读」, 严禁 LaTeX / Markdown 数学标记:
+   - 不要用 $ $$ \\( \\) \\[ \\] \\frac \\sqrt \\sum \\int \\left \\right ^{ } _{ } 等
+   - 分数写 a/b 或 (a+b)/c; 根号写 √(x); 指数写 a^2 或 e^(-jk/2)
+   - 求和写 Σ(k=0..N-1), 不要 \\sum_{k=0}^{N-1}; 下标写 X(k) 或 a_n
+   - π ω δ ∞ ≤ ≥ × 等可直接用 Unicode 字符, 不要堆叠成乱码
+7. 严格输出 JSON, 不要 markdown 围栏, 不要任何 JSON 以外的话
 
 ${gradeLine}
 

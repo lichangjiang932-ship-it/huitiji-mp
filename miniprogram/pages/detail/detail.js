@@ -12,6 +12,7 @@ const errorNameOf = _kd.errorNameOf;
 const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
+const FM = require('../../utils/format-math.js');
 const Streak = require('../../utils/streak.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
@@ -65,6 +66,11 @@ Page({
       item.mastery = masteryLabel.score
       // 错因 id → 中文名（meta-row 展示用，避免显示英文 code）
       item.errorTypeName = errorNameOf(item.errorType)
+      // AI 公式规范：展示前清洗 LaTeX/乱码（云端存原始，仅展示层清洗）
+      item.aiAnswer = FM.format(item.aiAnswer)
+      item.aiExplain = FM.format(item.aiExplain)
+      item.aiSteps = FM.formatList(item.aiSteps)
+      item.aiPlan = FM.formatList(item.aiPlan)
       this.setData({
         id,
         item,
@@ -317,6 +323,11 @@ Page({
       // 将 patch 展平为点路径，全量 item setData 会把 10+ KB 文本走 IPC
       const patchSet = {};
       Object.keys(patch).forEach(k => { patchSet['item.' + k] = patch[k]; });
+      // 展示前清洗公式（云端存原始，展示层规范）
+      patchSet['item.aiAnswer'] = FM.format(patch.aiAnswer);
+      patchSet['item.aiExplain'] = FM.format(patch.aiExplain);
+      patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
+      patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
       this.setData({
         ...patchSet,
         showAnswer: true,

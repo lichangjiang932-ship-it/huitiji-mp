@@ -25,10 +25,10 @@
     <view class="mastery-bar">
       <view class="mb-head">
         <text class="mb-label" style="color:{{masteryLabel.color}}">{{masteryLabel.label || '未评估'}}</text>
-        <text class="mb-score">{{item.mastery || 0}}%</text>
+        <text class="mb-score">{{masteryLabel.percent || 0}}%</text>
       </view>
       <view class="mb-track">
-        <view class="mb-fill" style="width:{{item.mastery || 0}}%;background:{{masteryLabel.color}}"></view>
+        <view class="mb-fill" style="width:{{masteryLabel.percent || 0}}%;background:{{masteryLabel.color}}"></view>
       </view>
     </view>
 
@@ -60,7 +60,7 @@
 
     <!-- ★ 下次复习提醒 -->
     <view wx:if="{{item.nextReviewAt}}" class="review-hint">
-      <text class="rh-text">{{item.mastery >= 83 ? '熟练度较高，可放缓复习' : '建议尽快复习'}}</text>
+      <text class="rh-text">{{masteryLabel.index >= 4 ? '熟练度较高，可放缓复习' : '建议尽快复习'}}</text>
     </view>
     <view class="img-wrap">
       <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>

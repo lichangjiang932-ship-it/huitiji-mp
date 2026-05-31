@@ -117,15 +117,24 @@ function labelFromScore(score) {
   return { index: idx, label: t.label, color: t.color };
 }
 
+// 档位 → 展示百分比：6 档均分 0/20/40/60/80/100。
+// 「完全不懂」= 0%（与"练习 0 次"一致，避免出现"完全不懂却 30%"的违和），
+// 「信手拈来」= 100%。展示用，与内部 0-100 数值分（base 30）解耦。
+function percentOfIndex(idx) {
+  return Math.round((idx / (TIERS.length - 1)) * 100);
+}
+
 /**
- * 错题对象 → { index, label, color, score }
+ * 错题对象 → { index, label, color, score, percent }
  * （单一入口：含修正 + 重算分数，detail/analysis/method 推荐用此）
+ * - score：内部 0-100 数值分（驱动分档/优先级）
+ * - percent：按档位对齐的展示百分比（进度条/文案用）
  */
 function tierOf(item) {
   const score = calculateMastery(item);
   const idx = tierIndexOf(item);
   const t = TIERS[idx];
-  return { index: idx, label: t.label, color: t.color, score };
+  return { index: idx, label: t.label, color: t.color, score, percent: percentOfIndex(idx) };
 }
 
 /**
@@ -144,6 +153,7 @@ module.exports = {
   TIER_THRESHOLDS,
   tierIndexFromScore,
   tierIndexOf,
+  percentOfIndex,
   labelFromScore,
   tierOf,
   labelOf,
