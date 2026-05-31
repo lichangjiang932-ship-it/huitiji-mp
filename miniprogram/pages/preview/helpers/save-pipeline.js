@@ -12,6 +12,36 @@
 const GT = require('./grade-text.js');
 const Streak = require('../../../utils/streak.js');
 
+function clamp01(n) {
+  return Math.max(0, Math.min(1, n));
+}
+
+function roundNorm(n) {
+  return Math.round(n * 1000000) / 1000000;
+}
+
+function withRectCropMeta(rect, canvasW, canvasH) {
+  const out = { ...(rect || {}) };
+  const cw = Number(canvasW);
+  const ch = Number(canvasH);
+  const x = Number(out.x);
+  const y = Number(out.y);
+  const w = Number(out.w);
+  const h = Number(out.h);
+  if (!(cw > 0 && ch > 0 && Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0)) {
+    return out;
+  }
+  const left = clamp01(x / cw);
+  const top = clamp01(y / ch);
+  const right = clamp01((x + w) / cw);
+  const bottom = clamp01((y + h) / ch);
+  out.nx = roundNorm(left);
+  out.ny = roundNorm(top);
+  out.nw = roundNorm(Math.max(0, right - left));
+  out.nh = roundNorm(Math.max(0, bottom - top));
+  return out;
+}
+
 /**
  * 多图保存：fids 并行上传 → addWrong 串行入库
  * @param {object} C   - utils/cloud.js
@@ -50,12 +80,13 @@ async function saveMultiPages(C, pages, ctx) {
  * @returns {Promise<{ids:string[], firstFileID:string}>}
  */
 async function saveSingleRects(C, imgSrc, rects, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH } = ctx;
   const ids = [];
   const pairs = [];
   const fileID = await C.uploadImage(imgSrc, 'wrong');
   for (const r of rects) {
     const title = r.label || '';
+    const rect = withRectCropMeta(r, canvasW, canvasH);
     const rsp = await C.call('addWrong', {
       bookId,
       subject,
@@ -65,9 +96,9 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       imageFileID: fileID,
       title,
       source: '框选',
-      rect: r
+      rect
     });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title, rect }); }
   }
   if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
   return { ids, firstFileID: fileID, pairs };
@@ -136,7 +167,9 @@ async function fillExtractTitles(C, pairs, ctx) {
     if (!p || !p.fileID || !p.id) return { ok: false };
     if (p.manualTitle) return { ok: false };
     try {
-      const r = await C.call('aiAnalyzeWrong', { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' });
+      const payload = { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' };
+      if (p.rect) payload.rect = p.rect;
+      const r = await C.call('aiAnalyzeWrong', payload);
       if (!r || !r.ok) return { ok: false };
       const title = pickAiTitle(r);
       if (!title) return { ok: false };

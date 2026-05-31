@@ -287,11 +287,25 @@ Page({
   // 微信原生图片编辑器:长方形边框 + 4 角拖动 + 旋转,体验和微信聊天里编辑图片一致
   openNativeCrop({ returnMode } = {}) {
     const advance = (newSrc) => {
+      const changedSrc = !!newSrc && newSrc !== this.data.imgSrc;
       const patch = { firstCropDone: true, printMode: true, cropReturnMode: '' };
-      if (newSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; patch.printSrc = ''; }
+      if (changedSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; patch.printSrc = ''; }
       if (returnMode) patch.mode = returnMode;
-      // 错题流程下,微信剪裁完成 → 整张图当一个错题,跳过框选,直接进入"标签+下一步"
-      if (returnMode === 'select') this._autoFullRect = true;
+      // 错题流程下,剪裁完成 → 整张图当一个错题,跳过框选,直接进入"标签+下一步"
+      if (returnMode === 'select') {
+        if (changedSrc) {
+          // 图片换源会重载 → 交给 onImgLoad 用真实尺寸补一个铺满的 pendingRect
+          this._autoFullRect = true;
+        } else if (this.data.canvasW && this.data.canvasH) {
+          // 取消裁剪 = 用原图继续:src 不变不会再触发 onImgLoad，必须在这里直接补铺满框，
+          // 否则 pendingRect 一直为空 → label-dock/「下一步」卡死、点了没反应。
+          patch.pendingRect = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: '' };
+          patch.pendingIsFull = true;
+          this._autoFullRect = false;
+        } else {
+          this._autoFullRect = true; // 尺寸未知，兜底等 onImgLoad
+        }
+      }
       this.setData(patch);
     };
     if (typeof wx.editImage !== 'function') {
@@ -316,6 +330,7 @@ Page({
   async _editMultiPages(returnMode) {
     const edited = await FL.editMultiPagesSequential(this.data.multiPages.slice());
     const firstSrc = edited[0];
+    const firstChanged = firstSrc && firstSrc !== this.data.imgSrc;
     const patch = {
       multiPages: edited,
       imgSrc: firstSrc,
@@ -328,7 +343,15 @@ Page({
       printSrc: ''
     };
     if (returnMode) patch.mode = returnMode;
-    if (returnMode === 'select') this._autoFullRect = true;
+    if (returnMode === 'select') {
+      if (firstChanged || !this.data.canvasW || !this.data.canvasH) {
+        this._autoFullRect = true;
+      } else {
+        patch.pendingRect = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: '' };
+        patch.pendingIsFull = true;
+        this._autoFullRect = false;
+      }
+    }
     this.setData(patch);
   },
 
@@ -402,7 +425,20 @@ Page({
 
   // 框 + 标签 一次成型:写入 rects 后立即弹科目选择器开始保存
   commitAndSave() {
-    if (!this.data.pendingRect) return;
+    // 没有待定框时也要能推进（防"下一步点了没反应"）:
+    // 已有框 → 直接进选择器;否则把整张图当一道错题（等价于不框选直接保存）。
+    if (!this.data.pendingRect) {
+      if (this.data.rects.length) { this.setData({ showPicker: true }); return; }
+      if (this.data.canvasW && this.data.canvasH) {
+        const full = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: this.data.labelText || '' };
+        this.setData({ rects: [full], labelText: '', pendingIsFull: false }, () => {
+          this.setData({ showPicker: true });
+        });
+      } else {
+        wx.showToast({ title: '请先框选错题', icon: 'none' });
+      }
+      return;
+    }
     const rects = [
       ...this.data.rects,
       { ...this.data.pendingRect, label: this.data.labelText || '' }
@@ -475,7 +511,15 @@ Page({
         ? this.data.multiPages
         : null;
       const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
-      const ctx = { bookId, subject, gradeStr, gradeMeta, sharedLabel };
+      const ctx = {
+        bookId,
+        subject,
+        gradeStr,
+        gradeMeta,
+        sharedLabel,
+        canvasW: this.data.canvasW,
+        canvasH: this.data.canvasH
+      };
 
       const { ids, pairs } = pages
         ? await SP.saveMultiPages(C, pages, ctx)

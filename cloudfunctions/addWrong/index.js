@@ -21,13 +21,28 @@ function cleanString(v, max = 1000) {
 function cleanRect(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
   const pick = (k) => Number.isFinite(Number(rect[k])) ? Number(rect[k]) : 0;
+  const pickNorm = (k) => {
+    const n = Number(rect[k]);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null;
+  };
   // 不再在 rect 内冗余存 label；label 已被 top-level title 存下
-  return {
+  const out = {
     x: pick('x'),
     y: pick('y'),
     w: Math.max(0, pick('w')),
     h: Math.max(0, pick('h'))
   };
+  const nx = pickNorm('nx');
+  const ny = pickNorm('ny');
+  const nw = pickNorm('nw');
+  const nh = pickNorm('nh');
+  if (nx !== null && ny !== null && nw > 0 && nh > 0) {
+    out.nx = nx;
+    out.ny = ny;
+    out.nw = nw;
+    out.nh = nh;
+  }
+  return out;
 }
 
 exports.main = async (event) => {

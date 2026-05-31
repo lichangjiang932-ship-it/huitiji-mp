@@ -260,6 +260,7 @@
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 80;
   min-height: 148rpx;
   display: flex;
   align-items: center;
@@ -312,6 +313,7 @@
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 80;
   display: flex;
   align-items: center;
   gap: 24rpx;
@@ -383,6 +385,7 @@
   left: 0;
   right: 0;
   bottom: 330rpx;
+  z-index: 70;
   padding: 12rpx;
   background: rgba(0,0,0,0.6);
 }

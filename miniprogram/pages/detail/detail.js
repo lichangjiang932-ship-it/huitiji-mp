@@ -250,7 +250,8 @@ Page({
       const r = await C.call('aiAnalyzeWrong', {
         fileID: item.imageFileID,
         hint: item.title || '',
-        userGrade
+        userGrade,
+        rect: item.rect || null
       });
       wx.hideLoading();
       if (!r || !r.ok) {
