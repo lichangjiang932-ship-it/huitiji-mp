@@ -6,3 +6,4 @@
 - C: 新增 _shared/image-peek.js(peek 文件头探宽高,从 aiAnalyzeWrong 抽出),eraseHandwriting 加巨图拒绝(>4000px 返 image_too_large)+ 每日配额 chargeDailyQuota(key=erase,默认30)。已 sync 21 份。 — 待 commit
 - D: isAllowedBaseUrl 的 ALLOW_ANY_AI_DOMAIN 后门加 && NODE_ENV!=='production',生产误配也不放行任意域名。 — 待 commit
 - E: erase.js apply() 用 err-msg.friendly() 按 code 分支:feature_disabled 才弹"功能开发中",其余(upload/download/quota/image_too_large/限频/网络)给可区分可重试提示。 — 待 commit
+- F: 删除 updateWrong/updateWrongMany 的死函数 normalizeSubject + eslint-disable + 连带不再使用的 SUBJECTS 导入(subject 已走 moveWrong)。 — 待 commit
