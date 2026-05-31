@@ -458,6 +458,23 @@ Page({
 
   // ★ 智能组卷：免去手动勾选，按「最该复习」或「随机」自动选题，再走原组卷流程
   smartCompose() {
+    // audit4 P1-1: 如果当前已经在选择态且有勾选，先确认再覆盖。
+    // 历史教训：原实现无论 selectMode/selectedCount 直接 setData({selected: new}) 全覆盖，
+    // 当前 UI 只在 wx:else 露按钮所以不可能触发，但未来若把按钮搬到选择态下
+    // （或新增 compose=1 URL 入口预先进选择态），会静默吞掉用户已勾的题。
+    // 现在按钮在哪都安全。
+    if (this.data.selectMode && this.data.selectedCount > 0) {
+      wx.showModal({
+        title: '已有勾选',
+        content: `你已经选了 ${this.data.selectedCount} 道。智能组卷会清空当前选择，继续吗？`,
+        confirmText: '继续',
+        success: (mr) => { if (mr.confirm) this._doSmartCompose(); }
+      });
+      return;
+    }
+    this._doSmartCompose();
+  },
+  _doSmartCompose() {
     const pool = (this._filtered && this._filtered.length)
       ? this._filtered
       : G.filterList(this.data.rawList || [], this.data.grade);
@@ -529,13 +546,16 @@ Page({
       }
       paperId = r.paperId;
     } catch (err) {
-      const list = wx.getStorageSync('paperList') || [];
-      paperId = 'p' + Date.now();
-      list.unshift({
-        _id: paperId, wrongIds: ids, count: ids.length, settings,
-        createdAt: new Date().toISOString()
-      });
-      wx.setStorageSync('paperList', list);
+      // audit4 P0-1: catch 分支不再造本地伪 paperId（"p"+Date.now()）塞 print 页。
+      // 历史教训：网络瞬断/SDK 抛错/4xx 时构造的 'p173…' 在云端 papers 表不存在，
+      // 用户点"导出 PDF" → generatePaper(paperId) not_found，永久失败；
+      // 而 print 页 papers.doc().get() 失败后 fallback 到 paperList 又能找到本地壳，
+      // 让用户以为组卷成功了——和本次"避免白屏/无法导出"目标自相矛盾。
+      // 正确做法：和上面 happy-path 失败相同的兜底（toast + 关 sheet + return）。
+      wx.hideLoading();
+      wx.showToast({ title: friendly(err && err.errMsg || err), icon: 'none' });
+      this.setData({ psVisible: false });
+      return;
     }
     wx.hideLoading();
     this.setData({ psVisible: false, selectMode: false, selected: {}, selectedCount: 0 });
