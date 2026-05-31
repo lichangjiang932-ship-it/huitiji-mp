@@ -553,11 +553,21 @@ function hasUsableCropRect(rect) {
 
 async function cropImageBufferForRect(buf, rect) {
   if (!hasUsableCropRect(rect)) return { buffer: buf, cropped: false };
+  // fail-open：jimp 是可选裁剪依赖；如果未部署/加载失败，降级为整图分析（不退款、不拒回答）。
+  // 这样云函数老版本（未带 jimp）合并后第一次冷启动仍能给出答案，避免所有"框选错题→AI 讲解"批量失败退款。
   let Jimp;
   try { Jimp = require('jimp'); }
-  catch (e) { throw new Error('jimp 未安装, 请在云函数 package.json 加 jimp 依赖并重新部署'); }
+  catch (e) {
+    console.warn('[aiAnalyzeWrong] jimp 缺失，降级为整图分析:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
 
-  const img = await Jimp.read(buf);
+  let img;
+  try { img = await Jimp.read(buf); }
+  catch (e) {
+    console.warn('[aiAnalyzeWrong] Jimp.read 失败，降级为整图分析:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
   const W = img.bitmap && img.bitmap.width;
   const H = img.bitmap && img.bitmap.height;
   if (!(W > 1 && H > 1)) return { buffer: buf, cropped: false };
