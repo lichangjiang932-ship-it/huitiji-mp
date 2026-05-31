@@ -7,3 +7,4 @@
 - D: isAllowedBaseUrl 的 ALLOW_ANY_AI_DOMAIN 后门加 && NODE_ENV!=='production',生产误配也不放行任意域名。 — 待 commit
 - E: erase.js apply() 用 err-msg.friendly() 按 code 分支:feature_disabled 才弹"功能开发中",其余(upload/download/quota/image_too_large/限频/网络)给可区分可重试提示。 — 待 commit
 - F: 删除 updateWrong/updateWrongMany 的死函数 normalizeSubject + eslint-disable + 连带不再使用的 SUBJECTS 导入(subject 已走 moveWrong)。 — 待 commit
+- G: markRead 写分支前补 assertNotDeleting,与全站写操作过注销闸门口径一致。 — 待 commit
