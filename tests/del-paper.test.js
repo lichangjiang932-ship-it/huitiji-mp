@@ -17,7 +17,10 @@ function makeDb(state) {
   const command = {
     inc: (n) => ({ __op: 'inc', n }),
     in: (arr) => ({ __op: 'in', arr }),
-    gt: (v) => ({ __op: 'gt', v })
+    gt: (v) => ({ __op: 'gt', v }),
+    // 生产代码 P0-A 已从 _.gt(0) 改为 _.gte(removed)：余额必须 >= 实际删除数才扣，
+    // 防「越扣越下溢」。mock 同步补 gte，语义 doc[k] >= v。
+    gte: (v) => ({ __op: 'gte', v })
   };
 
   function matches(doc, query) {
@@ -27,6 +30,8 @@ function makeDb(state) {
         if (!q.arr.includes(doc[k])) return false;
       } else if (q && q.__op === 'gt') {
         if (!(doc[k] > q.v)) return false;
+      } else if (q && q.__op === 'gte') {
+        if (!(doc[k] >= q.v)) return false;
       } else if (doc[k] !== q) {
         return false;
       }

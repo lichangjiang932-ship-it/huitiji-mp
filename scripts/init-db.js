@@ -2,7 +2,7 @@
 // scripts/init-db.js · 一键建集合 + 索引
 //
 // 自动化范围:
-//   ✓ 创建新集合 (error_log / rate_limit / papers_quota / vipOrders)
+//   ✓ 创建新集合 (error_log / rate_limit / papers_quota / vipOrders / ai_quota / consent_tombstones)
 //   ✓ 创建全部 16 个性能索引
 //   ✓ 幂等: 已存在的集合 / 索引会跳过, 不会重复建也不会出错
 //

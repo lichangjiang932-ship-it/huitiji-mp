@@ -94,7 +94,11 @@ exports.main = async (event) => {
     const papersKey = `papers:${openid}`;
     try {
       const r = await db.collection('papers_quota').doc(papersKey)
-        .where({ total: _.gt(0) })
+        // P0-A: 原写法 _.gt(0) 在 total=1、removed=3 这类「实际删 3 但 quota 只剩 1」
+        // 时仍命中，把 total 从 1 inc -3 到 -2，下次 composeAndSave 看到 total<500
+        // 允许新建，相当于「越扣越下溢」。改 _.gte(removed) 保证余额不足时
+        // 不扣，让下次重 sync 修正，宁可漏退也不要下溢。
+        .where({ total: _.gte(removed) })
         .update({ data: { total: _.inc(-removed), updatedAt: db.serverDate() } });
       if (r && r.stats && r.stats.updated > 0) freed = removed;
     } catch (e) {

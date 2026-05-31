@@ -5,7 +5,8 @@ const COLLECTIONS = [
   'rate_limit',
   'papers_quota',
   'vipOrders',
-  'ai_quota'
+  'ai_quota',
+  'consent_tombstones'
 ];
 
 const INDEXES = [
@@ -27,7 +28,8 @@ const INDEXES = [
   ['ai_quota',     'idx_date_unique',         [{ name: '_openid', direction: '1' }, { name: 'date', direction: '1' }], true],
   ['error_log',    'idx_openid_time',         [{ name: '_openid', direction: '1' }, { name: 'at', direction: '-1' }]],
   ['error_log',    'idx_type_time',           [{ name: 'type', direction: '1' }, { name: 'at', direction: '-1' }]],
-  ['papers_quota', 'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true]
+  ['papers_quota', 'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true],
+  ['consent_tombstones', 'idx_openid_unique', [{ name: '_openid', direction: '1' }], true]
 ];
 
 module.exports = { COLLECTIONS, INDEXES };

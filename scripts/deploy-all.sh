@@ -86,6 +86,7 @@ NEW_COLLECTIONS=(
   "rate_limit    · 多实例可靠限频桶 (audit2-p1.2新增)          · 仅云函数可写"
   "papers_quota  · 组卷原子上限 (audit2-p0.6新增)              · 仅云函数可写"
   "vipOrders     · 订单流水 (SCHEMA 已有, 没建过的需补)         · 仅创建者可写"
+  "consent_tombstones · minor 注销墓碑 (P0-A新增, 防绕过未成年锁) · 仅云函数可写"
 )
 
 # 必建索引
@@ -109,6 +110,7 @@ INDEXES=(
   "error_log    _openid:1, at:-1"
   "error_log    type:1, at:-1"
   "papers_quota _openid:1"
+  "consent_tombstones _openid:1"
 )
 
 # 环境变量 (云函数控制台配)

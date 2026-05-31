@@ -23,6 +23,18 @@ exports.main = async (event) => {
   const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
   const cur = (ur.data && ur.data[0]) || null;
 
+  // P0-A: 三视角 audit——即使 users doc 中 ageGroup 不是 minor（例如刚被 quickstart
+  // 重建的空 doc），只要 consent_tombstones 留过 minor 墓碑，setProfile(adult)
+  // 必须拒绝。这条防御独立于 quickstart 的恢复逻辑，是双保险。
+  let tombMinor = false;
+  try {
+    const tomb = await db.collection('consent_tombstones')
+      .where({ _openid: openid }).limit(1).get();
+    if (tomb.data && tomb.data[0] && tomb.data[0].ageGroup === 'minor') {
+      tombMinor = true;
+    }
+  } catch (_) {}
+
   const patch = {};
   const auditFrom = {};
   const auditTo = {};
@@ -30,6 +42,10 @@ exports.main = async (event) => {
     // P0-3: minor 是不可逆决策——一旦标过 minor，不允许前端把它翻回 adult
     // 绕过 AI 同意闸门。改 adult 必须走人工申诉/客服流程（这里直接拒绝）。
     if (cur && cur.ageGroup === 'minor' && event.ageGroup === 'adult') {
+      return { ok: false, code: 'minor_locked', detail: '未成年人组别不可自行修改' };
+    }
+    // P0-A: 注销墓碑兜底——只要历史上注销过 minor，无论当前 doc 是什么状态都拒翻。
+    if (tombMinor && event.ageGroup === 'adult') {
       return { ok: false, code: 'minor_locked', detail: '未成年人组别不可自行修改' };
     }
     if (!cur || cur.ageGroup !== event.ageGroup) {

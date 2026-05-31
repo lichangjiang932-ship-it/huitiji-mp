@@ -16,6 +16,7 @@
 | `messages` | 消息中心 | `_openid + read + createdAt desc` | markRead / 前端 |
 | `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
 | `ai_quota` | AI 每日配额：讲题 `openid_YYYY-MM-DD` + 复习方案 `openid_review_YYYY-MM-DD` 两个独立桶 | `_openid + date` | aiAnalyzeWrong |
+| `consent_tombstones` | minor 注销墓碑：注销 `ageGroup='minor'` 用户时落一条，重建/改组时恢复 minor 锁，防「注销→重进→选 adult→开 AI」绕过未成年人锁 | `_openid`（UNIQUE） | deleteAccount（写）/ quickstart · setProfile（读） |
 
 ## 必建索引（运行时控制台已给出警告，**必须**在云控制台手动创建）
 
@@ -163,12 +164,23 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `msg` / `fn` | string | 出错文本与函数名 | 同上 |
 | `createdAt` | date | serverDate | — |
 
+### `consent_tombstones`
+| 字段 | 类型 | 含义 | 写入者 |
+|---|---|---|---|
+| `_openid` | string | 注销用户身份键（UNIQUE 索引），幂等覆盖 | deleteAccount |
+| `ageGroup` | string | 注销时锁定的组别（当前仅 `'minor'` 落墓碑） | deleteAccount |
+| `deletedAt` | date | serverDate，最近一次注销时间 | deleteAccount |
+
+> **P0-A**：minor 是法定不可逆决策。`deleteAccount` 注销 `ageGroup='minor'` 用户时写一条墓碑（**不删**，注销不清此表）；`quickstart` 冷启重建 users doc 前查墓碑恢复 minor；`setProfile` 改 adult 前查墓碑兜底拒绝。`aiConsent` 不落墓碑——撤回同意是用户权利。
+
 ## 注销时数据清理范围（P11/P12）
 
 `deleteAccount` 清理：
 - `wrongs.imageFileID` + `wrongs.erasedFileID` → cloud.deleteFile
 - `papers.exportFileID` → cloud.deleteFile
 - `wrongs` / `books` / `papers` / `users` / `messages` / `vipOrders` 集合 doc → remove
+- **P0-A 补**：`ai_quota` / `papers_quota` / `rate_limit` / `error_log` / `reports` 也按 `_openid` 清空，避免配额/限频残留把下次重注册用户顶到上限、隐私残留。任一表不存在/为空都不阻断注销主链（单独 try）。
+- **不清** `consent_tombstones`：minor 墓碑是注销后仍需保留的合规记录，注销时反而写入。
 
 **注意**：`wrongs.ocrText` 是字段不是文件，随集合 doc 一并 remove；但**云开发可能存在自动备份**，备份保留期需在控制台关闭或确认 30 天内过期。
 

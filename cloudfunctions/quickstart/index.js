@@ -9,15 +9,26 @@ exports.main = async () => {
   if (openid) {
     const r = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     if (!r.data || !r.data.length) {
-      await db.collection('users').add({
-        data: {
-          _openid: openid,
-          vip: false,
-          vipExpireAt: null,
-          createdAt: db.serverDate(),
-          updatedAt: db.serverDate()
+      // P0-A: 三视角 audit——重建 users doc 前先查 consent_tombstones。
+      // 若上次注销时 ageGroup='minor'，本次重建必须把 minor 锁恢复，避免
+      // 「注销→重启 quickstart→空 doc→setProfile(adult)」绕过未成年人锁。
+      let restoredAgeGroup = null;
+      try {
+        const tomb = await db.collection('consent_tombstones')
+          .where({ _openid: openid }).limit(1).get();
+        if (tomb.data && tomb.data[0] && tomb.data[0].ageGroup === 'minor') {
+          restoredAgeGroup = 'minor';
         }
-      }).catch(() => null);
+      } catch (_) { /* 墓碑表不存在或读失败 → 不阻断冷启 */ }
+      const base = {
+        _openid: openid,
+        vip: false,
+        vipExpireAt: null,
+        createdAt: db.serverDate(),
+        updatedAt: db.serverDate()
+      };
+      if (restoredAgeGroup) base.ageGroup = restoredAgeGroup;
+      await db.collection('users').add({ data: base }).catch(() => null);
     }
   }
   return {

@@ -1,10 +1,19 @@
 # PROGRESS.md · 汇题辑（huitiji-mp）
 
-> 最后更新：2026-05-24 by main session（audit4 5 批收口）
+> 最后更新：2026-05-31 by main session（P0-A 三视角安全审计收口）
 > 用途：跨会话的状态入口。新会话第一件事读这个文件，避免与上次冲突。
 > **冲突以代码为准**：本文件 ↔ git 不一致时以 git 为真，回头修本文件。
 
 ## 已完成
+
+- [x] **P0-A 三视角安全审计收口**（本次） — 4 云函数改动 + 配套测试/集合登记，待提交
+  - delPaper：quota 扣减 `_.gt(0)` → `_.gte(removed)`，防「越扣越下溢」
+  - deleteAccount：注销 minor 写 `consent_tombstones` 墓碑；清 `ai_quota/papers_quota/rate_limit/error_log/reports` 残留（任一缺失不阻断主链）
+  - quickstart：冷启重建 users doc 前查墓碑，恢复 minor 锁
+  - setProfile：墓碑兜底，历史注销过 minor 拒绝改 adult
+  - 新集合 `consent_tombstones`（`_openid` UNIQUE）登记进 SCHEMA.md + db-schema.js + deploy-all.sh
+  - 新测试：`deleteaccount-minor-tombstone`（绕过链全路径 + 非 minor 反例）/ `deleteaccount-residual-cleanup`（残留清理 + 缺表不阻断）；修 `del-paper` mock 补 `gte`
+  - 测试 52 → 54
 
 - [x] **v1.0 首轮 67 项审计** — `fix/audit-67` 合 main
 - [x] **v2.0-rc1 第二轮 4-lens 审计 42 项** — `fix/audit2-p0..p5` 全合 main
@@ -28,7 +37,7 @@
 
 ## 进行中
 
-- 无活跃分支。`feat/extract-rename` 已合 main，工作区干净，远端同步。
+- P0-A 收口改动在工作区未提交（4 云函数 + 2 新测试 + SCHEMA/db-schema/deploy-all/PROGRESS），待用户审后一次性提交。
 
 ## 待办（按优先级）
 
@@ -60,6 +69,6 @@
 
 - **指令** AGENTS.md 完备
 - **环境** package-lock 在、`scripts/` 齐
-- **反馈** `npm test` 52/52 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
+- **反馈** `npm test` 54/54 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
 - **状态** 本文件
 - **工具** 红线在 AGENTS.md "禁区"

@@ -104,6 +104,17 @@ exports.main = async () => {
     return { ok: false, code: 'lock_failed', detail: '账号操作冲突，请稍后重试' };
   }
 
+  // P0-A: 三视角 audit——minor 是法定不可逆决策。注销前若 ageGroup='minor'，
+  // 落 consent_tombstones 墓碑（只按 _openid 索引），下次 quickstart 重建 users doc
+  // 时必须先恢复 minor。否则未成年人可走「注销→重新进入→选 adult→开 AI」绕过 minor 锁。
+  // 注：aiConsent 不落墓碑——撤回同意本身是用户权利。
+  let tombstoneAgeGroup = null;
+  try {
+    const ur0 = await db.collection('users').where({ _openid: openid }).limit(1).get();
+    const cur0 = ur0.data && ur0.data[0];
+    if (cur0 && cur0.ageGroup === 'minor') tombstoneAgeGroup = 'minor';
+  } catch (_) {}
+
   // 1. 先收集云存储文件（删数据库前必须先拿）
   const fileIDs = await collectFileIDs(openid);
 
@@ -113,11 +124,38 @@ exports.main = async () => {
   const papers = await deleteBatch('papers', { _openid: openid });
   const messages = await deleteBatch('messages', { _openid: openid });
   const vipOrders = await deleteBatch('vipOrders', { _openid: openid });
+  // P0-A: 三视角 audit 补——配额/限频/审计/反馈集合也按 _openid 清空，
+  // 避免注销后 ai_quota / papers_quota / rate_limit 残留把下次重注册的用户
+  // 直接顶到上限；error_log / reports 留着是隐私残留。
+  // 任一表不存在或为空都不应阻断注销主链，所以单独 try。
+  let ai_quota = 0, papers_quota = 0, rate_limit = 0, error_log = 0, reports = 0;
+  try { ai_quota = await deleteBatch('ai_quota', { _openid: openid }); } catch (_) {}
+  try { papers_quota = await deleteBatch('papers_quota', { _openid: openid }); } catch (_) {}
+  try { rate_limit = await deleteBatch('rate_limit', { _openid: openid }); } catch (_) {}
+  try { error_log = await deleteBatch('error_log', { _openid: openid }); } catch (_) {}
+  try { reports = await deleteBatch('reports', { _openid: openid }); } catch (_) {}
 
   // 3. 删 users 档案
   const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
   if (ur.data && ur.data.length) {
     await db.collection('users').doc(ur.data[0]._id).remove();
+  }
+
+  // P0-A: 写 minor 墓碑（在 users doc 删除后写，保证墓碑不会被误清）。
+  // 墓碑 doc 用 _openid 作为查询索引，幂等：再次注销时 set 覆盖。
+  if (tombstoneAgeGroup === 'minor') {
+    try {
+      // 先尝试 update；如果不存在 add 一条
+      const probe = await db.collection('consent_tombstones').where({ _openid: openid }).limit(1).get();
+      if (probe.data && probe.data.length) {
+        await db.collection('consent_tombstones').doc(probe.data[0]._id)
+          .update({ data: { ageGroup: 'minor', deletedAt: db.serverDate() } });
+      } else {
+        await db.collection('consent_tombstones').add({
+          data: { _openid: openid, ageGroup: 'minor', deletedAt: db.serverDate() }
+        });
+      }
+    } catch (_) { /* 墓碑写失败不阻断注销 */ }
   }
 
   // 4. 删云存储文件（deleteFile 上限 50/次）
@@ -153,6 +191,10 @@ exports.main = async () => {
 
   return {
     ok: true,
-    deleted: { wrongs, books, papers, messages, vipOrders, storage: storageDeleted, storage2: storageDeleted2 }
+    deleted: {
+      wrongs, books, papers, messages, vipOrders,
+      ai_quota, papers_quota, rate_limit, error_log, reports,
+      storage: storageDeleted, storage2: storageDeleted2
+    }
   };
 };
