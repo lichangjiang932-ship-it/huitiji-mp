@@ -7,19 +7,14 @@ const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 const _kd = require('../../utils/knowledge-data.js');
 const ERROR_TYPES = _kd.ERROR_TYPES;
 const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
+// audit4 P2-6: errorNameOf 统一从 knowledge-data 取，避免重复定义。
+const errorNameOf = _kd.errorNameOf;
 const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
 const Streak = require('../../utils/streak.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
-
-// 错因 id（concept/careless…）→ 中文名；老数据若已是中文则原样返回
-function errorNameOf(v) {
-  if (!v) return '';
-  const hit = ERROR_TYPES.find(t => t.id === v);
-  return hit ? hit.name : v;
-}
 
 Page({
   data: {

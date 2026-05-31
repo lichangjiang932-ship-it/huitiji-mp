@@ -457,8 +457,11 @@ async function verifyConsent(openid) {
   }
   return null;
 }
-// 仅供测试：不影响云函数运行时。
-exports._verifyConsent = verifyConsent;
+// audit4 P2-1: 测试钩子仅在非生产环境暴露，避免被生产代码误以为是公共 API。
+// 历史教训：原本无条件 exports，下次有人 require 这个云函数会绕过 chargeOrFail。
+if (process.env.NODE_ENV !== 'production') {
+  exports._verifyConsent = verifyConsent;
+}
 
 async function chargeOrFail(openid) {
   // I3 / P5：每用户每日配额原子化。失败落 reports + 拒接请求避免超卖。
