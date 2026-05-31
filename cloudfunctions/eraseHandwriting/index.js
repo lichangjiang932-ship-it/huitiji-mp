@@ -8,8 +8,13 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const { isOwnedPathStrict } = require('./_shared/path-guard');
+const { chargeDailyQuota } = require('./_shared/quota');
+const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
 
 const PROVIDER = (process.env.ERASE_PROVIDER || 'jimp').toLowerCase();
+// 每日擦除额度（保守默认 30，可经 ERASE_DAILY_LIMIT 覆盖）。擦除走全图解码是算力放大点，
+// 仅靠 2s/2 次限速不足以挡住"慢速但持续"的刷量，叠一道每日额度兜底。
+const ERASE_DAILY_LIMIT = Number(process.env.ERASE_DAILY_LIMIT) || 30;
 
 exports.main = async (event) => {
   // P1-1: feature-flag 后端兜底（即使前端被绕过，后端也拒）
@@ -53,6 +58,20 @@ exports.main = async (event) => {
     imgBuf = r.fileContent;
   } catch (e) {
     return { ok: false, code: 'download_failed', msg: '下载原图失败: ' + (e.errMsg || e.message) };
+  }
+
+  // 巨图守门：擦除必须全图解码（无降级路径），单边超过 MAX_DECODE_PIXEL 直接拒绝，
+  // 防 8000×8000 PNG 解码 OOM。只 peek 文件头，不解码。peek 不出尺寸的（异常/未知格式）放行交给后续解码。
+  const dim = peekImageDimensions(imgBuf);
+  if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
+    return { ok: false, code: 'image_too_large', msg: `图片尺寸过大（${dim.w}×${dim.h}），请压缩后重试` };
+  }
+
+  // 每日配额：在巨图守门之后、真正解码擦除之前扣额度——这样下载失败/巨图拒绝不白扣用户额度，
+  // 而正常解码这条算力放大路径每次都计数。key='erase' → ai_quota 集合 docId openid_erase_YYYY-MM-DD，与 AI 桶隔离。
+  const q = await chargeDailyQuota(db, { openid, key: 'erase', limit: ERASE_DAILY_LIMIT });
+  if (!q.ok) {
+    return { ok: false, code: q.code || 'quota_busy', msg: q.msg || '额度繁忙，请稍后重试' };
   }
 
   let outBuf;
