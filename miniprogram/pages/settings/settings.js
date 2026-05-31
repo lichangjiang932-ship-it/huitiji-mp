@@ -127,6 +127,12 @@ Page({
   },
 
   // 导出错题（备份）：拉全部错题 → 生成可读文本 → 复制到剪贴板
+  // audit4 P1-2: 剪贴板封顶 500 道。
+  // 历史教训：原本拉 2000 道整文本扔 setClipboardData，每题 150~250 字符 ≈ 300~500KB；
+  // 微信小程序在不少 Android ROM 上剪贴板会被静默截断（64~256KB 不等），
+  // 用户粘到备忘录只剩前 N 道，文案却显示"已复制 2000 道"——撒谎且丢数据。
+  // 现在仍允许从云端取最多 2000 道（保持数据完整性，未来可改 saveFile 走文件导出），
+  // 但写入剪贴板前 slice(0, 500) 并在 modal 里明示截断与建议。
   async exportWrongs() {
     wx.showLoading({ title: '正在导出', mask: true });
     let wrongs = [];
@@ -143,11 +149,16 @@ Page({
       return;
     }
     const ExportWrongs = require('../../utils/export-wrongs.js');
+    const CLIP_CAP = 500;
+    const truncated = wrongs.length > CLIP_CAP;
+    const copyList = truncated ? wrongs.slice(0, CLIP_CAP) : wrongs;
     wx.setClipboardData({
-      data: ExportWrongs.buildText(wrongs),
+      data: ExportWrongs.buildText(copyList),
       success: () => wx.showModal({
         title: '导出成功',
-        content: `已复制 ${wrongs.length} 道错题到剪贴板，可粘贴到备忘录或文档里保存为备份。`,
+        content: truncated
+          ? `共有 ${wrongs.length} 道错题，为避免剪贴板被系统截断，仅复制最新 ${CLIP_CAP} 道。完整数据已在云端账号同步保留。`
+          : `已复制 ${wrongs.length} 道错题到剪贴板，可粘贴到备忘录或文档里保存为备份。`,
         showCancel: false,
         confirmText: '我知道了'
       }),
