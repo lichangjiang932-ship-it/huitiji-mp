@@ -9,3 +9,6 @@
 - F: 删除 updateWrong/updateWrongMany 的死函数 normalizeSubject + eslint-disable + 连带不再使用的 SUBJECTS 导入(subject 已走 moveWrong)。 — 待 commit
 - G: markRead 写分支前补 assertNotDeleting,与全站写操作过注销闸门口径一致。 — 待 commit
 - H: path-guard.js ALLOWED_PARENT_DIRS 去掉废弃 tmp 前缀(前端 uploadImage 仅写 wrong/avatar/erase/report,无 tmp/ 写入)。其余前缀保留(messages/exports 等不确定,按保守口径留)。已 sync 21 份。 — 待 commit
+- F-followup: quota-vip-ai-privacy.test.js 原断言 updateWrong/updateWrongMany 必须含 normalizeSubject,与 P2-1 删除相矛盾,系陈旧测试。改为只校验 addWrong/aiAnalyzeWrong 含 subject 白名单,并新增断言 updateWrong/Many 的 ALLOWED 不含 subject。 — 待 commit
+- 全部完成: npm test All 98 node-style test files passed (绿)。
+- 配额大重构(P1-2 收敛 quota 到 _shared)按指示 deferred,本轮不做。
