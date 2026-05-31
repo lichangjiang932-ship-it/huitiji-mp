@@ -41,7 +41,9 @@ const BASE_URL_WHITELIST = [
   /^https:\/\/([a-z0-9-]+\.)*miopenai\.com(?::\d+)?\//i,
 ];
 function isAllowedBaseUrl(u) {
-  if (process.env.ALLOW_ANY_AI_DOMAIN === '1') return true;
+  // dev 紧急绕过仅限非生产环境：即使运维误配 ALLOW_ANY_AI_DOMAIN=1，
+  // 生产也绝不放行任意域名（与 _verifyConsent 的 NODE_ENV 守卫同款），防数据出境。
+  if (process.env.ALLOW_ANY_AI_DOMAIN === '1' && process.env.NODE_ENV !== 'production') return true;
   return BASE_URL_WHITELIST.some(r => r.test(u + '/'));
 }
 if (!isAllowedBaseUrl(BASE_URL)) {

@@ -4,3 +4,4 @@
 - A: paper-styles.js 删除 + npm install 修 pdfkit。commit 29b0275 — done
 - B: deleteAccount collectFileIDs 补扫 books.coverImage,仅收 images/user/<openid>/ 私有段 cloud:// (避免误删共享预设封面)。二轮兜底因共用同函数自动覆盖。 — 待 commit
 - C: 新增 _shared/image-peek.js(peek 文件头探宽高,从 aiAnalyzeWrong 抽出),eraseHandwriting 加巨图拒绝(>4000px 返 image_too_large)+ 每日配额 chargeDailyQuota(key=erase,默认30)。已 sync 21 份。 — 待 commit
+- D: isAllowedBaseUrl 的 ALLOW_ANY_AI_DOMAIN 后门加 && NODE_ENV!=='production',生产误配也不放行任意域名。 — 待 commit
