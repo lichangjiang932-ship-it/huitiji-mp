@@ -26,6 +26,12 @@
     </view>
   </view>
 
+  <!-- ★ 离线提示：云端拉取失败时提示当前为本地缓存，提供重新同步 -->
+  <view wx:if="{{offline}}" class="offline-banner">
+    <text class="offline-text">当前为离线模式，展示本地缓存，数据可能未同步</text>
+    <text class="offline-retry" bindtap="retrySync">重新同步</text>
+  </view>
+
   <!-- ★ 智能教练：复习提醒横幅 -->
   <view wx:if="{{reviewOverdue > 0}}" class="review-banner" bindtap="goAllWrong">
     <view class="rb-body">

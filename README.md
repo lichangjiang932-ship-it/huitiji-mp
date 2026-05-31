@@ -74,7 +74,7 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 功能架构（32 页 + 8 组件 + 20 云函数）
+## 功能架构（31 页 + 8 组件 + 20 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -102,7 +102,7 @@ node scripts/set-env.js status  # 查看当前环境
 - `settings` 通知/隐私/权限/协议/注销/退出
 - `method` 专属复习方法（按学科分布 / 掌握度 / 遗忘曲线规则生成个性化建议，闭环跳错题列表 / 组卷）
 - `agreement` 5 种协议（privacy/terms/child/info/third）
-- `faq` / `tutorial` / `report` / `hint`
+- `faq` / `tutorial` / `report`
 
 ### 全局
 - `splash` 1.5s 闪屏 → `onboarding` 3 屏引导 → `home`

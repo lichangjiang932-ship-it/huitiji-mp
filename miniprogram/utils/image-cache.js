@@ -4,6 +4,9 @@
 
 const CACHE_KEY = '__img_cache_v1';
 const MAX_CACHE_ITEMS = 200;
+// 缓存有效期：超过 7 天未再次访问的本地图视为过期，命中也重新下载，
+// 避免长期使用后 USER_DATA_PATH 里堆积失效临时文件（配合 LRU 200 双重约束）。
+const CACHE_TTL_MS = 7 * 86400000;
 
 // 内存层缓存：首次读 storage 后不再反复 setStorageSync 阻塞主线程
 let _mem = null;
@@ -51,10 +54,17 @@ function touchCache(m) {
 async function localOf(idOrUrl) {
   if (!idOrUrl) return '';
   const cache = getCache();
-  if (cache[idOrUrl] && cache[idOrUrl].path) {
-    cache[idOrUrl].at = Date.now();
-    touchCache(cache);
-    return cache[idOrUrl].path;
+  const hit = cache[idOrUrl];
+  if (hit && hit.path) {
+    // 过期（超 TTL 未访问）则视为未命中，删掉旧记录走重新下载
+    if (Date.now() - (hit.at || 0) > CACHE_TTL_MS) {
+      delete cache[idOrUrl];
+      touchCache(cache);
+    } else {
+      hit.at = Date.now();
+      touchCache(cache);
+      return hit.path;
+    }
   }
   let url = idOrUrl;
   // cloud:// → https

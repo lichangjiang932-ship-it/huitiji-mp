@@ -43,6 +43,7 @@ Page({
     if (k === 'faq') { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
     if (k === 'service') { this.setData({ serviceVisible: true }); return; }
     if (k === 'report') { wx.navigateTo({ url: '/pages/report/report' }); return; }
+    if (k === 'export') { this.exportWrongs(); return; }
     if (k === 'about') { this.showAbout(); return; }
     if (k === 'rate') { this.showRate(); return; }
     if (k === 'reopenHint') { this.reopenHint(); return; }
@@ -123,6 +124,35 @@ Page({
     this.setData({ aiConsent: next });
     C.call('setProfile', { aiConsent: next }).catch(() => {/* 不阻断 UI */});
     wx.showToast({ title: next ? '已开启' : '已关闭', icon: 'none' });
+  },
+
+  // 导出错题（备份）：拉全部错题 → 生成可读文本 → 复制到剪贴板
+  async exportWrongs() {
+    wx.showLoading({ title: '正在导出', mask: true });
+    let wrongs = [];
+    try {
+      await C.ready();
+      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc'), 2000);
+    } catch (e) {
+      // 离线降级：用本地缓存
+      wrongs = wx.getStorageSync('wrongList') || [];
+    }
+    wx.hideLoading();
+    if (!wrongs.length) {
+      wx.showToast({ title: '还没有错题可导出', icon: 'none' });
+      return;
+    }
+    const ExportWrongs = require('../../utils/export-wrongs.js');
+    wx.setClipboardData({
+      data: ExportWrongs.buildText(wrongs),
+      success: () => wx.showModal({
+        title: '导出成功',
+        content: `已复制 ${wrongs.length} 道错题到剪贴板，可粘贴到备忘录或文档里保存为备份。`,
+        showCancel: false,
+        confirmText: '我知道了'
+      }),
+      fail: () => wx.showToast({ title: '复制失败，请重试', icon: 'none' })
+    });
   },
 
   // P4-3/D7: 重新打开首页「汇题辑能做什么」引导横幅

@@ -39,7 +39,14 @@
   padding: 28rpx;
   margin: 0 24rpx 16rpx;
 }
-.badge-title { font-size: 28rpx; font-weight: 600; margin-bottom: 16rpx; }
+.badge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+.badge-title { font-size: 28rpx; font-weight: 600; }
+.badge-count { font-size: 24rpx; color: #9aa5b1; }
 .badge-list { display: flex; flex-wrap: wrap; gap: 14rpx; }
 .badge-chip {
   background: #f3faf6;
@@ -48,6 +55,63 @@
   padding: 8rpx 22rpx;
   font-size: 24rpx;
   font-weight: 600;
+}
+.badge-empty { font-size: 24rpx; line-height: 1.5; }
+
+/* 成就浮层 */
+.ach-mask {
+  position: fixed;
+  left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+}
+.ach-sheet {
+  width: 100%;
+  background: #fff;
+  border-radius: 28rpx 28rpx 0 0;
+  padding: 32rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.ach-sheet-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 8rpx 20rpx;
+}
+.ach-sheet-title { font-size: 32rpx; font-weight: 600; }
+.ach-sheet-sub { font-size: 24rpx; }
+.ach-scroll { max-height: 56vh; }
+.ach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22rpx 8rpx;
+  border-bottom: 1rpx solid #f0f2f5;
+}
+.ach-row:last-child { border-bottom: none; }
+.ach-main { flex: 1; padding-right: 20rpx; }
+.ach-name { font-size: 28rpx; font-weight: 600; display: block; }
+.ach-desc { font-size: 22rpx; line-height: 1.5; display: block; margin-top: 4rpx; }
+.ach-state {
+  font-size: 22rpx;
+  font-weight: 600;
+  border-radius: 20rpx;
+  padding: 6rpx 18rpx;
+  white-space: nowrap;
+}
+.is-earned .ach-state { background: #f3faf6; color: #3ec28f; }
+.is-locked .ach-state { background: #f3f4f6; color: #9aa5b1; }
+.is-locked .ach-name { color: #9aa5b1; }
+.ach-close {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #4a5568;
+  background: #f3f4f6;
+  border-radius: 16rpx;
+  padding: 22rpx 0;
 }
 
 /* 登录表单内联(头像 + 昵称) */

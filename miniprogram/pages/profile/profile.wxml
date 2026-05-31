@@ -64,11 +64,15 @@
     <view class="vip-cta">立即开通</view>
   </view>
 
-  <view wx:if="{{badges.length}}" class="badge-card">
-    <view class="badge-title">我的成就</view>
-    <view class="badge-list">
+  <view class="badge-card" bindtap="openAchievements">
+    <view class="badge-head">
+      <text class="badge-title">我的成就</text>
+      <text class="badge-count">{{badges.length}}/{{totalBadges}} ›</text>
+    </view>
+    <view wx:if="{{badges.length}}" class="badge-list">
       <view wx:for="{{badges}}" wx:key="id" class="badge-chip">{{item.name}}</view>
     </view>
+    <text wx:else class="badge-empty muted">还没有成就，去录题、练习、组卷解锁吧 ›</text>
   </view>
 
   <view class="menu">
@@ -82,5 +86,25 @@
 
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
   <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
+
+  <!-- ★ 我的成就浮层：全部成就 + 解锁条件 + 已获得/未解锁状态 -->
+  <view wx:if="{{achVisible}}" class="ach-mask" bindtap="closeAchievements">
+    <view class="ach-sheet" catchtap="noop">
+      <view class="ach-sheet-head">
+        <text class="ach-sheet-title">我的成就</text>
+        <text class="ach-sheet-sub muted">已获得 {{badges.length}} / {{totalBadges}}</text>
+      </view>
+      <scroll-view scroll-y class="ach-scroll">
+        <view wx:for="{{allBadges}}" wx:key="id" class="ach-row {{item.earned ? 'is-earned' : 'is-locked'}}">
+          <view class="ach-main">
+            <text class="ach-name">{{item.name}}</text>
+            <text class="ach-desc muted">{{item.desc}}</text>
+          </view>
+          <text class="ach-state">{{item.earned ? '已获得' : '未解锁'}}</text>
+        </view>
+      </scroll-view>
+      <view class="ach-close" bindtap="closeAchievements">关闭</view>
+    </view>
+  </view>
 
 </view>

@@ -14,6 +14,13 @@ const Streak = require('../../utils/streak.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
+// 错因 id（concept/careless…）→ 中文名；老数据若已是中文则原样返回
+function errorNameOf(v) {
+  if (!v) return '';
+  const hit = ERROR_TYPES.find(t => t.id === v);
+  return hit ? hit.name : v;
+}
+
 Page({
   data: {
     id: '',
@@ -61,6 +68,8 @@ Page({
       // ★ 熟练度：统一口径重算（含错因/难度/逾期），档位与进度条宽度保持一致
       const masteryLabel = Mastery.tierOf(item)
       item.mastery = masteryLabel.score
+      // 错因 id → 中文名（meta-row 展示用，避免显示英文 code）
+      item.errorTypeName = errorNameOf(item.errorType)
       this.setData({
         id,
         item,
@@ -435,7 +444,11 @@ Page({
   closeErrorSheet() { this.setData({ errorSheetVisible: false }) },
   async onErrorPick(e) {
     const errorType = e.currentTarget.dataset.id
-    this.setData({ errorSheetVisible: false, 'item.errorType': errorType })
+    this.setData({
+      errorSheetVisible: false,
+      'item.errorType': errorType,
+      'item.errorTypeName': errorNameOf(errorType)
+    })
     try {
       await C.call('updateWrong', { id: this.data.id, patch: { errorType } })
     } catch (e) { Log.warn('错因保存失败', e) }

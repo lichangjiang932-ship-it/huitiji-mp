@@ -26,6 +26,7 @@
   <view wx:if="{{!selectMode}}" class="quick-tabs">
     <view class="qtab {{quickFilter==='all'?'on':''}}" data-q="all" bindtap="pickQuick">全部</view>
     <view class="qtab {{quickFilter==='overdue'?'on':''}}" data-q="overdue" bindtap="pickQuick">待复习</view>
+    <view class="qtab {{quickFilter==='weak'?'on':''}}" data-q="weak" bindtap="pickQuick">薄弱</view>
     <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick">还要练</view>
     <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick">会了</view>
     <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick">未解析</view>
@@ -55,7 +56,7 @@
         </view>
         <view class="i-body">
           <view class="item-title">
-            <view wx:if="{{item.mastery}}" class="mastery-dot" style="background:{{item.mastery >= 90 ? '#10b981' : item.mastery >= 70 ? '#6366f1' : item.mastery >= 50 ? '#f59e0b' : item.mastery >= 30 ? '#ec4899' : '#ef4444'}}"></view>
+            <view wx:if="{{item.masteryColor}}" class="mastery-dot" style="background:{{item.masteryColor}}"></view>
             {{item.title || '错题 #' + (item._id||item.id)}}
           </view>
           <view class="muted">{{item.subject}} · {{item.dateStr}}
@@ -80,7 +81,10 @@
         组卷({{selectedCount}})
       </view>
     </block>
-    <view wx:else class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>
+    <block wx:else>
+      <view class="btn-outline bb-smart" bindtap="smartCompose">智能组卷</view>
+      <view class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>
+    </block>
   </view>
 
   <!-- FAB -->

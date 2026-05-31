@@ -557,6 +557,28 @@
 .rb-sub { font-size: 22rpx; color: #a16207; margin-top: 4rpx; }
 .rb-arrow { font-size: 32rpx; color: #d97706; }
 
+/* ★ 离线提示横幅 */
+.offline-banner {
+  margin: 0 24rpx 16rpx;
+  padding: 18rpx 24rpx;
+  background: #f3f4f6;
+  border: 1rpx solid #e5e7eb;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.offline-text { flex: 1; min-width: 0; font-size: 24rpx; color: #6b7280; }
+.offline-retry {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3ec28f;
+  padding: 6rpx 18rpx;
+  border: 1rpx solid #3ec28f;
+  border-radius: 24rpx;
+}
+
 /* ★ 学习激励打卡条 */
 .streak-bar {
   margin: 8rpx 24rpx 16rpx;

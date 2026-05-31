@@ -62,7 +62,7 @@ function unlock(id) {
   streak.badges.push(id)
   saveStreak(streak)
   wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
-  wx.showToast({ title: `${badge.icon} 获得徽章：${badge.name}`, icon: 'none', duration: 2200 })
+  wx.showToast({ title: `解锁成就：${badge.name}`, icon: 'none', duration: 2200 })
   return true
 }
 
@@ -169,11 +169,25 @@ function recordSubject(subject) {
 }
 
 /**
- * 获取徽章详情列表
+ * 获取已获得的徽章详情列表
  */
 function getBadgeList() {
   const streak = getStreak()
   return streak.badges.map(id => BADGES[id]).filter(Boolean)
+}
+
+/**
+ * 获取「全部」成就（含未解锁），按固定顺序返回，供成就浮层展示。
+ * 每项 { id, name, desc, earned }——不含 emoji icon（与全站去 emoji 一致）。
+ */
+function getAllBadges() {
+  const earned = getStreak().badges
+  return Object.keys(BADGES).map(id => ({
+    id,
+    name: BADGES[id].name,
+    desc: BADGES[id].desc,
+    earned: earned.includes(id),
+  }))
 }
 
 module.exports = {
@@ -183,6 +197,7 @@ module.exports = {
   recordPractice,
   recordFirstWrong,
   getBadgeList,
+  getAllBadges,
   unlock,
   recordMastered,
   recordCompose,

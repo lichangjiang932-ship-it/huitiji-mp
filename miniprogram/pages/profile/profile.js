@@ -24,7 +24,10 @@ Page({
     tempNickname: '',
     isMinor: false,
     menu: FULL_MENU,
-    badges: []
+    badges: [],          // 已获得的成就
+    allBadges: [],       // 全部成就（含未解锁），供浮层展示
+    totalBadges: 0,      // 成就总数
+    achVisible: false    // 成就浮层显隐
   },
   onShow() {
     // P2-4: minor 过滤 share 菜单
@@ -36,9 +39,24 @@ Page({
       this.setData({ user: freshUser });
     });
     this.setData({ user, isMinor, menu });
-    // ★ 已获得的成就徽章（本地 streak）
-    try { this.setData({ badges: Streak.getBadgeList() }); } catch (_) {}
+    // ★ 成就：已获得 + 全部（含未解锁），供成就卡与浮层展示（本地 streak）
+    try {
+      const allBadges = Streak.getAllBadges();
+      this.setData({
+        badges: allBadges.filter(b => b.earned),
+        allBadges,
+        totalBadges: allBadges.length,
+      });
+    } catch (_) {}
   },
+  // ★ 我的成就：点卡片打开浮层，展示全部成就与解锁条件
+  openAchievements() {
+    this.setData({ achVisible: true });
+  },
+  closeAchievements() {
+    this.setData({ achVisible: false });
+  },
+  noop() {},
   // 一键登录:静默 wx.login 拿 openid，再切换到登录表单(内联,非弹窗)
   async quickLogin() {
     wx.showLoading({ title: '登录中', mask: true });

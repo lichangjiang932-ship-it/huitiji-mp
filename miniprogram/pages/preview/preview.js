@@ -108,6 +108,15 @@ Page({
       return;
     }
     this.setData({ mode: m, cropReturnMode: '', curRect: null, curStroke: null });
+    // 标注(自由涂鸦)使用率埋点：本地累计，供后续判断该功能是否值得保留
+    if (m === 'annotate') this._trackAnnotateUse();
+  },
+  _trackAnnotateUse() {
+    try {
+      const KEY = '__annotate_usage';
+      const cur = wx.getStorageSync(KEY) || {};
+      wx.setStorageSync(KEY, { count: (cur.count || 0) + 1, lastAt: Date.now() });
+    } catch (e) { /* 埋点失败不影响功能 */ }
   },
   finishCrop() {
     if (this.data.crop) {

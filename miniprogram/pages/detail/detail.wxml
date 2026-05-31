@@ -50,7 +50,7 @@
     <view class="meta-row">
       <view class="meta-item" bindtap="openErrorSheet">
         <text class="mi-label">错因</text>
-        <text class="{{item.errorType ? 'mi-val' : 'mi-empty'}}">{{item.errorType ? item.errorType : '未设置'}}</text>
+        <text class="{{item.errorType ? 'mi-val' : 'mi-empty'}}">{{item.errorType ? (item.errorTypeName || item.errorType) : '未设置'}}</text>
       </view>
       <view class="meta-item" bindtap="openDiffSheet">
         <text class="mi-label">难度</text>
@@ -129,12 +129,12 @@
   <view wx:if="{{errorSheetVisible}}" class="mask" bindtap="closeErrorSheet">
     <view class="sheet" catchtap="">
       <view class="head"><view class="title">为什么做错了？</view><view class="close" bindtap="closeErrorSheet">×</view></view>
-      <view wx:for="{{ERROR_TYPES}}" wx:key="id" class="error-item {{item.errorType === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onErrorPick">
+      <view wx:for="{{ERROR_TYPES}}" wx:for-item="et" wx:key="id" class="error-item {{item.errorType === et.id ? 'on' : ''}}" data-id="{{et.id}}" bindtap="onErrorPick">
         <view class="e-body">
-          <view class="e-name">{{item.name}}</view>
-          <view class="e-desc">{{item.desc}}</view>
+          <view class="e-name">{{et.name}}</view>
+          <view class="e-desc">{{et.desc}}</view>
         </view>
-        <view class="e-strategy muted">{{item.strategy}}</view>
+        <view class="e-strategy muted">{{et.strategy}}</view>
       </view>
     </view>
   </view>

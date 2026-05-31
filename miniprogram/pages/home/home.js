@@ -29,6 +29,8 @@ Page({
     reviewMsg: '',
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
+    // ★ 离线提示：核心数据云端拉取失败时置 true，提示用户当前为本地缓存
+    offline: false,
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -91,6 +93,12 @@ Page({
     ]);
   },
 
+  // ★ 离线横幅「重新同步」：重跑 onShow 重新拉云端数据
+  retrySync() {
+    wx.showToast({ title: '正在重新同步', icon: 'loading', duration: 800 });
+    this.onShow();
+  },
+
   async _loadReviewStats(where) {
     try {
       let q = C.db().collection('wrongs')
@@ -140,12 +148,14 @@ Page({
       ]);
       books = bData || [];
       wrongCount = cnt.total || 0;
+      if (this.data.offline) this.setData({ offline: false }); // 恢复在线
     } catch (e) {
       books = wx.getStorageSync('books') || [];
       books.sort((a,b) => (a.sort||0) - (b.sort||0));
       const wrongs = G.filterList(wx.getStorageSync('wrongList') || [], grade);
       books = G.filterList(books, grade);
       wrongCount = wrongs.length;
+      this.setData({ offline: true }); // 核心数据走本地降级 → 提示离线
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
     books = await this._withCount(books);
@@ -370,7 +380,8 @@ Page({
   },
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
   goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
-  goHint() { wx.navigateTo({ url: '/pages/hint/hint' }); },
+  // 「汇题辑能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
+  goHint() { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); },
   // K10
   dismissHint() {
     wx.setStorageSync('homeHintDismissed', true);

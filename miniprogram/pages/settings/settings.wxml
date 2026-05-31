@@ -42,6 +42,18 @@
     </view>
   </view>
 
+  <!-- 数据 -->
+  <view class="group">
+    <view class="group-head muted">数据</view>
+    <view class="row between item" data-k="export" bindtap="tap">
+      <view class="col">
+        <text>导出错题（备份）</text>
+        <text class="hint muted">复制全部错题文本，可粘贴到备忘录/文档保存</text>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+
   <!-- 账号 -->
   <view class="group">
     <view class="group-head muted">账号</view>

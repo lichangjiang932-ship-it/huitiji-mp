@@ -5,6 +5,10 @@ const Perf = require('../../utils/page-perf.js');
 const LC = require('../../utils/list-cache.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 const { friendly } = require('../../utils/err-msg.js');
+const Mastery = require('../../utils/mastery.js');
+
+// 智能组卷默认题量
+const SMART_PICK_N = 20;
 
 const REFRESH_TTL = 8000;
 const LC_SCOPE = 'wrong';
@@ -26,7 +30,10 @@ const LIST_FIELDS = {
   // ★ 智能教练：列表掌握度圆点 / 知识点内联 / 逾期复习筛选所需
   mastery: true,
   knowledgePoints: true,
-  nextReviewAt: true
+  nextReviewAt: true,
+  // ★ 智能组卷：按错因/难度精算复习优先级所需
+  errorType: true,
+  difficulty: true
 };
 
 Page({
@@ -135,7 +142,9 @@ Page({
     await C.ready();
     const normDate = arr => arr.map(x => {
       const { iso, label } = C.fmtDate(x.createdAt);
-      return { ...x, uid: Perf.stableId(x), createdAt: iso, dateStr: label };
+      // ★ 列表掌握度圆点：用统一 6 档口径预算颜色（避免 wxml 内联旧 5 档阈值）
+      const masteryColor = x.mastery != null ? Mastery.tierOf(x).color : '';
+      return { ...x, uid: Perf.stableId(x), createdAt: iso, dateStr: label, masteryColor };
     });
     let list = [];
     const isAll = sub === '全部';
@@ -225,6 +234,7 @@ Page({
     if (qf === 'retry') list = list.filter(x => x.lastCorrect === false);
     else if (qf === 'done') list = list.filter(x => x.lastCorrect === true);
     else if (qf === 'noai') list = list.filter(x => !x.aiAnswer && !x.aiExplain);
+    else if (qf === 'weak') list = list.filter(x => Mastery.tierIndexOf(x) <= 1); // 完全不懂 + 略懂
     else if (qf === 'overdue') {
       const now = Date.now();
       list = list.filter(x => x.nextReviewAt && new Date(x.nextReviewAt).getTime() < now);
@@ -444,6 +454,54 @@ Page({
       this.data.list.forEach(x => { sel[x._id || x.id] = true; });
       this.setData({ selected: sel, selectedCount: this.data.list.length });
     }
+  },
+
+  // ★ 智能组卷：免去手动勾选，按「最该复习」或「随机」自动选题，再走原组卷流程
+  smartCompose() {
+    const pool = (this._filtered && this._filtered.length)
+      ? this._filtered
+      : G.filterList(this.data.rawList || [], this.data.grade);
+    if (!pool.length) { wx.showToast({ title: '还没有错题哦', icon: 'none' }); return; }
+    const n = Math.min(SMART_PICK_N, pool.length);
+    wx.showActionSheet({
+      itemList: [`按复习优先级选 ${n} 题`, `随机抽 ${n} 题`],
+      success: (res) => {
+        const picks = res.tapIndex === 0
+          ? this._pickByPriority(pool, n)
+          : this._pickRandom(pool, n);
+        if (!picks.length) return;
+        const selected = {};
+        picks.forEach(x => { selected[x._id || x.id] = true; });
+        this.setData({ selectMode: true, selected, selectedCount: picks.length }, () => {
+          this.setData({ psVisible: true });
+        });
+        wx.showToast({
+          title: `已${res.tapIndex === 0 ? '智能' : '随机'}选 ${picks.length} 道`,
+          icon: 'none'
+        });
+      }
+    });
+  },
+  // 复习优先级 = 熟练度越低越优先 + 逾期越久越紧急（calculateMastery 已含错因/难度/逾期）
+  _pickByPriority(list, n) {
+    const now = Date.now();
+    return list.map(x => {
+      const score = Mastery.calculateMastery(x);
+      const overdueDays = x.nextReviewAt
+        ? Math.max(0, Math.floor((now - new Date(x.nextReviewAt).getTime()) / 86400000))
+        : 0;
+      const priority = (100 - score) + Math.min(overdueDays, 30) * 2;
+      return { x, priority };
+    }).sort((a, b) => b.priority - a.priority).slice(0, n).map(s => s.x);
+  },
+  // 随机抽题（Fisher–Yates 洗牌，不改原数组）
+  _pickRandom(list, n) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr.slice(0, n);
   },
 
   openPaperSettings() {

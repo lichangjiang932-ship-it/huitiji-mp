@@ -22,7 +22,6 @@
     "pages/analysis/analysis",
     "pages/print/print",
     "pages/erase/erase",
-    "pages/hint/hint",
     "pages/faq/faq",
     "pages/tutorial/tutorial",
     "pages/report/report",

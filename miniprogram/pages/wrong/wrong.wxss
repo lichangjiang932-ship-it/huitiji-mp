@@ -93,6 +93,7 @@
   display: flex; align-items: center; gap: 24rpx;
 }
 .bb-btn { flex: 1; }
+.bb-smart { flex: 0 0 auto; padding: 0 32rpx; }
 .bb-link { font-size: 28rpx; color: #3ec28f; padding: 0 8rpx; }
 .bb-confirm {
   flex: 1;
