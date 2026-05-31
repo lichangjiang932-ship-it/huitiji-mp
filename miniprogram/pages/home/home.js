@@ -94,9 +94,17 @@ Page({
   },
 
   // ★ 离线横幅「重新同步」：重跑 onShow 重新拉云端数据
-  retrySync() {
+  // audit4 P2-3: 加入 _syncing 防抖。
+  // 历史教训：原本连点按钮 → 并发 N 次 onShow，弱网放大请求量、offline 横幅闪烁。
+  async retrySync() {
+    if (this._syncing) return;
+    this._syncing = true;
     wx.showToast({ title: '正在重新同步', icon: 'loading', duration: 800 });
-    this.onShow();
+    try {
+      await this.onShow();
+    } finally {
+      this._syncing = false;
+    }
   },
 
   async _loadReviewStats(where) {

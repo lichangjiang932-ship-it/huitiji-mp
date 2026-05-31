@@ -4,14 +4,12 @@
  * 此处再提供一份手动文本备份，双保险防丢。
  */
 const Mastery = require('./mastery.js');
-const { ERROR_TYPES } = require('./knowledge-data.js');
+const { errorNameOf } = require('./knowledge-data.js');
 
 // 错因 id（concept/careless…）→ 中文名；老数据若已是中文则原样返回
-const ERROR_NAME = {};
-ERROR_TYPES.forEach(t => { ERROR_NAME[t.id] = t.name; });
+// 实现下沉到 knowledge-data.errorNameOf 单一来源，这里只是保留导出名给历史测试与外部使用
 function errorName(v) {
-  if (!v) return '';
-  return ERROR_NAME[v] || v;
+  return errorNameOf(v);
 }
 
 function fmtDate(v) {

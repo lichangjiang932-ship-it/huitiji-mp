@@ -74,7 +74,7 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 功能架构（31 页 + 8 组件 + 20 云函数）
+## 功能架构（31 页 + 8 组件 + 21 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB

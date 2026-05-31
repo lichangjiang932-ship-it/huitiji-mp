@@ -62,7 +62,9 @@ assert.ok(/item\.errorType === et\.id/.test(detailWxml),
 assert.ok(/item\.errorTypeName \|\| item\.errorType/.test(detailWxml),
   'meta-row 应展示中文名而非英文 code');
 const detailJs = read('miniprogram/pages/detail/detail.js');
-assert.ok(/function errorNameOf/.test(detailJs) && /'item\.errorTypeName':/.test(detailJs),
-  'detail 应计算 errorTypeName');
+// audit4 P2-6 后 errorNameOf 实现下沉到 knowledge-data.js；detail.js 既可能保留本地函数，也可能 import — 都算合规
+assert.ok(/(function errorNameOf|errorNameOf\s*=\s*_kd\.errorNameOf|require\(['"]\.\.\/\.\.\/utils\/knowledge-data\.js['"]\))/.test(detailJs)
+  && /'item\.errorTypeName':/.test(detailJs),
+  'detail 应能拿到 errorNameOf 并计算 errorTypeName');
 
 console.log('review followups ok');

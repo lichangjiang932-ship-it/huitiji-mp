@@ -50,6 +50,37 @@ function getStreak() {
   }
 }
 
+// audit4 P2-2: unlock 队列 + 单帧合并展示。
+// 历史教训：原本每解锁一个徽章立刻 showToast+vibrateShort，并发解锁多个时
+// 后一个 toast 覆盖前一个、震动也叠加，用户只看到最后一个。
+// 改为：unlock 立刻持久化 + 入队，下一 tick 合并展示一条 "解锁 N 个成就：X、Y" toast，
+// 单次震动。tick 用 setTimeout(0) — 同一同步链路里的多次 unlock 会被合并。
+const _unlockQueue = []
+let _unlockFlushScheduled = false
+
+function _flushUnlockQueue() {
+  _unlockFlushScheduled = false
+  if (!_unlockQueue.length) return
+  const names = _unlockQueue.splice(0, _unlockQueue.length)
+  try { wx.vibrateShort && wx.vibrateShort({ type: 'medium' }) } catch (e) {}
+  const title = names.length === 1
+    ? `解锁成就：${names[0]}`
+    : `解锁 ${names.length} 个成就：${names.join('、')}`
+  try { wx.showToast({ title, icon: 'none', duration: 2200 }) } catch (e) {}
+}
+
+function _enqueueUnlockToast(name) {
+  _unlockQueue.push(name)
+  if (_unlockFlushScheduled) return
+  _unlockFlushScheduled = true
+  // 优先 wx.nextTick；测试环境/极端兜底用 setTimeout(0)
+  if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+    wx.nextTick(_flushUnlockQueue)
+  } else {
+    setTimeout(_flushUnlockQueue, 0)
+  }
+}
+
 /**
  * 通用徽章解锁 —— 幂等，仅首次写入并提示
  * @returns {boolean} 本次是否新解锁
@@ -61,8 +92,7 @@ function unlock(id) {
   if (streak.badges.includes(id)) return false
   streak.badges.push(id)
   saveStreak(streak)
-  wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
-  wx.showToast({ title: `解锁成就：${badge.name}`, icon: 'none', duration: 2200 })
+  _enqueueUnlockToast(badge.name)
   return true
 }
 
