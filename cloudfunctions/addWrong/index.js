@@ -2,7 +2,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
-const { isOwnedPath } = require('./_shared/path-guard');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 const { normalizeGradeMeta } = require('./_shared/grade');
 const { SUBJECTS, MAX_WRONGS_PER_USER } = require('./_shared/constants');
 const TS = require('./_shared/text-sec');
@@ -84,7 +84,7 @@ exports.main = async (event) => {
   // 防越权：fileID 路径段必须有一段精确等于调用者 openid。
   // 历史上用 includes(openid) 会被 `cloud://e/wrongs/oVICTIM/foo_oABC_x.jpg`
   // 这类把 openid 拼进文件名的伪造路径绕过；也删除 tmp/ 通配（C7）。
-  if (!isOwnedPath(imageFileID, openid)) {
+  if (!isOwnedPathStrict(imageFileID, openid)) {
     return { ok: false, code: 'path_not_owned', msg: 'fileID 不属于当前用户' };
   }
   let gradeMeta = normalizeGradeMeta(grade, term);

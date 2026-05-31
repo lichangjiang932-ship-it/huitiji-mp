@@ -52,7 +52,12 @@ const ALLOWED_PARENT_DIRS = new Set([
   'messages', 'message',
   'exports',
   'tmp',
-  'avatars', 'avatar'
+  'avatars', 'avatar',
+  // erase-handwriting 输入/输出前缀（前端 erase.js uploadImage(..., 'erase')；
+  // eraseHandwriting 自身回写 erased/<openid>/...）。
+  'erase', 'erased',
+  // report.js uploadImage(..., 'report') 用户反馈截图
+  'report', 'reports'
 ]);
 function isOwnedPathStrict(filePath, openid) {
   if (!filePath || !openid) return false;

@@ -15,15 +15,15 @@ assert.ok(/verifyOwnership\s*\(\s*openid\s*,\s*input\.fileID\s*\)/.test(ai),
   'aiAnalyzeWrong main 应调 verifyOwnership(openid, fileID)');
 assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test(ai),
   'aiAnalyzeWrong verifyOwnership 应 where {_openid, imageFileID}');
-assert.ok(/isOwnedPath\s*\(\s*fileID\s*,\s*openid\s*\)/.test(ai),
-  'aiAnalyzeWrong 应二次校验 isOwnedPath');
+assert.ok(/isOwnedPathStrict\s*\(\s*fileID\s*,\s*openid\s*\)/.test(ai),
+  'aiAnalyzeWrong 应二次校验 isOwnedPathStrict');
 
 // === eraseHandwriting: 同样双重 ===
 const er = readCf('eraseHandwriting');
 assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test(er),
   'eraseHandwriting 应 where {_openid, imageFileID}');
-assert.ok(/isOwnedPath\s*\(\s*fileID\s*,\s*openid\s*\)/.test(er),
-  'eraseHandwriting 兜底分支应 isOwnedPath');
+assert.ok(/isOwnedPathStrict\s*\(\s*fileID\s*,\s*openid\s*\)/.test(er),
+  'eraseHandwriting 兜底分支应 isOwnedPathStrict');
 assert.ok(/cloudPath\s*=\s*`erased\/\$\{openid\}\//.test(er),
   'eraseHandwriting 上传 erasedFileID 的 cloudPath 应包含 openid 目录，便于后续归属校验');
 

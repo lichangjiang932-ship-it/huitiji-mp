@@ -7,7 +7,7 @@
 //   - openai: OpenAI vision + 文本掩膜 (需 OPENAI_API_KEY)
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
-const { isOwnedPath } = require('./_shared/path-guard');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 
 const PROVIDER = (process.env.ERASE_PROVIDER || 'jimp').toLowerCase();
 
@@ -41,7 +41,7 @@ exports.main = async (event) => {
     // P6 / C7: 允许未入库的临时擦除，但 fileID 路径必须有一段 === openid（严格段匹配）。
     // 避免被“拼 openid 到文件名”这类伪造路径绕过，以及子串匹配被 `/tmp/oABCdefgh/x.jpg`
     // 中任意拼字符接口骗过。
-    if (!isOwnedPath(fileID, openid)) {
+    if (!isOwnedPathStrict(fileID, openid)) {
       return { ok: false, code: 'permission_denied', msg: '无权限' };
     }
   }

@@ -8,7 +8,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
-const { isOwnedPath } = require('./_shared/path-guard');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 
 function notEnabledCode(code, errStr) {
@@ -43,7 +43,7 @@ exports.main = async (event) => {
       const fileID = String(event.fileID || '');
       if (!fileID) return { ok: false, safe: false, reason: 'missing_fileid' };
       // 越权防护：只允许检测属于本人的 fileID，否则任意已登录用户可下载任意云存储文件
-      if (!isOwnedPath(fileID, openid)) {
+      if (!isOwnedPathStrict(fileID, openid)) {
         return { ok: false, safe: false, code: 'permission_denied', reason: 'path_not_owned' };
       }
       if (!cloud.openapi || !cloud.openapi.security || !cloud.openapi.security.imgSecCheck) {

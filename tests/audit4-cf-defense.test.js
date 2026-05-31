@@ -148,7 +148,7 @@ async function loadAddWrong(state, callLog) {
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
     './_shared/account-guard': { assertNotDeleting: async () => {} },
-    './_shared/path-guard': { isOwnedPath: () => true },
+    './_shared/path-guard': { isOwnedPath: () => true, isOwnedPathStrict: () => true },
     './_shared/grade': { normalizeGradeMeta: () => ({ grade: '', gradeBase: '', term: '' }) },
     './_shared/constants': { SUBJECTS: ['数学', '其他'], MAX_WRONGS_PER_USER: 100000 },
     './_shared/text-sec': { sanitize: (v) => String(v || ''), check: async () => ({ ok: true }) },

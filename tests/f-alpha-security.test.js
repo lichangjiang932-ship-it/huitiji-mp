@@ -26,8 +26,8 @@ assert.ok(/if \(!openid\) return \{ ok: false,(?:\s*code:\s*'[a-z_]+',)?\s*msg: 
 
 // F8: addWrong 校验 imageFileID 归属（阶段2 走 path-guard）
 const aw = read('cloudfunctions/addWrong/index.js');
-assert.ok(/fileID 不属于当前用户/.test(aw) && /isOwnedPath\(imageFileID, openid\)/.test(aw),
-  'addWrong should verify imageFileID belongs to caller via path-guard');
+assert.ok(/fileID 不属于当前用户/.test(aw) && /isOwnedPathStrict\(imageFileID, openid\)/.test(aw),
+  'addWrong should verify imageFileID belongs to caller via path-guard (strict)');
 
 // 配套: utils/cloud.js uploadImage 路径带 openid
 const uc = read('miniprogram/utils/cloud.js');

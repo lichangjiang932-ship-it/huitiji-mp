@@ -12,7 +12,7 @@ let _AbortController = global.AbortController;
 if (typeof _AbortController === 'undefined') {
   try { _AbortController = require('abort-controller'); } catch (_) { /* runtime ≥ 15 */ }
 }
-const { isOwnedPath } = require('./_shared/path-guard');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
@@ -454,7 +454,7 @@ async function verifyOwnership(openid, fileID) {
   if (!own.data || !own.data.length) return { ok: false, code: 'permission_denied', msg: '无权限' };
 
   // 二次校验：即使 wrongs 表里命中，也要求 fileID 路径严格属于本人。
-  if (!isOwnedPath(fileID, openid)) {
+  if (!isOwnedPathStrict(fileID, openid)) {
     return { ok: false, code: 'permission_denied', msg: '无权限', reason: 'path_not_owned' };
   }
   return null;
@@ -551,6 +551,60 @@ function hasUsableCropRect(rect) {
   return !!(rect && rect.nw >= 0.02 && rect.nh >= 0.02);
 }
 
+// 仅从图片文件头读尺寸，避免把整张图解码进内存（jimp 解 8000×8000 PNG 需 ~256MB）。
+// 支持 PNG / JPG / GIF / WebP；其余格式（含未知头）返回 null 由调用方按"未知尺寸"处理。
+function peekImageDimensions(buf) {
+  if (!buf || buf.length < 24) return null;
+  // PNG: 8 字节签名 + IHDR(13)；宽高位于 16..23
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
+    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  }
+  // GIF: bytes 6..9 width/height (little-endian)
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) {
+    return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
+  }
+  // WebP (RIFF....WEBP): VP8X / VP8L / VP8 三种 chunk 解法不同
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+      buf.length >= 30 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) {
+    const chunk = buf.slice(12, 16).toString('ascii');
+    if (chunk === 'VP8X') return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+    if (chunk === 'VP8L') {
+      const b0 = buf[21], b1 = buf[22], b2 = buf[23], b3 = buf[24];
+      return { w: 1 + (((b1 & 0x3F) << 8) | b0), h: 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6)) };
+    }
+    if (chunk === 'VP8 ') return { w: buf.readUInt16LE(26) & 0x3FFF, h: buf.readUInt16LE(28) & 0x3FFF };
+    return null;
+  }
+  // JPEG: 扫描 SOFn 标记（0xFFC0..0xFFCF 除 0xFFC4/C8/CC），紧随其后第 4-5 字节高度，6-7 宽度
+  if (buf[0] === 0xFF && buf[1] === 0xD8) {
+    let i = 2;
+    const len = buf.length;
+    while (i < len - 9) {
+      if (buf[i] !== 0xFF) { i++; continue; }
+      // 跳过填充 0xFF
+      while (i < len && buf[i] === 0xFF) i++;
+      if (i >= len) return null;
+      const marker = buf[i]; i++;
+      // SOI / EOI / RSTn 没有长度
+      if (marker === 0xD8 || marker === 0xD9 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+      if (i + 1 >= len) return null;
+      const segLen = buf.readUInt16BE(i);
+      // SOFn（除 DHT=0xC4 / JPG=0xC8 / DAC=0xCC）
+      if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+        if (i + 7 >= len) return null;
+        return { h: buf.readUInt16BE(i + 3), w: buf.readUInt16BE(i + 5) };
+      }
+      i += segLen;
+    }
+    return null;
+  }
+  return null;
+}
+
+// 单边像素超过此阈值即视为"巨图"，跳过 jimp 解码 → 降级整图，避免攻击者上传
+// 8000×8000 PNG（解码 ~256MB）触发 OOM 把进程打挂导致 refundQuota 不跑，配额永久扣着。
+const MAX_DECODE_PIXEL = 4000;
+
 async function cropImageBufferForRect(buf, rect) {
   if (!hasUsableCropRect(rect)) return { buffer: buf, cropped: false };
   // fail-open：jimp 是可选裁剪依赖；如果未部署/加载失败，降级为整图分析（不退款、不拒回答）。
@@ -559,6 +613,14 @@ async function cropImageBufferForRect(buf, rect) {
   try { Jimp = require('jimp'); }
   catch (e) {
     console.warn('[aiAnalyzeWrong] jimp 缺失，降级为整图分析:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
+
+  // 巨图守门：先看文件头，不解码全图。任何一边 > MAX_DECODE_PIXEL 直接降级整图，
+  // 防 jimp 解码 OOM → 进程崩溃 → refundQuota 不跑 → 用户配额永久扣着的薅羊毛黑洞。
+  const dim = peekImageDimensions(buf);
+  if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
+    console.warn('[aiAnalyzeWrong] 图片尺寸过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
     return { buffer: buf, cropped: false };
   }
 
@@ -900,7 +962,11 @@ async function verifyReviewVip(openid) {
     const u = await db.collection('users').where({ _openid: openid })
       .field({ vip: true, vipExpireAt: true }).limit(1).get();
     const ud = (u.data && u.data[0]) || {};
-    const vipOk = !!ud.vip && (!ud.vipExpireAt || Number(ud.vipExpireAt) > Date.now());
+    // 必须同时满足 vip=true 且 vipExpireAt 在未来。
+    // 旧实现 `!ud.vipExpireAt || ... > now` 让 vipExpireAt=null 的"永久 VIP"漏洞数据通过；
+    // 任何人只要把 vip 字段改 true（或被错误初始化为 true 且未设 expireAt）就能白嫖。
+    const expMs = ud.vipExpireAt ? Number(new Date(ud.vipExpireAt)) : 0;
+    const vipOk = !!ud.vip && expMs > Date.now();
     if (!vipOk) return { ok: false, code: 'vip_required', msg: 'AI 定制复习方案为 VIP 专属功能' };
   } catch (_) {
     return { ok: false, code: 'vip_required', msg: 'AI 定制复习方案为 VIP 专属功能' };

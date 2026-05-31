@@ -25,10 +25,10 @@ assert.ok(/collection\('reports'\)[\s\S]{0,200}ai_quota_failure/.test(ai),
 assert.ok(/ok:\s*false,(?:\s*code:\s*'[a-z_]+',)?\s*msg:\s*'服务繁忙，请稍后重试'/.test(ai),
   'P10: quota failure must reject request');
 
-// P6 / C7: eraseHandwriting 改走 path-guard isOwnedPath，严格路径段匹配
+// P6 / C7: eraseHandwriting 改走 path-guard isOwnedPathStrict，严格路径段匹配 + 白名单父目录
 const erase = read('cloudfunctions/eraseHandwriting/index.js');
-assert.ok(/isOwnedPath\(fileID, openid\)/.test(erase),
-  'P6/C7: erase must use isOwnedPath strict-segment match');
+assert.ok(/isOwnedPathStrict\(fileID, openid\)/.test(erase),
+  'P6/C7: erase must use isOwnedPathStrict strict-segment match');
 
 // P7: bookOps add 限制 200 本
 const book = read('cloudfunctions/bookOps/index.js');
