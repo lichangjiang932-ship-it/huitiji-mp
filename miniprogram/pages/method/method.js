@@ -10,6 +10,10 @@ const Mastery = require('../../utils/mastery.js');
 // AI 复习方案本地缓存：点一次留存，下次进页面直接展示，不重复烧配额
 const REVIEW_CACHE_KEY = '__review_plan_cache';
 
+// 付费闸门开关：全免费阶段先解锁 AI 复习方案（真支付未上线，VIP 拿不到 → 否则功能死路）。
+// 接入真支付后恢复 VIP 专属：这里改 true + 云函数环境变量设 REVIEW_PLAN_REQUIRE_VIP=1。
+const REQUIRE_VIP = false;
+
 // 熟练度档位 → 单一口径（utils/mastery.js）：由数值分映射，含两条业务修正
 const MASTERY_WEAK = Mastery.WEAK_LABELS;   // 完全不懂 + 略懂
 const masteryOf = Mastery.labelOf;
@@ -29,13 +33,16 @@ Page({
     aiErr: '',
     aiSavedLabel: '', // 缓存命中时显示"上次生成：MM-DD HH:mm"
     aiStale: false,   // 缓存生成后错题数变化 → 提示可重新生成
-    isVip: false      // AI 定制方案是付费(VIP)项目
+    isVip: false,        // 当前 VIP 状态（仅在 requireVip 模式下用于闸门/角标）
+    requireVip: REQUIRE_VIP  // false = 全免费解锁；true = VIP 专属
   },
 
   onLoad() {
-    // AI 定制方案是付费(VIP)项目：本地秒回 VIP 状态 + 后台校准
-    const user = VipCache.getVipQuick((fresh) => this.setData({ isVip: !!(fresh && fresh.vip) }));
-    this.setData({ isVip: !!(user && user.vip) });
+    // 仅「VIP 专属」模式才需要查 VIP 状态；全免费阶段跳过，省一次网络
+    if (REQUIRE_VIP) {
+      const user = VipCache.getVipQuick((fresh) => this.setData({ isVip: !!(fresh && fresh.vip) }));
+      this.setData({ isVip: !!(user && user.vip) });
+    }
     this._compute();
   },
 
@@ -183,8 +190,9 @@ Page({
   // —— AI 版（方案 B）：手动点击才调云，避免一进页面就烧配额 ——
   async onGenAI() {
     if (this.data.aiState === 'loading') return;
-    // 付费闸门：AI 定制复习方案为 VIP 专属（云端 verifyReviewVip 会再校验一次）
-    if (!this.data.isVip) {
+    // 付费闸门：仅 VIP 专属模式拦截（全免费阶段 REQUIRE_VIP=false 直接放行）。
+    // 云端 verifyReviewVip 也按同一开关（REVIEW_PLAN_REQUIRE_VIP env）做权威校验。
+    if (REQUIRE_VIP && !this.data.isVip) {
       wx.showModal({
         title: 'VIP 专属功能',
         content: 'AI 定制复习方案是 VIP 专属功能，开通后即可生成。上方规则版复习建议仍可免费查看。',

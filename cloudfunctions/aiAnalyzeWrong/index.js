@@ -958,6 +958,9 @@ async function reviewOutputSecCheck(openid, parsed) {
 // 付费闸门：AI 定制复习方案为 VIP 专属。云端权威校验，防前端绕过直接调函数。
 // 与 consent 的 fail-open 不同，付费功能 fail-closed：读不到 VIP 状态宁可拒。
 async function verifyReviewVip(openid) {
+  // 全免费阶段：默认放行（真支付未上线，VIP 拿不到 → 否则功能死路）。
+  // 接入真支付后，在云函数环境变量设 REVIEW_PLAN_REQUIRE_VIP=1 即恢复 VIP 专属闸门。
+  if (process.env.REVIEW_PLAN_REQUIRE_VIP !== '1') return null;
   try {
     const u = await db.collection('users').where({ _openid: openid })
       .field({ vip: true, vipExpireAt: true }).limit(1).get();
