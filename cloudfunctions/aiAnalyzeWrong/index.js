@@ -446,7 +446,10 @@ async function verifyConsent(openid) {
   try {
     const u = await db.collection('users').where({ _openid: openid }).limit(1).get();
     const ud = (u.data && u.data[0]) || {};
-    if (ud.ageGroup === 'minor' && ud.aiConsent === false) {
+    // P1: fail-closed —— 必须 aiConsent === true 才放行。
+    // 旧写法 `aiConsent === false` 在 undefined/null（老用户/未写字段）时 fall-through 放行，
+    // 等于把未成年人的监护人授权闸门绕过。minor 缺真值一律拒。
+    if (ud.ageGroup === 'minor' && ud.aiConsent !== true) {
       return { ok: false, code: 'ai_consent_required', msg: '小于 14 岁用户需监护人勾选第三方 AI 授权后才能使用' };
     }
   } catch (_) {
@@ -454,6 +457,8 @@ async function verifyConsent(openid) {
   }
   return null;
 }
+// 仅供测试：不影响云函数运行时。
+exports._verifyConsent = verifyConsent;
 
 async function chargeOrFail(openid) {
   // I3 / P5：每用户每日配额原子化。失败落 reports + 拒接请求避免超卖。

@@ -3,6 +3,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const TS = require('./_shared/text-sec');
 
 function cleanString(v, max = 200) {
   if (v == null || typeof v === 'object') return '';
@@ -68,7 +69,7 @@ exports.main = async (event) => {
   event = event || {};
   const wrongIds = cleanIdList(event.wrongIds);
   const settings = cleanSettings(event.settings);
-  const title = cleanString(event.title, 120);
+  const title = TS.sanitize(cleanString(event.title, 120), { max: 120 });
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!wrongIds.length) return { ok: false, code: 'missing_param', msg: '缺 wrongIds' };
@@ -80,6 +81,14 @@ exports.main = async (event) => {
   const RL = require('./_shared/rate-limit');
   if (!await RL.allow(db, 'composeAndSave:' + openid, 2000, 3)) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+  }
+
+  // P0: 用户输入的标题落库 + 嵌入 PDF，必须过 msgSecCheck（与 addWrong 同口径）。
+  // 放在扣配额之前——命中违禁词直接拒，不占用 papers/每日组卷名额（无需退配额）。
+  // TS.check 内部已 try/catch：内容拒 → ok:false fail-close；SDK 平台抖动 → fail-open 放行。
+  if (title) {
+    const sec = await TS.check(cloud, openid, title);
+    if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '试卷标题含有违规信息' };
   }
 
     // P0-6: papers 上限 500 改原子 —— 用 papers_quota 条件 inc，避免 count() + add 的 TOCTOU。

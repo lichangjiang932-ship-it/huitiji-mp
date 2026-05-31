@@ -13,7 +13,7 @@ assert.ok(/_openid:\s*openid,[\s\S]{0,80}name,[\s\S]{0,80}subject:\s*subject\s*\
 assert.ok(/_id:\s*_\.neq\(id\)/.test(bo), 'bookOps rename should reject 3-tuple conflict');
 
 const dw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/delWrong/index.js'), 'utf8');
-assert.ok(/bookIdSet/.test(dw) && /books'\)\.doc\(bookId\)\.update/.test(dw),
+assert.ok(/bookRemovedCount/.test(dw) && /books'\)\.doc\(bookId\)\.update/.test(dw),
   'delWrong should resync affected books count');
 
 const mw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/moveWrong/index.js'), 'utf8');

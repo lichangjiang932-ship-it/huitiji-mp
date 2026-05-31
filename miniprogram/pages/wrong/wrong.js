@@ -4,6 +4,7 @@ const G = require('../../utils/grade-state.js');
 const Perf = require('../../utils/page-perf.js');
 const LC = require('../../utils/list-cache.js');
 const { SUBJECTS } = require('../../utils/constants.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 const REFRESH_TTL = 8000;
 const LC_SCOPE = 'wrong';
@@ -460,7 +461,15 @@ Page({
     let paperId = '';
     try {
       const r = await C.call('composeAndSave', { wrongIds: ids, settings });
-      paperId = r && r.paperId;
+      // 契约：composeAndSave 失败返 { ok:false, code }。不识别 r.ok 会把
+      // 超限/限频/账号注销等业务拒绝带着 paperId=undefined 推进 print 页 → 永久白屏。
+      if (!r || !r.ok || !r.paperId) {
+        wx.hideLoading();
+        wx.showToast({ title: friendly(r && r.code), icon: 'none' });
+        this.setData({ psVisible: false });
+        return;
+      }
+      paperId = r.paperId;
     } catch (err) {
       const list = wx.getStorageSync('paperList') || [];
       paperId = 'p' + Date.now();
