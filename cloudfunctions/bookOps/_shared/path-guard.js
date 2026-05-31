@@ -51,7 +51,6 @@ const ALLOWED_PARENT_DIRS = new Set([
   'books', 'book',
   'messages', 'message',
   'exports',
-  'tmp',
   'avatars', 'avatar',
   // erase-handwriting 输入/输出前缀（前端 erase.js uploadImage(..., 'erase')；
   // eraseHandwriting 自身回写 erased/<openid>/...）。

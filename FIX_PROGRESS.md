@@ -8,3 +8,4 @@
 - E: erase.js apply() 用 err-msg.friendly() 按 code 分支:feature_disabled 才弹"功能开发中",其余(upload/download/quota/image_too_large/限频/网络)给可区分可重试提示。 — 待 commit
 - F: 删除 updateWrong/updateWrongMany 的死函数 normalizeSubject + eslint-disable + 连带不再使用的 SUBJECTS 导入(subject 已走 moveWrong)。 — 待 commit
 - G: markRead 写分支前补 assertNotDeleting,与全站写操作过注销闸门口径一致。 — 待 commit
+- H: path-guard.js ALLOWED_PARENT_DIRS 去掉废弃 tmp 前缀(前端 uploadImage 仅写 wrong/avatar/erase/report,无 tmp/ 写入)。其余前缀保留(messages/exports 等不确定,按保守口径留)。已 sync 21 份。 — 待 commit
