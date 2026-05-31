@@ -66,9 +66,7 @@ function snapshotPageState(data) {
     pendingIsFull: data.pendingIsFull,
     annotations: data.annotations,
     crop: data.crop,
-    printMode: data.printMode,
-    erasedSrc: data.erasedSrc,
-    printSrc: data.printSrc
+    erasedSrc: data.erasedSrc
   };
 }
 
@@ -84,9 +82,7 @@ function restorePageState(saved, fallbackImg) {
     pendingIsFull: !!s.pendingIsFull,
     annotations: s.annotations || [],
     crop: s.crop || null,
-    printMode: !!s.printMode,
-    erasedSrc: s.erasedSrc || '',
-    printSrc: s.printSrc || ''
+    erasedSrc: s.erasedSrc || ''
   };
 }
 

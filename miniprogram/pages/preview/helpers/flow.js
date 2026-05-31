@@ -1,5 +1,5 @@
 // pages/preview/helpers/flow.js · P3-3 拆分
-// 把"旋转/打印版/确认对话框"等非纯算法、但有清晰输入输出的流抽出来
+// 把"旋转/确认对话框"等非纯算法、但有清晰输入输出的流抽出来
 //
 // 这些函数都不操作 setData，调用方负责更新页面状态。
 
@@ -25,31 +25,7 @@ function rotate90(src) {
   return PR.rotateImage90(src);
 }
 
-/**
- * 「打印版」流：先尝试云端 eraseHandwriting，失败回退本地灰度增强
- * @param {object} C     - utils/cloud.js
- * @param {string} originalSrc
- * @returns {Promise<{src:string, fromBackend:boolean}>}
- */
-async function buildPrintVersion(C, originalSrc) {
-  if (!originalSrc) throw new Error('no_original');
-  // 1. 后端 eraseHandwriting
-  try {
-    const fileID = await C.uploadImage(originalSrc, 'erase');
-    const r = await C.call('eraseHandwriting', { fileID });
-    if (r && r.ok && (r.erasedURL || r.tempURL)) {
-      return { src: r.erasedURL || r.tempURL, fromBackend: true };
-    }
-    // pending / 失败 → 落到本地回退
-  } catch (e) {
-    // 云函数不存在 / 超时 → 静默回退
-  }
-  // 2. 本地 Canvas 灰度+对比度增强
-  const localSrc = await PR.renderPrintVersion(originalSrc);
-  return { src: localSrc, fromBackend: false };
-}
-
-module.exports = { confirm, rotate90, buildPrintVersion };
+module.exports = { confirm, rotate90 };
 
 // === P3-3 第二批拆分 ===
 

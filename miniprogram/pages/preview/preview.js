@@ -4,8 +4,6 @@ const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
 const H = require('./helpers/rect.js');
 const GT = require('./helpers/grade-text.js');
-// eslint-disable-next-line no-unused-vars
-const PR = require('./helpers/print-render.js');
 const SP = require('./helpers/save-pipeline.js');
 const CC = require('./helpers/crop-canvas.js');
 const FL = require('./helpers/flow.js');
@@ -43,8 +41,6 @@ Page({
     currentPageIdx: 0,
     isMulti: false,
     multiPageRects: {},
-    printMode: false,
-    printSrc: '',
     firstCropDone: false,
     cropReturnMode: ''
   },
@@ -133,8 +129,7 @@ Page({
     this.setData({
       mode: 'select',
       firstCropDone: true,
-      cropReturnMode: '',
-      printMode: true
+      cropReturnMode: ''
     });
   },
   // 原图 / 去手迹 切换: 首次点会上传并调云函数 eraseHandwriting,
@@ -180,8 +175,7 @@ Page({
         rects: [],
         annotations: [],
         crop: null,
-        erasedSrc: '',
-        printSrc: ''
+        erasedSrc: ''
       });
     } catch (e) {
       wx.showToast({ title: '旋转失败', icon: 'none' });
@@ -190,37 +184,11 @@ Page({
     }
   },
 
-  // 打印版 ↔ 原图: Canvas 本地增强 (灰度 + 提高对比度)
-  setPrintOn()  { if (!this.data.printMode) this.togglePrint(); },
-  setPrintOff() { if (this.data.printMode)  this.togglePrint(); },
-
-  // 「打印版」= 去手迹 (优先后端真擦除, 失败回退本地灰度增强)
-  async togglePrint() {
-    if (this.data.printMode) {
-      this.setData({ printMode: false, imgSrc: this.data.originalSrc });
-      return;
-    }
-    if (this.data.printSrc) {
-      this.setData({ printMode: true, imgSrc: this.data.printSrc });
-      return;
-    }
-    if (!this.data.originalSrc) return;
-    wx.showLoading({ title: '处理中...', mask: true });
-    try {
-      const { src } = await FL.buildPrintVersion(C, this.data.originalSrc);
-      wx.hideLoading();
-      this.setData({ printMode: true, printSrc: src, imgSrc: src });
-    } catch (e) {
-      wx.hideLoading();
-      wx.showToast({ title: '打印版生成失败', icon: 'none' });
-    }
-  },
-
   reset() {
     this.setData({
       imgSrc: this.data.originalSrc,
       rotation: 0, rects: [], annotations: [], crop: null,
-      erasedSrc: '', printSrc: '', printMode: false
+      erasedSrc: ''
     });
   },
 
@@ -288,8 +256,8 @@ Page({
   openNativeCrop({ returnMode } = {}) {
     const advance = (newSrc) => {
       const changedSrc = !!newSrc && newSrc !== this.data.imgSrc;
-      const patch = { firstCropDone: true, printMode: true, cropReturnMode: '' };
-      if (changedSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; patch.printSrc = ''; }
+      const patch = { firstCropDone: true, cropReturnMode: '' };
+      if (changedSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; }
       if (returnMode) patch.mode = returnMode;
       // 错题流程下,剪裁完成 → 整张图当一个错题,跳过框选,直接进入"标签+下一步"
       if (returnMode === 'select') {
@@ -337,10 +305,8 @@ Page({
       originalSrc: firstSrc,
       currentPageIdx: 0,
       firstCropDone: true,
-      printMode: true,
       cropReturnMode: '',
-      erasedSrc: '',
-      printSrc: ''
+      erasedSrc: ''
     };
     if (returnMode) patch.mode = returnMode;
     if (returnMode === 'select') {
@@ -435,7 +401,10 @@ Page({
           this.setData({ showPicker: true });
         });
       } else {
-        wx.showToast({ title: '请先框选错题', icon: 'none' });
+        // 此分支命中条件：没 pendingRect、rects 空、且 canvasW/canvasH 还没就绪
+        // —— 说明底图还没加载完，用户点了"下一步"。
+        // 文案要给"等一下"而不是"请先框选错题"，否则用户会以为框选交互坏了。
+        wx.showToast({ title: '图片加载中，请稍候', icon: 'none' });
       }
       return;
     }

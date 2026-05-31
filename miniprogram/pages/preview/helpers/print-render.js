@@ -1,51 +1,6 @@
 // pages/preview/helpers/print-render.js
-// 本地 Canvas 灰度+对比度增强 → 扫描件观感「打印版」。
-// 4.2 fallback：preview.js 抽离纯渲染逻辑（不依赖 this，纯 wx API + canvas 数学）。
-
-const MAX_WIDTH = 1600;
-const CONTRAST = 1.5;
-const BRIGHTNESS = -20;
-const JPG_QUALITY = 0.9;
-
-function renderPrintVersion(src) {
-  return new Promise((resolve, reject) => {
-    wx.getImageInfo({
-      src,
-      success: (info) => {
-        const W = Math.min(info.width, MAX_WIDTH);
-        const H = Math.round(info.height * W / info.width);
-        try {
-          const canvas = wx.createOffscreenCanvas({ type: '2d', width: W, height: H });
-          const ctx = canvas.getContext('2d');
-          const img = canvas.createImage();
-          img.onload = () => {
-            ctx.drawImage(img, 0, 0, W, H);
-            const imgData = ctx.getImageData(0, 0, W, H);
-            const d = imgData.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const g = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
-              let v = (g - 128) * CONTRAST + 128 + BRIGHTNESS;
-              v = v < 0 ? 0 : v > 255 ? 255 : v;
-              d[i] = d[i+1] = d[i+2] = v;
-            }
-            ctx.putImageData(imgData, 0, 0);
-            wx.canvasToTempFilePath({
-              canvas, x: 0, y: 0, width: W, height: H,
-              destWidth: W, destHeight: H, fileType: 'jpg', quality: JPG_QUALITY,
-              success: (r) => resolve(r.tempFilePath),
-              fail: reject
-            });
-          };
-          img.onerror = reject;
-          img.src = src;
-        } catch (e) {
-          reject(e);
-        }
-      },
-      fail: reject
-    });
-  });
-}
+// Canvas 相关渲染助手：旋转 + 相册保存错误归一化。
+// （原本还有「打印版」灰度+对比度增强 renderPrintVersion，已随 printMode UI 一并下线。）
 
 // 相册保存失败的错误信息归一化（auth deny / cancel / 其他）
 function albumSaveErrToText(errMsg) {
@@ -94,4 +49,4 @@ function rotateImage90(src) {
   });
 }
 
-module.exports = { renderPrintVersion, rotateImage90, albumSaveErrToText, MAX_WIDTH };
+module.exports = { rotateImage90, albumSaveErrToText };

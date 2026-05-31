@@ -80,17 +80,18 @@ const rect = require(path.join(__dirname, '..', 'miniprogram', 'pages', 'preview
     pendingIsFull: true,
     annotations: ['a', 'b'],
     crop: { x: 2, y: 2 },
-    printMode: true,
     erasedSrc: 'foo.png',
-    printSrc: 'bar.png',
     irrelevant: 'should be dropped'
   };
   const snap = rect.snapshotPageState(data);
   assert.strictEqual(snap.irrelevant, undefined, '快照不带无关字段');
+  assert.strictEqual(snap.printMode, undefined, 'printMode 已下线，不应进入快照');
+  assert.strictEqual(snap.printSrc, undefined, 'printSrc 已下线，不应进入快照');
 
   const restored = rect.restorePageState(snap, 'orig.png');
   assert.strictEqual(restored.imgSrc, 'orig.png');
-  assert.strictEqual(restored.printMode, true);
+  assert.strictEqual(restored.erasedSrc, 'foo.png');
+  assert.strictEqual(restored.printMode, undefined, '复原也不应再带 printMode');
   assert.deepStrictEqual(restored.rects, data.rects);
 
   // 兼容老格式：saved 直接是 rects 数组

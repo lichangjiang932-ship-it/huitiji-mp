@@ -6,13 +6,6 @@
     <view wx:else class="save" bindtap="openExport">保存</view>
   </view>
 
-  <view wx:if="{{mode === 'editor' || mode === 'annotate'}}" class="seg-wrap">
-    <view class="seg">
-      <view class="seg-item {{printMode?'on':''}}" bindtap="setPrintOn">打印版</view>
-      <view class="seg-item {{!printMode?'on':''}}" bindtap="setPrintOff">原图</view>
-    </view>
-  </view>
-
   <view class="canvas-stage {{mode}}">
     <view class="canvas-wrap" style="height:{{canvasH}}px">
       <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
