@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const Auth = require('../../utils/auth.js');
 const Log = require('../../utils/log.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 Page({
   data: {
@@ -132,28 +133,31 @@ Page({
       r = await C.call('eraseHandwriting', { fileID });
       wx.hideLoading();
     } catch (e) {
+      // 网络/调用层异常：按框架错误归类（超时/断网等），可重试。
       wx.hideLoading();
-      wx.showModal({
-        title: '功能开发中',
-        content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
-        showCancel: false
-      });
+      wx.showToast({ title: friendly(e), icon: 'none' });
       return;
     }
     const ok = r && r.ok;
     if (!ok) {
-      wx.showModal({
-        title: '功能开发中',
-        content: '试卷擦除/扫码批改正在测试，预计下个版本上线',
-        showCancel: false
-      });
+      // 按云函数返回的 code 分支文案：feature_disabled 才说"功能开发中"，
+      // 其余（上传/下载/配额/巨图/限频等）给可区分、可重试的提示，不再一句话吞掉所有失败。
+      if (r && r.code === 'feature_disabled') {
+        wx.showModal({
+          title: '功能开发中',
+          content: '试卷擦除正在测试，预计下个版本上线',
+          showCancel: false
+        });
+      } else {
+        wx.showToast({ title: friendly(r), icon: 'none' });
+      }
       return;
     }
     let dl;
     try {
       dl = await wx.cloud.downloadFile({ fileID: r.erasedFileID });
     } catch (e) {
-      wx.showToast({ title: '下载原图失败，请重试', icon: 'none' });
+      wx.showToast({ title: friendly(e) || '下载失败，请重试', icon: 'none' });
       return;
     }
     this.setData({ erasedSrc: dl.tempFilePath, imgSrc: dl.tempFilePath });
