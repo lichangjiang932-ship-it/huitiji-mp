@@ -117,5 +117,14 @@ exports.main = async (event) => {
     }
   });
 
+  // book.count 原子维护：新增成功后给所属本子 +1（原来完全不维护 → 只 add 的本子永远显示 0）。
+  // 用 _.inc(1) 而非 count()+set，避免并发丢更新。失败不回滚主链路（syncCount 可兜底重算）。
+  if (realBookId) {
+    try {
+      const _ = db.command;
+      await db.collection('books').doc(realBookId).update({ data: { count: _.inc(1) } });
+    } catch (e) { /* 计数同步失败不影响入库本身 */ }
+  }
+
   return { ok: true, id: r._id };
 };

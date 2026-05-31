@@ -21,9 +21,10 @@ exports.main = async (event) => {
 
   if (!list.length) return { ok: false, code: 'missing_param', msg: '缺 id/ids' };
 
-  // 先拉取要删除的文档，拿到 imageFileID + bookId(用于后续同步计数)
+  // 先拉取要删除的文档，拿到 imageFileID + bookId(用于后续同步计数) + 实际归属的 ids
   let fileIDs = [];
-  const bookIdSet = new Set();
+  const ownedIds = [];                 // 确属本人、将被删除的 wrongId（用于清 papers 悬空引用）
+  const bookRemovedCount = new Map();  // bookId -> 本次删除涉及的题数（用于原子计数）
   for (let i = 0; i < list.length; i += 100) {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
@@ -31,9 +32,10 @@ exports.main = async (event) => {
       .field({ imageFileID: true, bookId: true, erasedFileID: true })
       .get();
     (r.data || []).forEach(d => {
+      ownedIds.push(d._id);
       if (d.imageFileID) fileIDs.push(d.imageFileID);
       if (d.erasedFileID) fileIDs.push(d.erasedFileID);
-      if (d.bookId) bookIdSet.add(d.bookId);
+      if (d.bookId) bookRemovedCount.set(d.bookId, (bookRemovedCount.get(d.bookId) || 0) + 1);
     });
   }
 
@@ -55,12 +57,30 @@ exports.main = async (event) => {
     }
   }
 
-  // 同步受影响本子的 count（仅处理本次删除涉及的 bookIds）
-  for (const bookId of bookIdSet) {
+  // P0: 清理 papers.wrongIds 悬空引用。
+  // papers.wrongIds 是硬引用，删题后若不清，generatePaper 用 _.in() lookup 会静默丢失被删 id，
+  // 用户拿到的 PDF 比组卷时少题，极端情况整卷空白。
+  // 用原子 pull + count inc 保证并发安全；标 staleVersion 让 print 页提示重新生成已导出的 PDF。
+  for (const id of ownedIds) {
     try {
-      const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
-      await db.collection('books').doc(bookId).update({ data: { count: c.total } });
-    } catch (e) { /* 忽略 */ }
+      await db.collection('papers')
+        .where({ _openid: openid, wrongIds: id })
+        .update({ data: { wrongIds: _.pull(id), count: _.inc(-1), staleVersion: true, updatedAt: db.serverDate() } });
+    } catch (e) { /* 清理悬空引用失败不阻断删题主流程 */ }
+  }
+
+  // 同步受影响本子的 count：原子 inc(-n)，count 不足时回退重算（自愈且不为负）。
+  for (const [bookId, n] of bookRemovedCount) {
+    try {
+      const r = await db.collection('books').doc(bookId)
+        .where({ count: _.gte(n) })
+        .update({ data: { count: _.inc(-n) } });
+      if (!r || !r.stats || !r.stats.updated) {
+        // count 漂移（< n 或字段缺失）：从源头重算，钳到 ≥0
+        const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
+        await db.collection('books').doc(bookId).update({ data: { count: Math.max(0, (c && c.total) || 0) } });
+      }
+    } catch (e) { /* 忽略计数同步失败 */ }
   }
 
   return { ok: true, removed };
