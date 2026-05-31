@@ -205,7 +205,7 @@ Page({
       return;
     }
     if (!this.data.originalSrc) return;
-    wx.showLoading({ title: '去手迹中...', mask: true });
+    wx.showLoading({ title: '处理中...', mask: true });
     try {
       const { src } = await FL.buildPrintVersion(C, this.data.originalSrc);
       wx.hideLoading();

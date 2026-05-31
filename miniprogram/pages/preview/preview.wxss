@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   min-height: 92rpx;
-  /* 右边留 ~200rpx 给微信胶囊按钮(关闭/最小化),避免"原图/去手迹"被挡 */
+  /* 右边留给微信胶囊按钮(关闭/最小化) */
   background: #fff;
   box-sizing: border-box;
 }
@@ -22,23 +22,6 @@
   min-width: 84rpx;
   text-align: right;
   font-size: 32rpx;
-}
-
-.mini-seg {
-  display: flex;
-  padding: 4rpx;
-  border-radius: 32rpx;
-  background: #f2f3f5;
-}
-.mini-seg-item {
-  min-width: 86rpx;
-  padding: 10rpx 18rpx;
-  border-radius: 28rpx;
-  font-size: 26rpx;
-  text-align: center;
-}
-.mini-seg-item.on {
-  background: #e2f6ad;
 }
 
 .seg-wrap {
