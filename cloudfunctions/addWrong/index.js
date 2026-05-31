@@ -18,6 +18,11 @@ function cleanString(v, max = 1000) {
   return String(v).slice(0, max);
 }
 
+// fail-open 策略：rect 字段不规范不抛错，只是把异常分量降级为 0/省略 nx/ny/nw/nh。
+// 理由：addWrong 是写入主路径，老客户端 / 老数据传上来的 rect 可能缺字段或类型不对
+// （比如老版本曾经把 label 写在 rect 内），这里宁可吞掉异常进一条「能用」的记录，
+// 也不要因为 rect 校验失败让用户的拍照入库整张挂掉。真正越界的 nx/ny/nw/nh 在
+// pickNorm 里夹到 [0,1] 区间，xy/wh 则夹到 ≥ 0。
 function cleanRect(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
   const pick = (k) => Number.isFinite(Number(rect[k])) ? Number(rect[k]) : 0;
