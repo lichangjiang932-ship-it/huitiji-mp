@@ -29,7 +29,6 @@ Page({
     reviewMsg: '',
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
-    level: { level: 1, name: '青铜', icon: '🥉', xp: 0, progress: 0, color: '#cd7f32' },
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -63,9 +62,9 @@ Page({
     } catch (_) {}
   },
   async onShow() {
-    // ★ 每日打卡 + XP 等级（容错）
+    // ★ 每日打卡（容错）
     try {
-      this.setData({ streak: Streak.dailyCheckin(), level: Streak.getLevel() })
+      this.setData({ streak: Streak.dailyCheckin() })
     } catch (e) { /* 打卡失败不阻断首页 */ }
 
     // ★ 订阅消息：有逾期复习时提示用户开启提醒
