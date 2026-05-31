@@ -384,6 +384,8 @@ Page({
 
     // ★ 学习激励：记录练习
     Streak.recordPractice()
+    // ★ 完全掌握徽章：某题练习达 5 次即解锁
+    if (review.practiced >= 5) Streak.recordMastered()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
     // ★ 反馈：按统一熟练度档位给文案 + 振动（无 emoji，与全站一致）

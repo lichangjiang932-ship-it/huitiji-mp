@@ -41,7 +41,7 @@ async function saveMultiPages(C, pages, ctx) {
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i], manualTitle: title }); }
   }
   // ★ 学习激励：录入成功即触发「初次录入」徽章（recordFirstWrong 幂等，仅首次写入）
-  if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
   return { ids, firstFileID, pairs };
 }
 
@@ -69,7 +69,7 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
   }
-  if (ids.length) { try { Streak.recordFirstWrong(); } catch (_) {} }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
   return { ids, firstFileID: fileID, pairs };
 }
 

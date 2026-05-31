@@ -44,8 +44,26 @@ function getStreak() {
     longestStreak: s.longestStreak || 0,
     lastActiveDate: s.lastActiveDate || '',
     totalPractice: s.totalPractice || 0,
-    badges: Array.isArray(s.badges) ? s.badges : []
+    badges: Array.isArray(s.badges) ? s.badges : [],
+    // 全科覆盖徽章用：累计录入过的不同学科
+    subjects: Array.isArray(s.subjects) ? s.subjects : []
   }
+}
+
+/**
+ * 通用徽章解锁 —— 幂等，仅首次写入并提示
+ * @returns {boolean} 本次是否新解锁
+ */
+function unlock(id) {
+  const badge = BADGES[id]
+  if (!badge) return false
+  const streak = getStreak()
+  if (streak.badges.includes(id)) return false
+  streak.badges.push(id)
+  saveStreak(streak)
+  wx.vibrateShort && wx.vibrateShort({ type: 'medium' })
+  wx.showToast({ title: `${badge.icon} 获得徽章：${badge.name}`, icon: 'none', duration: 2200 })
+  return true
 }
 
 function saveStreak(streak) {
@@ -124,6 +142,33 @@ function recordFirstWrong() {
 }
 
 /**
+ * 完全掌握 —— 某题练习达到 5 次即解锁（在 detail.js 答题后判定）
+ */
+function recordMastered() {
+  return unlock('master')
+}
+
+/**
+ * 组卷达人 —— 成功生成一次试卷即解锁（在 print.js 导出成功后调用）
+ */
+function recordCompose() {
+  return unlock('composer')
+}
+
+/**
+ * 全科覆盖 —— 累计录入过 5 个以上不同学科即解锁（在录题成功后按 subject 调用）
+ */
+function recordSubject(subject) {
+  if (!subject) return
+  const streak = getStreak()
+  if (!streak.subjects.includes(subject)) {
+    streak.subjects.push(subject)
+    saveStreak(streak)
+  }
+  if (streak.subjects.length >= 5) unlock('allRounder')
+}
+
+/**
  * 获取徽章详情列表
  */
 function getBadgeList() {
@@ -138,4 +183,8 @@ module.exports = {
   recordPractice,
   recordFirstWrong,
   getBadgeList,
+  unlock,
+  recordMastered,
+  recordCompose,
+  recordSubject,
 }

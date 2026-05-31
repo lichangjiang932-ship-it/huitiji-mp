@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const Log = require('../../utils/log.js');
 const { friendly } = require('../../utils/err-msg.js');
+const Streak = require('../../utils/streak.js');
 
 Page({
   data: {
@@ -207,6 +208,8 @@ Page({
       wx.showToast({ title: '云函数未返 fileID', icon: 'none' });
       return;
     }
+    // ★ 组卷达人徽章：成功生成一次试卷即解锁（幂等）
+    try { Streak.recordCompose(); } catch (_) {}
 
     // 下载到本地 + wx.openDocument 直接打开
     try {

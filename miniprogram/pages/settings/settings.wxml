@@ -42,17 +42,9 @@
     </view>
   </view>
 
-  <!-- 账号与绑定 -->
+  <!-- 账号 -->
   <view class="group">
     <view class="group-head muted">账号</view>
-    <view class="row between item" data-k="phone" bindtap="tap">
-      <text>绑定手机号</text>
-      <text class="value">{{user.bindPhone ? '已绑定' : '未绑定'}}</text>
-    </view>
-    <view class="row between item" data-k="wx" bindtap="tap">
-      <text>绑定微信</text>
-      <text class="value">{{user.bindWechat ? '已绑定' : '未绑定'}}</text>
-    </view>
     <view class="row between item" data-k="cancel" bindtap="tap">
       <text class="danger">注销账号</text>
       <text class="arrow">›</text>

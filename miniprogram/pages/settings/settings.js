@@ -11,7 +11,8 @@ Page({
     version: '',
     debug: FF.debug,
     icp: '',
-    aiConsent: true,
+    // 默认 false：未经监护人单独勾选同意前，AI 授权按「已关闭」展示（与儿童隐私政策口径一致）
+    aiConsent: false,
     serviceVisible: false
   },
   onShow() {
@@ -21,7 +22,7 @@ Page({
       version: 'v' + app.globalData.version,
       cache: this.calcCache(),
       icp: CONTACT.ICP || '',
-      aiConsent: ag.aiConsent !== false
+      aiConsent: ag.aiConsent === true
     });
   },
   calcCache() {
