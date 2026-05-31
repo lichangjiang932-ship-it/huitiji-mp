@@ -61,24 +61,35 @@ exports.main = async (event) => {
   // papers.wrongIds 是硬引用，删题后若不清，generatePaper 用 _.in() lookup 会静默丢失被删 id，
   // 用户拿到的 PDF 比组卷时少题，极端情况整卷空白。
   // 用原子 pull + count inc 保证并发安全；标 staleVersion 让 print 页提示重新生成已导出的 PDF。
-  for (const id of ownedIds) {
-    try {
-      await db.collection('papers')
+  // audit4 P1-3: 原串行 for-of 在批量删 50+ 题时会跑 50+ 次 RPC 串行 → 云函数 3s 默认超时下
+  // 极易跨秒级返回（主链路成功但清理未跑完）。改并发 chunk：每批 50 个 update 同时发车，
+  // RPC round-trip 数从 N 降到 ceil(N/50)，删 100 题降到 2 个 round-trip（~600ms 量级）。
+  const PAPERS_CHUNK = 50;
+  for (let i = 0; i < ownedIds.length; i += PAPERS_CHUNK) {
+    const chunk = ownedIds.slice(i, i + PAPERS_CHUNK);
+    await Promise.all(chunk.map(id =>
+      db.collection('papers')
         .where({ _openid: openid, wrongIds: id })
-        .update({ data: { wrongIds: _.pull(id), count: _.inc(-1), staleVersion: true, updatedAt: db.serverDate() } });
-    } catch (e) { /* 清理悬空引用失败不阻断删题主流程 */ }
+        .update({ data: { wrongIds: _.pull(id), count: _.inc(-1), staleVersion: true, updatedAt: db.serverDate() } })
+        .catch(() => { /* 单条悬空清理失败不阻断 */ })
+    ));
   }
 
   // 同步受影响本子的 count：原子 inc(-n)，count 不足时回退重算（自愈且不为负）。
+  // audit4 P1-4: 必须带 _openid 守门——bookId 来自 wrongs.bookId，若历史脏数据指向他人 book，
+  // 不加 _openid 会让攻击者借删自己的题让别人的 book.count 漂移。
   for (const [bookId, n] of bookRemovedCount) {
     try {
-      const r = await db.collection('books').doc(bookId)
-        .where({ count: _.gte(n) })
+      const r = await db.collection('books')
+        .where({ _id: bookId, _openid: openid, count: _.gte(n) })
         .update({ data: { count: _.inc(-n) } });
       if (!r || !r.stats || !r.stats.updated) {
-        // count 漂移（< n 或字段缺失）：从源头重算，钳到 ≥0
+        // count 漂移（< n 或字段缺失）或本子不属于当前用户：从源头按 owner 重算。
+        // where + count 同样带 _openid，跨 owner 时 c.total=0 → set 0，等同 no-op。
         const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
-        await db.collection('books').doc(bookId).update({ data: { count: Math.max(0, (c && c.total) || 0) } });
+        await db.collection('books')
+          .where({ _id: bookId, _openid: openid })
+          .update({ data: { count: Math.max(0, (c && c.total) || 0) } });
       }
     } catch (e) { /* 忽略计数同步失败 */ }
   }

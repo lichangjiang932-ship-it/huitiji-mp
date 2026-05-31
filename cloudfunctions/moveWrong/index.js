@@ -75,12 +75,16 @@ exports.main = async (event = {}) => {
   }
 
   // 同步源/目标 book 的 count
+  // audit4 P1-4 防御纵深: books.update 用 where({_id, _openid}) 形式，
+  // 万一上游 source/target 权限校验被改/绕过，DB 层仍能挡住跨 owner 写入。
   const affected = new Set(sourceBookSet);
   if (target) affected.add(target);
   for (const bookId of affected) {
     try {
       const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
-      await db.collection('books').doc(bookId).update({ data: { count: c.total } });
+      await db.collection('books')
+        .where({ _id: bookId, _openid: openid })
+        .update({ data: { count: c.total } });
     } catch (e) { /* 忽略 */ }
   }
   return { ok: true, updated: total };

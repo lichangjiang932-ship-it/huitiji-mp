@@ -119,10 +119,14 @@ exports.main = async (event) => {
 
   // book.count 原子维护：新增成功后给所属本子 +1（原来完全不维护 → 只 add 的本子永远显示 0）。
   // 用 _.inc(1) 而非 count()+set，避免并发丢更新。失败不回滚主链路（syncCount 可兜底重算）。
+  // audit4 P1-4: 多加一层 _openid where 守门做防御纵深——上方已有 b.data._openid 校验，
+  // 但 .doc().update() 单条原子写本身不带 owner 约束，加 where 让万一上游校验绕过也写不动他人本子。
   if (realBookId) {
     try {
       const _ = db.command;
-      await db.collection('books').doc(realBookId).update({ data: { count: _.inc(1) } });
+      await db.collection('books')
+        .where({ _id: realBookId, _openid: openid })
+        .update({ data: { count: _.inc(1) } });
     } catch (e) { /* 计数同步失败不影响入库本身 */ }
   }
 

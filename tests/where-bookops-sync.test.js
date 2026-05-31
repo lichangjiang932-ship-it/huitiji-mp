@@ -13,12 +13,13 @@ assert.ok(/_openid:\s*openid,[\s\S]{0,80}name,[\s\S]{0,80}subject:\s*subject\s*\
 assert.ok(/_id:\s*_\.neq\(id\)/.test(bo), 'bookOps rename should reject 3-tuple conflict');
 
 const dw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/delWrong/index.js'), 'utf8');
-assert.ok(/bookRemovedCount/.test(dw) && /books'\)\.doc\(bookId\)\.update/.test(dw),
-  'delWrong should resync affected books count');
+// audit4 P1-4: doc(bookId).update 改成 where({_id, _openid}).update 防御纵深
+assert.ok(/bookRemovedCount/.test(dw) && /books'\)[\s\S]{0,40}\.where\([\s\S]{0,200}_id:\s*bookId[\s\S]{0,80}_openid:\s*openid[\s\S]{0,200}\)[\s\S]{0,40}\.update/.test(dw),
+  'delWrong should resync affected books count with _openid where-guard');
 
 const mw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/moveWrong/index.js'), 'utf8');
-assert.ok(/sourceBookSet/.test(mw) && /books'\)\.doc\(bookId\)\.update/.test(mw),
-  'moveWrong should resync source+target books count');
+assert.ok(/sourceBookSet/.test(mw) && /books'\)[\s\S]{0,40}\.where\([\s\S]{0,200}_id:\s*bookId[\s\S]{0,80}_openid:\s*openid[\s\S]{0,200}\)[\s\S]{0,40}\.update/.test(mw),
+  'moveWrong should resync source+target books count with _openid where-guard');
 
 const sw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/searchWrongs/index.js'), 'utf8');
 assert.ok(/ANY_SUBJECT/.test(sw), 'searchWrongs should ignore subject=全部');
