@@ -45,8 +45,11 @@ function format(s) {
   // 7) ^{...} → ^(...)，_{...} → _(...)（仅转 LaTeX 上下标的花括号，集合 {} 不动）
   t = t.replace(/\^\{([^{}]*)\}/g, '^($1)');
   t = t.replace(/_\{([^{}]*)\}/g, '_($1)');
-  // 8) 间隔乘号 a * b → a × b
-  t = t.replace(/(\S)\s*\*\s*(\S)/g, '$1 × $2');
+  // 8) 间隔乘号 a * b → a × b（不要破坏 markdown 粗体 **重点**）
+  t = t.replace(/(\S)\s*\*\s*(\S)/g, (m, a, b) => {
+    if (m.includes('**')) return m; // 命中 ** 一律保留，避免吞掉 markdown 粗体
+    return `${a} × ${b}`;
+  });
   // 9) 收敛多余空格（不动换行）
   t = t.replace(/[ \t]{2,}/g, ' ');
   return t;

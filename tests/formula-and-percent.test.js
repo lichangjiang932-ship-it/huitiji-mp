@@ -24,6 +24,19 @@ assert.strictEqual(
   FM.format('x(n) = {1, n=0,1; 0, 其他}'),
   'x(n) = {1, n=0,1; 0, 其他}',
   '非 LaTeX 花括号（集合/分段）保留');
+// markdown 粗体 ** 不应被乘号规则吞掉
+assert.strictEqual(
+  FM.format('**重点**：a * b'),
+  '**重点**：a × b',
+  '** 包围的粗体不应被替换成 ×');
+assert.strictEqual(
+  FM.format('结论：**必背公式** 是 (a + b) * c'),
+  '结论：**必背公式** 是 (a + b) × c',
+  '中段粗体保留，独立 * 仍转 ×');
+assert.strictEqual(
+  FM.format('一**二**三**四**五'),
+  '一**二**三**四**五',
+  '连续粗体段不应被破坏');
 // 健壮性
 assert.strictEqual(FM.format(null), null, 'null 原样');
 assert.strictEqual(FM.format(123), 123, '非字符串原样');
