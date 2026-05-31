@@ -4,8 +4,12 @@
 
 const CACHE_KEY = '__img_cache_v1';
 const MAX_CACHE_ITEMS = 200;
-// 缓存有效期：超过 7 天未再次访问的本地图视为过期，命中也重新下载，
-// 避免长期使用后 USER_DATA_PATH 里堆积失效临时文件（配合 LRU 200 双重约束）。
+// 缓存有效期：超过 7 天未再次访问的本地图，命中也视为未命中走重新下载。
+// audit4 P1-5: 注意——这里只 delete 内存里的 url→path 映射，并不调
+// wx.getFileSystemManager().unlink 去清磁盘文件。tempFilePath 本身
+// 就在 wx 临时区，重启会被微信自己回收；本 TTL 的真正作用是当远端
+// 文件被替换（URL 不变但内容变了）时让端上有机会重新拉一份新的，
+// 而不是为了"清磁盘"——曾经的注释这么写过，是误导，已纠正。
 const CACHE_TTL_MS = 7 * 86400000;
 
 // 内存层缓存：首次读 storage 后不再反复 setStorageSync 阻塞主线程
