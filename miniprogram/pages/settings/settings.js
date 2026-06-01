@@ -35,14 +35,14 @@ Page({
     const k = e.currentTarget.dataset.k;
     const agreementMap = { privacy: 1, terms: 1, child: 1, info: 1, third: 1 };
     if (agreementMap[k]) {
-      wx.navigateTo({ url: '/pages/agreement/agreement?type=' + k });
+      wx.navigateTo({ url: '/packageHelp/agreement/agreement?type=' + k });
       return;
     }
     if (k === 'perm') { wx.openSetting(); return; }
-    if (k === 'tutorial') { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); return; }
-    if (k === 'faq') { wx.navigateTo({ url: '/pages/faq/faq' }); return; }
+    if (k === 'tutorial') { wx.navigateTo({ url: '/packageHelp/tutorial/tutorial' }); return; }
+    if (k === 'faq') { wx.navigateTo({ url: '/packageHelp/faq/faq' }); return; }
     if (k === 'service') { this.setData({ serviceVisible: true }); return; }
-    if (k === 'report') { wx.navigateTo({ url: '/pages/report/report' }); return; }
+    if (k === 'report') { wx.navigateTo({ url: '/packageHelp/report/report' }); return; }
     if (k === 'export') { this.exportWrongs(); return; }
     if (k === 'about') { this.showAbout(); return; }
     if (k === 'rate') { this.showRate(); return; }

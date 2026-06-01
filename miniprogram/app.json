@@ -16,21 +16,28 @@
     "pages/papers/papers",
     "pages/mywrong/mywrong",
     "pages/book/book",
-    "pages/agreement/agreement",
     "pages/preview/preview",
-    "pages/success/success",
     "pages/analysis/analysis",
     "pages/print/print",
     "pages/erase/erase",
-    "pages/faq/faq",
-    "pages/tutorial/tutorial",
-    "pages/report/report",
     "pages/scan/scan",
     "pages/detail/detail",
     "pages/profile-edit/profile-edit",
     "pages/subject-list/subject-list",
     "pages/change-cover/change-cover",
     "pages/method/method"
+  ],
+  "subPackages": [
+    {
+      "root": "packageHelp",
+      "pages": [
+        "faq/faq",
+        "tutorial/tutorial",
+        "report/report",
+        "agreement/agreement",
+        "success/success"
+      ]
+    }
   ],
   "window": {
     "backgroundTextStyle": "light",

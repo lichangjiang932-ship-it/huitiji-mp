@@ -12,7 +12,7 @@ const FILES = [
   'miniprogram/pages/vip/vip.wxml',
   'miniprogram/pages/vip-privilege/vip-privilege.js',
   'miniprogram/pages/vip/vip.js',
-  'miniprogram/pages/faq/faq.js',
+  'miniprogram/packageHelp/faq/faq.js',
   'miniprogram/components/side-drawer/index.js'
 ];
 

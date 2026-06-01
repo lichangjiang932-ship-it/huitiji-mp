@@ -142,7 +142,7 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
     });
   } else {
     const q = `?count=${rectCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
-    wx.redirectTo({ url: '/pages/success/success' + q });
+    wx.redirectTo({ url: '/packageHelp/success/success' + q });
   }
 }
 

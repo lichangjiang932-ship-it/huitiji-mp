@@ -389,7 +389,7 @@ Page({
   goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
   goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
   // 「汇题辑能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
-  goHint() { wx.navigateTo({ url: '/pages/tutorial/tutorial' }); },
+  goHint() { wx.navigateTo({ url: '/packageHelp/tutorial/tutorial' }); },
   // K10
   dismissHint() {
     wx.setStorageSync('homeHintDismissed', true);

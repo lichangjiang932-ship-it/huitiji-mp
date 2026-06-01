@@ -18,7 +18,7 @@ Component({
     },
     openAgreement(e) {
       const t = e.currentTarget.dataset.t;
-      wx.navigateTo({ url: '/pages/agreement/agreement?type=' + t });
+      wx.navigateTo({ url: '/packageHelp/agreement/agreement?type=' + t });
     },
     disagree() {
       wx.showModal({
