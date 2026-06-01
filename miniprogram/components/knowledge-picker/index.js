@@ -21,7 +21,8 @@ Component({
     selected: {},
     selectedCount: 0,
     searchText: '',
-    filteredPoints: []
+    filteredPoints: [],
+    sheetStyle: ''   // 键盘弹起时抬高 sheet 的 inline style（bottom + max-height）
   },
 
   observers: {
@@ -71,7 +72,21 @@ Component({
     },
 
     onClose() {
+      this.setData({ sheetStyle: '' })
       this.triggerEvent('close')
+    },
+
+    // 键盘弹起：自己把 sheet 抬到键盘上方并收窄高度（配合 adjust-position=false）
+    onFocus(e) {
+      const kb = (e.detail && e.detail.height) || 0
+      if (!kb) return
+      let winH = 0
+      try { winH = wx.getSystemInfoSync().windowHeight || 0 } catch (_) {}
+      const maxH = winH ? Math.max(240, winH - kb - 20) : 0
+      this.setData({ sheetStyle: maxH ? `bottom:${kb}px;max-height:${maxH}px` : `bottom:${kb}px` })
+    },
+    onBlur() {
+      this.setData({ sheetStyle: '' })
     },
 
     onQuickAdd() {
