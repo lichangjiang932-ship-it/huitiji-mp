@@ -92,10 +92,20 @@ Page({
       withExplain: s.withExplain === true,
       groupByType: s.groupByType !== false,
       loading: false
-    });
+    }, () => { this._persistedSig = this._settingsSig(); });
   },
 
   back() { wx.navigateBack(); },
+
+  // 设置指纹：用于「没变就不写云端」，省掉每次导出前的冗余往返
+  _settingsSig() {
+    return JSON.stringify({
+      size: this.data.size, cols: this.data.cols, answerPos: this.data.answerPos,
+      withScoreLine: this.data.withScoreLine, withImage: this.data.withImage,
+      withExplain: this.data.withExplain, groupByType: this.data.groupByType,
+      copies: this.data.copies
+    });
+  },
 
   setSize(e) { this.setData({ size: e.currentTarget.dataset.v }); },
   setCol(e)  { this.setData({ cols: parseInt(e.currentTarget.dataset.v) }); },
@@ -117,6 +127,10 @@ Page({
   // 把当前设置回写到 paper 记录, 方便下次直接打印
   async persistSettings() {
     if (!this.data.paperId) return;
+    // 设置没变就别写：省掉每次「预览/下载/分享」前的一次云端往返
+    const sig = this._settingsSig();
+    if (sig === this._persistedSig) return;
+    this._persistedSig = sig;
     const settings = {
       size: this.data.size,
       cols: this.data.cols,

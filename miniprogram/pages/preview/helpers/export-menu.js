@@ -19,10 +19,13 @@ function pdfGuide(setData) {
 function saveToAlbum(setData, imgSrc) {
   setData({ showExportSheet: false });
   if (!imgSrc) { wx.showToast({ title: '没有图片', icon: 'none' }); return; }
+  // 立刻给反馈，避免大图保存时那段空白让人觉得卡
+  wx.showLoading({ title: '保存中...', mask: true });
   wx.saveImageToPhotosAlbum({
     filePath: imgSrc,
-    success: () => wx.showToast({ title: '已保存到相册' }),
+    success: () => { wx.hideLoading(); wx.showToast({ title: '已保存到相册' }); },
     fail: (e) => {
+      wx.hideLoading();
       const info = PR.albumSaveErrToText(e && e.errMsg);
       if (info.kind === 'auth') {
         wx.showModal({ title: '需要权限', content: info.text, showCancel: false });

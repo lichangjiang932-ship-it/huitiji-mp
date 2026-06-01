@@ -7,6 +7,7 @@ const _ = db.command;
 const PDFDocument = require('pdfkit');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 
@@ -84,18 +85,41 @@ function pickOwnedImageFileID(w, openid) {
 exports._pickOwnedImageFileID = pickOwnedImageFileID;
 
 async function attachQuestionImages(wrongs, openid) {
-  for (const w of wrongs) {
-    const fileID = pickOwnedImageFileID(w, openid);
-    if (!fileID) continue;
-    try {
-      const r = await cloud.downloadFile({ fileID });
-      if (r && r.fileContent) {
-        w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
+  // 限流并发下载（原来逐张串行，N 道带图就要 N 个网络往返，是生成 PDF 的大头）
+  const targets = wrongs.filter(w => pickOwnedImageFileID(w, openid));
+  if (!targets.length) return;
+  let idx = 0;
+  const CONCURRENCY = 5;
+  async function worker() {
+    while (idx < targets.length) {
+      const w = targets[idx++];
+      const fileID = pickOwnedImageFileID(w, openid);
+      try {
+        const r = await cloud.downloadFile({ fileID });
+        if (r && r.fileContent) {
+          w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
+        }
+      } catch (e) {
+        w._imageError = e && e.message ? e.message : 'download_failed';
       }
-    } catch (e) {
-      w._imageError = e && e.message ? e.message : 'download_failed';
     }
   }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker));
+}
+
+// 导出指纹：题目集合 + 设置 + 每题内容版本(updatedAt)。任一变化 → 指纹变 → 重新生成。
+function computeExportHash(paper, wrongs) {
+  const s = paper.settings || {};
+  const sig = {
+    wrongIds: paper.wrongIds || [],
+    settings: {
+      size: s.size, cols: s.cols, answerPos: s.answerPos, withAnswer: s.withAnswer,
+      withScoreLine: s.withScoreLine, withImage: s.withImage,
+      withExplain: s.withExplain, groupByType: s.groupByType
+    },
+    wrongs: wrongs.map(w => `${w._id}:${w.updatedAt ? +new Date(w.updatedAt) : 0}`)
+  };
+  return crypto.createHash('md5').update(JSON.stringify(sig)).digest('hex');
 }
 
 function renderPDF(paper, wrongs) {
@@ -357,7 +381,7 @@ exports.main = async (event) => {
           ocrText: true, answer: true, aiAnswer: true,
           aiExplain: true, aiSteps: true,
           questionType: true, source: true,
-          imageFileID: true, erasedFileID: true
+          imageFileID: true, erasedFileID: true, updatedAt: true
         })
         .get();
       wrongs.push(...(r.data || []));
@@ -376,6 +400,16 @@ exports.main = async (event) => {
       ok: false,
       code: 'font_missing',
       msg: 'PDF 中文字体未配置，无法生成可读试卷。请在 cloudfunctions/generatePaper/fonts/ 放 NotoSansSC-Regular.ttf 后重新部署 generatePaper。详见 fonts/README.md。'
+    };
+  }
+
+  // ★ 命中缓存：题目与设置都没变 → 直接复用上次的 PDF，省掉下载图片/渲染/上传/下载
+  // （预览→下载→分享 常是同一份，重复生成是"预览 PDF 卡顿"的主因）
+  const exportHash = computeExportHash(paper, wrongs);
+  if (paper.exportFileID && paper.exportHash === exportHash) {
+    return {
+      ok: true, fileID: paper.exportFileID, count: wrongs.length,
+      authDownload: true, cached: true, fontMissing: !HAS_FONT
     };
   }
 
@@ -409,7 +443,7 @@ exports.main = async (event) => {
   // 6. 回写 paper.exportFileID
   try {
     await db.collection('papers').doc(paperId).update({
-      data: { exportFileID: up.fileID, exportAt: db.serverDate(), exportFormat: 'pdf' }
+      data: { exportFileID: up.fileID, exportHash, exportAt: db.serverDate(), exportFormat: 'pdf' }
     });
   } catch (e) { /* 回写失败不阻断 */ }
 
