@@ -2,7 +2,6 @@
   "pages": [
     "pages/splash/splash",
     "pages/onboarding/onboarding",
-    "pages/search/search",
     "pages/messages/messages",
     "pages/vip-privilege/vip-privilege",
     "pages/home/home",
@@ -13,8 +12,6 @@
     "pages/vip/vip",
     "pages/shoot/shoot",
     "pages/newbook/newbook",
-    "pages/papers/papers",
-    "pages/mywrong/mywrong",
     "pages/book/book",
     "pages/preview/preview",
     "pages/detail/detail",
