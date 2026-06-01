@@ -8,14 +8,14 @@ module.exports = { joinList: joinList };
 </wxs>
 
 <view wx:if="{{visible}}" class="mask" bindtap="onClose">
-  <view class="sheet" catchtap="" style="{{sheetStyle}}">
+  <view class="sheet" catchtap="">
     <view class="head">
       <view class="title">选择知识点（{{subject}}）</view>
       <view class="close" bindtap="onClose" aria-label="关闭">×</view>
     </view>
 
     <view class="search-bar">
-      <input class="search-input" placeholder="搜索或输入自定义知识点" value="{{searchText}}" bindinput="onSearch" confirm-type="search" adjust-position="{{false}}" bindfocus="onFocus" bindblur="onBlur"/>
+      <input class="search-input" placeholder="搜索或输入自定义知识点" value="{{searchText}}" bindinput="onSearch" confirm-type="search" adjust-position="{{false}}" always-embed="{{true}}"/>
       <view wx:if="{{searchText && searchText.length >= 2}}" class="quick-add" bindtap="onQuickAdd">+ 添加「{{searchText}}」</view>
     </view>
 

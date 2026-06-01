@@ -62,6 +62,7 @@ function buildSystemPrompt(userGrade) {
 4. 用孩子能懂的语言逐题一步步讲解
 5. 制定下一步复习计划, 让学生知道接下来怎么练
 6. 多道题时,answer / explain / steps 都要按题号分段写全(如「1. …」「2. …」),务必覆盖图中每一道题;只有一道题时照常写即可
+   排版：多道题之间用换行符\\n分隔(answer、explain 里每道题各自换行成段),让手机上一眼能分清是第几题,不要全挤成一坨
 7. 公式必须「手机纯文本可读」, 严禁 LaTeX / Markdown 数学标记:
    - 不要用 $ $$ \\( \\) \\[ \\] \\frac \\sqrt \\sum \\int \\left \\right ^{ } _{ } 等
    - 分数写 a/b 或 (a+b)/c; 根号写 √(x); 指数写 a^2 或 e^(-jk/2)

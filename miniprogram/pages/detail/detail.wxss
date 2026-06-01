@@ -57,7 +57,7 @@
   font-size: 28rpx; font-weight: 600;
   margin-right: 16rpx;
 }
-.ans-line { margin-bottom: 12rpx; line-height: 1.6; font-size: 28rpx; color: #1f2328; }
+.ans-line { margin-bottom: 12rpx; line-height: 1.6; font-size: 28rpx; color: #1f2328; white-space: pre-wrap; }
 .ans-line .k { color: #3ec28f; font-weight: 600; margin-right: 8rpx; }
 .ans-line .step { padding-left: 16rpx; color: #5a606b; font-size: 26rpx; }
 .ans-line .chip {

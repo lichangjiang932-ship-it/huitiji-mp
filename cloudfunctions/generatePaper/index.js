@@ -216,7 +216,6 @@ function renderPDF(paper, wrongs) {
         const reserve = 60 + answerSpacePt(w) + (withImage && w._imageBuffer ? 160 : 0);
         ensureQuestionSpace(reserve);
         const qText = getQuestionText(w);
-        const meta = [w.subject, w.grade].filter(Boolean).join(' · ');
         const ans = getAnswerText(w);
 
         setFontBold();
@@ -224,10 +223,7 @@ function renderPDF(paper, wrongs) {
            .text(`${idx}. `, colX(), doc.y, { continued: true, width: columnWidth });
         setFontReg();
         doc.text(qText, { width: columnWidth });
-        if (meta) {
-          resetColumnX();
-          doc.fontSize(8).fillColor('#888').text(meta, { width: columnWidth });
-        }
+        // 去掉每题的「学科 · 年级」小标签：真试卷不会逐题标注，显得不正式
         if (withImage && w._imageBuffer) {
           ensureQuestionSpace(170);
           try {
