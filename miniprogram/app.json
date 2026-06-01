@@ -17,15 +17,9 @@
     "pages/mywrong/mywrong",
     "pages/book/book",
     "pages/preview/preview",
-    "pages/analysis/analysis",
-    "pages/print/print",
-    "pages/erase/erase",
-    "pages/scan/scan",
     "pages/detail/detail",
     "pages/profile-edit/profile-edit",
-    "pages/subject-list/subject-list",
-    "pages/change-cover/change-cover",
-    "pages/method/method"
+    "pages/change-cover/change-cover"
   ],
   "subPackages": [
     {
@@ -36,6 +30,20 @@
         "report/report",
         "agreement/agreement",
         "success/success"
+      ]
+    },
+    {
+      "root": "packageTool",
+      "pages": [
+        "analysis/analysis",
+        "print/print",
+        "method/method",
+        "search/search",
+        "papers/papers",
+        "mywrong/mywrong",
+        "subject-list/subject-list",
+        "scan/scan",
+        "erase/erase"
       ]
     }
   ],

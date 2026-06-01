@@ -143,7 +143,7 @@ Page({
     if (k === 'report')   { wx.navigateTo({ url: '/packageHelp/report/report' }); return; }
     if (k === 'tutorial') { wx.navigateTo({ url: '/packageHelp/tutorial/tutorial' }); return; }
     if (k === 'faq')      { wx.navigateTo({ url: '/packageHelp/faq/faq' }); return; }
-    if (k === 'method')   { wx.navigateTo({ url: '/pages/method/method' }); return; }
+    if (k === 'method')   { wx.navigateTo({ url: '/packageTool/method/method' }); return; }
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

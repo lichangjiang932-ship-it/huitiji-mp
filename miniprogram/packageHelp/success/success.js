@@ -25,7 +25,7 @@ Page({
       url: `/pages/book/book?id=${encodeURIComponent(bookId)}&name=${encodeURIComponent(bookName)}&cover=${cover}&subject=${encodeURIComponent(subject)}`
     });
   },
-  goPrint() { wx.redirectTo({ url: '/pages/print/print?count=' + this.data.count }); },
+  goPrint() { wx.redirectTo({ url: '/packageTool/print/print?count=' + this.data.count }); },
   goShoot() { wx.redirectTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
   goHome() { wx.switchTab({ url: '/pages/home/home' }); },
   back() { wx.navigateBack(); }

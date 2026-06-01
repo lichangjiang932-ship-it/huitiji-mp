@@ -67,7 +67,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     // 试卷打开 print 页, 错题打开 detail 页
     if (this.data.type === 'paper') {
-      wx.navigateTo({ url: '/pages/print/print?paperId=' + id });
+      wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
     } else {
       wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
     }

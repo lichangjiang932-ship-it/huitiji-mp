@@ -48,9 +48,9 @@ Page({
     }
   },
 
-  goAnalysis() { wx.navigateTo({ url: '/pages/analysis/analysis' }); },
-  goPapers() { wx.navigateTo({ url: '/pages/papers/papers' }); },
-  goMyWrong() { wx.navigateTo({ url: '/pages/mywrong/mywrong' }); },
+  goAnalysis() { wx.navigateTo({ url: '/packageTool/analysis/analysis' }); },
+  goPapers() { wx.navigateTo({ url: '/packageTool/papers/papers' }); },
+  goMyWrong() { wx.navigateTo({ url: '/packageTool/mywrong/mywrong' }); },
   goAllWrong() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
   pickGrade() { this.setData({ gpVisible: true }); },

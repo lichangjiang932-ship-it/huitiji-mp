@@ -12,12 +12,17 @@ const js = fs.readFileSync(path.join(compDir, 'index.js'), 'utf8');
 assert.ok(/Component\(/.test(js), '应是 Component');
 assert.ok(/properties:[\s\S]*tip/.test(js), '应声明 tip prop');
 
-// 4 个页面应都引用 empty-state
-const pages = ['wrong', 'search', 'messages', 'subject-list'];
-pages.forEach(p => {
-  const json = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'pages', p, p + '.json'), 'utf8');
+// 4 个页面应都引用 empty-state（分包后 search/subject-list 在 packageTool）
+const pages = [
+  ['pages', 'wrong'],
+  ['packageTool', 'search'],
+  ['pages', 'messages'],
+  ['packageTool', 'subject-list'],
+];
+pages.forEach(([rootDir, p]) => {
+  const json = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', rootDir, p, p + '.json'), 'utf8');
   assert.ok(/empty-state/.test(json), `${p}.json 应注册 empty-state`);
-  const wxml = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'pages', p, p + '.wxml'), 'utf8');
+  const wxml = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', rootDir, p, p + '.wxml'), 'utf8');
   assert.ok(/<empty-state/.test(wxml), `${p}.wxml 应使用 <empty-state>`);
 });
 

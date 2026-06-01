@@ -49,8 +49,13 @@ assert.ok(heroBackBlock, 'app.wxss should position hero return keys');
 assert.ok(/left:\s*24rpx;/.test(heroBackBlock[1]) && /top:\s*88rpx;/.test(heroBackBlock[1]),
   'hero return keys should share the same top-left anchor');
 
-const pageDir = path.join(root, 'miniprogram/pages');
-const wxmlFiles = walk(pageDir).filter(file => file.endsWith('.wxml'));
+// 分包后页面分散在 pages / packageHelp / packageTool，全部纳入扫描
+const pageRoots = ['miniprogram/pages', 'miniprogram/packageHelp', 'miniprogram/packageTool'];
+const wxmlFiles = pageRoots
+  .map(r => path.join(root, r))
+  .filter(d => fs.existsSync(d))
+  .flatMap(d => walk(d))
+  .filter(file => file.endsWith('.wxml'));
 const backPages = wxmlFiles.filter(file => /class="[^"]*\bback\b[^"]*"/.test(fs.readFileSync(file, 'utf8')));
 assert.ok(backPages.length > 10, 'test should cover custom return-key pages');
 
@@ -60,9 +65,8 @@ const shorthandTopPadding = /\.page\s*\{[^}]*\bpadding:\s*(?!0\b)(?:\d|calc\()/s
 
 for (const wxmlFile of backPages) {
   const relWxml = path.relative(root, wxmlFile).replace(/\\/g, '/');
-  const pageName = path.basename(path.dirname(wxmlFile));
-  const wxssRel = path.join('miniprogram/pages', pageName, `${pageName}.wxss`).replace(/\\/g, '/');
-  const wxssPath = path.join(root, wxssRel);
+  const wxssPath = wxmlFile.replace(/\.wxml$/, '.wxss');
+  const wxssRel = path.relative(root, wxssPath).replace(/\\/g, '/');
   assert.ok(fs.existsSync(wxssPath), `${relWxml} should have a matching wxss file`);
   const wxss = fs.readFileSync(wxssPath, 'utf8');
   const wxml = fs.readFileSync(wxmlFile, 'utf8');

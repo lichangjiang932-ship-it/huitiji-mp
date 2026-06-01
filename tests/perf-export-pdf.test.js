@@ -18,7 +18,7 @@ assert.ok(/CONCURRENCY = 5/.test(gp) && /Promise\.all\(\s*Array\.from/.test(gp),
 assert.ok(/updatedAt: true/.test(gp), 'wrongs 投影补 updatedAt 供指纹判内容变化');
 assert.ok(/require\('crypto'\)/.test(gp), '应引入 crypto 算指纹');
 
-const print = read('miniprogram/pages/print/print.js');
+const print = read('miniprogram/packageTool/print/print.js');
 assert.ok(/_settingsSig\(\)/.test(print), 'print 应有设置指纹');
 assert.ok(/if \(sig === this\._persistedSig\) return/.test(print),
   'persistSettings 设置没变就不写云端');

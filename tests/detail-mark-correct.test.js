@@ -20,7 +20,7 @@ assert.ok(/onShareAppMessage/.test(read('miniprogram/pages/home/home.js')),
   'home should have onShareAppMessage');
 assert.ok(/onShareAppMessage/.test(read('miniprogram/pages/detail/detail.js')),
   'detail should have onShareAppMessage');
-assert.ok(/onShareAppMessage/.test(read('miniprogram/pages/papers/papers.js')),
+assert.ok(/onShareAppMessage/.test(read('miniprogram/packageTool/papers/papers.js')),
   'papers should have onShareAppMessage');
 assert.ok(/onShareTimeline/.test(read('miniprogram/pages/home/home.js')),
   'home should have onShareTimeline');
@@ -41,7 +41,7 @@ assert.ok(/网络/.test(errMsg) && /AI/.test(errMsg), 'err-msg should have Chine
 assert.ok(/friendly\(/.test(djs), 'detail.js should call friendly()');
 
 // H7 PDF 直接预览：print.js 走 wx.cloud.downloadFile + wx.openDocument（已不再依赖 tempURL）
-const printJs = read('miniprogram/pages/print/print.js');
+const printJs = read('miniprogram/packageTool/print/print.js');
 assert.ok(/wx\.cloud\.downloadFile/.test(printJs) && /wx\.openDocument/.test(printJs),
   'print.js should download fileID via wx.cloud.downloadFile and open via wx.openDocument');
 

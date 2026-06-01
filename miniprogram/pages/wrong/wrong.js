@@ -560,7 +560,7 @@ Page({
     wx.hideLoading();
     this.setData({ psVisible: false, selectMode: false, selected: {}, selectedCount: 0 });
     wx.navigateTo({
-      url: '/pages/print/print?count=' + ids.length + '&paperId=' + paperId + '&copies=' + (settings.copies || 1)
+      url: '/packageTool/print/print?count=' + ids.length + '&paperId=' + paperId + '&copies=' + (settings.copies || 1)
     });
   }
 });

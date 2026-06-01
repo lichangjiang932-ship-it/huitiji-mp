@@ -274,7 +274,7 @@ Page({
   },
   openPaper(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/print/print?paperId=' + id });
+    wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
   },
   longpressPaper(e) {
     const { id, title } = e.currentTarget.dataset || {};
@@ -422,7 +422,7 @@ Page({
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/pages/scan/scan' });
+    wx.navigateTo({ url: '/packageTool/scan/scan' });
   },
   goExtract() {
     if (!FLAGS.extract) {
@@ -464,7 +464,7 @@ Page({
       }
     })
   },
-  goSearch() { wx.navigateTo({ url: '/pages/search/search' }); },
+  goSearch() { wx.navigateTo({ url: '/packageTool/search/search' }); },
   goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },

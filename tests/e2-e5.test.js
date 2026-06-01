@@ -14,7 +14,7 @@ assert.ok(/user\.vipExpireAt[\s\S]{0,80}new Date\(user\.vipExpireAt\) > now/.tes
   'vipOrder should stack on existing expire');
 
 // E3 print
-const print = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/print/print.js'), 'utf8');
+const print = fs.readFileSync(path.join(__dirname, '../miniprogram/packageTool/print/print.js'), 'utf8');
 assert.ok(/i \+= 100/.test(print), 'print should chunk wrongIds by 100');
 assert.ok(/ids\.map\(id => map\.get\(id\)\)\.filter\(Boolean\)/.test(print),
   'print should preserve wrongIds order');

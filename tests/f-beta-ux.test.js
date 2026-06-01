@@ -6,7 +6,7 @@ const path = require('path');
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
 
 // F9: scan 不再画"查看批改"假饼 (阶段3.4 统一改为“功能开发中”弹窗)
-const scan = read('miniprogram/pages/scan/scan.js');
+const scan = read('miniprogram/packageTool/scan/scan.js');
 assert.ok(!/查看批改/.test(scan), 'scan should remove fake 查看批改 button');
 assert.ok(/功能开发中/.test(scan), 'scan should show 功能开发中 unified modal');
 assert.ok(!/需后端批改接口/.test(scan), 'scan should not toast 需后端批改接口');

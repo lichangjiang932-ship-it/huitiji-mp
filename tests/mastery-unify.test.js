@@ -59,12 +59,12 @@ assert.ok(M.MASTERY_LABELS.includes(RS.getMasteryLabel(90).label),
   'review-scheduler.getMasteryLabel 应返回统一 6 档之一');
 
 // —— analysis / method 不再各自维护 6 档数组，统一引用 mastery ——
-const ana = read('miniprogram/pages/analysis/analysis.js');
+const ana = read('miniprogram/packageTool/analysis/analysis.js');
 assert.ok(/require\(['"]\.\.\/\.\.\/utils\/mastery\.js['"]\)/.test(ana),
   'analysis 应引用 mastery.js');
 assert.ok(!/\['完全不懂'\s*,\s*'略懂'/.test(ana),
   'analysis 不应再硬编码 6 档数组');
-const method = read('miniprogram/pages/method/method.js');
+const method = read('miniprogram/packageTool/method/method.js');
 assert.ok(/require\(['"]\.\.\/\.\.\/utils\/mastery\.js['"]\)/.test(method),
   'method 应引用 mastery.js');
 assert.ok(!/function masteryOf/.test(method),

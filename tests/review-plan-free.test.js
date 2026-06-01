@@ -6,7 +6,7 @@ const path = require('path');
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
 
 // —— 前端 method.js：闸门走开关，默认 false（免费）——
-const methodJs = read('miniprogram/pages/method/method.js');
+const methodJs = read('miniprogram/packageTool/method/method.js');
 assert.ok(/const REQUIRE_VIP = false/.test(methodJs),
   'method 应有 REQUIRE_VIP 开关，默认 false（全免费解锁）');
 assert.ok(/if \(REQUIRE_VIP && !this\.data\.isVip\)/.test(methodJs),
@@ -17,7 +17,7 @@ assert.ok(/requireVip: REQUIRE_VIP/.test(methodJs),
   'requireVip 应下发给 wxml 控制角标/文案');
 
 // —— 前端 method.wxml：VIP 角标 + 文案随 requireVip ——
-const methodWxml = read('miniprogram/pages/method/method.wxml');
+const methodWxml = read('miniprogram/packageTool/method/method.wxml');
 assert.ok(/<text wx:if="\{\{requireVip\}\}" class="ai-badge">VIP<\/text>/.test(methodWxml),
   'VIP 角标应仅在 requireVip 时显示');
 assert.ok(/\(!requireVip \|\| isVip\) \?/.test(methodWxml),

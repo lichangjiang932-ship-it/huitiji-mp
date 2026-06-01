@@ -6,9 +6,9 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const shootWxml = read('miniprogram/pages/shoot/shoot.wxml');
 const shootJs = read('miniprogram/pages/shoot/shoot.js');
 const shootWxss = read('miniprogram/pages/shoot/shoot.wxss');
-const eraseWxml = read('miniprogram/pages/erase/erase.wxml');
-const eraseJs = read('miniprogram/pages/erase/erase.js');
-const eraseWxss = read('miniprogram/pages/erase/erase.wxss');
+const eraseWxml = read('miniprogram/packageTool/erase/erase.wxml');
+const eraseJs = read('miniprogram/packageTool/erase/erase.js');
+const eraseWxss = read('miniprogram/packageTool/erase/erase.wxss');
 const projectConfig = JSON.parse(read('project.config.json'));
 
 assert.ok(!/class="tip"|privacy-tip|为了保证图片质量|请勿上传|请正对文档拍摄/.test(shootWxml),
