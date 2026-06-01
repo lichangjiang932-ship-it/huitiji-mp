@@ -53,6 +53,27 @@ async function collectFileIDs(openid) {
     if (batch.length < 1000) break;
     skip += batch.length;
   }
+  // books.coverImage: 用户自传封面图上传到 images/user/<openid>/cover-*（见 cover-presets.js）。
+  // 注意只收用户私有段的 cloud:// fileID：预设封面也是 cloud:// 但指向共享 images/ 路径，
+  // 误删会连带删掉别的用户在用的预设图；色值/本地路径预设则根本不是 fileID。
+  const ownSeg = `/images/user/${openid}/`;
+  skip = 0;
+  while (skip < 100000) {
+    const r = await db.collection('books')
+      .where({ _openid: openid })
+      .field({ coverImage: true })
+      .skip(skip)
+      .limit(1000)
+      .get();
+    const batch = r.data || [];
+    if (!batch.length) break;
+    batch.forEach(d => {
+      const c = d.coverImage;
+      if (typeof c === 'string' && c.indexOf('cloud://') === 0 && c.indexOf(ownSeg) !== -1) ids.push(c);
+    });
+    if (batch.length < 1000) break;
+    skip += batch.length;
+  }
   return ids;
 }
 

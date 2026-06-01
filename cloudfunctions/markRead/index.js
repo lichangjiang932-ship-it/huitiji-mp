@@ -4,11 +4,16 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 const RL = require('./_shared/rate-limit');
+const { assertNotDeleting } = require('./_shared/account-guard');
 
 exports.main = async (event) => {
   const { id, ids, all } = event;
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+
+  // 注销闸门：与全站写操作一律过 account-guard 口径一致，注销中拒绝写 messages.read。
+  try { await assertNotDeleting(db, openid); }
+  catch (e) { return { ok: false, code: e.code, msg: '账号正在注销中，请稍后重试' }; }
 
   // P1-7: 1s 内读写绿灯最大5次，防微信消息中心狂点刷 update
   const rlOk = await RL.allow(db, 'markRead:' + openid, 1000, 5);

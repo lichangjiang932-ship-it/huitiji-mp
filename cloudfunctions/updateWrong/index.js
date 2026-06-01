@@ -32,17 +32,6 @@ function cleanStringArray(v, maxItems = 30, maxLen = 100) {
     .slice(0, maxItems);
 }
 
-const { SUBJECTS } = require('./_shared/constants');
-// eslint-disable-next-line no-unused-vars
-function normalizeSubject(v) {
-  const s = cleanString(v, 20).trim();
-  if (SUBJECTS.includes(s)) return s;
-  // 软匹配：去空格、繁简、别名
-  const map = { 'math':'数学','数 学':'数学','english':'英语','chinese':'语文','science':'物理' };
-  if (map[s.toLowerCase()]) return map[s.toLowerCase()];
-  return '其他';
-}
-
 function cleanField(k, v) {
   if (['practiced', 'mastery', 'lastPracticeAt'].includes(k)) {
     return C.clampField(k, v); // P1-6: 边界钳
