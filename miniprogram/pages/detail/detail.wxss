@@ -76,6 +76,41 @@
   margin-top: 12rpx;
 }
 
+/* AI 出同类题 · 自测练习 */
+.practice-card {
+  background: #fff; border-radius: 16rpx;
+  padding: 24rpx; margin-top: 16rpx;
+  border-left: 6rpx solid #8b5cf6;
+}
+.practice-empty { margin-top: 12rpx; }
+.practice-empty .muted { font-size: 26rpx; line-height: 1.6; display: block; margin-bottom: 16rpx; }
+.practice-loading { margin-top: 16rpx; font-size: 26rpx; }
+.practice-q {
+  margin-top: 16rpx; padding: 20rpx;
+  background: #f4f6f8; border-radius: 12rpx;
+  font-size: 28rpx; line-height: 1.7; color: #1f2328; white-space: pre-wrap;
+}
+.practice-ans {
+  margin-top: 16rpx; padding: 20rpx;
+  background: #f0fdf4; border-radius: 12rpx;
+}
+.practice-self { margin-top: 20rpx; }
+.practice-self-q { font-size: 26rpx; color: #5a606b; display: block; margin-bottom: 12rpx; }
+.practice-actions { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 16rpx; }
+.practice-btn {
+  flex: 0 0 auto;
+  padding: 0 32rpx;
+  height: 80rpx; line-height: 80rpx;
+  background: linear-gradient(135deg, #8b5cf6, #a78bfa);
+  color: #fff; border-radius: 40rpx;
+  font-size: 28rpx; font-weight: 600;
+  text-align: center;
+}
+.practice-btn.ghost {
+  background: #f5f3ff; color: #8b5cf6;
+  border: 2rpx solid #ddd6fe;
+}
+
 /* K1: 上一道/下一道导航按钮 */
 .nav-prev, .nav-next {
   flex: 0 0 auto;

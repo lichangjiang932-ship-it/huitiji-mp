@@ -120,6 +120,44 @@ module.exports.numbered = function (text) {
       <view class="ac-head"><text>题目原文</text></view>
       <view class="ocr-body">{{item.ocrText}}</view>
     </view>
+
+    <!-- AI 出同类型题 · 自测练习：讲解出现后才显示 -->
+    <view wx:if="{{item.aiAnswer || item.aiExplain}}" class="practice-card">
+      <view class="ac-head"><text>同类题自测</text></view>
+
+      <view wx:if="{{practiceState === 'idle'}}" class="practice-empty">
+        <text class="muted">用 AI 出一道同知识点、同题型的新题，做完自己评一评。</text>
+        <view class="practice-btn" bindtap="genPractice">出道同类题测我</view>
+      </view>
+
+      <view wx:elif="{{practiceState === 'loading'}}" class="practice-loading muted">AI 出题中...</view>
+
+      <block wx:elif="{{practiceQ}}">
+        <view class="practice-q">{{practiceQ.question}}</view>
+
+        <view wx:if="{{practiceState === 'showing-question'}}" class="practice-actions">
+          <view class="practice-btn" bindtap="revealPracticeAnswer">看答案</view>
+          <view class="practice-btn ghost" bindtap="regenPractice">再来一道</view>
+        </view>
+
+        <block wx:elif="{{practiceState === 'showing-answer'}}">
+          <view class="practice-ans">
+            <view class="ans-line"><text class="k">答案:</text> {{practiceQ.answer}}</view>
+            <view wx:if="{{practiceQ.explain}}" class="ans-line"><text class="k">解析:</text> {{practiceQ.explain}}</view>
+          </view>
+          <view wx:if="{{!practiceSelfDone}}" class="practice-self">
+            <text class="practice-self-q">这道题你做对了吗？</text>
+            <view class="practice-actions">
+              <view class="practice-btn" bindtap="selfGotIt">我会了</view>
+              <view class="practice-btn ghost" bindtap="selfNotYet">还不会</view>
+            </view>
+          </view>
+          <view class="practice-actions">
+            <view class="practice-btn ghost" bindtap="regenPractice">再来一道</view>
+          </view>
+        </block>
+      </block>
+    </view>
   </view>
 
   <view wx:else class="loading muted">加载中...</view>

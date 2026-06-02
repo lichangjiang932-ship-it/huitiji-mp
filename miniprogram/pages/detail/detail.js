@@ -43,6 +43,10 @@ Page({
     ERROR_TYPES,
     DIFFICULTY_LEVELS,
     masteryLabel: null,
+    // AI 出同类题自测：状态机 idle / loading / showing-question / showing-answer
+    practiceState: 'idle',
+    practiceQ: null,           // { question, answer, explain, questionType }
+    practiceSelfDone: false,   // 本题已自评，避免重复落库
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -80,6 +84,10 @@ Page({
         imgMode: hasErased ? 'erased' : 'original',
         questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || '')),
         masteryLabel,
+        // 切换错题时重置自测练习，避免上一道的题串到这一道
+        practiceState: 'idle',
+        practiceQ: null,
+        practiceSelfDone: false,
       });
       this._hydrateLocalImages(item);
     } catch (e) {
@@ -419,6 +427,109 @@ Page({
   markWrong() { this._recordPractice(false); },
   // 兼容旧入口
   practice() { this._recordPractice(true); },
+
+  // ===== AI 出同类题 · 自测练习 =====
+  // 讲解出现后才显示入口；点「出道同类题测我」→ 云函数 op:'practice' 出 1 道新题。
+  async genPractice() {
+    if (this.data.practiceState === 'loading') return;
+    const item = this.data.item;
+    if (!item) return;
+    // 前端 consent 第一道闸门（云函数会再检一次），复用 aiAnalyze 同款判断
+    const stored = wx.getStorageSync('privacyAgreed') || {};
+    if (stored.ageGroup === 'minor' && !stored.aiConsent) {
+      wx.showModal({
+        title: '需要监护人授权',
+        content: '小于 14 岁用户使用 AI 出题需监护人在「我的 - 设置」中开启「第三方 AI 授权」，才能继续。',
+        showCancel: false
+      });
+      return;
+    }
+    this.setData({ practiceState: 'loading' });
+    wx.showLoading({ title: 'AI 出题中...' });
+    try {
+      const u = wx.getStorageSync('user') || {};
+      const gradeRaw = G.getGrade();
+      const userGrade = u.studentGrade
+        || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '')
+        || item.grade
+        || '';
+      const r = await C.call('aiAnalyzeWrong', {
+        op: 'practice',
+        knowledge: (item.knowledge && item.knowledge.length ? item.knowledge : item.knowledgePoints) || [],
+        questionType: item.questionType || '',
+        subject: item.subject || '',
+        userGrade,
+        stem: item.ocrText || item.title || ''
+      });
+      wx.hideLoading();
+      if (!r || !r.ok) {
+        Log.warn('AI 出题失败', r);
+        wx.showModal({ title: 'AI 出题失败', content: friendly(r || 'AI 出题失败'), showCancel: false });
+        this.setData({ practiceState: this.data.practiceQ ? 'showing-answer' : 'idle' });
+        return;
+      }
+      this.setData({
+        practiceState: 'showing-question',
+        practiceSelfDone: false,
+        practiceQ: {
+          question: FM.format(r.question),
+          answer: FM.format(r.answer),
+          explain: FM.format(r.explain),
+          questionType: r.questionType || ''
+        }
+      });
+    } catch (e) {
+      wx.hideLoading();
+      Log.error('AI 出题调用失败', e);
+      wx.showModal({ title: 'AI 出题失败', content: friendly(e), showCancel: false });
+      this.setData({ practiceState: this.data.practiceQ ? 'showing-answer' : 'idle' });
+    }
+  },
+  // 「再来一道」：复用 genPractice 重新出题（扣下一配额）
+  regenPractice() { this.genPractice(); },
+  // 「看答案」：展开答案+解析，露出自评二选一
+  revealPracticeAnswer() {
+    if (!this.data.practiceQ) return;
+    this.setData({ practiceState: 'showing-answer' });
+  },
+  // 自评落库（复用 updateWrong）：
+  //   我会了 → practiced+1 + lastCorrect:true（mastery 由 calculateMastery 自动反映）
+  //   还不会 → 仅 lastCorrect:false，不加 practiced，避免虚高 mastery
+  selfGotIt() { this._selfEvalPractice(true); },
+  selfNotYet() { this._selfEvalPractice(false); },
+  async _selfEvalPractice(correct) {
+    if (this.data.practiceSelfDone) return;
+    const item = this.data.item || {};
+    this.setData({ practiceSelfDone: true });
+    const now = Date.now();
+    const nextPracticed = correct ? (this.data.practiced || 0) + 1 : (this.data.practiced || 0);
+    const patch = correct
+      ? { practiced: nextPracticed, lastCorrect: true, lastPracticeAt: now }
+      : { lastCorrect: false, lastPracticeAt: now };
+    // 乐观更新档位：用自评后的状态重算（数值由 calculateMastery 自动反映）
+    const masteryLabel = Mastery.tierOf({ ...item, practiced: nextPracticed, lastCorrect: correct });
+    this.setData({
+      practiced: nextPracticed,
+      masteryLabel,
+      'item.practiced': nextPracticed,
+      'item.mastery': masteryLabel.score,
+      'item.lastCorrect': correct,
+      'item.lastPracticeAt': now,
+    });
+    try {
+      const r = await C.call('updateWrong', { id: this.data.id, patch });
+      if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
+    } catch (e) {
+      Log.warn('自评落库失败', e);
+      const list = wx.getStorageSync('wrongList') || [];
+      const idx = list.findIndex(x => (x._id || x.id) === this.data.id);
+      if (idx > -1) {
+        list[idx] = { ...list[idx], ...patch, mastery: masteryLabel.score, updatedAt: now };
+        wx.setStorageSync('wrongList', list);
+      }
+    }
+    wx.showToast({ title: correct ? '已记录：会了' : '已记录：继续练', icon: 'none' });
+  },
   remove() {
     wx.showModal({
       title: '删除错题',

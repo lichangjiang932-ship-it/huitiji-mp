@@ -396,6 +396,8 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   // op='reviewPlan'：基于本人全部错题生成「专属复习方案」（纯文本，不走单题图片 pipeline）。
   if (event && event.op === 'reviewPlan') return handleReviewPlan(event, openid);
+  // op='practice'：基于一道错题的知识点/题型，AI 出一道同类型新题供自测（纯文本，独立配额桶）。
+  if (event && event.op === 'practice') return handlePractice(event, openid);
 
   const input = parseInput(event);
   const earlyFail = validatePrerequisites(openid, input);
@@ -1122,4 +1124,187 @@ function sanitizeStages(raw) {
     if (out.length >= 6) break;
   }
   return out;
+}
+
+// ===== AI 出同类型题 · 自测练习（op='practice'）=====
+// 复用本文件的 callChatCompletions / verifyConsent / RL / sanitizeHint / 内容安全设施，
+// 走纯文本：拿原错题的知识点+题型+学科+年级+题干摘要，让模型出 1 道难度相当的新题。
+// 独立配额桶 key='practice'，免费每日 3 道，不占用单题讲题 / 复习方案额度。
+const PRACTICE_DAILY_LIMIT = Number(process.env.AI_PRACTICE_DAILY_LIMIT) || 3;
+
+function buildPracticeSystemPrompt(userGrade) {
+  const gradeLine = userGrade
+    ? `学生当前就读年级：${userGrade}。新题的难度、用词、情境都要贴合该年级，不要超纲或低龄化。`
+    : '学生年级未知，请按知识点判断学段，难度尽量贴近原题。';
+  return `你是中小学命题老师。下面给你一道学生错题的知识点、题型、学科和题干摘要，请据此出一道"同类型新题"用于学生自测。
+${gradeLine}
+硬性要求：
+1. 同知识点、同题型、难度相当：换数字、换情境、换问法，必须是一道全新的题，绝不能照抄或仅微调原题题干。
+2. 只出纯文字题，绝不出需要看图/图片/图形观察的题；选择题、填空题、解答题都用文字把条件描述清楚。
+3. 选择题要在 question 里写全选项（如「A. … B. … C. … D. …」）；答案唯一且可明确判定。
+4. answer 写标准答案（选择题写选项字母+内容）；explain 写清解题思路，让学生对完答案能看懂为什么。
+5. 公式用手机可读纯文本(a/b、√(x)、a^2、Σ(k=0..N))，不要 LaTeX / Markdown 数学标记。
+严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
+JSON 结构:
+{
+  "question": "新题题干（含选项，如果是选择题）",
+  "answer": "标准答案",
+  "explain": "解题思路，2-4 句",
+  "questionType": "题型(单选/多选/判断/填空/计算/应用/解答/阅读/作文/其他)"
+}`;
+}
+
+// 退 practice 桶配额（chargeDailyQuota key='practice' → docId openid_practice_YYYY-MM-DD）
+async function refundPracticeQuota(openid) {
+  if (!openid) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const _ = db.command;
+    await db.collection('ai_quota').doc(`${openid}_practice_${today}`)
+      .where({ count: _.gt(0) })
+      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
+      .catch(() => {});
+  } catch (_) { /* 退配额失败只忽略，不影响主链 */ }
+}
+
+async function practiceOutputSecCheck(openid, parsed) {
+  const text = [parsed.question, parsed.answer, parsed.explain]
+    .filter(Boolean).join('\n').slice(0, 2500);
+  if (!text) return null;
+  try {
+    if (cloud.openapi && cloud.openapi.security &&
+        typeof cloud.openapi.security.msgSecCheck === 'function') {
+      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
+      return null;
+    }
+    if (process.env.STRICT_SEC === '1') {
+      await refundPracticeQuota(openid);
+      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled' };
+    }
+    return null;
+  } catch (secErr) {
+    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
+    if (/87014|risky|content/i.test(errStr)) {
+      await refundPracticeQuota(openid);
+      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'ai_output_risky' };
+    }
+    return null; // SDK 异常 fail-open（教育类无 UGC）
+  }
+}
+
+async function handlePractice(event, openid) {
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!API_KEY) {
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+  }
+  if (!isAllowedBaseUrl(BASE_URL)) {
+    return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
+  }
+
+  try { await assertNotDeleting(db, openid); }
+  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+
+  // AI 调用贵且慢，限频 3s/1 次
+  if (!await RL.allow(db, 'aiPractice:' + openid, 3000, 1)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后再试' };
+  }
+
+  // 儿童 + 未勾选第三方 AI 同意：云端二次闸门（复用单题逻辑）
+  const consentErr = await verifyConsent(openid);
+  if (consentErr) return consentErr;
+
+  // 入参净化：题干摘要等客户端文本绝不未净化拼进 prompt
+  const knowledge = cleanStringArray(event && event.knowledge, 6, 60);
+  const questionType = normalizeQuestionType(event && event.questionType);
+  const subject = normalizeSubject(event && event.subject);
+  const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
+  const stem = sanitizeHint(event && event.stem);
+
+  // 扣配额（独立 practice 桶，不占用单题讲题 / 复习方案额度）
+  const quota = await chargeDailyQuota(db, { openid, key: 'practice', limit: PRACTICE_DAILY_LIMIT });
+  if (!quota || !quota.ok) {
+    return quota || { ok: false, code: 'quota_exhausted', msg: '今日出题额度已用完' };
+  }
+
+  const digest = [
+    subject ? `学科：${subject}` : '',
+    questionType ? `题型：${questionType}` : '',
+    knowledge.length ? `知识点：${knowledge.join('、')}` : '',
+    stem ? `原题题干摘要（仅供参考，不要照抄）：<<<${stem}>>>` : ''
+  ].filter(Boolean).join('\n');
+
+  const payload = {
+    model: MODEL,
+    messages: [
+      { role: 'system', content: buildPracticeSystemPrompt(userGrade) },
+      { role: 'user', content: '【原错题信息】\n' + (digest || '（信息有限，请按常见题出一道适合该学段的同类基础题）') + '\n\n请据此出 1 道同类型新题，严格输出 JSON。' }
+    ],
+    response_format: { type: 'json_object' },
+    temperature: 0.7,
+    max_tokens: 1600
+  };
+
+  let resp;
+  try {
+    resp = await callChatCompletions(payload);
+    if (resp.status === 400 || resp.status === 422) {
+      const txt = await resp.text();
+      if (/response_format|json_object|unsupported|不支持/i.test(txt)) {
+        const retry = { ...payload };
+        delete retry.response_format;
+        resp = await callChatCompletions(retry);
+      } else {
+        await refundPracticeQuota(openid);
+        return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
+      }
+    }
+  } catch (e) {
+    await refundPracticeQuota(openid);
+    if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
+      return { ok: false, code: 'ai_timeout', msg: 'AI 出题超时，已退回今天的额度' };
+    }
+    return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
+  }
+
+  if (!resp.ok) {
+    const t = await resp.text();
+    await refundPracticeQuota(openid);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
+  }
+
+  const j = await resp.json();
+  const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!content) { await refundPracticeQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(stripJsonFence(content));
+  } catch (_) {
+    const repaired = tryRepairTruncatedJson(content);
+    try { parsed = repaired ? JSON.parse(repaired) : null; } catch (_e) { parsed = null; }
+    if (!parsed) {
+      await refundPracticeQuota(openid);
+      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 300) };
+    }
+  }
+
+  const blocked = await practiceOutputSecCheck(openid, parsed);
+  if (blocked) return blocked;
+
+  const question = cleanString(parsed.question, 2000).trim();
+  if (!question) {
+    await refundPracticeQuota(openid);
+    return { ok: false, code: 'ai_bad_response', msg: 'AI 没有出出题目，请重试' };
+  }
+
+  return {
+    ok: true,
+    provider: PROVIDER,
+    model: MODEL,
+    question,
+    answer: cleanString(parsed.answer, 2000),
+    explain: cleanString(parsed.explain, 3000),
+    questionType: normalizeQuestionType(parsed.questionType || questionType),
+    usage: j.usage
+  };
 }
