@@ -48,7 +48,19 @@ const path = require('path');
 
   delete storage.streak;
 
-  // ① 本地空 → 云端有 → 完全采用云端
+  // 测试用的「今天/昨天」key —— 与 streak.js#localDateKey 同口径（本地时区）
+  function dateKey(offsetDays = 0) {
+    const d = new Date(Date.now() + offsetDays * 86400000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  const TODAY = dateKey(0);
+  const YESTERDAY = dateKey(-1);
+
+  // ① 本地空 → 云端有，且 lastActiveDate 已断签（旧日期既非今天也非昨天）
+  //    → 数值并集仍取云端，但 currentStreak 校正归 0（断签复活 bug 修复）
   let merged = Streak.mergeFromCloud({
     currentStreak: 5,
     longestStreak: 12,
@@ -57,9 +69,38 @@ const path = require('path');
     badges: ['firstWrong', 'streak7'],
     subjects: ['math', 'physics'],
   });
-  assert.strictEqual(merged.currentStreak, 5, '本地空时应采用云端 currentStreak');
+  assert.strictEqual(merged.currentStreak, 0,
+    '云端 lastActiveDate 已断签时 currentStreak 应归 0（不从旧高值复活）');
+  assert.strictEqual(merged.longestStreak, 12, 'longestStreak 仍取大并集（永不回退）');
   assert.strictEqual(merged.totalPractice, 80, '本地空时应采用云端 totalPractice');
   assert.deepStrictEqual(merged.badges.sort(), ['firstWrong', 'streak7'].sort());
+
+  // ①b 云端 lastActiveDate 是昨天（未断签）→ currentStreak 保留（校正不误伤）
+  delete storage.streak;
+  merged = Streak.mergeFromCloud({
+    currentStreak: 5,
+    longestStreak: 12,
+    lastActiveDate: YESTERDAY,
+    totalPractice: 80,
+    badges: [],
+    subjects: [],
+  });
+  assert.strictEqual(merged.currentStreak, 5, '昨天活跃（未断签）应保留 currentStreak');
+  assert.strictEqual(merged.lastActiveDate, YESTERDAY);
+
+  // ①c 云端 lastActiveDate 是今天 → currentStreak 保留
+  delete storage.streak;
+  merged = Streak.mergeFromCloud({
+    currentStreak: 7,
+    longestStreak: 12,
+    lastActiveDate: TODAY,
+    totalPractice: 80,
+    badges: [],
+    subjects: [],
+  });
+  assert.strictEqual(merged.currentStreak, 7, '今天活跃应保留 currentStreak');
+
+  delete storage.streak;
 
   // ② mergeFromCloud 不应触发云端上行（_silentSave 抑制）
   assert.strictEqual(callFunctionCalls.length, 0,
@@ -71,6 +112,7 @@ const path = require('path');
     'mergeFromCloud 后即便 5s 后也不应有上行');
 
   // ④ 本地有较高数值 + 不同 badges → 大并集合并
+  //    两端 lastActiveDate 都早于昨天（断签）→ currentStreak 校正归 0
   storage.streak = {
     currentStreak: 10,             // > 云端 5
     longestStreak: 8,              // < 云端 12 (取云端)
@@ -87,7 +129,8 @@ const path = require('path');
     badges: ['firstWrong', 'streak7'],
     subjects: ['math', 'physics'],
   });
-  assert.strictEqual(merged.currentStreak, 10, '数值字段取较大值（本地领先）');
+  assert.strictEqual(merged.currentStreak, 0,
+    '合并后 lastActiveDate 已断签 → currentStreak 归 0（不复活旧高值）');
   assert.strictEqual(merged.longestStreak, 12, '数值字段取较大值（云端领先）');
   assert.strictEqual(merged.totalPractice, 100, 'totalPractice 应取较大');
   assert.strictEqual(merged.lastActiveDate, '2026-05-30', 'lastActiveDate 取较新');

@@ -169,6 +169,12 @@ function mergeFromCloud(remote) {
   const dA = typeof local.lastActiveDate === 'string' ? local.lastActiveDate : ''
   const dB = typeof remote.lastActiveDate === 'string' ? remote.lastActiveDate : ''
   merged.lastActiveDate = (dB > dA) ? dB : dA
+  // currentStreak 用合并后的 lastActiveDate 校正：若该日期既非今天也非昨天，说明已断签，
+  // Math.max 取回的旧高值是失效的——归 0，让下次 dailyCheckin 重新起算。
+  // longestStreak 不动（NUMERIC_FIELDS 已 Math.max，永不回退）。
+  if (merged.lastActiveDate !== localDateKey(0) && merged.lastActiveDate !== localDateKey(-1)) {
+    merged.currentStreak = 0
+  }
   for (const k of ARRAY_FIELDS) {
     const set = new Set()
     for (const v of (Array.isArray(local[k]) ? local[k] : [])) if (typeof v === 'string') set.add(v)
