@@ -1,3 +1,11 @@
+<wxs module="stepfmt">
+// 多题时 AI 已在每条 step 前标「第N题：」；此时不再叠加前端连续编号，避免双重编号。
+// 单题（最常见）场景 step 不带该前缀，照常用 index+1. 编号——行为零变化。
+module.exports.numbered = function (text) {
+  if (typeof text !== 'string') return false
+  return getRegExp('^第\\d+题').test(text)
+}
+</wxs>
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
@@ -93,7 +101,7 @@
           <view wx:if="{{item.aiExplain}}" class="ans-line"><text class="k">思路:</text> {{item.aiExplain}}</view>
           <view wx:if="{{item.aiSteps && item.aiSteps.length}}" class="ans-line">
             <text class="k">步骤:</text>
-            <view wx:for="{{item.aiSteps}}" wx:key="*this" class="step">{{index+1}}. {{item}}</view>
+            <view wx:for="{{item.aiSteps}}" wx:key="*this" class="step">{{stepfmt.numbered(item) ? '' : (index+1) + '. '}}{{item}}</view>
           </view>
           <view wx:if="{{item.knowledge && item.knowledge.length}}" class="ans-line">
             <text class="k">知识点:</text>
