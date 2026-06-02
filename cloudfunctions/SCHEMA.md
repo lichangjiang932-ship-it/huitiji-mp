@@ -142,6 +142,9 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `vip` / `vipExpireAt` / `vipPlan` | bool/date/string | 会员状态（终态） | vipOrder.confirm |
 | `region` | string | 用户区域 | quickstart / profile-edit |
 | `createdAt` / `updatedAt` | date | — | quickstart / vipOrder |
+| `streak` | object | 连续打卡 + 成就持久化（换设备恢复用，注销时随 users doc 一并删） | syncStreak |
+
+> `users.streak` 子对象结构：`{ currentStreak, longestStreak, lastActiveDate('YYYY-MM-DD'), totalPractice, badges: string[], subjects: string[] }`。`syncStreak` 服务端做「取大并集」：数值字段单调增长、`badges`/`subjects` 与现有云端值取并集、`lastActiveDate` 取较新——防本地脏数据回退或并发覆盖。前端 `utils/streak.js#mergeFromCloud` 在 `app.onLaunch` 拉到 `quickstart.streak` 后做同样的大并集合并到本地。
 
 ### `vipOrders`
 | 字段 | 类型 | 含义 | 写入者 |

@@ -1,0 +1,158 @@
+<view class="page">
+
+  <!-- 顶部 hero：标题 + VIP 角标 + 副标 -->
+  <view class="hero">
+    <view class="hero-row">
+      <view class="hero-title">AI 定制复习计划</view>
+      <view wx:if="{{requireVip}}" class="hero-badge">VIP</view>
+    </view>
+    <view class="hero-sub" wx:if="{{insight}}">
+      基于你的 {{insight.total}} 道错题{{insight.gradeLabel ? '（'+insight.gradeLabel+'）' : ''}}，由 AI 量身定制
+    </view>
+    <view wx:if="{{savedLabel}}" class="hero-meta">
+      上次生成 {{savedLabel}}
+      <text wx:if="{{stale}}" class="hero-stale">· 错题有更新</text>
+    </view>
+  </view>
+
+  <!-- 空态：没有错题 -->
+  <view wx:if="{{state === 'empty'}}" class="empty">
+    <view class="empty-t">还没有错题可分析</view>
+    <view class="muted">先收集几道错题，再来生成你的专属复习计划。</view>
+    <button class="btn-primary act-btn" bindtap="goShoot">去拍错题</button>
+  </view>
+
+  <block wx:else>
+
+    <!-- 数据洞察块（始终展示，让用户感知数据基础）-->
+    <view wx:if="{{insight}}" class="card insight">
+      <view class="card-h">
+        <view class="card-h-t">学情数据</view>
+        <view class="card-h-sub">AI 将基于以下数据制定方案</view>
+      </view>
+
+      <!-- 三个状态胶囊 -->
+      <view class="metrics">
+        <view class="metric metric-red">
+          <view class="metric-n">{{insight.weakCnt}}</view>
+          <view class="metric-l">待巩固</view>
+        </view>
+        <view class="metric metric-orange">
+          <view class="metric-n">{{insight.neverCnt}}</view>
+          <view class="metric-l">未复习</view>
+        </view>
+        <view class="metric metric-blue">
+          <view class="metric-n">{{insight.staleCnt}}</view>
+          <view class="metric-l">超 7 天</view>
+        </view>
+      </view>
+
+      <!-- 学科占比柱状 -->
+      <view wx:if="{{insight.subjects.length}}" class="bars">
+        <view class="bars-t">学科分布</view>
+        <view wx:for="{{insight.subjects}}" wx:key="name" class="bar-row">
+          <view class="bar-name">{{item.name}}</view>
+          <view class="bar-track">
+            <view class="bar-fill" style="width: {{item.pct}}%; background: {{item.color}};"></view>
+          </view>
+          <view class="bar-val">{{item.count}} 道 · {{item.pct}}%</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 加载态：骨架 + 进度文案 -->
+    <view wx:if="{{state === 'loading'}}" class="card loading-card">
+      <view class="loading-spin"></view>
+      <view class="loading-t">AI 正在为你制定专属计划…</view>
+      <view class="loading-sub muted">综合分析学科分布、薄弱知识点、遗忘曲线、做题节奏</view>
+      <view class="skel skel-line w70"></view>
+      <view class="skel skel-line w90"></view>
+      <view class="skel skel-line w60"></view>
+    </view>
+
+    <!-- 错误态 -->
+    <view wx:if="{{state === 'error'}}" class="card err-card">
+      <view class="err-t">生成失败</view>
+      <view class="err-m">{{err}}</view>
+      <button class="btn-primary" bindtap="onRetry">重新生成</button>
+    </view>
+
+    <!-- 完成态 -->
+    <block wx:if="{{state === 'done' && plan}}">
+
+      <!-- 本轮总目标（新字段 goal）-->
+      <view wx:if="{{plan.goal}}" class="card goal-card">
+        <view class="goal-tag">本轮目标</view>
+        <view class="goal-text">{{plan.goal}}</view>
+      </view>
+
+      <!-- 学情诊断 overview -->
+      <view wx:if="{{plan.overview}}" class="card overview-card">
+        <view class="card-h-t">学情诊断</view>
+        <view class="overview-text">{{plan.overview}}</view>
+      </view>
+
+      <!-- 优先突破方向 -->
+      <view wx:if="{{plan.priorities.length}}" class="card pri-card">
+        <view class="card-h-t">优先突破</view>
+        <view wx:for="{{plan.priorities}}" wx:key="*this" class="pri-row">
+          <view class="pri-num">{{index + 1}}</view>
+          <view class="pri-text">{{item}}</view>
+        </view>
+      </view>
+
+      <!-- 复习安排（stages 优先，回退 plan）-->
+      <view wx:if="{{plan.stages.length}}" class="card plan-card">
+        <view class="card-h-t">复习安排</view>
+        <view class="timeline">
+          <view wx:for="{{plan.stages}}" wx:for-item="stage" wx:key="label" class="stage">
+            <view class="stage-dot"></view>
+            <view class="stage-body">
+              <view class="stage-label">{{stage.label}}</view>
+              <view wx:for="{{stage.items}}" wx:for-item="it" wx:key="*this" class="stage-item">{{it}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 风险提示（新字段 risks）-->
+      <view wx:if="{{plan.risks.length}}" class="card risk-card">
+        <view class="card-h-t">风险提示</view>
+        <view wx:for="{{plan.risks}}" wx:key="*this" class="risk-item">
+          <view class="risk-dot"></view>
+          <view class="risk-text">{{item}}</view>
+        </view>
+      </view>
+
+      <!-- 学习建议 tips -->
+      <view wx:if="{{plan.tips.length}}" class="card tips-card">
+        <view class="card-h-t">学习建议</view>
+        <view wx:for="{{plan.tips}}" wx:key="*this" class="tip-row">
+          <view class="tip-check">✓</view>
+          <view class="tip-text">{{item}}</view>
+        </view>
+      </view>
+
+      <view class="ai-note muted">AI 生成内容仅供参考，请结合实际情况调整</view>
+    </block>
+
+    <!-- 未生成 idle 态：引导卡 -->
+    <view wx:if="{{state === 'idle'}}" class="card cta-card">
+      <view class="cta-icon">★</view>
+      <view class="cta-t">为你定制专属复习计划</view>
+      <view class="cta-sub muted">综合错题、掌握度、遗忘曲线，给出具体到每天的执行安排</view>
+      <view wx:if="{{requireVip && !isVip}}" class="cta-vip-tip muted">VIP 专属功能，开通后可用</view>
+    </view>
+
+    <!-- 底部操作 -->
+    <view class="foot">
+      <button wx:if="{{state === 'done'}}" class="btn-outline foot-btn" bindtap="onGenAI">重新生成</button>
+      <button wx:elif="{{state !== 'loading'}}" class="btn-primary foot-btn" bindtap="onGenAI">
+        {{state === 'error' ? '重试' : (requireVip && !isVip ? '开通 VIP' : '生成专属计划')}}
+      </button>
+      <button wx:if="{{state === 'done'}}" class="btn-primary foot-btn" bindtap="goCompose">一键组卷复习</button>
+    </view>
+    <view wx:if="{{state === 'done'}}" class="foot-all" bindtap="goAll">查看全部错题</view>
+  </block>
+
+</view>

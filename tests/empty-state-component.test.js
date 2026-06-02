@@ -16,7 +16,7 @@ assert.ok(/properties:[\s\S]*tip/.test(js), '应声明 tip prop');
 const pages = [
   ['pages', 'wrong'],
   ['packageTool', 'search'],
-  ['pages', 'messages'],
+  ['packageMore', 'messages'],
   ['packageTool', 'subject-list'],
 ];
 pages.forEach(([rootDir, p]) => {

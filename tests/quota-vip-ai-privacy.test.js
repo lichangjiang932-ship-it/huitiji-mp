@@ -33,7 +33,7 @@ for (const fp of ['cloudfunctions/updateWrong/index.js', 'cloudfunctions/updateW
 }
 
 // I9 nickname 内容审核
-const pe = read('miniprogram/pages/profile-edit/profile-edit.js');
+const pe = read('miniprogram/packageMore/profile-edit/profile-edit.js');
 assert.ok(/secCheck/.test(pe) && /nickname/.test(pe),
   'profile-edit should call secCheck on nickname');
 
@@ -51,7 +51,7 @@ assert.ok(/analyzing: false.*onLoad|onLoad.*analyzing: false/s.test(djs) || /id:
 // I2 friendly 推广
 assert.ok(/friendly/.test(read('miniprogram/pages/home/home.js')),
   'home should use friendly()');
-assert.ok(/friendly/.test(read('miniprogram/pages/vip/vip.js')),
+assert.ok(/friendly/.test(read('miniprogram/packageMore/vip/vip.js')),
   'vip should use friendly()');
 
 // I10 备案号文案

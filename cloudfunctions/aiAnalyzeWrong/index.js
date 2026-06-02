@@ -852,15 +852,23 @@ function buildReviewSystemPrompt(userGrade) {
 ${gradeLine}
 硬性要求：
 1. 紧扣给出的数据（学科分布、薄弱点数量、遗忘情况、高频知识点、错题标题），点名到具体学科和知识点，不要泛泛而谈、不要空话套话。
-2. plan 要给出可照着执行的分日/分阶段安排：每条写清「复习哪个学科的哪些知识点 + 做多少道(或看几道解析) + 用什么方式(看解析→重做→默写/限时自测) + 大约多少分钟」，按由急到缓排序(先攻最薄弱、最易遗忘的)。
-3. 数量：priorities 3-5 条、plan 5-7 条、tips 3-5 条；overview 用 2-3 句话给出整体诊断 + 本轮总目标。
-4. 公式用手机可读纯文本(a/b、√(x)、a^2、Σ(k=0..N))，不要 LaTeX。
+2. stages 是核心交付物——给出阶段化的可执行计划。每个阶段：label 写"第 X-Y 天｜阶段主题"（不要自己写日期，按天数编号即可）；items 数组每条写清「复习哪个学科的哪些知识点 + 做多少道(或看几道解析) + 用什么方式(看解析→重做→默写/限时自测) + 大约多少分钟」，按由急到缓排序。
+3. 数量：goal 1 句话(不超 40 字)；overview 2-3 句；priorities 3-5 条；stages 3-5 个阶段，每阶段 items 2-4 条；plan 5-8 条（兼容字段，把所有阶段的执行步骤平铺一遍）；risks 2-3 条；tips 4-6 条。
+4. risks 提醒该生最易出现的复习陷阱（如只看不练、跨学科切换太频繁、薄弱学科被回避等），具体到该生数据。
+5. 公式用手机可读纯文本(a/b、√(x)、a^2、Σ(k=0..N))，不要 LaTeX。
 严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
 JSON 结构:
 {
-  "overview": "整体诊断 2-3 句：学科分布 + 最薄弱处 + 遗忘风险，并点明本轮复习总目标",
+  "goal": "本轮复习总目标，1 句话不超 40 字（如：3 周内把薄弱学科 X 提升到 70%）",
+  "overview": "整体诊断 2-3 句：学科分布 + 最薄弱处 + 遗忘风险",
   "priorities": ["优先方向：点名学科/知识点 + 为什么(引用数据) + 具体目标", "..."],
-  "plan": ["一条=一天/一阶段：复习的学科与知识点、题量、方式、用时(不要自己写「第N天」，前端会自动编号)", "..."],
+  "stages": [
+    { "label": "第 1-2 天｜攻坚最薄弱（含学科名）", "items": ["学科+知识点+题量+方式+用时", "..."] },
+    { "label": "第 3-5 天｜系统过题", "items": ["...", "..."] },
+    { "label": "第 6-7 天｜限时自测+查漏", "items": ["...", "..."] }
+  ],
+  "plan": ["第 1 天：xxx", "第 2 天：xxx", "..."],
+  "risks": ["针对该生数据的复习陷阱提醒", "..."],
   "tips": ["针对该生薄弱类型的可操作方法(如怎么看解析、怎么整理同类题、怎么自测)", "..."]
 }`;
 }
@@ -935,12 +943,19 @@ async function refundReviewQuota(openid) {
 }
 
 async function reviewOutputSecCheck(openid, parsed) {
+  const stagesText = Array.isArray(parsed.stages)
+    ? parsed.stages.map(s => (s && s.label ? s.label + '\n' : '') +
+        (Array.isArray(s && s.items) ? s.items.join('\n') : '')).join('\n')
+    : '';
   const text = [
+    parsed.goal,
     parsed.overview,
     Array.isArray(parsed.priorities) ? parsed.priorities.join('\n') : '',
+    stagesText,
     Array.isArray(parsed.plan) ? parsed.plan.join('\n') : '',
+    Array.isArray(parsed.risks) ? parsed.risks.join('\n') : '',
     Array.isArray(parsed.tips) ? parsed.tips.join('\n') : ''
-  ].filter(Boolean).join('\n').slice(0, 2500);
+  ].filter(Boolean).join('\n').slice(0, 3500);
   if (!text) return null;
   try {
     if (cloud.openapi && cloud.openapi.security &&
@@ -1029,7 +1044,7 @@ async function handleReviewPlan(event, openid) {
     ],
     response_format: { type: 'json_object' },
     temperature: 0.4,
-    max_tokens: 2600
+    max_tokens: 3600   // 上调：扩 goal/stages/risks 后单次产出更长
   };
 
   let resp;
@@ -1076,14 +1091,35 @@ async function handleReviewPlan(event, openid) {
   const blocked = await reviewOutputSecCheck(openid, parsed);
   if (blocked) return blocked;
 
+  // stages 是嵌套对象数组，单独清洗
+  const stages = sanitizeStages(parsed.stages);
+
   return {
     ok: true,
     provider: PROVIDER,
     model: MODEL,
-    overview: cleanString(parsed.overview, 200),
-    priorities: cleanStringArray(parsed.priorities, 6, 200),
-    plan: cleanStringArray(parsed.plan, 8, 300),
-    tips: cleanStringArray(parsed.tips, 6, 200),
+    goal: cleanString(parsed.goal, 80),
+    overview: cleanString(parsed.overview, 240),
+    priorities: cleanStringArray(parsed.priorities, 6, 240),
+    stages,
+    plan: cleanStringArray(parsed.plan, 10, 300),
+    risks: cleanStringArray(parsed.risks, 5, 200),
+    tips: cleanStringArray(parsed.tips, 8, 200),
     usage: j.usage
   };
+}
+
+// 清洗 stages 数组：每项 { label:string, items:string[] }，丢非法项
+function sanitizeStages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const s of raw) {
+    if (!s || typeof s !== 'object') continue;
+    const label = cleanString(s.label, 60);
+    const items = cleanStringArray(s.items, 6, 260);
+    if (!label || !items.length) continue;
+    out.push({ label, items });
+    if (out.length >= 6) break;
+  }
+  return out;
 }

@@ -28,6 +28,8 @@ FUNCS=(
   migrateGrade      # G batch (一次性, 部署后控制台调 op:dry/run)
   secCheck          # I batch (内容安全检测)
   vipOrder          # #27
+  quickstart        # 2026-06-01 返回 streak 用于换设备恢复
+  syncStreak        # 2026-06-01 新增 streak 云端持久化
 )
 
 for fn in "${FUNCS[@]}"; do

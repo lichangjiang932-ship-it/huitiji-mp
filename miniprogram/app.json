@@ -2,21 +2,15 @@
   "pages": [
     "pages/splash/splash",
     "pages/onboarding/onboarding",
-    "pages/messages/messages",
-    "pages/vip-privilege/vip-privilege",
     "pages/home/home",
     "pages/wrong/wrong",
     "pages/docs/docs",
     "pages/profile/profile",
     "pages/settings/settings",
-    "pages/vip/vip",
     "pages/shoot/shoot",
-    "pages/newbook/newbook",
     "pages/book/book",
     "pages/preview/preview",
-    "pages/detail/detail",
-    "pages/profile-edit/profile-edit",
-    "pages/change-cover/change-cover"
+    "pages/detail/detail"
   ],
   "subPackages": [
     {
@@ -35,12 +29,24 @@
         "analysis/analysis",
         "print/print",
         "method/method",
+        "review-plan/review-plan",
         "search/search",
         "papers/papers",
         "mywrong/mywrong",
         "subject-list/subject-list",
         "scan/scan",
         "erase/erase"
+      ]
+    },
+    {
+      "root": "packageMore",
+      "pages": [
+        "vip/vip",
+        "vip-privilege/vip-privilege",
+        "profile-edit/profile-edit",
+        "change-cover/change-cover",
+        "messages/messages",
+        "newbook/newbook"
       ]
     }
   ],

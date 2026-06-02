@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 const { prettyBookName } = require('../../utils/book-name.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -92,7 +93,7 @@ Page({
       wx.showToast({ title: '全科本不可改', icon: 'none' });
       return;
     }
-    wx.navigateTo({ url: '/pages/change-cover/change-cover?id=' + this.data.bookId + '&name=' + encodeURIComponent(this.data.bookName || '') });
+    wx.navigateTo({ url: R.changeCover(this.data.bookId, this.data.bookName || '') });
   },
 
   confirmDelBook() {

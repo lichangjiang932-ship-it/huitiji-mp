@@ -50,7 +50,7 @@ Page({
       wx.setStorageSync('user', u);
       // F5: 支付成功后立即清 VIP 缓存，下次 home/profile 刷新会重拉
       VipCache.clearVipCache();
-      wx.redirectTo({ url: '/pages/vip-privilege/vip-privilege' });
+      wx.redirectTo({ url: '/packageMore/vip-privilege/vip-privilege' });
     } catch (e) {
       wx.hideLoading();
       wx.showToast({ title: friendly(e) || '本次购买未完成，金额未扣', icon: 'none' });

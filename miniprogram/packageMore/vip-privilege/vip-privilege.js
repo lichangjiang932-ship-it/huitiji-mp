@@ -29,6 +29,6 @@ Page({
     this.setData({ user: u });
   },
   back() { wx.navigateBack(); },
-  renew() { wx.navigateTo({ url: '/pages/vip/vip' }); },
+  renew() { wx.navigateTo({ url: '/packageMore/vip/vip' }); },
   share() { wx.showShareMenu(); wx.showToast({ title: '右上角分享', icon: 'none' }); }
 });

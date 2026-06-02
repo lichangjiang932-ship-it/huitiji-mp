@@ -27,11 +27,11 @@ assert.ok(/copyAnswer/.test(djs) && /setClipboardData/.test(djs),
 assert.ok(/copyAnswer/.test(dxml), 'detail.wxml should have copy button');
 
 // K3 错题本英文 Buchao 已删
-for (const p of ['miniprogram/pages/newbook/newbook.wxml', 'miniprogram/pages/home/home.wxml', 'miniprogram/pages/book/book.wxml']) {
+for (const p of ['miniprogram/packageMore/newbook/newbook.wxml', 'miniprogram/pages/home/home.wxml', 'miniprogram/pages/book/book.wxml']) {
   assert.ok(!/Buchao/.test(read(p)), p + ' should not contain old "Buchao"');
 }
 // newbook 默认名应为空
-const nbjs = read('miniprogram/pages/newbook/newbook.js');
+const nbjs = read('miniprogram/packageMore/newbook/newbook.js');
 assert.ok(/name:\s*'',/.test(nbjs), 'newbook default name should be empty');
 
 // K5 批量删

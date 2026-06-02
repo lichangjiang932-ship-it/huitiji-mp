@@ -12,8 +12,8 @@ assert.ok(/功能开发中/.test(scan), 'scan should show 功能开发中 unifie
 assert.ok(!/需后端批改接口/.test(scan), 'scan should not toast 需后端批改接口');
 
 // F12: newbook trialLeft 死值已删
-const nb = read('miniprogram/pages/newbook/newbook.js');
-const nbxml = read('miniprogram/pages/newbook/newbook.wxml');
+const nb = read('miniprogram/packageMore/newbook/newbook.js');
+const nbxml = read('miniprogram/packageMore/newbook/newbook.wxml');
 assert.ok(!/trialLeft/.test(nb), 'newbook.js should remove trialLeft hardcode');
 assert.ok(!/trialLeft|剩.*次体验/.test(nbxml), 'newbook.wxml should remove 剩X次体验 fake');
 

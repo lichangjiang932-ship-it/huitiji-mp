@@ -9,9 +9,9 @@ const path = require('path');
 const FILES = [
   'miniprogram/pages/home/home.wxml',
   'miniprogram/pages/shoot/shoot.wxml',
-  'miniprogram/pages/vip/vip.wxml',
-  'miniprogram/pages/vip-privilege/vip-privilege.js',
-  'miniprogram/pages/vip/vip.js',
+  'miniprogram/packageMore/vip/vip.wxml',
+  'miniprogram/packageMore/vip-privilege/vip-privilege.js',
+  'miniprogram/packageMore/vip/vip.js',
   'miniprogram/packageHelp/faq/faq.js',
   'miniprogram/components/side-drawer/index.js'
 ];

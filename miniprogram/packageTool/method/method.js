@@ -1,18 +1,19 @@
 // pages/method/method · 专属复习方法
 // 基于本人错题的真实分布（学科 / 掌握度 / 遗忘曲线）用规则生成个性化复习建议，
 // 不调 AI，零配额成本。数据口径与 analysis 页一致。
+//
+// 2026-06-02: AI 定制复习方案搬到独立 review-plan 页（packageTool 子包）。
+// 本页只保留入口卡片，命中本地缓存时显示「已生成 · MM-DD HH:mm」+ stale 提示。
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
-const { friendly } = require('../../utils/err-msg.js');
-const VipCache = require('../../utils/vip-cache.js');
 const Mastery = require('../../utils/mastery.js');
+const R = require('../../utils/routes.js');
 
-// AI 复习方案本地缓存：点一次留存，下次进页面直接展示，不重复烧配额
-const REVIEW_CACHE_KEY = '__review_plan_cache';
-
-// 付费闸门开关：全免费阶段先解锁 AI 复习方案（真支付未上线，VIP 拿不到 → 否则功能死路）。
-// 接入真支付后恢复 VIP 专属：这里改 true + 云函数环境变量设 REVIEW_PLAN_REQUIRE_VIP=1。
-const REQUIRE_VIP = false;
+// AI 复习方案本地缓存 key —— 与 review-plan 页共用，按年级分桶（避免跨学段 stale 误报）
+const REVIEW_CACHE_KEY_PREFIX = '__review_plan_cache_';
+function cacheKeyFor(grade) {
+  return REVIEW_CACHE_KEY_PREFIX + (grade || 'all');
+}
 
 // 熟练度档位 → 单一口径（utils/mastery.js）：由数值分映射，含两条业务修正
 const MASTERY_WEAK = Mastery.WEAK_LABELS;   // 完全不懂 + 略懂
@@ -27,23 +28,17 @@ Page({
     topSubject: '',   // 跳转用；'其他' 视为无明确学科
     cards: [],
 
-    // —— AI 版（方案 B）：手动点击才调用，避免每次进页面就烧配额 ——
-    aiState: 'idle',  // idle / loading / done / error
-    aiPlan: null,     // { overview, priorities[], plan[], tips[] }
-    aiErr: '',
-    aiSavedLabel: '', // 缓存命中时显示"上次生成：MM-DD HH:mm"
-    aiStale: false,   // 缓存生成后错题数变化 → 提示可重新生成
-    isVip: false,        // 当前 VIP 状态（仅在 requireVip 模式下用于闸门/角标）
-    requireVip: REQUIRE_VIP  // false = 全免费解锁；true = VIP 专属
+    // —— AI 入口卡（详情都在 review-plan 页）——
+    aiCachedLabel: '', // 缓存命中显示「上次 MM-DD HH:mm」
+    aiStale: false     // 缓存生成后错题数变化 → 提示可重新生成
   },
 
   onLoad() {
-    // 仅「VIP 专属」模式才需要查 VIP 状态；全免费阶段跳过，省一次网络
-    if (REQUIRE_VIP) {
-      const user = VipCache.getVipQuick((fresh) => this.setData({ isVip: !!(fresh && fresh.vip) }));
-      this.setData({ isVip: !!(user && user.vip) });
-    }
     this._compute();
+  },
+  // 从 review-plan 返回时刷新入口卡的「已生成」标
+  onShow() {
+    if (!this.data.loading) this._refreshAiCacheLabel();
   },
 
   async _compute() {
@@ -138,7 +133,7 @@ Page({
       ? `基于「${gl}」的 ${total} 道错题智能生成`
       : `基于你的 ${total} 道错题智能生成`;
 
-    const ai = this._readAiCache(grade, total);
+    const aiState = this._readAiCacheState(grade, total);
     this.setData({
       loading: false,
       empty: false,
@@ -146,24 +141,32 @@ Page({
       subtitle,
       topSubject: topSub === '其他' ? '' : topSub,
       cards,
-      ...ai
+      ...aiState
     });
   },
 
-  // 读 AI 复习方案缓存：年级一致才复用；错题数较缓存时变化则标记 aiStale 提示重新生成
-  _readAiCache(grade, total) {
+  _refreshAiCacheLabel() {
+    const grade = G.getGrade();
+    this.setData(this._readAiCacheState(grade, this.data.total));
+  },
+
+  // 读 AI 复习方案缓存状态（只为入口卡 label/stale 标，详情在 review-plan 页展示）
+  // 按年级桶优先，回退到老的统一 key（一次迁移期兼容）
+  _readAiCacheState(grade, total) {
     try {
-      const c = wx.getStorageSync(REVIEW_CACHE_KEY);
-      if (c && c.plan && c.grade === grade) {
+      let c = wx.getStorageSync(cacheKeyFor(grade));
+      if (!(c && c.plan)) {
+        const old = wx.getStorageSync('__review_plan_cache');
+        if (old && old.plan && old.grade === grade) c = old;
+      }
+      if (c && c.plan) {
         return {
-          aiState: 'done',
-          aiPlan: c.plan,
-          aiSavedLabel: this._fmtAt(c.at),
+          aiCachedLabel: this._fmtAt(c.at),
           aiStale: typeof c.total === 'number' && c.total !== total
         };
       }
-    } catch (_) { /* 读缓存失败回退 idle */ }
-    return { aiState: 'idle', aiPlan: null, aiSavedLabel: '', aiStale: false };
+    } catch (_) {}
+    return { aiCachedLabel: '', aiStale: false };
   },
   _fmtAt(ts) {
     if (!ts) return '';
@@ -175,67 +178,17 @@ Page({
   goAct(e) {
     const act = e.currentTarget.dataset.act;
     if (act === 'subject') {
-      const s = this.data.topSubject;
-      wx.navigateTo({ url: s ? '/pages/wrong/wrong?subject=' + encodeURIComponent(s) : '/pages/wrong/wrong' });
+      wx.navigateTo({ url: R.wrongBySubject(this.data.topSubject) });
     } else if (act === 'forgot') {
-      wx.navigateTo({ url: '/pages/wrong/wrong?practice=' + encodeURIComponent('练习0次') });
+      wx.navigateTo({ url: R.wrongNeverPracticed() });
     } else {
-      wx.navigateTo({ url: '/pages/wrong/wrong' });
+      wx.navigateTo({ url: R.wrongAll() });
     }
   },
-  goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
-  goAll() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
+  goCompose() { wx.navigateTo({ url: R.wrongCompose() }); },
+  goAll() { wx.navigateTo({ url: R.wrongAll() }); },
+  goShoot() { wx.navigateTo({ url: R.shootWrong() }); },
 
-  // —— AI 版（方案 B）：手动点击才调云，避免一进页面就烧配额 ——
-  async onGenAI() {
-    if (this.data.aiState === 'loading') return;
-    // 付费闸门：仅 VIP 专属模式拦截（全免费阶段 REQUIRE_VIP=false 直接放行）。
-    // 云端 verifyReviewVip 也按同一开关（REVIEW_PLAN_REQUIRE_VIP env）做权威校验。
-    if (REQUIRE_VIP && !this.data.isVip) {
-      wx.showModal({
-        title: 'VIP 专属功能',
-        content: 'AI 定制复习方案是 VIP 专属功能，开通后即可生成。上方规则版复习建议仍可免费查看。',
-        confirmText: '去开通',
-        cancelText: '再看看',
-        confirmColor: '#3ec28f',
-        success: (r) => { if (r.confirm) wx.navigateTo({ url: '/pages/vip/vip' }); }
-      });
-      return;
-    }
-    // 儿童 + 未勾选第三方 AI 授权：前端第一道闸门（云端 verifyConsent 会再检一次）
-    const stored = wx.getStorageSync('privacyAgreed') || {};
-    if (stored.ageGroup === 'minor' && !stored.aiConsent) {
-      wx.showModal({
-        title: '需要监护人授权',
-        content: '小于 14 岁用户使用 AI 功能需监护人在「我的 - 设置」中开启「第三方 AI 授权」后才能继续。',
-        showCancel: false
-      });
-      return;
-    }
-    this.setData({ aiState: 'loading', aiErr: '' });
-    try {
-      const u = wx.getStorageSync('user') || {};
-      const g = G.getGrade();
-      const userGrade = u.studentGrade || (g && g !== '不限年级' ? g : '');
-      const r = await C.call('aiAnalyzeWrong', { op: 'reviewPlan', userGrade });
-      if (!r || !r.ok) {
-        this.setData({ aiState: 'error', aiErr: friendly(r || 'AI 生成失败') });
-        return;
-      }
-      const plan = {
-        overview: r.overview || '',
-        priorities: r.priorities || [],
-        plan: r.plan || [],
-        tips: r.tips || []
-      };
-      this.setData({ aiState: 'done', aiPlan: plan, aiSavedLabel: this._fmtAt(Date.now()), aiStale: false });
-      // 持久化：下次进页面直接展示，不再重复调 AI / 烧配额
-      try {
-        wx.setStorageSync(REVIEW_CACHE_KEY, { at: Date.now(), grade: G.getGrade(), total: this.data.total, plan });
-      } catch (_) { /* 写缓存失败不影响本次展示 */ }
-    } catch (e) {
-      this.setData({ aiState: 'error', aiErr: friendly(e) });
-    }
-  }
+  // AI 详情整体搬到独立页 review-plan，闸门 + 调云端 + 渲染都在那边完成
+  goReviewPlan() { wx.navigateTo({ url: R.reviewPlan() }); }
 });

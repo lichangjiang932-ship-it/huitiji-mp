@@ -7,7 +7,7 @@ function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8')
 function exists(p) { return fs.existsSync(path.join(__dirname, '..', p)); }
 
 // G1: wxml 图标按钮加 aria-label
-const back = read('miniprogram/pages/messages/messages.wxml');
+const back = read('miniprogram/packageMore/messages/messages.wxml');
 assert.ok(/<view class="back"[^>]*aria-label="返回"/.test(back),
   'back button should have aria-label');
 
@@ -24,7 +24,7 @@ assert.ok(/flushPendingReports/.test(appJs) && /ReportQueue|__reports_pending/.t
   'app.js should flush pending reports on launch (via ReportQueue)');
 
 // G6: vip.js 合规警告注释
-const vip = read('miniprogram/pages/vip/vip.js');
+const vip = read('miniprogram/packageMore/vip/vip.js');
 assert.ok(/wx\.requestPayment/.test(vip) && /合规/.test(vip),
   'vip.js should warn about real wx.requestPayment for compliance');
 

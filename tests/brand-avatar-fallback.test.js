@@ -8,7 +8,7 @@ assert.strictEqual(BRAND.AVATAR_FALLBACK, '汇', 'avatar fallback should be 汇'
 
 for (const file of [
   'miniprogram/pages/profile/profile.wxml',
-  'miniprogram/pages/profile-edit/profile-edit.wxml'
+  'miniprogram/packageMore/profile-edit/profile-edit.wxml'
 ]) {
   const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   assert.ok(!/>会<\/text>/.test(src), `${file} should not hard-code 会 as avatar fallback`);

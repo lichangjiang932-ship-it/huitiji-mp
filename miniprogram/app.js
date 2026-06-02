@@ -76,6 +76,10 @@ App({
     try {
       const r = await wx.cloud.callFunction({ name: 'quickstart' });
       this.globalData.openid = (r.result && r.result.openid) || '';
+      // 2026-06-01: 云端 streak 大并集合并到本地（换手机也能恢复连续打卡 / 成就）
+      if (r.result && r.result.streak) {
+        try { require('./utils/streak.js').mergeFromCloud(r.result.streak); } catch (e) {}
+      }
       // 兜底建一个用户档案，本地缓存一份
       const u = wx.getStorageSync('user') || {};
       // openid 还没到时不写死 id 占位；migrate v2 把 region 默认 '河南' 清掉，这里也不要再写回。

@@ -1,0 +1,239 @@
+.page { padding: 0 24rpx 60rpx; background: #f5f7f6; min-height: 100vh; }
+
+/* —— Hero —— */
+.hero {
+  background: linear-gradient(135deg, #3ec28f 0%, #2fa179 100%);
+  margin: 0 -24rpx 24rpx;
+  padding: 36rpx 36rpx 44rpx;
+  color: #fff;
+}
+.hero-row { display: flex; align-items: center; gap: 16rpx; }
+.hero-title { font-size: 40rpx; font-weight: 700; letter-spacing: 1rpx; }
+.hero-badge {
+  background: #f4d06a;
+  color: #6a4b00;
+  font-size: 22rpx;
+  font-weight: 700;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+}
+.hero-sub { margin-top: 12rpx; font-size: 26rpx; opacity: 0.92; line-height: 1.55; }
+.hero-meta { margin-top: 14rpx; font-size: 23rpx; opacity: 0.85; }
+.hero-stale { color: #ffe69b; margin-left: 6rpx; }
+
+/* —— Common Card —— */
+.card {
+  background: #fff;
+  border-radius: 18rpx;
+  padding: 28rpx 30rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 14rpx rgba(0,0,0,0.04);
+}
+.card-h { margin-bottom: 18rpx; }
+.card-h-t { font-size: 30rpx; font-weight: 700; color: #1f2328; }
+.card-h-sub { font-size: 23rpx; color: #8a9098; margin-top: 4rpx; }
+.muted { color: #8a9098; }
+
+/* —— Insight: 三胶囊 —— */
+.insight .card-h-t { color: #3ec28f; }
+.metrics { display: flex; gap: 16rpx; margin-bottom: 24rpx; }
+.metric {
+  flex: 1;
+  text-align: center;
+  padding: 22rpx 0 18rpx;
+  border-radius: 14rpx;
+  background: #f7f8f9;
+}
+.metric-red    { background: #fdf0ef; }
+.metric-orange { background: #fdf5e9; }
+.metric-blue   { background: #eef5fd; }
+.metric-n { font-size: 42rpx; font-weight: 700; color: #1f2328; line-height: 1.1; }
+.metric-red    .metric-n { color: #e3504e; }
+.metric-orange .metric-n { color: #b9770e; }
+.metric-blue   .metric-n { color: #2c6cb8; }
+.metric-l { font-size: 23rpx; color: #5a6068; margin-top: 6rpx; }
+
+/* —— 学科柱状 —— */
+.bars-t { font-size: 25rpx; font-weight: 600; color: #5a6068; margin-bottom: 14rpx; }
+.bar-row { display: flex; align-items: center; gap: 14rpx; margin-bottom: 12rpx; font-size: 24rpx; }
+.bar-name { width: 90rpx; color: #1f2328; font-weight: 600; }
+.bar-track { flex: 1; height: 18rpx; background: #f0f2f4; border-radius: 9rpx; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 9rpx; transition: width 0.4s ease; }
+.bar-val { min-width: 150rpx; text-align: right; color: #5a6068; }
+
+/* —— 加载态 —— */
+.loading-card { text-align: center; padding: 50rpx 30rpx; }
+.loading-spin {
+  width: 64rpx; height: 64rpx;
+  margin: 0 auto 24rpx;
+  border: 6rpx solid #e4ecea;
+  border-top-color: #3ec28f;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-t { font-size: 30rpx; font-weight: 600; color: #1f2328; }
+.loading-sub { font-size: 24rpx; margin-top: 10rpx; }
+.skel { background: #eef0f2; height: 24rpx; border-radius: 8rpx; margin: 24rpx auto 0; }
+.skel-line.w70 { width: 70%; }
+.skel-line.w90 { width: 90%; }
+.skel-line.w60 { width: 60%; }
+
+/* —— 错误态 —— */
+.err-card { text-align: center; padding: 40rpx 30rpx; }
+.err-t { font-size: 30rpx; font-weight: 600; color: #e3504e; }
+.err-m { font-size: 25rpx; color: #5a6068; margin: 14rpx 0 28rpx; line-height: 1.6; }
+
+/* —— 总目标 goal —— */
+.goal-card {
+  background: linear-gradient(135deg, #f3faf6 0%, #e6f5ed 100%);
+  border-left: 8rpx solid #3ec28f;
+  padding: 26rpx 30rpx;
+}
+.goal-tag {
+  display: inline-block;
+  background: #3ec28f;
+  color: #fff;
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 3rpx 14rpx;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+.goal-text { font-size: 30rpx; font-weight: 700; color: #1f2328; line-height: 1.55; }
+
+/* —— Overview —— */
+.overview-card { background: #fff; }
+.overview-text {
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #2a2f36;
+  margin-top: 12rpx;
+}
+
+/* —— Priorities 编号大圆 —— */
+.pri-card { background: #fff; }
+.pri-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #f0f2f4;
+}
+.pri-row:last-child { border-bottom: none; padding-bottom: 0; }
+.pri-row:first-of-type { padding-top: 8rpx; }
+.pri-num {
+  flex: none;
+  width: 48rpx; height: 48rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e2a04a 0%, #c98629 100%);
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 700;
+  text-align: center;
+  line-height: 48rpx;
+}
+.pri-text { flex: 1; font-size: 26rpx; line-height: 1.65; color: #2a2f36; padding-top: 6rpx; }
+
+/* —— Plan timeline —— */
+.plan-card { background: #fff; }
+.timeline { position: relative; padding-left: 36rpx; margin-top: 14rpx; }
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 11rpx; top: 14rpx; bottom: 14rpx;
+  width: 4rpx;
+  background: #d6ecdf;
+  border-radius: 2rpx;
+}
+.stage { position: relative; padding-bottom: 28rpx; }
+.stage:last-child { padding-bottom: 0; }
+.stage-dot {
+  position: absolute;
+  left: -32rpx; top: 6rpx;
+  width: 22rpx; height: 22rpx;
+  border-radius: 50%;
+  background: #3ec28f;
+  border: 4rpx solid #fff;
+  box-shadow: 0 0 0 2rpx #3ec28f;
+}
+.stage-label {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #1f2328;
+  margin-bottom: 10rpx;
+}
+.stage-item {
+  font-size: 25rpx;
+  color: #3a4148;
+  line-height: 1.7;
+  padding: 4rpx 0 4rpx 22rpx;
+  position: relative;
+}
+.stage-item::before {
+  content: '·';
+  position: absolute;
+  left: 6rpx; top: -2rpx;
+  color: #3ec28f;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+/* —— Risks —— */
+.risk-card { background: #fdf6f5; }
+.risk-card .card-h-t { color: #b14140; }
+.risk-item { display: flex; gap: 14rpx; padding: 8rpx 0; }
+.risk-dot {
+  flex: none;
+  width: 14rpx; height: 14rpx;
+  border-radius: 50%;
+  background: #e3504e;
+  margin-top: 14rpx;
+}
+.risk-text { flex: 1; font-size: 25rpx; line-height: 1.65; color: #5a3231; }
+
+/* —— Tips —— */
+.tips-card .card-h-t { color: #2c6cb8; }
+.tip-row { display: flex; gap: 14rpx; padding: 10rpx 0; }
+.tip-check {
+  flex: none;
+  width: 36rpx; height: 36rpx;
+  border-radius: 50%;
+  background: #eef5fd;
+  color: #2c6cb8;
+  font-size: 24rpx;
+  text-align: center;
+  line-height: 36rpx;
+  font-weight: 700;
+}
+.tip-text { flex: 1; font-size: 25rpx; line-height: 1.65; color: #2a2f36; padding-top: 4rpx; }
+
+.ai-note { text-align: center; font-size: 22rpx; margin-top: 8rpx; padding-bottom: 10rpx; }
+
+/* —— CTA 引导卡（未生成）—— */
+.cta-card { text-align: center; padding: 50rpx 40rpx; }
+.cta-icon {
+  font-size: 60rpx;
+  color: #3ec28f;
+  line-height: 1;
+  margin-bottom: 16rpx;
+}
+.cta-t { font-size: 30rpx; font-weight: 700; color: #1f2328; }
+.cta-sub { font-size: 25rpx; margin-top: 12rpx; line-height: 1.6; }
+.cta-vip-tip { font-size: 23rpx; margin-top: 18rpx; color: #b9770e; }
+
+/* —— Empty —— */
+.empty { text-align: center; padding: 140rpx 40rpx; }
+.empty-t { font-size: 32rpx; font-weight: 600; margin-bottom: 12rpx; color: #1f2328; }
+.act-btn { margin-top: 36rpx; }
+
+/* —— Foot —— */
+.foot { display: flex; gap: 20rpx; margin-top: 20rpx; }
+.foot-btn { flex: 1; margin: 0; font-size: 28rpx; }
+.foot-all {
+  text-align: center;
+  margin: 24rpx 0 0;
+  color: #5a6068;
+  font-size: 26rpx;
+  padding: 14rpx;
+}

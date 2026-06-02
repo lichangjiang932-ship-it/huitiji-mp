@@ -19,8 +19,8 @@ assert.ok(/5 \* 60 \* 1000/.test(vc) && /getVipQuick/.test(vc),
 
 const home = read('miniprogram/pages/home/home.js');
 const prof = read('miniprogram/pages/profile/profile.js');
-const vp   = read('miniprogram/pages/vip-privilege/vip-privilege.js');
-const vip  = read('miniprogram/pages/vip/vip.js');
+const vp   = read('miniprogram/packageMore/vip-privilege/vip-privilege.js');
+const vip  = read('miniprogram/packageMore/vip/vip.js');
 [home, prof, vp].forEach((s, i) => {
   assert.ok(/VipCache\.getVipQuick/.test(s), `page ${i} should use VipCache.getVipQuick`);
 });

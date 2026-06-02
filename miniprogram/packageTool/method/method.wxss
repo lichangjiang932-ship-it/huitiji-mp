@@ -23,52 +23,66 @@
 .act-btn { margin: 0 12rpx; }
 .empty .act-btn { margin-top: 40rpx; }
 
-.ai-box {
-  background: #fff;
-  border-radius: 16rpx;
-  padding: 28rpx;
-  margin-top: 8rpx;
-  border: 2rpx dashed #cfe6da;
+/* —— AI 定制方案入口卡 —— */
+.ai-entry {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  background: linear-gradient(135deg, #f3faf6 0%, #e6f5ed 100%);
+  border: 2rpx solid #cfe6da;
+  border-radius: 18rpx;
+  padding: 26rpx 28rpx;
+  margin-top: 22rpx;
 }
-.ai-title { font-size: 29rpx; font-weight: 700; }
-.ai-badge {
+.ai-entry-left { flex: none; }
+.ai-entry-icon {
+  width: 72rpx; height: 72rpx;
+  border-radius: 18rpx;
+  background: linear-gradient(135deg, #3ec28f 0%, #2fa179 100%);
+  color: #fff;
+  font-size: 38rpx;
+  text-align: center;
+  line-height: 72rpx;
+  font-weight: 700;
+}
+.ai-entry-mid { flex: 1; min-width: 0; }
+.ai-entry-t { font-size: 29rpx; font-weight: 700; color: #1f2328; }
+.ai-entry-badge {
   display: inline-block;
-  margin-left: 12rpx;
+  margin-left: 10rpx;
   background: #f4d06a;
   color: #6a4b00;
   font-size: 20rpx;
   font-weight: 700;
-  padding: 2rpx 12rpx;
-  border-radius: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
   vertical-align: middle;
 }
-.ai-sub { font-size: 24rpx; margin: 6rpx 0 16rpx; }
-.ai-hint { font-size: 24rpx; }
-.ai-err { margin-top: 4rpx; color: #e3504e; font-size: 26rpx; }
-.ai-saved { font-size: 24rpx; margin-bottom: 12rpx; }
-.ai-stale {
-  background: #fff7e6;
-  color: #b9770e;
-  border-radius: 12rpx;
-  padding: 12rpx 18rpx;
+.ai-entry-sub {
+  margin-top: 6rpx;
   font-size: 24rpx;
-  margin-bottom: 16rpx;
+  line-height: 1.55;
+  color: #5a6068;
 }
-.ai-overview {
-  background: #f3faf6;
-  border-radius: 12rpx;
-  padding: 18rpx;
-  font-size: 27rpx;
+.ai-saved-tag {
+  background: #3ec28f;
+  color: #fff;
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  margin-right: 8rpx;
   font-weight: 600;
-  color: #1f2328;
-  margin-bottom: 12rpx;
 }
-.ai-sec { margin-top: 16rpx; }
-.ai-sec-t { font-size: 25rpx; font-weight: 600; color: #3ec28f; margin-bottom: 6rpx; }
-.ai-li { font-size: 26rpx; color: #5a6068; line-height: 1.7; }
-.ai-note { text-align: center; margin-top: 12rpx; font-size: 22rpx; }
+.ai-stale-tag { color: #b9770e; }
+.muted { color: #8a9098; }
+.ai-entry-arrow {
+  flex: none;
+  font-size: 38rpx;
+  color: #3ec28f;
+  font-weight: 700;
+  margin-left: 4rpx;
+}
 
-.foot { margin-top: 28rpx; }
-.foot-row { display: flex; gap: 20rpx; }
+/* —— Foot —— */
+.foot { display: flex; gap: 20rpx; margin-top: 28rpx; }
 .foot-btn { flex: 1; margin: 0; font-size: 28rpx; }
-.foot-all { margin: 20rpx 12rpx 0; }

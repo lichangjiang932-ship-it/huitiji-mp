@@ -3,6 +3,7 @@ const Auth = require('../../utils/auth.js');
 const C = require('../../utils/cloud.js');
 const VipCache = require('../../utils/vip-cache.js');
 const Streak = require('../../utils/streak.js');
+const R = require('../../utils/routes.js');
 
 const FULL_MENU = [
   { key: 'method',   label: '查看专属复习方法' },
@@ -128,9 +129,9 @@ Page({
   },
   editProfile() {
     if (!this.data.user.loggedIn) return;
-    wx.navigateTo({ url: '/pages/profile-edit/profile-edit' });
+    wx.navigateTo({ url: R.profileEdit() });
   },
-  goVip() { wx.navigateTo({ url: '/pages/vip/vip' }); },
+  goVip() { wx.navigateTo({ url: R.vip() }); },
   tapMenu(e) {
     const k = e.currentTarget.dataset.k;
     if (k === 'settings') { wx.navigateTo({ url: '/pages/settings/settings' }); return; }
@@ -140,10 +141,10 @@ Page({
       this.setData({ shareVisible: true }); return;
     }
     if (k === 'service')  { this.setData({ serviceVisible: true }); return; }
-    if (k === 'report')   { wx.navigateTo({ url: '/packageHelp/report/report' }); return; }
-    if (k === 'tutorial') { wx.navigateTo({ url: '/packageHelp/tutorial/tutorial' }); return; }
-    if (k === 'faq')      { wx.navigateTo({ url: '/packageHelp/faq/faq' }); return; }
-    if (k === 'method')   { wx.navigateTo({ url: '/packageTool/method/method' }); return; }
+    if (k === 'report')   { wx.navigateTo({ url: R.report() }); return; }
+    if (k === 'tutorial') { wx.navigateTo({ url: R.tutorial() }); return; }
+    if (k === 'faq')      { wx.navigateTo({ url: R.faq() }); return; }
+    if (k === 'method')   { wx.navigateTo({ url: R.method() }); return; }
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

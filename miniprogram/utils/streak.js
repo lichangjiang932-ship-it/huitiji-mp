@@ -16,15 +16,16 @@
 
 const STREAK_KEY = 'streak'
 
+// 全站去 emoji：BADGES.icon 字段已删（profile/toast 都不再读 icon，全用 name chip）
 const BADGES = {
-  firstWrong: { id: 'firstWrong', name: '初次录入', icon: '🌱', desc: '录入第一道错题' },
-  streak7: { id: 'streak7', name: '坚持7天', icon: '🔥', desc: '连续 7 天使用' },
-  streak30: { id: 'streak30', name: '坚持30天', icon: '🌟', desc: '连续 30 天使用' },
-  kill50: { id: 'kill50', name: '消灭50题', icon: '⚡', desc: '累计练习 50 次' },
-  kill100: { id: 'kill100', name: '消灭100题', icon: '💎', desc: '累计练习 100 次' },
-  master: { id: 'master', name: '完全掌握', icon: '👑', desc: '某道题练习 5 次以上' },
-  composer: { id: 'composer', name: '组卷达人', icon: '📝', desc: '生成过试卷' },
-  allRounder: { id: 'allRounder', name: '全科覆盖', icon: '🎯', desc: '录入过 5 个以上学科' },
+  firstWrong: { id: 'firstWrong', name: '初次录入', desc: '录入第一道错题' },
+  streak7: { id: 'streak7', name: '坚持7天', desc: '连续 7 天使用' },
+  streak30: { id: 'streak30', name: '坚持30天', desc: '连续 30 天使用' },
+  kill50: { id: 'kill50', name: '消灭50题', desc: '累计练习 50 次' },
+  kill100: { id: 'kill100', name: '消灭100题', desc: '累计练习 100 次' },
+  master: { id: 'master', name: '完全掌握', desc: '某道题练习 5 次以上' },
+  composer: { id: 'composer', name: '组卷达人', desc: '生成过试卷' },
+  allRounder: { id: 'allRounder', name: '全科覆盖', desc: '录入过 5 个以上学科' },
 }
 
 function localDateKey(offsetDays = 0) {
@@ -98,6 +99,84 @@ function unlock(id) {
 
 function saveStreak(streak) {
   wx.setStorageSync(STREAK_KEY, streak)
+  _scheduleCloudSync()
+}
+
+// 2026-06-01: 云端持久化
+// - quickstart 在 onLaunch 回吐云端 streak → mergeFromCloud 做大并集合并 → 写本地（_silentSave，不触发上行）
+// - 每次本地 saveStreak 后 schedule 一次上行，防抖 2 秒批量调 syncStreak
+// - 服务端再做一次取大并集（防回退/并发覆盖）
+const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice']
+const ARRAY_FIELDS = ['badges', 'subjects']
+let _cloudSyncTimer = null
+let _suspendCloudSync = false   // mergeFromCloud 期间临时暂停，防止「云端→本地→上行」回环
+
+function _silentSave(streak) {
+  _suspendCloudSync = true
+  try { wx.setStorageSync(STREAK_KEY, streak) } catch (e) {}
+  _suspendCloudSync = false
+}
+
+function _scheduleCloudSync() {
+  if (_suspendCloudSync) return
+  if (_cloudSyncTimer) return
+  _cloudSyncTimer = setTimeout(() => {
+    _cloudSyncTimer = null
+    _flushCloudSync()
+  }, 2000)
+}
+
+function _flushCloudSync() {
+  // 仅在云开发可用且已登录态时上行
+  if (typeof wx === 'undefined' || !wx.cloud || !wx.cloud.callFunction) return
+  let cur
+  try { cur = getStreak() } catch (e) { return }
+  // 仅传增量「白名单」字段——服务端会合并到 users.streak
+  const patch = {
+    currentStreak: cur.currentStreak,
+    longestStreak: cur.longestStreak,
+    lastActiveDate: cur.lastActiveDate,
+    totalPractice: cur.totalPractice,
+    badges: cur.badges,
+    subjects: cur.subjects,
+  }
+  try {
+    wx.cloud.callFunction({
+      name: 'syncStreak',
+      data: { patch },
+      success: () => {},
+      fail: () => {},  // 失败静默——下次 saveStreak 仍会调度新一次上行
+    })
+  } catch (e) {}
+}
+
+/**
+ * 把云端 streak 合并到本地（大并集合并）
+ * - 数值字段：取较大值（永不回退）
+ * - badges / subjects：取并集（永不丢成就）
+ * - lastActiveDate：取较新（YYYY-MM-DD 字典序）
+ * 合并写入用 _silentSave，避免触发回环上传。
+ */
+function mergeFromCloud(remote) {
+  if (!remote || typeof remote !== 'object') return getStreak()
+  const local = getStreak()
+  const merged = { ...local }
+  for (const k of NUMERIC_FIELDS) {
+    const a = Number(local[k]) || 0
+    const b = Number(remote[k]) || 0
+    merged[k] = Math.max(a, b)
+  }
+  const dA = typeof local.lastActiveDate === 'string' ? local.lastActiveDate : ''
+  const dB = typeof remote.lastActiveDate === 'string' ? remote.lastActiveDate : ''
+  merged.lastActiveDate = (dB > dA) ? dB : dA
+  for (const k of ARRAY_FIELDS) {
+    const set = new Set()
+    for (const v of (Array.isArray(local[k]) ? local[k] : [])) if (typeof v === 'string') set.add(v)
+    for (const v of (Array.isArray(remote[k]) ? remote[k] : [])) if (typeof v === 'string') set.add(v)
+    merged[k] = Array.from(set)
+  }
+  _silentSave(merged)
+  return merged
 }
 
 /**
@@ -121,16 +200,15 @@ function dailyCheckin() {
     streak.longestStreak = streak.currentStreak
   }
 
-  // 检查连续打卡徽章
+  // 检查连续打卡徽章——走 _enqueueUnlockToast 统一无 emoji + 单帧合并展示
+  // (历史 bug：原本各自 vibrate+showToast，与 unlock 链路并发解锁时震动叠加 / toast 被后写覆盖)
   if (streak.currentStreak >= 7 && !streak.badges.includes('streak7')) {
     streak.badges.push('streak7')
-    wx.vibrateShort && wx.vibrateShort({ type: 'heavy' })
-    wx.showToast({ title: '🎉 获得徽章：坚持7天！', icon: 'none', duration: 2500 })
+    _enqueueUnlockToast(BADGES.streak7.name)
   }
   if (streak.currentStreak >= 30 && !streak.badges.includes('streak30')) {
     streak.badges.push('streak30')
-    wx.vibrateShort && wx.vibrateShort({ type: 'heavy' })
-    wx.showToast({ title: '🌟 获得徽章：坚持30天！', icon: 'none', duration: 2500 })
+    _enqueueUnlockToast(BADGES.streak30.name)
   }
   // ★ 里程碑振动
   if ([3, 5, 10, 20, 50, 100].includes(streak.currentStreak)) {
@@ -232,4 +310,5 @@ module.exports = {
   recordMastered,
   recordCompose,
   recordSubject,
+  mergeFromCloud,
 }

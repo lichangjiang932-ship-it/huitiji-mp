@@ -118,54 +118,43 @@ const KNOWLEDGE_POINTS = {
  * 错因模板 — 覆盖学生做错题的 6 大类原因。
  * 针对不同错因，复习策略完全不同。
  */
+// 全站去 emoji + 死字段清理：icon/color 字段无 UI 消费（detail wxml 仅读 strategy + name）
 const ERROR_TYPES = [
   {
     id: 'careless',
     name: '粗心大意',
-    icon: '😅',
     desc: '审题不清、计算失误、抄错数字',
-    strategy: '放慢速度，做完检查，圈关键词',
-    color: '#f59e0b'
+    strategy: '放慢速度，做完检查，圈关键词'
   },
   {
     id: 'concept',
     name: '概念不清',
-    icon: '🤔',
     desc: '对定义/定理/公式理解不深',
-    strategy: '回归课本，重新理解概念，画思维导图',
-    color: '#6366f1'
+    strategy: '回归课本，重新理解概念，画思维导图'
   },
   {
     id: 'method',
     name: '方法不知',
-    icon: '🧩',
     desc: '知道概念但不知道怎么用',
-    strategy: '做同类变式题，掌握解题模板',
-    color: '#10b981'
+    strategy: '做同类变式题，掌握解题模板'
   },
   {
     id: 'read',
     name: '审题偏差',
-    icon: '🔍',
     desc: '漏看条件、理解错题意',
-    strategy: '逐字读题，划出已知条件和所求',
-    color: '#ec4899'
+    strategy: '逐字读题，划出已知条件和所求'
   },
   {
     id: 'forget',
     name: '遗忘',
-    icon: '💭',
     desc: '以前会但现在忘了',
-    strategy: '间隔复习，加强记忆检索',
-    color: '#8b5cf6'
+    strategy: '间隔复习，加强记忆检索'
   },
   {
     id: 'noid',
     name: '毫无思路',
-    icon: '😵',
     desc: '完全不知道从何下手',
-    strategy: '先看例题和解析，理解后再独立做一遍',
-    color: '#ef4444'
+    strategy: '先看例题和解析，理解后再独立做一遍'
   },
 ]
 

@@ -18,8 +18,9 @@
 | `markRead` | messages | `{id?, all?:bool}` | `{ok}` | own |
 | `moveWrong` | mywrong 改本 | `{id, bookId}` | `{ok}` | own |
 | ~~`ocrImage`~~ | **已移除** | — | — | 文字识别由 `aiAnalyzeWrong` 统一承担 |
-| `quickstart` | onLaunch | — | `{openid}` | — |
+| `quickstart` | onLaunch | — | `{openid, streak}` | — |
 | `searchWrongs` | 搜索 | `{q}` | `{ok, list}` | own + 全文 |
+| **`syncStreak`** | utils/streak.js 防抖 2s | `{patch:{currentStreak, longestStreak, lastActiveDate, totalPractice, badges[], subjects[]}}` | `{ok, streak}` | 服务端取大并集（数值单调增 + 数组并集 + 日期取较新） |
 | `updateWrong` | detail 更新单条 | `{id, patch:{...}}` | `{ok}` | own + 字段白名单 ALLOWED |
 | **`updateWrongMany`** | 批量更新备用 | `{ids[], patch:{...}}` | `{ok, updated}` | own (`_.in` 分批 100) |
 | `vipOrder` | vip 页 / home VipCache | `{op:'create'/'confirm'/'status', planId?, orderId?}` | `{ok, vip?, expireAt?, orderId?}` | E: 自增 expire；防重复 confirm |

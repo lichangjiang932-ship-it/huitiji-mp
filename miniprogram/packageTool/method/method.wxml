@@ -18,46 +18,31 @@
       <view wx:if="{{item.action}}" class="m-act" data-act="{{item.action}}" bindtap="goAct">{{item.actionLabel}} ›</view>
     </view>
 
-    <!-- AI 定制方案（付费 / VIP）：生成按钮在最底部，这里只展示说明与结果 -->
-    <view class="ai-box">
-      <view class="ai-title">AI 定制复习方案<text wx:if="{{requireVip}}" class="ai-badge">VIP</text></view>
-      <view class="muted ai-sub">综合全部错题，给出更具体的复习方案</view>
-
-      <view wx:if="{{aiState === 'error'}}" class="ai-err">{{aiErr}}</view>
-      <view wx:elif="{{aiState === 'idle'}}" class="ai-hint muted">{{(!requireVip || isVip) ? '点最下方「生成 AI 方案」开始' : 'VIP 专属，开通后可用'}}</view>
-      <view wx:elif="{{aiState === 'loading'}}" class="ai-hint muted">AI 正在生成，请稍候…</view>
-
-      <block wx:if="{{aiState === 'done' && aiPlan}}">
-        <view wx:if="{{aiSavedLabel}}" class="ai-saved muted">上次生成：{{aiSavedLabel}}</view>
-        <view wx:if="{{aiStale}}" class="ai-stale">错题有更新，可重新生成</view>
-        <view wx:if="{{aiPlan.overview}}" class="ai-overview">{{aiPlan.overview}}</view>
-
-        <view wx:if="{{aiPlan.priorities.length}}" class="ai-sec">
-          <view class="ai-sec-t">优先复习</view>
-          <view wx:for="{{aiPlan.priorities}}" wx:key="*this" class="ai-li">{{item}}</view>
+    <!-- AI 定制方案入口卡（详情在独立 review-plan 页）-->
+    <view class="ai-entry" bindtap="goReviewPlan">
+      <view class="ai-entry-left">
+        <view class="ai-entry-icon">★</view>
+      </view>
+      <view class="ai-entry-mid">
+        <view class="ai-entry-t">
+          AI 定制复习计划
+          <text class="ai-entry-badge">AI</text>
         </view>
-        <view wx:if="{{aiPlan.plan.length}}" class="ai-sec">
-          <view class="ai-sec-t">复习安排</view>
-          <view wx:for="{{aiPlan.plan}}" wx:key="*this" class="ai-li">{{index + 1}}. {{item}}</view>
+        <view wx:if="{{aiCachedLabel}}" class="ai-entry-sub">
+          <text class="ai-saved-tag">已生成</text>
+          上次 {{aiCachedLabel}}<text wx:if="{{aiStale}}" class="ai-stale-tag"> · 可重新生成</text>
         </view>
-        <view wx:if="{{aiPlan.tips.length}}" class="ai-sec">
-          <view class="ai-sec-t">学习建议</view>
-          <view wx:for="{{aiPlan.tips}}" wx:key="*this" class="ai-li">{{item}}</view>
+        <view wx:else class="ai-entry-sub muted">
+          综合错题分布、掌握度、遗忘曲线，为你量身定制
         </view>
-
-        <view class="muted ai-note">AI 生成，仅供参考</view>
-      </block>
+      </view>
+      <view class="ai-entry-arrow">›</view>
     </view>
 
-    <!-- 底部：生成 AI 方案 + 一键组卷复习 横向并排 -->
+    <!-- 底部：一键组卷复习 + 查看全部 -->
     <view class="foot">
-      <view class="foot-row">
-        <button class="btn-primary foot-btn" loading="{{aiState === 'loading'}}" disabled="{{aiState === 'loading'}}" bindtap="onGenAI">
-          {{aiState === 'loading' ? '生成中…' : (aiState === 'done' ? '重新生成' : '生成 AI 方案')}}
-        </button>
-        <button class="btn-primary foot-btn" bindtap="goCompose">一键组卷复习</button>
-      </view>
-      <view class="btn-outline foot-all" bindtap="goAll">查看全部错题</view>
+      <button class="btn-primary foot-btn" bindtap="goCompose">一键组卷复习</button>
+      <button class="btn-outline foot-btn" bindtap="goAll">查看全部错题</button>
     </view>
   </block>
 </view>

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 // E2 VIP
-const vipUi = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/vip/vip.js'), 'utf8');
+const vipUi = fs.readFileSync(path.join(__dirname, '../miniprogram/packageMore/vip/vip.js'), 'utf8');
 assert.ok(/paying:\s*false/.test(vipUi), 'vip should have paying lock');
 assert.ok(/if \(this\.data\.paying\) return/.test(vipUi), 'vip pay should check lock');
 
@@ -31,7 +31,7 @@ assert.ok(/erasedLocal\s*\|\|\s*originalLocal/.test(det) || /item\.erasedFileID 
   'detail should prefer erasedFileID');
 
 // E5 messages + listMine
-const msg = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/messages/messages.js'), 'utf8');
+const msg = fs.readFileSync(path.join(__dirname, '../miniprogram/packageMore/messages/messages.js'), 'utf8');
 assert.ok(/cloudOk/.test(msg), 'messages should distinguish empty vs error');
 
 const lm = fs.readFileSync(path.join(__dirname, '../cloudfunctions/listMine/index.js'), 'utf8');

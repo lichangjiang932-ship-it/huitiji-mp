@@ -10,6 +10,7 @@ const _rs = require('../../utils/review-scheduler.js');
 const { getReviewQueue } = _rs;
 const Streak = require('../../utils/streak.js');
 const { prettyBookName } = require('../../utils/book-name.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -68,9 +69,8 @@ Page({
     try {
       this.setData({ streak: Streak.dailyCheckin() })
     } catch (e) { /* 打卡失败不阻断首页 */ }
-
-    // ★ 订阅消息：有逾期复习时提示用户开启提醒
-    this._maybeAskSubscribe()
+    // ★ 订阅消息：依赖 reviewOverdue，挪到 _loadReviewStats 末尾才能拿到当次值
+    //   (历史 bug：此处提前调用会用上一次 onShow 留下的 reviewOverdue=0，首次进 home 永不弹)
 
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
@@ -125,6 +125,8 @@ Page({
           ? `${reviewUpcoming} 道明日需复习`
           : '暂无待复习错题'
       this.setData({ reviewOverdue, reviewUpcoming, reviewMsg })
+      // ★ 订阅消息：必须在 reviewOverdue 落盘后调用（依赖当次值，否则首次进 home 永不弹）
+      this._maybeAskSubscribe()
     } catch (e) { /* 离线跳过 */ }
   },
 
@@ -342,7 +344,7 @@ Page({
       itemList: ['重命名', '更换封面', '删除错题本'],
       success: (r) => {
         if (r.tapIndex === 0) this._renameBook(id, name);
-        else if (r.tapIndex === 1) wx.navigateTo({ url: '/pages/change-cover/change-cover?id=' + id + '&name=' + encodeURIComponent(name || '') });
+        else if (r.tapIndex === 1) wx.navigateTo({ url: R.changeCover(id, name || '') });
         else if (r.tapIndex === 2) this._delBook(id, name);
       }
     });
@@ -383,13 +385,13 @@ Page({
   },
   goVip() {
     const u = wx.getStorageSync('user') || {};
-    if (u.vip) { wx.navigateTo({ url: '/pages/vip-privilege/vip-privilege' }); return; }
-    wx.navigateTo({ url: '/pages/vip/vip' });
+    if (u.vip) { wx.navigateTo({ url: R.vipPrivilege() }); return; }
+    wx.navigateTo({ url: R.vip() });
   },
-  goNewBook() { wx.navigateTo({ url: '/pages/newbook/newbook' }); },
-  goCompose() { wx.navigateTo({ url: '/pages/wrong/wrong?compose=1' }); },
+  goNewBook() { wx.navigateTo({ url: R.newbook() }); },
+  goCompose() { wx.navigateTo({ url: R.wrongCompose() }); },
   // 「汇题辑能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
-  goHint() { wx.navigateTo({ url: '/packageHelp/tutorial/tutorial' }); },
+  goHint() { wx.navigateTo({ url: R.tutorial() }); },
   // K10
   dismissHint() {
     wx.setStorageSync('homeHintDismissed', true);
@@ -464,8 +466,8 @@ Page({
       }
     })
   },
-  goSearch() { wx.navigateTo({ url: '/packageTool/search/search' }); },
-  goMessages() { wx.navigateTo({ url: '/pages/messages/messages' }); },
+  goSearch() { wx.navigateTo({ url: R.search() }); },
+  goMessages() { wx.navigateTo({ url: R.messages() }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },
   onShareAppMessage() {

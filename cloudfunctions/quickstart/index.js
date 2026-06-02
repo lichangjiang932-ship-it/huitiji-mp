@@ -6,6 +6,7 @@ const db = cloud.database();
 exports.main = async () => {
   const ctx = cloud.getWXContext();
   const openid = ctx.OPENID || '';
+  let streak = null;
   if (openid) {
     const r = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     if (!r.data || !r.data.length) {
@@ -29,11 +30,17 @@ exports.main = async () => {
       };
       if (restoredAgeGroup) base.ageGroup = restoredAgeGroup;
       await db.collection('users').add({ data: base }).catch(() => null);
+    } else {
+      // 2026-06-01: 顺带把云端 streak 子文档下发给前端做大并集合并，
+      // 实现「换手机也能恢复连续打卡 / 成就」。新装设备本地空 → 直接采用云端。
+      const u = r.data[0];
+      if (u && u.streak && typeof u.streak === 'object') streak = u.streak;
     }
   }
   return {
     openid,
     appid: ctx.APPID || '',
-    unionid: ctx.UNIONID || ''
+    unionid: ctx.UNIONID || '',
+    streak
   };
 };
