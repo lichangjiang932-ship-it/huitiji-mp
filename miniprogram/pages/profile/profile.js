@@ -1,6 +1,5 @@
 const Auth = require('../../utils/auth.js');
-// eslint-disable-next-line no-unused-vars
-const C = require('../../utils/cloud.js');
+const ProfileSync = require('../../utils/profile-sync.js');
 const VipCache = require('../../utils/vip-cache.js');
 const Streak = require('../../utils/streak.js');
 const R = require('../../utils/routes.js');
@@ -76,7 +75,7 @@ Page({
   cancelLogin() {
     this.setData({ loginFormVisible: false, tempAvatar: '', tempNickname: '' });
   },
-  finishLogin() {
+  async finishLogin() {
     const u = wx.getStorageSync('user') || {};
     const app = getApp();
     let oid = (app && app.globalData && app.globalData.openid) || u.openid || '';
@@ -107,10 +106,20 @@ Page({
       });
       return;
     }
+    let avatar = this.data.tempAvatar || u.avatar || '';
+    let avatarUploadFailed = false;
+    if (this.data.tempAvatar) {
+      try {
+        avatar = await ProfileSync.uploadAvatar(this.data.tempAvatar);
+      } catch (e) {
+        avatar = u.avatar || '';
+        avatarUploadFailed = true;
+      }
+    }
     const merged = Object.assign({}, u, {
       loggedIn: true,
       visitor: false,
-      avatar: this.data.tempAvatar || u.avatar || '',
+      avatar,
       nickname: this.data.tempNickname || u.nickname || '微信用户',
       openid: oid,
       // 已校验过 oid 存在（无 oid 走访客分支），不需要再用占位 ID。
@@ -125,7 +134,12 @@ Page({
       tempAvatar: '',
       tempNickname: ''
     });
-    wx.showToast({ title: '登录成功', icon: 'success' });
+    const syncResult = await ProfileSync.syncProfile(merged);
+    const synced = syncResult && syncResult.ok;
+    wx.showToast({
+      title: avatarUploadFailed ? '登录成功，头像请重试' : (synced ? '登录成功' : '登录成功，资料稍后同步'),
+      icon: synced && !avatarUploadFailed ? 'success' : 'none'
+    });
   },
   editProfile() {
     if (!this.data.user.loggedIn) return;
