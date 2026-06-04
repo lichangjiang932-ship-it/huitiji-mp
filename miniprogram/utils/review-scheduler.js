@@ -97,13 +97,30 @@ function getReviewMessage(wrongs) {
 /**
  * 刷新错题的复习计划（在练习完成后调用）
  * @param {object} item 错题对象
+ * @param {boolean} correct 是否已掌握本次练习
  * @returns {object} 更新后的复习字段
  */
-function refreshReviewPlan(item) {
-  const practiced = (item.practiced || 0) + 1
+function refreshReviewPlan(item, correct = true) {
   const now = new Date()
+
+  // 「还要练」说明本次尚未掌握：排到最近一档，但不推进练习次数或掌握度。
+  if (correct === false) {
+    const practiced = item.practiced || 0
+    const { nextReviewAt } = calculateNextReview(0, now)
+    const mastery = calculateMastery({ ...item, practiced, nextReviewAt, lastCorrect: false })
+    return {
+      practiced,
+      lastReviewedAt: now.toISOString(),
+      nextReviewAt: nextReviewAt ? nextReviewAt.toISOString() : null,
+      mastery,
+      reviewIntervalIndex: 0,
+    }
+  }
+
+  // 默认按「会了」处理，兼容旧的无参调用。
+  const practiced = (item.practiced || 0) + 1
   const { nextReviewAt } = calculateNextReview(practiced, now)
-  const mastery = calculateMastery({ ...item, practiced, nextReviewAt })
+  const mastery = calculateMastery({ ...item, practiced, nextReviewAt, lastCorrect: true })
 
   return {
     practiced,
