@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
+const PaperCache = require('../../utils/paper-cache.js');
 Page({
   data: {
     subject: '',
@@ -41,10 +42,11 @@ Page({
         return { ...x, createdAt: iso, dateStr: label };
       });
       const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
+      if (isPaper) PaperCache.merge(r.data || []);
       this.setData({ list: normDate(r.data), loading: false });
     } catch (e) {
       const local = isPaper
-        ? (wx.getStorageSync('paperList') || [])
+        ? PaperCache.get()
         : (wx.getStorageSync('wrongList') || []).filter(x => x.subject === this.data.subject);
       const normDate = arr => arr.map(x => {
         const { iso, label } = C.fmtDate(x.createdAt);

@@ -11,6 +11,7 @@ const { getReviewQueue } = _rs;
 const Streak = require('../../utils/streak.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 Page({
   data: {
@@ -246,9 +247,10 @@ Page({
       const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
       if (paperWhere) pq = pq.where(paperWhere);
       const p = await pq.orderBy('createdAt','desc').limit(5).get();
+      PaperCache.merge(p.data || []);
       this.setData({ papers: this._decoratePapers(p.data) });
     } catch (e) {
-      const list = G.filterList(wx.getStorageSync('paperList') || [], grade).slice(0, 5);
+      const list = G.filterList(PaperCache.get(), grade).slice(0, 5);
       this.setData({ papers: this._decoratePapers(list) });
     }
   },
@@ -303,6 +305,7 @@ Page({
         try {
           const rsp = await C.call('delPaper', { id });
           if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+          PaperCache.remove(id);
           wx.showToast({ title: '已删除' });
           this._scheduleRefresh();
         } catch (e) {

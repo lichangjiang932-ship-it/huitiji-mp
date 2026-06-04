@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const Log = require('../../utils/log.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Streak = require('../../utils/streak.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 Page({
   data: {
@@ -41,8 +42,9 @@ Page({
       try {
         const r = await C.db().collection('papers').doc(this.data.paperId).get();
         paper = r.data;
+        if (paper) PaperCache.merge([paper]);
       } catch (e) {
-        const local = wx.getStorageSync('paperList') || [];
+        const local = PaperCache.get();
         paper = local.find(p => p._id === this.data.paperId) || null;
       }
     }
@@ -144,11 +146,8 @@ Page({
     };
     try {
       await C.db().collection('papers').doc(this.data.paperId).update({ data: { settings } });
-    } catch (e) {
-      const list = wx.getStorageSync('paperList') || [];
-      const i = list.findIndex(p => p._id === this.data.paperId);
-      if (i >= 0) { list[i].settings = settings; wx.setStorageSync('paperList', list); }
-    }
+    } catch (e) { /* 离线时仍更新本地镜像 */ }
+    PaperCache.update(this.data.paperId, { settings });
   },
 
   confirmDelete() {
@@ -163,6 +162,7 @@ Page({
         try {
           const rsp = await C.call('delPaper', { id: this.data.paperId });
           if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+          PaperCache.remove(this.data.paperId);
           wx.showToast({ title: '已删除', icon: 'success' });
           setTimeout(() => wx.navigateBack(), 600);
         } catch (e) {
@@ -222,6 +222,7 @@ Page({
       wx.showToast({ title: '云函数未返 fileID', icon: 'none' });
       return;
     }
+    PaperCache.update(this.data.paperId, { exportFileID: r.fileID });
     // ★ 组卷达人徽章：成功生成一次试卷即解锁（幂等）
     try { Streak.recordCompose(); } catch (_) {}
 
