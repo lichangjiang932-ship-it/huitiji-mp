@@ -41,9 +41,10 @@ Page({
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
       });
-      const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
-      if (isPaper) PaperCache.merge(r.data || []);
-      this.setData({ list: normDate(r.data), loading: false });
+      // 小程序端单次 .get() 上限 20，旧写法 limit(50).get() 会让该学科列表最多显示 20 条；走 getAll 分页拉全。
+      const rows = await C.getAll(C.db().collection(col).where(where).orderBy('createdAt','desc'), 200);
+      if (isPaper) PaperCache.merge(rows || []);
+      this.setData({ list: normDate(rows), loading: false });
     } catch (e) {
       const local = isPaper
         ? PaperCache.get()

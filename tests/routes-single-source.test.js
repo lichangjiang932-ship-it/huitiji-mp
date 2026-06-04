@@ -26,6 +26,10 @@ assert.strictEqual(R.changeCover('B1', '数学本'),
 assert.strictEqual(R.changeCover('B1'), '/packageMore/change-cover/change-cover?id=B1');
 assert.strictEqual(R.printPaper(undefined), '/packageTool/print/print');
 assert.strictEqual(R.shoot(), '/pages/shoot/shoot');
+assert.strictEqual(R.book('B1'), '/pages/book/book?id=B1');
+assert.strictEqual(R.book('B1', { name: '数学本', subject: '数学' }),
+  '/pages/book/book?id=B1&name=' + encodeURIComponent('数学本') + '&subject=' + encodeURIComponent('数学'));
+assert.strictEqual(R.scan(), '/packageTool/scan/scan');
 
 // XSS / 注入防御：含 & = ? 等字符的输入必须被 encode
 const evil = 'a&b=c?d';
@@ -50,6 +54,8 @@ const HOT_PATHS = [
   '/packageMore/vip/vip',
   '/packageMore/vip-privilege/vip-privilege',
   '/pages/wrong/wrong?compose=1',
+  '/pages/book/book?id=',
+  '/packageTool/scan/scan',
 ];
 ['miniprogram/pages/home/home.js',
  'miniprogram/packageTool/method/method.js',

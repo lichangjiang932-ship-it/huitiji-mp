@@ -50,7 +50,7 @@ assert.ok(/PaperCache\.merge\(\[paper\]\)/.test(print),
   'print successful single-paper reads should merge into the cache');
 assert.ok(/PaperCache\.merge\(\[\{[\s\S]{0,240}_id:\s*paperId/.test(wrong),
   'successful compose should add the real paper ID to the cache');
-assert.ok(/if \(isPaper\) PaperCache\.merge\(r\.data/.test(subjectList),
+assert.ok(/if \(isPaper\) PaperCache\.merge\(rows/.test(subjectList),
   'subject paper reads should merge into the cache');
 
 console.log('paper cache mirror ok');

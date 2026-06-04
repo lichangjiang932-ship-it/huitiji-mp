@@ -385,9 +385,11 @@ Page({
   async _loadKpOptions() {
     try {
       await C.ready()
-      const r = await C.db().collection('wrongs').field({ knowledgePoints: true }).limit(500).get()
+      // 小程序端单次 .get() 上限 20，旧写法 limit(500).get() 会让知识点下拉只统计到 20 道错题；
+      // 走 getAll 分页拉全，知识点筛选项才完整。
+      const rows = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc').field({ knowledgePoints: true }), 500)
       const kpSet = new Set()
-      ;(r && r.data || []).forEach(item => {
+      rows.forEach(item => {
         if (Array.isArray(item.knowledgePoints)) {
           item.knowledgePoints.forEach(kp => kpSet.add(kp))
         }

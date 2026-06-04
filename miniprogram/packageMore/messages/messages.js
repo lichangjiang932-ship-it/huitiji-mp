@@ -14,9 +14,10 @@ Page({
     let cloudOk = false;
     try {
       await C.ready();
-      const r = await C.db().collection('messages').orderBy('createdAt', 'desc').limit(50).get();
+      // 小程序端单次 .get() 上限 20，旧写法 limit(50).get() 会让消息最多显示 20 条；走 getAll 分页拉全。
+      const rows = await C.getAll(C.db().collection('messages').orderBy('createdAt', 'desc'), 50);
       cloudOk = true;
-      list = (r.data || []).map(x => ({
+      list = rows.map(x => ({
         id: x._id, type: x.type || '系统', title: x.title,
         body: x.body, at: this.fmt(x.createdAt), read: !!x.read
       }));

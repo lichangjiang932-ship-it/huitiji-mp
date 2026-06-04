@@ -115,11 +115,15 @@ Page({
     try {
       let q = C.db().collection('wrongs')
       if (where) q = q.where(where)
-      // 只拉需要复习的字段，减少带宽
-      const r = await q.field({
-        _id: true, nextReviewAt: true, mastery: true, practiced: true
-      }).limit(500).get()
-      const wrongs = (r && r.data) || []
+      // 待复习数必须基于全部错题统计。小程序端单次 .get() 只返回 20 条，
+      // 旧写法 .limit(500).get() 会被平台悄悄截断到 20 → 对错题多的用户"待复习"严重低估。
+      // 故走 getAll 分页拉全；只取复习判定所需字段，单页 payload 极小，命中实际条数即提前结束。
+      const wrongs = await C.getAll(
+        q.orderBy('createdAt', 'desc').field({
+          _id: true, nextReviewAt: true, mastery: true, practiced: true
+        }),
+        500
+      )
       const { overdue, upcoming } = getReviewQueue(wrongs)
       const reviewOverdue = overdue.length
       const reviewUpcoming = upcoming.length
@@ -283,7 +287,7 @@ Page({
   },
   openPaper(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
+    wx.navigateTo({ url: R.printPaper(id) });
   },
   longpressPaper(e) {
     const { id, title } = e.currentTarget.dataset || {};
@@ -316,7 +320,7 @@ Page({
   },
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';
-    wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
+    wx.navigateTo({ url: R.shoot(mode) });
   },
   _scheduleRefresh() {
     if (this._refreshing) return;
@@ -331,13 +335,10 @@ Page({
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
     const { id, name, subject } = ds;
     if (id && id !== 'all') {
-      let url = '/pages/book/book?id=' + id;
-      if (name) url += '&name=' + encodeURIComponent(name);
-      if (subject) url += '&subject=' + encodeURIComponent(subject);
-      wx.navigateTo({ url });
+      wx.navigateTo({ url: R.book(id, { name, subject }) });
       return;
     }
-    wx.navigateTo({ url: '/pages/wrong/wrong' });
+    wx.navigateTo({ url: R.wrongAll() });
   },
 
   // 长按 book 卡片: 出菜单
@@ -432,20 +433,20 @@ Page({
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/packageTool/scan/scan' });
+    wx.navigateTo({ url: R.scan() });
   },
   goExtract() {
     if (!FLAGS.extract) {
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/pages/shoot/shoot?mode=extract' });
+    wx.navigateTo({ url: R.shootExtract() });
   },
   // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
   goErase() { this.goExtract(); },
   goAllWrong() {
     // 复习横幅 → 错题列表并直接定位「待复习（逾期）」
-    wx.navigateTo({ url: '/pages/wrong/wrong?review=overdue' })
+    wx.navigateTo({ url: R.wrongReviewOverdue() })
   },
 
   // ★ 订阅消息：提醒用户开启复习提醒

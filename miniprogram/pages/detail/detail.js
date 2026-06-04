@@ -123,8 +123,10 @@ Page({
         const where = G.whereClause();
         if (where) q = q.where(where);
       }
-      const r = await q.orderBy('createdAt', 'desc').limit(200).field({ _id: true }).get();
-      const ids = (r.data || []).map(x => x._id);
+      // 小程序端单次 .get() 上限 20，旧写法 limit(200).get() 会让上/下一题只能在 20 道内翻；
+      // 走 getAll 分页拉全本子（或本年级）错题 id，保证 prev/next 能贯穿整本。
+      const rows = await C.getAll(q.orderBy('createdAt', 'desc').field({ _id: true }), 200);
+      const ids = rows.map(x => x._id);
       const idx = ids.indexOf(this.data.id);
       this.setData({
         siblings: ids,
@@ -435,6 +437,7 @@ Page({
         || '';
       const r = await C.call('aiAnalyzeWrong', {
         op: 'practice',
+        wrongId: item._id || this.data.id,   // 后端按此校验归属：只为本人错题出同类题
         knowledge: (item.knowledge && item.knowledge.length ? item.knowledge : item.knowledgePoints) || [],
         questionType: item.questionType || '',
         subject: item.subject || '',

@@ -171,8 +171,8 @@ Page({
     if (!this.data.selCount) return;
     let books = [];
     try {
-      const r = await C.db().collection('books').get();
-      books = r.data;
+      // 小程序端单次 .get() 上限 20；用 getAll 拉全，避免错题本多于 20 本时"移动到"弹层缺本。
+      books = await C.getAll(C.db().collection('books').orderBy('sort', 'asc'), 200);
     } catch (e) {
       books = wx.getStorageSync('books') || [];
     }

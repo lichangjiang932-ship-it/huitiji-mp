@@ -128,8 +128,8 @@ Page({
     let list = [];
     try {
       await C.ready();
-      const r = await C.db().collection('books').orderBy('sort','asc').get();
-      list = r.data || [];
+      // 小程序端单次 .get() 上限 20；用 getAll 拉全，避免错题本多于 20 本时排序弹层缺本。
+      list = await C.getAll(C.db().collection('books').orderBy('sort','asc'), 200);
     } catch (e) {
       // 云端出错 (未开通/超时/集合不存在) → 本地 fallback
       list = (wx.getStorageSync('books') || []).slice();
