@@ -2,6 +2,7 @@ const { SUBJECTS } = require('./utils/constants.js');
 const ReportQueue = require('./utils/report-queue.js');
 const Log = require('./utils/log.js');
 const { pMap } = require('./utils/p-map.js');
+const CONTACT = require('./utils/contact.js');
 
 // 环境配置：优先从 env.local.js 读（由 scripts/set-env.js 生成、git-ignored）。
 // P0-7: 避免新人 clone 后默认连生产污染数据 — 缺则兜底为 local 环境。
@@ -27,7 +28,9 @@ App({
     env: ENV_CFG.envId,
     envType: ENV_CFG.envType,
     openid: '',
-    cloudReady: false
+    cloudReady: false,
+    // C: 隐私同意闸门状态。onLaunch 从 storage 读 privacyAgreed 是否匹配当前 POLICY_VERSION。
+    privacyAgreed: false
   },
   onLaunch() {
     // J9: storage 架构迁移 (老用户升级不崩)
@@ -63,16 +66,30 @@ App({
     wx.cloud.init(initOptions);
     this.globalData.cloudReady = true;
 
-    // 拉 openid（可选，做用户区分用）。串行 async/await，避免回调金字塔且异常可控。
-    this._initSession();
+    // C: 隐私同意闸门——已同意当前版本协议才拉档案；未同意时等首页 privacy-modal
+    //    的 onPrivacyAgreed 再调 _initSession。SDK init 无害可保留。
+    this.globalData.privacyAgreed = this._readPrivacyAgreed();
+    if (this.globalData.privacyAgreed) {
+      this._initSession();
+    }
 
     // G5: 离线举报队列后台重传（每次启动尝试一次）
     setTimeout(() => this.flushPendingReports(), 3000);
   },
 
+  // C: 读 storage 判断是否已同意当前 POLICY_VERSION 隐私协议
+  _readPrivacyAgreed() {
+    try {
+      const ag = wx.getStorageSync('privacyAgreed');
+      const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
+      return !!(ag && ag.v && storedVersion >= CONTACT.POLICY_VERSION);
+    } catch (e) { return false; }
+  },
+
   // 登录态初始化：quickstart 拿 openid → 兜底建用户档案 → 静默同步云端 VIP。
   // 用 async/await 平铺原来的两层嵌套回调，任一步抛错都被收口在本方法内。
   async _initSession() {
+    this.globalData.privacyAgreed = true;
     try {
       const r = await wx.cloud.callFunction({ name: 'quickstart' });
       this.globalData.openid = (r.result && r.result.openid) || '';
@@ -93,6 +110,8 @@ App({
         bindWechat: true
       };
       wx.setStorageSync('user', merged);
+      // 第10条：换设备恢复资料——把云端 users 资料字段 merge 回本地（云端有值以云端为准）。
+      try { await this._mergeCloudProfile(merged); } catch (e) {}
       // 静默同步云端 VIP 状态（防止本地篡改）。非关键，失败忽略。
       try {
         const vr = await wx.cloud.callFunction({ name: 'vipOrder', data: { op: 'status' } });
@@ -104,6 +123,32 @@ App({
       } catch (e) { /* VIP 状态非关键路径，离线/失败不阻断 */ }
     } catch (e) {
       Log.warn('quickstart fail', e);
+    }
+  },
+
+  // 第10条：拉云端 users 资料字段（studentGrade/avatar/nickname/region/gender），
+  // 云端有值时覆盖本地，实现换设备资料恢复。studentGrade 还要同步全局年级源。
+  async _mergeCloudProfile(localUser) {
+    const openid = this.globalData.openid || '';
+    if (!openid) return;
+    const db = wx.cloud.database();
+    const r = await db.collection('users').where({ _openid: openid })
+      .field({ studentGrade: true, avatar: true, nickname: true, region: true, gender: true })
+      .limit(1).get();
+    const cu = r && r.data && r.data[0];
+    if (!cu) return;
+    const merged = { ...(wx.getStorageSync('user') || localUser) };
+    let changed = false;
+    ['avatar', 'nickname', 'region', 'gender', 'studentGrade'].forEach(k => {
+      if (typeof cu[k] === 'string' && cu[k] && merged[k] !== cu[k]) {
+        merged[k] = cu[k];
+        changed = true;
+      }
+    });
+    if (changed) wx.setStorageSync('user', merged);
+    // 云端年级回灌到全局年级源，让各页 onShow 跟上
+    if (typeof cu.studentGrade === 'string' && cu.studentGrade) {
+      try { require('./utils/grade-state.js').setGrade(cu.studentGrade); } catch (e) {}
     }
   },
 
