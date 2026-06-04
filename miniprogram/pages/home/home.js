@@ -28,6 +28,7 @@ Page({
     reviewOverdue: 0,
     reviewUpcoming: 0,
     reviewMsg: '',
+    reviewDismissed: false, // 用户点 × 收起复习横幅；逾期数比收起时更多再重新提醒
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
     // ★ 离线提示：核心数据云端拉取失败时置 true，提示用户当前为本地缓存
@@ -124,10 +125,19 @@ Page({
         : reviewUpcoming > 0
           ? `${reviewUpcoming} 道明日需复习`
           : '暂无待复习错题'
-      this.setData({ reviewOverdue, reviewUpcoming, reviewMsg })
+      // 点 × 收起后：逾期数没超过收起时的数（没新增逾期）就保持收起，不再碍眼
+      const dismissCount = wx.getStorageSync('__reviewDismissCount') || 0
+      const reviewDismissed = reviewOverdue <= dismissCount
+      this.setData({ reviewOverdue, reviewUpcoming, reviewMsg, reviewDismissed })
       // ★ 订阅消息：必须在 reviewOverdue 落盘后调用（依赖当次值，否则首次进 home 永不弹）
       this._maybeAskSubscribe()
     } catch (e) { /* 离线跳过 */ }
+  },
+
+  // 复习横幅点 × 收起：记下当前逾期数，等之后逾期更多了再提醒（非永久关闭）
+  dismissReview() {
+    wx.setStorageSync('__reviewDismissCount', this.data.reviewOverdue || 0)
+    this.setData({ reviewDismissed: true })
   },
 
   async _loadCloudUnread() {

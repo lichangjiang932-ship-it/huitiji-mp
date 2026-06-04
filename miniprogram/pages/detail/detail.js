@@ -357,7 +357,8 @@ Page({
   async _recordPractice(correct) {
     const item = this.data.item || {}
     // ★ 智能教练：用艾宾浩斯调度器计算下次复习
-    const review = refreshReviewPlan(item)
+    //   会了 → 推进间隔+练习次数；还要练(correct=false) → 排到明天、不推进次数（修复"越点越晚出现"）
+    const review = refreshReviewPlan(item, correct)
     // 用练习后的完整状态算档位（含「练 ≥2 次但最近仍错 → 封顶基本懂」修正）
     const masteryLabel = Mastery.tierOf({
       ...item,
@@ -408,8 +409,8 @@ Page({
 
     // ★ 学习激励：记录练习
     Streak.recordPractice()
-    // ★ 完全掌握徽章：某题练习达 5 次即解锁
-    if (review.practiced >= 5) Streak.recordMastered()
+    // ★ 完全掌握徽章：某题「会了」累计达 5 次即解锁（还要练不推进次数，自然不会误解锁）
+    if (correct && review.practiced >= 5) Streak.recordMastered()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
     // ★ 反馈：按统一熟练度档位给文案 + 振动（无 emoji，与全站一致）
@@ -420,7 +421,8 @@ Page({
       wx.vibrateShort && wx.vibrateShort({ type: 'light' })
       wx.showToast({ title: `进步中 · ${masteryLabel.label} ${review.mastery}%`, icon: 'none' })
     } else {
-      wx.showToast({ title: `继续加油 · ${masteryLabel.label}`, icon: 'none' })
+      // 还要练：已把这道排到明天再现，给出明确反馈（不再"继续加油"含糊带过）
+      wx.showToast({ title: `${masteryLabel.label} · 明天再复习这道`, icon: 'none' })
     }
   },
   markCorrect() { this._recordPractice(true); },

@@ -99,11 +99,29 @@ function getReviewMessage(wrongs) {
  * @param {object} item 错题对象
  * @returns {object} 更新后的复习字段
  */
-function refreshReviewPlan(item) {
-  const practiced = (item.practiced || 0) + 1
+function refreshReviewPlan(item, correct = true) {
   const now = new Date()
+
+  // 「还要练」(correct=false)：这次没掌握。把复习排到最近一档（明天），且**不推进**练习次数。
+  // 历史 bug：还要练曾与「会了」共用 +1/拉长间隔逻辑 —— 越点题越晚出现、掌握度虚增，
+  // 连点 5 次甚至误解锁「完全掌握」，与教程承诺（降低熟练度并缩短间隔）完全相反。
+  if (correct === false) {
+    const practiced = item.practiced || 0
+    const { nextReviewAt } = calculateNextReview(0, now)
+    const mastery = calculateMastery({ ...item, practiced, nextReviewAt, lastCorrect: false })
+    return {
+      practiced,
+      lastReviewedAt: now.toISOString(),
+      nextReviewAt: nextReviewAt ? nextReviewAt.toISOString() : null,
+      mastery,
+      reviewIntervalIndex: 0,
+    }
+  }
+
+  // 「会了」(correct=true，默认；兼容旧的无参调用)：推进到下一档间隔，练习次数 +1。
+  const practiced = (item.practiced || 0) + 1
   const { nextReviewAt } = calculateNextReview(practiced, now)
-  const mastery = calculateMastery({ ...item, practiced, nextReviewAt })
+  const mastery = calculateMastery({ ...item, practiced, nextReviewAt, lastCorrect: true })
 
   return {
     practiced,
