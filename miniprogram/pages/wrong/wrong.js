@@ -163,6 +163,9 @@ Page({
         wx.showToast({ title: '错题较多，当前仅展示最近 500 条', icon: 'none', duration: 2600 });
       }
       LC.set(LC_SCOPE, refreshKey, list, LC_TTL_MS); // 写缓存
+      // E: 错题列表本地缓存单一来源 = wrongList。云端成功也回写，避免离线降级读到永远的旧数据。
+      // 只有「全部」科目时才覆盖（按科目过滤的子集不能当全量缓存）。
+      if (isAll) { try { wx.setStorageSync('wrongList', list); } catch (_) {} }
     } catch (e) {
       const local = wx.getStorageSync('wrongList') || [];
       list = normDate(isAll ? local : local.filter(x => x.subject === sub));

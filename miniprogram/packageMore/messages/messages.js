@@ -4,13 +4,10 @@ Page({
   data: {
     tabs: ['全部', '系统', '互动'],
     activeTab: 0,
-    list: []
+    rawList: [],   // 全量（未按 tab 过滤）
+    list: []       // 当前 tab 过滤后的展示列表
   },
   async onShow() {
-    // P2-4: minor 过滤互动类 push (只看系统公告)
-    const ag = wx.getStorageSync('privacyAgreed') || {};
-    const isMinor = ag.ageGroup === 'minor';
-    this.setData({ tabs: isMinor ? ['全部', '系统'] : ['全部', '系统', '互动'] });
     // 云读成功 → 以云为准（为空则显示空列表，不再压本地 mock）。
     // 云调用异常 → 才走本地兑底（未入库/离线场景）。
     let list = null;
@@ -30,8 +27,14 @@ Page({
       list = wx.getStorageSync('messages') || this.defaultMessages();
       if (!wx.getStorageSync('messages')) wx.setStorageSync('messages', list);
     }
-    if (isMinor) list = (list || []).filter(x => x.type !== '互动');
-    this.setData({ list: list || [] });
+    this.setData({ rawList: list || [] }, () => this._applyTab());
+  },
+  // 按当前 tab 真过滤列表（全部 / 系统 / 互动），不只是改高亮
+  _applyTab() {
+    const tab = this.data.tabs[this.data.activeTab] || '全部';
+    const raw = this.data.rawList || [];
+    const list = tab === '全部' ? raw : raw.filter(x => (x.type || '系统') === tab);
+    this.setData({ list });
   },
   fmt(d) {
     if (!d) return '';
@@ -49,30 +52,33 @@ Page({
     ];
   },
   back() { wx.navigateBack(); },
-  switchTab(e) { this.setData({ activeTab: parseInt(e.currentTarget.dataset.i) }); },
+  switchTab(e) {
+    this.setData({ activeTab: parseInt(e.currentTarget.dataset.i) }, () => this._applyTab());
+  },
   async read(e) {
     const id = e.currentTarget.dataset.id;
-    const list = this.data.list.map(x => x.id === id ? { ...x, read: true } : x);
-    this.setData({ list });
-    wx.setStorageSync('messages', list);
+    const rawList = this.data.rawList.map(x => x.id === id ? { ...x, read: true } : x);
+    this.setData({ rawList }, () => this._applyTab());
+    wx.setStorageSync('messages', rawList);
     try { await C.call('markRead', { id }); } catch (e) {}
   },
   async markAllRead() {
-    const list = this.data.list.map(x => ({ ...x, read: true }));
-    this.setData({ list });
-    wx.setStorageSync('messages', list);
+    const rawList = this.data.rawList.map(x => ({ ...x, read: true }));
+    this.setData({ rawList }, () => this._applyTab());
+    wx.setStorageSync('messages', rawList);
     try { await C.call('markRead', { all: true }); } catch (e) {}
     wx.showToast({ title: '已全部标记已读' });
   },
+  // 「清空全部」：云端无删除能力，改为全部标记已读并持久化到云端，
+  // 避免只清本地导致重进消息又出现。
   clearAll() {
     wx.showModal({
       title: '清空消息',
-      content: '确定清空所有消息吗？',
+      content: '将把所有消息标记为已读，确定吗？',
       confirmColor: '#e3504e',
       success: r => {
         if (!r.confirm) return;
-        wx.setStorageSync('messages', []);
-        this.setData({ list: [] });
+        this.markAllRead();
       }
     });
   }

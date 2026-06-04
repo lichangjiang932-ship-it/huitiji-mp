@@ -111,9 +111,18 @@ Page({
       wx.showToast({ title: '跨页拍摄至少需要 2 张', icon: 'none' });
       return;
     }
-    // 临时存一下，预览页从 globalData 读
+    // 临时存一下，预览页从 globalData 读；同时持久化到 storage，
+    // 进程被回收（globalData 丢失）后 preview 仍可从草稿恢复（F: 多页拍摄草稿恢复）。
     const app = getApp();
     app.globalData.multiPagesTemp = this.data.multiPages;
+    try {
+      wx.setStorageSync('multiPagesDraft', {
+        pages: this.data.multiPages,
+        bookId: this.data.bookId || '',
+        flow: this.data.mode,
+        at: Date.now()
+      });
+    } catch (_) {}
     wx.navigateTo({
       url: '/pages/preview/preview?multi=1&bookId=' + encodeURIComponent(this.data.bookId || '') + '&flow=' + encodeURIComponent(this.data.mode)
     });

@@ -47,17 +47,32 @@ Page({
   onLoad(q) {
     wx.showLoading({ title: '正在打开...', mask: true });
     const app = getApp();
-    if (q && q.multi && app.globalData.multiPagesTemp) {
-      // 跨页模式
-      const pages = app.globalData.multiPagesTemp;
-      app.globalData.multiPagesTemp = null;
-      this.setData({
-        multiPages: pages,
-        imgSrc: pages[0],
-        originalSrc: pages[0],
-        currentPageIdx: 0,
-        isMulti: true
-      });
+    if (q && q.multi) {
+      // 跨页模式：优先用 globalData；进程被回收时从 storage 草稿恢复（F）。
+      // 不在此处清空 globalData/草稿，留待用户明确完成（onPicked 成功）/放弃（back）时清。
+      let pages = app.globalData.multiPagesTemp;
+      if (!pages || !pages.length) {
+        pages = this._recoverDraftPages();
+      }
+      if (pages && pages.length) {
+        this.setData({
+          multiPages: pages,
+          imgSrc: pages[0],
+          originalSrc: pages[0],
+          currentPageIdx: 0,
+          isMulti: true
+        });
+      } else {
+        // 无可用草稿（globalData 丢且 storage 也无/文件失效）→ 提示重拍
+        wx.hideLoading();
+        wx.showModal({
+          title: '草稿已失效',
+          content: '多页拍摄的图片已失效，请返回重新拍摄。',
+          showCancel: false,
+          success: () => wx.navigateBack()
+        });
+        return;
+      }
     } else if (q && q.src) {
       const s = decodeURIComponent(q.src);
       this.setData({ imgSrc: s, originalSrc: s });
@@ -78,6 +93,27 @@ Page({
     wx.hideLoading();
   },
 
+  // F: 从 storage 草稿恢复多页；逐张校验文件是否仍存在（进程重启后临时路径可能失效）。
+  // 任一张失效则视为整份草稿失效（返回空），避免拿半截草稿继续保存。
+  _recoverDraftPages() {
+    let draft = null;
+    try { draft = wx.getStorageSync('multiPagesDraft'); } catch (_) {}
+    const pages = draft && Array.isArray(draft.pages) ? draft.pages : [];
+    if (!pages.length) return [];
+    const fs = wx.getFileSystemManager();
+    for (const p of pages) {
+      try { fs.accessSync(p); } catch (_) { return []; }
+    }
+    return pages;
+  },
+
+  // F: 用户明确完成 / 放弃时清掉草稿与 globalData
+  _clearMultiDraft() {
+    const app = getApp();
+    if (app && app.globalData) app.globalData.multiPagesTemp = null;
+    try { wx.removeStorageSync('multiPagesDraft'); } catch (_) {}
+  },
+
   switchPage(e) {
     const i = Number(e.currentTarget.dataset.i);
     if (!Number.isInteger(i)) return;
@@ -94,7 +130,11 @@ Page({
     });
   },
 
-  back() { wx.navigateBack(); },
+  back() {
+    // F: 用户放弃 → 清掉多页草稿，避免下次误恢复
+    if (this.data.isMulti) this._clearMultiDraft();
+    wx.navigateBack();
+  },
   setMode(e) {
     const m = e.currentTarget.dataset.m;
     if (m === 'crop') {
@@ -488,6 +528,9 @@ Page({
         try { await SP.fillExtractTitles(C, pairs, { gradeStr }); } catch (_) { /* 静默 */ }
       }
       wx.hideLoading();
+
+      // F: 多页保存成功 → 清掉草稿
+      if (this.data.isMulti) this._clearMultiDraft();
 
       SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
     } catch (err) {
