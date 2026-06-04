@@ -28,9 +28,11 @@ assert.ok(/_normalizePlan/.test(planJs),
   'review-plan 应有 _normalizePlan 兼容旧/新字段');
 assert.ok(/stages/.test(planJs) && /priorities/.test(planJs) && /tips/.test(planJs),
   'review-plan 应消费 stages/priorities/tips 字段');
-// 闸门
-assert.ok(/privacyAgreed/.test(planJs) && /aiConsent/.test(planJs),
-  'review-plan 应有儿童 AI 授权闸门');
+// 闸门：零打扰决策——不再有儿童 AI 授权闸门，仅保留「先同意隐私协议」检查
+assert.ok(/privacyAgreed/.test(planJs),
+  'review-plan 应有隐私协议同意闸门');
+assert.ok(!/ageGroup === 'minor'/.test(planJs),
+  'review-plan 不应再有未成年人 AI 授权闸门');
 
 // ④ wxml：精致 UI 关键元素
 const planWxml = read('miniprogram/packageTool/review-plan/review-plan.wxml');

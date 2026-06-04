@@ -1,7 +1,7 @@
 // tests/verify-consent-fail-closed.test.js
-// P1: 未成年人第三方 AI 授权闸门必须 fail-closed。
-// 旧写法 `aiConsent === false` 在 undefined/null（老用户/未写字段）时 fall-through 放行，
-// 等于绕过监护人授权。改为 `aiConsent !== true`：minor 缺真值一律拒。
+// 产品决策变更：用户使用 AI 零打扰。删除全部未成年人交互与 AI 授权开关，
+// 成年默认放行。verifyConsent 不再读 users / 不再按 minor+aiConsent 拒绝，恒返回 null。
+// VIP / quota / 域名守卫等其他闸门不受影响（各自独立测试覆盖）。
 const assert = require('assert');
 const Module = require('module');
 
@@ -52,28 +52,18 @@ function setUser(u) { state.users = u ? { u1: Object.assign({ _id: 'u1', _openid
   try {
     assert.strictEqual(typeof ai._verifyConsent, 'function', '_verifyConsent must be exported for testing');
 
-    // minor + aiConsent === true → 放行
-    setUser({ ageGroup: 'minor', aiConsent: true });
-    assert.strictEqual(await ai._verifyConsent('oTEST'), null, 'minor with explicit consent allowed');
-
-    // minor + aiConsent === false → 拒
+    // 零打扰：任何用户（含历史 minor 标记）一律放行
     setUser({ ageGroup: 'minor', aiConsent: false });
-    let r = await ai._verifyConsent('oTEST');
-    assert.ok(r && r.ok === false && r.code === 'ai_consent_required', 'minor false rejected');
+    assert.strictEqual(await ai._verifyConsent('oTEST'), null, 'minor no longer gated — always allowed');
 
-    // minor + aiConsent undefined（未写字段）→ 拒（核心修复点）
     setUser({ ageGroup: 'minor' });
-    r = await ai._verifyConsent('oTEST');
-    assert.ok(r && r.ok === false && r.code === 'ai_consent_required', 'minor undefined must be rejected (fail-closed)');
+    assert.strictEqual(await ai._verifyConsent('oTEST'), null, 'minor undefined consent allowed');
 
-    // minor + aiConsent null → 拒
-    setUser({ ageGroup: 'minor', aiConsent: null });
-    r = await ai._verifyConsent('oTEST');
-    assert.ok(r && r.ok === false && r.code === 'ai_consent_required', 'minor null must be rejected');
-
-    // 成人不受闸门约束（aiConsent 缺失也放行）
     setUser({ ageGroup: 'adult' });
     assert.strictEqual(await ai._verifyConsent('oTEST'), null, 'adult always allowed');
+
+    setUser(null);
+    assert.strictEqual(await ai._verifyConsent('oTEST'), null, 'no user doc allowed');
 
     console.log('verify-consent-fail-closed ok');
     restore();

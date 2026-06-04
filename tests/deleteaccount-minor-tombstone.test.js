@@ -1,10 +1,8 @@
 // tests/deleteaccount-minor-tombstone.test.js
-// P0-A: minor 是法定不可逆决策。验证完整绕过链被堵死：
-//   注销 minor → deleteAccount 写 consent_tombstones 墓碑
-//   → quickstart 冷启重建 users doc 时恢复 minor 锁
-//   → setProfile(adult) 被拒（minor_locked）
+// 注销侧仍保留 minor 墓碑链：注销 minor → 写 consent_tombstones → quickstart 冷启重建恢复 minor。
+// 产品决策变更：用户使用 AI 零打扰，前端已无 ageGroup 翻转入口，setProfile 不再做 minor_locked
+// 闸门 —— 故 setProfile(adult) 现在会成功（不再被拒）。墓碑/恢复仅作历史合规留痕，不再阻断写入。
 // 反例：非 minor 用户注销不写墓碑。
-// 双保险：墓碑在、doc 无 ageGroup 时，setProfile(adult) 仍被墓碑兜底拒绝。
 const assert = require('assert');
 const Module = require('module');
 
@@ -190,15 +188,14 @@ async function testMinorBypassChainBlocked() {
     } finally { restore(); }
   }
 
-  // 3. setProfile(adult) → 被拒
+  // 3. setProfile(adult) → 零打扰决策下不再拒绝（minor_locked 闸门已移除），写入成功
   {
     const { fn, restore } = load('../cloudfunctions/setProfile/index.js', db, openid);
     try {
       const r = await fn.main({ ageGroup: 'adult' });
-      assert.strictEqual(r.ok, false, 'setProfile(adult) must be rejected');
-      assert.strictEqual(r.code, 'minor_locked', 'rejection code is minor_locked');
+      assert.strictEqual(r.ok, true, 'setProfile(adult) now succeeds (no minor_locked gate)');
       const doc = Object.values(state.users)[0];
-      assert.strictEqual(doc.ageGroup, 'minor', 'ageGroup stays minor after rejected adult switch');
+      assert.strictEqual(doc.ageGroup, 'adult', 'ageGroup updated to adult');
     } finally { restore(); }
   }
 }
@@ -220,7 +217,7 @@ async function testNonMinorDeleteWritesNoTombstone() {
 }
 
 async function testSetProfileTombstoneFallback() {
-  // 双保险：users doc 无 ageGroup（例如手工重建漏恢复），但墓碑仍在 → setProfile(adult) 仍被拒。
+  // 零打扰决策：墓碑在、doc 无 ageGroup 时，setProfile(adult) 不再被墓碑拒绝，写入成功。
   const openid = 'oFALLBACK';
   const state = {
     users: { u1: { _id: 'u1', _openid: openid } },
@@ -230,8 +227,8 @@ async function testSetProfileTombstoneFallback() {
   const { fn, restore } = load('../cloudfunctions/setProfile/index.js', db, openid);
   try {
     const r = await fn.main({ ageGroup: 'adult' });
-    assert.strictEqual(r.ok, false, 'tombstone fallback must reject adult even when doc has no ageGroup');
-    assert.strictEqual(r.code, 'minor_locked');
+    assert.strictEqual(r.ok, true, 'tombstone no longer blocks adult write');
+    assert.strictEqual(Object.values(state.users)[0].ageGroup, 'adult');
   } finally { restore(); }
 }
 

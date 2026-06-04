@@ -169,10 +169,10 @@ Page({
     }
 
     const stored = wx.getStorageSync('privacyAgreed') || {};
-    if (stored.ageGroup === 'minor' && !stored.aiConsent) {
+    if (!stored.v) {
       wx.showModal({
-        title: '需要监护人授权',
-        content: '小于 14 岁用户使用 AI 功能需监护人在「我的 - 设置」中开启「第三方 AI 授权」后才能继续。',
+        title: '请先同意隐私协议',
+        content: '请返回首页阅读并同意服务协议与隐私政策后再使用 AI 功能。',
         showCancel: false
       });
       return;

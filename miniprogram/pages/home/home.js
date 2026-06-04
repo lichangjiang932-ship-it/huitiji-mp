@@ -47,30 +47,35 @@ Page({
       this.setData({ privacyVisible: true });
     }
   },
-  onPrivacyAgreed(e) {
-    // P2: 未成年人标记落本地，后续 AI/VIP 可据此限制
-    const ageGroup = (e && e.detail && e.detail.ageGroup) || 'adult';
+  onPrivacyAgreed() {
     const u = wx.getStorageSync('user') || {};
-    u.ageGroup = ageGroup;
+    u.ageGroup = 'adult';
     wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
-    // P0-4: 同步 ageGroup / aiConsent / policyVersion 到云端，aiAnalyzeWrong 将服务端二次闸门
-    try {
-      const ag = wx.getStorageSync('privacyAgreed') || {};
-      C.call('setProfile', {
-        ageGroup,
-        aiConsent: !!ag.aiConsent,
-        policyVersion: CONTACT.POLICY_VERSION
-      }).catch(() => {/* 失败不阻断主流程 */});
-    } catch (_) {}
+    // 隐私同意后才放开云端会话与数据拉取（C: 隐私同意作为真闸门）
+    const app2 = getApp();
+    app2.globalData.privacyAgreed = true;
+    if (app2._initSession) { app2._initSession().catch(() => {}); }
+    // 同步 policyVersion / adult 到云端
+    C.call('setProfile', {
+      ageGroup: 'adult',
+      aiConsent: true,
+      policyVersion: CONTACT.POLICY_VERSION
+    }).catch(() => {/* 失败不阻断主流程 */});
+    // 同意后重新加载首页云端数据
+    this.onShow();
+  },
+  // C: 当前是否已同意当前版本隐私协议
+  _privacyAgreed() {
+    const ag = wx.getStorageSync('privacyAgreed');
+    const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
+    return !!(ag && ag.v && storedVersion >= CONTACT.POLICY_VERSION);
   },
   async onShow() {
     // ★ 每日打卡（容错）
     try {
       this.setData({ streak: Streak.dailyCheckin() })
     } catch (e) { /* 打卡失败不阻断首页 */ }
-    // ★ 订阅消息：依赖 reviewOverdue，挪到 _loadReviewStats 末尾才能拿到当次值
-    //   (历史 bug：此处提前调用会用上一次 onShow 留下的 reviewOverdue=0，首次进 home 永不弹)
 
     let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
@@ -80,6 +85,9 @@ Page({
       this.setData({ user: freshUser });
     });
     this.setData({ user, unreadCount: unread });
+    // C: 隐私同意作为真闸门——未同意隐私协议前不发起任何云端拉取，
+    // 等 privacy-modal 的 onPrivacyAgreed 再触发 onShow 加载。
+    if (!this._privacyAgreed()) return;
     await C.ready();
     // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
     this._syncHintDismissed().catch(() => {});
@@ -159,6 +167,8 @@ Page({
       books = bData || [];
       wrongCount = cnt.total || 0;
       if (this.data.offline) this.setData({ offline: false }); // 恢复在线
+      // E: 云端成功后回写本地 books 缓存（离线降级读的就是它），避免缓存永远是旧的。
+      try { wx.setStorageSync('books', books); } catch (_) {}
     } catch (e) {
       books = wx.getStorageSync('books') || [];
       books.sort((a,b) => (a.sort||0) - (b.sort||0));

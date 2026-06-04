@@ -466,21 +466,9 @@ async function verifyOwnership(openid, fileID) {
   return null;
 }
 
-async function verifyConsent(openid) {
-  // P0-4: 儿童 + 未勾选第三方 AI 同意，云端二次闸门。防前端被绕。
-  // 读货失败不足以决定是否 minor，走 fail-open（前端已拦一道）
-  try {
-    const u = await db.collection('users').where({ _openid: openid }).limit(1).get();
-    const ud = (u.data && u.data[0]) || {};
-    // P1: fail-closed —— 必须 aiConsent === true 才放行。
-    // 旧写法 `aiConsent === false` 在 undefined/null（老用户/未写字段）时 fall-through 放行，
-    // 等于把未成年人的监护人授权闸门绕过。minor 缺真值一律拒。
-    if (ud.ageGroup === 'minor' && ud.aiConsent !== true) {
-      return { ok: false, code: 'ai_consent_required', msg: '小于 14 岁用户需监护人勾选第三方 AI 授权后才能使用' };
-    }
-  } catch (_) {
-    // swallow: fail-open
-  }
+async function verifyConsent(_openid) {
+  // 用户使用 AI 零打扰：成年默认放行。前端已删除未成年人交互 / AI 授权开关，
+  // 不再有服务端 minor 二次闸门。VIP / quota / 域名守卫等其他闸门仍各自生效。
   return null;
 }
 // audit4 P2-1: 测试钩子仅在非生产环境暴露，避免被生产代码误以为是公共 API。

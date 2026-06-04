@@ -1,51 +1,16 @@
 <view wx:if="{{visible}}" class="mask">
-  <!-- 第 1 屏: 协议 -->
-  <view wx:if="{{step === 'main'}}" class="panel">
+  <view class="panel">
     <view class="title">服务协议与隐私保护</view>
     <view class="body">
       <text>欢迎使用汇题辑。在使用前，请认真阅读</text>
       <text class="link" data-t="terms" bindtap="openAgreement">《用户服务协议》</text>
       <text>和</text>
       <text class="link" data-t="privacy" bindtap="openAgreement">《隐私政策》</text>
-      <text>。\n\n我们将严格保护您的个人信息安全：\n\n• 拍照功能需获取相机权限\n• 错题图片仅存储于您的账户下\n• 我们不会向第三方共享您的内容\n• 您可随时在「我的-设置」中撤回授权或注销账户\n\n点击「同意」即表示您已阅读并接受上述协议。</text>
+      <text>。\n\n我们将严格保护您的个人信息安全：\n\n• 拍照功能需获取相机权限\n• 错题图片仅存储于您的账户下\n• 为提供 AI 讲题，您的错题内容会发送至第三方大模型服务，仅用于生成讲解，不作其他用途\n• 您可随时在「我的-设置」中注销账户\n\n未满 14 岁请在监护人陪同下使用本服务。\n\n点击「同意」即表示您已阅读并接受上述协议。</text>
     </view>
     <view class="btns">
       <view class="btn out" bindtap="disagree">不同意</view>
       <view class="btn primary" bindtap="agree">同意并继续</view>
-    </view>
-  </view>
-
-  <!-- 第 2 屏: 年龄确认 -->
-  <view wx:elif="{{step === 'age'}}" class="panel">
-    <view class="title">使用者年龄确认</view>
-    <view class="body">
-      <text>请告诉我们使用者的年龄段，我们会按对应规则保护个人信息。</text>
-    </view>
-    <view class="btns vertical">
-      <view class="btn primary" data-v="adult" bindtap="pickAge">我已年满 14 周岁</view>
-      <view class="btn out" data-v="minor" bindtap="pickAge">未满 14 周岁（需监护人同意）</view>
-    </view>
-  </view>
-
-  <!-- 第 3 屏: 监护人确认 -->
-  <view wx:elif="{{step === 'minor'}}" class="panel">
-    <view class="title">监护人同意</view>
-    <view class="body">
-      <text>您的孩子未满 14 周岁，依据《儿童个人信息网络保护规定》，请监护人阅读</text>
-      <text class="link" data-t="child" bindtap="openAgreement">《儿童隐私政策》</text>
-      <text>后再使用本服务。\n\n监护人请确认：\n• 我已阅读并同意儿童隐私政策\n• 我同意孩子上传错题图片至云端存储\n• 我了解可随时在设置中撤回授权并注销账户</text>
-    </view>
-    <view class="check-row" bindtap="toggleGuardian">
-      <view class="checkbox {{guardianConfirmed ? 'on' : ''}}">{{guardianConfirmed ? '✓' : ''}}</view>
-      <text>我是该儿童的监护人，确认上述内容</text>
-    </view>
-    <view class="check-row" bindtap="toggleAiConsent">
-      <view class="checkbox {{aiConsented ? 'on' : ''}}">{{aiConsented ? '✓' : ''}}</view>
-      <text>我同意将错题图片发送至第三方 AI 服务（境内）进行题目识别（未勾选则 AI 讲题功能不可用）</text>
-    </view>
-    <view class="btns">
-      <view class="btn out" bindtap="backToAge">返回</view>
-      <view class="btn primary" bindtap="confirmMinor">确认并继续</view>
     </view>
   </view>
 </view>

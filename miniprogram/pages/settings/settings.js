@@ -11,18 +11,14 @@ Page({
     version: '',
     debug: FF.debug,
     icp: '',
-    // 默认 false：未经监护人单独勾选同意前，AI 授权按「已关闭」展示（与儿童隐私政策口径一致）
-    aiConsent: false,
     serviceVisible: false
   },
   onShow() {
-    const ag = wx.getStorageSync('privacyAgreed') || {};
     this.setData({
       user: wx.getStorageSync('user') || {},
       version: 'v' + app.globalData.version,
       cache: this.calcCache(),
-      icp: CONTACT.ICP || '',
-      aiConsent: ag.aiConsent === true
+      icp: CONTACT.ICP || ''
     });
   },
   calcCache() {
@@ -114,17 +110,6 @@ Page({
     }
   },
   // P2-3: 移除长按 showPerf 入口（调试面板应走 debug 专用页，不从用户设置页诱发）
-
-  // P0-4: 第三方 AI 授权切换（未成年人可随时撤回）
-  toggleAiConsent() {
-    const next = !this.data.aiConsent;
-    const ag = wx.getStorageSync('privacyAgreed') || {};
-    ag.aiConsent = next;
-    wx.setStorageSync('privacyAgreed', ag);
-    this.setData({ aiConsent: next });
-    C.call('setProfile', { aiConsent: next }).catch(() => {/* 不阻断 UI */});
-    wx.showToast({ title: next ? '已开启' : '已关闭', icon: 'none' });
-  },
 
   // 导出错题（备份）：拉全部错题 → 生成可读文本 → 复制到剪贴板
   // audit4 P1-2: 剪贴板封顶 500 道。

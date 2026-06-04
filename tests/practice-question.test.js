@@ -152,14 +152,15 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     assert.ok(chargedKeys.some(k => /_practice_/.test(k)), 'practice 必须扣 practice 桶（docId 含 _practice_），实际: ' + JSON.stringify(chargedKeys));
     assert.ok(!chargedKeys.some(k => /_review_/.test(k)), 'practice 不得扣 review 桶');
 
-    // (b) consent 闸门：minor 未授权 → 拒，且不扣任何配额
+    // (b) 零打扰：成年默认放行；历史 minor 标记不再被 consent 闸门拦（产品决策变更）。
+    //     verifyConsent 恒返回 null，走到配额/网络节点（network reject → 失败但已扣已退）。
     state.users.u_minor = { _openid: 'oMINOR', ageGroup: 'minor', aiConsent: false };
     cloudStub.getWXContext = () => ({ OPENID: 'oMINOR' });
     chargedKeys.length = 0;
     const r2 = await ai.main({ op: 'practice', knowledge: ['分数'], questionType: '填空', subject: '数学' });
     assert.strictEqual(r2.ok, false);
-    assert.strictEqual(r2.code, 'ai_consent_required', 'minor 未授权应被 consent 闸门拦');
-    assert.strictEqual(chargedKeys.length, 0, 'consent 拦截发生在扣配额之前，不应扣额');
+    assert.notStrictEqual(r2.code, 'ai_consent_required', 'minor 不再被 consent 闸门拦');
+    assert.ok(r2.code === 'ai_network' || r2.code === 'ai_timeout', 'minor 放行后走网络失败: ' + r2.code);
     cloudStub.getWXContext = () => ({ OPENID: 'oPRACTICE1' });
 
     // (c) 域名守卫：BASE_URL 不在白名单 → ai_domain_blocked（需重载模块让 BASE_URL 重算）

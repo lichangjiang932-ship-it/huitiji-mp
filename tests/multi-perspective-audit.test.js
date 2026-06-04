@@ -55,13 +55,15 @@ assert.ok(/POLICY_VERSION\s*=\s*(\d+|CONTACT\.POLICY_VERSION)/.test(modal),
 const home = read('miniprogram/pages/home/home.js');
 assert.ok(/!ag\s*\|\|\s*!ag\.v/.test(home), 'P1: home.js must check ag.v existence');
 
-// P2: 14 岁监护人流程
-assert.ok(/ageGroup/.test(modal), 'P2: privacy-modal must capture ageGroup');
-assert.ok(/guardianConfirmed/.test(modal), 'P2: privacy-modal must have guardian checkbox');
+// P2: 隐私弹窗——零打扰决策，单屏协议，无年龄选择 / 监护人勾选 / AI 授权开关。
+// _finish 统一按成年处理（ageGroup:'adult', aiConsent:true）；正文保留 14 岁合规文案。
+assert.ok(/ageGroup: 'adult'/.test(modal), 'P2: privacy-modal _finish must record adult ageGroup');
+assert.ok(!/guardianConfirmed|step === 'age'|step === 'minor'/.test(modal),
+  'P2: privacy-modal must not have age/minor steps or guardian checkbox');
 const modalWxml = read('miniprogram/components/privacy-modal/index.wxml');
-assert.ok(/14 周岁/.test(modalWxml) || /14周岁/.test(modalWxml),
-  'P2: privacy-modal wxml must mention age threshold');
-assert.ok(/监护人/.test(modalWxml), 'P2: privacy-modal wxml must mention guardian');
+assert.ok(/14 周岁|14周岁|14 岁/.test(modalWxml),
+  'P2: privacy-modal wxml must keep 14 岁 compliance line');
+assert.ok(/监护人/.test(modalWxml), 'P2: privacy-modal wxml must keep guardian-accompany line');
 
 // 用户决策: 拍照页图片上的提示文字全部移除
 const shootWxml = read('miniprogram/pages/shoot/shoot.wxml');

@@ -1,21 +1,14 @@
-// P2: 未满 14 岁需监护人协助流程
-// P0-3: POLICY_VERSION 改读 contact.js，老用户版本过期会被强制重弹
-//        开关：PRIVACY_FORCE_REPROMPT 为 true 时启用升级重弹。
+// 隐私协议确认弹窗（单屏）。
+// 用户零打扰：成年默认可用 AI，不再有年龄三屏 / 监护人勾选 / AI 授权开关。
+// 隐私正文保留「未满 14 岁请在监护人陪同下使用」一行合规文案。
+// P0-3: POLICY_VERSION 改读 contact.js，老用户版本过期会被强制重弹。
 const CONTACT = require('../../utils/contact.js');
 const POLICY_VERSION = CONTACT.POLICY_VERSION;
 
 Component({
   properties: { visible: { type: Boolean, value: false } },
-  data: {
-    step: 'main',        // main | age | minor
-    ageChecked: '',      // 'adult' | 'minor'
-    guardianConfirmed: false,
-    aiConsented: false   // 儿童路径第三项：同意送第三方 AI
-  },
+  data: {},
   methods: {
-    toggleAiConsent() {
-      this.setData({ aiConsented: !this.data.aiConsented });
-    },
     openAgreement(e) {
       const t = e.currentTarget.dataset.t;
       wx.navigateTo({ url: '/packageHelp/agreement/agreement?type=' + t });
@@ -33,48 +26,24 @@ Component({
         }
       });
     },
-    // 主屏「同意并继续」→ 进入年龄确认
     agree() {
-      this.setData({ step: 'age' });
+      this._finish();
     },
-    pickAge(e) {
-      const v = e.currentTarget.dataset.v;
-      if (v === 'adult') {
-        this._finish('adult');
-      } else {
-        this.setData({ step: 'minor' });
-      }
-    },
-    toggleGuardian() {
-      this.setData({ guardianConfirmed: !this.data.guardianConfirmed });
-    },
-    confirmMinor() {
-      if (!this.data.guardianConfirmed) {
-        wx.showToast({ title: '请先勾选监护人同意', icon: 'none' });
-        return;
-      }
-      this._finish('minor');
-    },
-    backToAge() {
-      this.setData({ step: 'age', guardianConfirmed: false, aiConsented: false });
-    },
-    _finish(ageGroup) {
+    _finish() {
       wx.setStorageSync('privacyAgreed', {
         v: POLICY_VERSION,
         policyVersion: POLICY_VERSION,   // P0-3: 与 home.js 重弹逻辑同名字段
         at: Date.now(),
-        ageGroup,    // 'adult' | 'minor'
-        guardian: ageGroup === 'minor',
-        // 第三方 AI 同意：成年默认随主协议同意；儿童需监护人单独勾选
-        aiConsent: ageGroup === 'minor' ? !!this.data.aiConsented : true
+        ageGroup: 'adult',
+        aiConsent: true
       });
       if (wx.requirePrivacyAuthorize) {
         wx.requirePrivacyAuthorize({
-          success: () => this.triggerEvent('agreed', { ageGroup }),
-          fail: () => this.triggerEvent('agreed', { ageGroup })
+          success: () => this.triggerEvent('agreed'),
+          fail: () => this.triggerEvent('agreed')
         });
       } else {
-        this.triggerEvent('agreed', { ageGroup });
+        this.triggerEvent('agreed');
       }
     }
   }
