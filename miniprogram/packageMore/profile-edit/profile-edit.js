@@ -68,16 +68,19 @@ Page({
     if (this.data.edit && this.data.edit.studentGrade) {
       G.setGrade(this.data.edit.studentGrade);
     }
-    // 同步合规字段到云：只走 setProfile 白名单（ageGroup / aiConsent / hintDismissed），
-    // 不再直写 users 集合 —— 否则前端可绕过白名单写任意字段（vip/vipExpireAt 等）。
-    // 其余资料（nickname/avatar/region/gender/studentGrade）目前只落本地缓存，
-    // 公司主体落地后再迁云。
+    // 同步资料字段到云：走 setProfile 白名单。avatar 仅在已上传为 cloud:// fileID 时上报
+    //（pickAvatar 失败会回滚为原值，不会把 wxfile:// 临时路径传上去；服务端也只收私有段 cloud://）。
+    // 敏感字段（vip/vipExpireAt 等）不在白名单内，前端无法越权写。
     try {
       const edit = this.data.edit || {};
       const payload = {};
       if (typeof edit.ageGroup === 'string') payload.ageGroup = edit.ageGroup;
       if (typeof edit.aiConsent === 'boolean') payload.aiConsent = edit.aiConsent;
       if (typeof edit.hintDismissed === 'boolean') payload.hintDismissed = edit.hintDismissed;
+      if (typeof edit.avatar === 'string' && edit.avatar.indexOf('cloud://') === 0) payload.avatar = edit.avatar;
+      ['studentGrade', 'nickname', 'region', 'gender'].forEach(k => {
+        if (typeof edit[k] === 'string' && edit[k]) payload[k] = edit[k];
+      });
       if (Object.keys(payload).length) {
         await C.call('setProfile', payload);
       }

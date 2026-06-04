@@ -4,6 +4,20 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+// 私有段校验：cloud:// 下必须有一段 === openid 且作为目录名出现（后面还有段）。
+// openid 全局唯一，故任何含 /<openid>/ 的私有路径都不会撞共享预设资源。
+function isOwnedCloudFile(filePath, openid) {
+  if (!filePath || !openid || typeof filePath !== 'string') return false;
+  if (filePath.indexOf('cloud://') !== 0) return false;
+  const m = filePath.match(/^cloud:\/\/[^/]+\/(.+)$/);
+  if (!m) return false;
+  const parts = m[1].split('/');
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (parts[i] === openid) return true;
+  }
+  return false;
+}
+
 // 删一个集合的所有 _openid 数据
 async function deleteBatch(collectionName, whereCond, maxLoop = 100) {
   let total = 0;
@@ -74,6 +88,39 @@ async function collectFileIDs(openid) {
     if (batch.length < 1000) break;
     skip += batch.length;
   }
+  // users.avatar: profile-edit 上传到 avatar/<openid>/，注销时同步清云存储。
+  // 校验路径含 /<openid>/ 目录段（私有段），临时路径 / 他人路径不收。
+  try {
+    const ur = await db.collection('users')
+      .where({ _openid: openid })
+      .field({ avatar: true })
+      .limit(1)
+      .get();
+    const av = ur.data && ur.data[0] && ur.data[0].avatar;
+    if (isOwnedCloudFile(av, openid)) ids.push(av);
+  } catch (_) {}
+  // reports.images: 举报附图上传到 report/<openid>/，先收集再删 reports 记录。
+  // reports 集合可能不存在 → try 包裹，不阻断注销主链。
+  try {
+    skip = 0;
+    while (skip < 100000) {
+      const r = await db.collection('reports')
+        .where({ _openid: openid })
+        .field({ images: true })
+        .skip(skip)
+        .limit(1000)
+        .get();
+      const batch = r.data || [];
+      if (!batch.length) break;
+      batch.forEach(d => {
+        if (Array.isArray(d.images)) {
+          d.images.forEach(c => { if (isOwnedCloudFile(c, openid)) ids.push(c); });
+        }
+      });
+      if (batch.length < 1000) break;
+      skip += batch.length;
+    }
+  } catch (_) {}
   return ids;
 }
 
