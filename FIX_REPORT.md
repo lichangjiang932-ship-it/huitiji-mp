@@ -1,48 +1,53 @@
-# FIX_REPORT — 审计 10 项修复（2026-06-04）
+# FIX_REPORT - 零打扰审查补充修复（2026-06-04）
 
-基于用户产品决策修复，决策优先级高于审计原文建议：
-1. AI 模型由运营方云函数环境变量统一配置，用户从不接触（现状，未动）
-2. 用户用 AI 零打扰：成年进入即可用，无开关无弹窗选择
-3. 删全部未成年交互，仅在隐私协议正文留一行合规文案，零点击增量
-4. 访客模式本期不做（后续全功能收费），清理与行为不符的承诺文案
+本轮修复基于已确认的产品规则：
 
-## 逐条对照
+1. 主隐私协议是唯一云能力闸门。
+2. 不设置年龄选择、监护人勾选或单独 AI 授权开关。
+3. 只有用户主动点击 AI 讲题、AI 出题、试题提取或 AI 复习方案时，相关内容才发送至第三方 AI 服务。
+4. 不主动使用 AI 功能时，不向第三方 AI 服务发送错题内容。
 
-| # | 审计问题 | 修复 | 涉及文件 |
-|---|---|---|---|
-| 1 | 隐私同意不是真闸门 | app.js globalData.privacyAgreed + _readPrivacyAgreed；未同意前不跑 _initSession/首页云拉取，同意后才加载 | app.js, home.js |
-| 2 | 注销残留云存储 | 根因查清：头像本已上云但 fileID 只落本地缓存、未进 users 集合 → deleteAccount 查不到。修：资料迁云 + deleteAccount 补收 users.avatar + reports.images fileID（仅删 /<openid>/ 私有段） | setProfile, deleteAccount, profile-edit.js |
-| 3 | AI 授权重开假成功 | 删 settings toggleAiConsent 开关本身（假成功根除）+ setProfile 删 consent_locked 闸门 | settings.js/wxml, setProfile |
-| 4 | 登录/访客非真边界 | 访客模式本期搁置（后续收费逐步加）；清理 FAQ/tutorial「访客不上传」失效承诺文案 | faq.js, tutorial.js |
-| 5 | 离线缓存不一致 | 统一缓存 key 为 wrongList；云端成功路径持续回写（原只失败时读、成功不写，缓存永远旧） | home.js, wrong.js |
-| 6 | 多页拍摄无草稿恢复 | multiPagesDraft 持久化到 storage；preview 可从草稿恢复 + 校验文件是否仍存在，失效提示重拍；完成/放弃才清 | shoot.js, preview.js |
-| 7 | 本地开发污染云环境 | 复查确认：已有 P0-7 env.local.js 缺失兜底 local，未污染生产。无需改动 | app.js（复查） |
-| 8 | 隐私文案矛盾 | privacy-modal 删「不向第三方共享」，改如实披露错题发送至第三方 AI；运营主体占位按用户决定不乱填 | privacy-modal index.wxml/js |
-| 9 | 消息中心分类/清空不全 | tab 真过滤列表（按分类字段 filter）；清空全部 → 云端 mark-all-read（原只清本地，重进又现） | messages.js/wxml |
-| 10 | 资料/年级不跨设备同步 | studentGrade/avatar/nickname 等真写入 users 云集合 + _mergeCloudProfile 换设备拉回 + G.setGrade 同步年级；FAQ 文案如实改「已支持跨设备同步」 | setProfile, profile-edit.js, app.js, faq.js |
+隐私协议已升级为 `POLICY_VERSION: 4`，生效日期为 `2026-06-04`。旧版本用户需要重新确认。
 
-## 未成年保护折中（用户拍板）
-- 删：年龄三屏选择、监护人勾选、AI 授权开关、服务端 minor 二次闸门
-- 留：隐私协议正文一行「未满14岁请在监护人陪同下使用」（纯文案，零点击增量）
-- 理由：教育类目无任何未成年保护机制易被审核打回，一行文案保底合规
+## 本轮修复
 
-## 路径校验修正（实测发现）
-原 spec 假设 avatar/report 文件在 images/user/<openid>/，实际 utils/cloud.js 写的是
-avatar/<openid>/ 和 report/<openid>/（只有书本封面用 images/user/）。改为按 /<openid>/
-目录段校验，对三者都正确，且因 openid 全局唯一仍不会误删共享预设。
+| 项目 | 修复内容 |
+|---|---|
+| 隐私真闸门 | 未同意当前协议前不初始化云 SDK、不建立会话、不打卡、不拉 VIP、不重传反馈；同意后走幂等启用入口 |
+| 协议一致性 | 删除 `ageGroup` / `aiConsent` 新写入及单独授权、关闭开关、撤回授权等过时文案 |
+| 复习调度 | 点击“还要练”不再增加练习次数或拉长复习间隔，改为安排近期重试，也不会误解锁“完全掌握” |
+| 弱网反馈 | 反馈截图使用 `{ localPath, fileID }` 队列模型，保留部分上传结果，重传只补缺失图片 |
+| 资料同步 | 首次登录和资料编辑共用白名单同步；空字符串可跨设备清除；失败补丁在下次会话自动补发 |
+| 头像生命周期 | 新头像上传成功并更新资料后，服务端尽力删除旧的本人头像；上传期间禁止保存临时路径 |
+| 多页草稿 | 拍摄图片复制到 `USER_DATA_PATH`，保存当前页、每页编辑快照和路由上下文；普通中断不清草稿 |
+| 试卷缓存 | `paperList` 改为持续维护的离线镜像，覆盖列表读取、单卷读取、组卷创建、设置修改和删除 |
+
+## 关键回归测试
+
+- `tests/zero-interruption-privacy-gate.test.js`
+- `tests/review-still-practicing.test.js`
+- `tests/report-image-retry.test.js`
+- `tests/profile-sync-avatar.test.js`
+- `tests/preview-draft-persistence.test.js`
+- `tests/paper-cache-mirror.test.js`
 
 ## 验证
-- npm test：107 个 node-style 测试文件全过（check-sync + check-cf-deps + lint 0 error + node tests）
-- 新增/更新测试：verify-consent-fail-closed、practice-question、deleteaccount-minor-tombstone、multi-perspective-audit、review-plan-page
-- git diff --check：无空白错误
-- 24 文件改动，+315 / -277
 
-## 提交分组（未 push，待人工 review）
-- 23cdd68 feat(consent): AI零打扰改造 — 删未成年/AI授权交互（#3 #8部分）
-- 0119b8a fix(privacy): 隐私同意作为真闸门 + 资料跨设备同步（#1 #10）
-- 2ea280e fix(data): 资料迁云 + 注销清净云存储残留（#2 #10）
-- cc81483 fix(ux): 离线缓存对齐 + 多页草稿恢复 + 消息中心 + 文案对齐（#5 #6 #9 #4）
+最终验证结果：
 
-## 提审前仍需运营方处理（非代码）
-- utils/contact.js 运营主体占位值 → 提审时微信硬性要求填真实主体（本期按用户决定未填）
-- setProfile 白名单新增字段后，users 集合需确保有对应字段写入权限（云端配置侧）
+```powershell
+$env:Path = 'C:\Program Files\Git\bin;' + $env:Path
+npm test
+git diff --check
+```
+
+- `npm test`：通过
+- `check-sync`：通过
+- `check-cf-deps`：通过
+- `eslint --max-warnings 0`：通过
+- Node 测试：`113` 个文件全部通过
+
+## 提审前仍需运营方处理
+
+- `miniprogram/utils/contact.js` 中的 `ENTITY_NAME` 仍为占位值，提审前必须填写真实运营主体。
+- 云开发数据库、云存储权限及所需索引仍需按 `cloudfunctions/SCHEMA.md` 和 `docs/DEPLOY_CHECKLIST.md` 在控制台确认。

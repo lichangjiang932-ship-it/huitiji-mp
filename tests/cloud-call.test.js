@@ -1,7 +1,8 @@
 
 const assert = require('assert');
 
-global.getApp = () => ({ globalData: { cloudReady: true } });
+const app = { globalData: { cloudReady: true, privacyAgreed: false } };
+global.getApp = () => app;
 global.wx = {
   cloud: {
     database: () => ({ command: {} }),
@@ -14,6 +15,12 @@ global.wx = {
 const C = require('../miniprogram/utils/cloud.js');
 
 (async () => {
+  await assert.rejects(
+    () => C.call('demoFn', { blocked: true }),
+    (err) => err && err.code === 'privacy_required',
+    'cloud calls should be blocked before current privacy consent'
+  );
+  app.globalData.privacyAgreed = true;
   const r = await C.call('demoFn', { a: 1 });
   assert.deepStrictEqual(r, { ok: true, name: 'demoFn', data: { a: 1 } });
   const raw = await C.callRaw('demoFn', { b: 2 });
