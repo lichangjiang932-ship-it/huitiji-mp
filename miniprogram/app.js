@@ -177,23 +177,48 @@ App({
     const queue = ReportQueue.getQueue();
     if (!queue.length || !this.globalData.privacyAgreed || !this.globalData.cloudReady) return;
     const db = wx.cloud.database();
+    const Cloud = require('./utils/cloud.js');
     // 并发写入（限流 3），不再逐条串行 await；失败项原样保留待下次启动重传。
     const settled = await pMap(queue, 3, async (item) => {
+      const images = Array.isArray(item.images)
+        ? item.images.map(image => ({ ...image }))
+        : [];
       try {
+        const fileIDs = [];
+        for (const image of images) {
+          if (!image.fileID) {
+            if (!image.localPath) throw new Error('report_image_missing');
+            image.fileID = await Cloud.uploadImage(image.localPath, 'report');
+          }
+          if (!image.fileID) throw new Error('report_image_upload_failed');
+          fileIDs.push(image.fileID);
+        }
         await db.collection('reports').add({
           data: {
             reason: item.reason, desc: item.desc,
             imageCount: item.imageCount || 0,
+            images: fileIDs,
             createdAt: item.createdAt,
             offlineSubmit: true,
             serverAt: db.serverDate()
           }
         });
+        this._removePendingReportFiles(images);
         return null;
       } catch (e) {
-        return item;
+        return { ...item, images };
       }
     });
     ReportQueue.setQueue(settled.filter(Boolean));
+  },
+
+  _removePendingReportFiles(images) {
+    if (!wx.removeSavedFile) return;
+    for (const image of images || []) {
+      if (!image.localPath) continue;
+      try {
+        wx.removeSavedFile({ filePath: image.localPath, fail: () => {} });
+      } catch (e) {}
+    }
   }
 });
