@@ -56,8 +56,9 @@ const home = read('miniprogram/pages/home/home.js');
 assert.ok(/!ag\s*\|\|\s*!ag\.v/.test(home), 'P1: home.js must check ag.v existence');
 
 // P2: 隐私弹窗——零打扰决策，单屏协议，无年龄选择 / 监护人勾选 / AI 授权开关。
-// _finish 统一按成年处理（ageGroup:'adult', aiConsent:true）；正文保留 14 岁合规文案。
-assert.ok(/ageGroup: 'adult'/.test(modal), 'P2: privacy-modal _finish must record adult ageGroup');
+// 当前协议是唯一云能力闸门；正文保留 14 岁合规文案。
+assert.ok(!/ageGroup|aiConsent/.test(modal),
+  'P2: privacy-modal must not write historical ageGroup or aiConsent fields');
 assert.ok(!/guardianConfirmed|step === 'age'|step === 'minor'/.test(modal),
   'P2: privacy-modal must not have age/minor steps or guardian checkbox');
 const modalWxml = read('miniprogram/components/privacy-modal/index.wxml');

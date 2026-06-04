@@ -15,8 +15,8 @@ module.exports = {
   CONTACT_EMAIL: '',                          // 上线前填真实邮箱（无邮箱可留空，UI 自动隐藏邮箱行）
   WECHAT_ID: 'YUWYN_2573',              // 客服微信号
   ICP: '',                                    // 备案号；无则留空，settings 自动隐藏 ICP 行
-  POLICY_VERSION: 3,
-  EFFECTIVE_DATE: '2026-05-24',
+  POLICY_VERSION: 4,
+  EFFECTIVE_DATE: '2026-06-04',
   isPlaceholderEntity(name) {
     return !name || name === PLACEHOLDER_ENTITY;
   }

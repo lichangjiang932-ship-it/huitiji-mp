@@ -47,21 +47,16 @@ Page({
       this.setData({ privacyVisible: true });
     }
   },
-  onPrivacyAgreed() {
-    const u = wx.getStorageSync('user') || {};
-    u.ageGroup = 'adult';
-    wx.setStorageSync('user', u);
+  async onPrivacyAgreed() {
     this.setData({ privacyVisible: false });
     // 隐私同意后才放开云端会话与数据拉取（C: 隐私同意作为真闸门）
     const app2 = getApp();
-    app2.globalData.privacyAgreed = true;
-    if (app2._initSession) { app2._initSession().catch(() => {}); }
-    // 同步 policyVersion / adult 到云端
-    C.call('setProfile', {
-      ageGroup: 'adult',
-      aiConsent: true,
-      policyVersion: CONTACT.POLICY_VERSION
-    }).catch(() => {/* 失败不阻断主流程 */});
+    if (app2.enableCloudAfterPrivacy) {
+      await app2.enableCloudAfterPrivacy().catch(() => false);
+    }
+    // 仅同步当前协议版本；AI 功能由用户主动点击触发，不另设授权开关。
+    C.call('setProfile', { policyVersion: CONTACT.POLICY_VERSION })
+      .catch(() => {/* 失败不阻断主流程 */});
     // 同意后重新加载首页云端数据
     this.onShow();
   },
@@ -72,6 +67,9 @@ Page({
     return !!(ag && ag.v && storedVersion >= CONTACT.POLICY_VERSION);
   },
   async onShow() {
+    // C: 隐私同意作为真闸门——未同意当前协议前不打卡、不拉 VIP、不发起任何云端请求。
+    if (!this._privacyAgreed()) return;
+
     // ★ 每日打卡（容错）
     try {
       this.setData({ streak: Streak.dailyCheckin() })
@@ -85,9 +83,6 @@ Page({
       this.setData({ user: freshUser });
     });
     this.setData({ user, unreadCount: unread });
-    // C: 隐私同意作为真闸门——未同意隐私协议前不发起任何云端拉取，
-    // 等 privacy-modal 的 onPrivacyAgreed 再触发 onShow 加载。
-    if (!this._privacyAgreed()) return;
     await C.ready();
     // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
     this._syncHintDismissed().catch(() => {});

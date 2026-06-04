@@ -62,7 +62,7 @@
 - **rate-limit 必须走 `rate_limit` 集合**（多实例可靠），不要用 in-memory Map
 - **写云函数必须先过 account-guard**（注销中防写污染）+ path-guard（fileID 越权）
 - **AI 输出必须 secCheck**（区分异常类型 + 配额回滚）
-- **minor + aiConsent 双层闸门**（前端 detail.js + 服务端 aiAnalyzeWrong + setProfile）
+- **隐私协议是唯一云能力闸门**；AI 只在用户主动点击对应功能后调用，不另设授权开关
 - **PDF 默认 fileID 鉴权下载**，`ALLOW_TEMP_URL=1` 才放 tempURL
 - **wxss 改 home/shoot 注意 safe-area** — 灵动岛/华为顶端贴脸是真 bug（5-24 修过）
 - **CSS animation 切换要 `wx.nextTick` 强制重建**（setData false → nextTick → true）

@@ -13,8 +13,11 @@ const path = require('path');
 (function frontendTest() {
   const storage = {};
   const callFunctionCalls = [];
+  const appState = { globalData: { privacyAgreed: false } };
   let now = 0;
   const timers = [];
+  const origGetApp = global.getApp;
+  global.getApp = () => appState;
 
   global.wx = {
     getStorageSync: (k) => storage[k],
@@ -139,7 +142,15 @@ const path = require('path');
   assert.deepStrictEqual(merged.subjects.sort(), ['chinese', 'math', 'physics'].sort(),
     'subjects 取并集');
 
-  // ⑤ saveStreak 触发上行；2s 内多次 saveStreak 合并成一次 callFunction
+  // ⑤ 未同意当前隐私协议时，saveStreak 不能触发云端上行
+  callFunctionCalls.length = 0;
+  Streak.recordPractice();
+  advanceTime(2000);
+  assert.strictEqual(callFunctionCalls.length, 0,
+    '未同意隐私协议时不应 syncStreak 上行');
+
+  // ⑥ 同意后 saveStreak 触发上行；2s 内多次 saveStreak 合并成一次 callFunction
+  appState.globalData.privacyAgreed = true;
   callFunctionCalls.length = 0;
   Streak.recordPractice();           // saveStreak #1
   Streak.recordPractice();           // saveStreak #2
@@ -160,6 +171,7 @@ const path = require('path');
 
   // 恢复
   global.setTimeout = origSetTimeout;
+  global.getApp = origGetApp;
   console.log('streak-cloud-backup ① ② ③ frontend ok');
 })();
 

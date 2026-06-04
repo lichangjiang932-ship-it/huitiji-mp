@@ -16,7 +16,7 @@
 | `messages` | 消息中心 | `_openid + read + createdAt desc` | markRead / 前端 |
 | `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
 | `ai_quota` | AI 每日配额：讲题 `openid_YYYY-MM-DD` + 复习方案 `openid_review_YYYY-MM-DD` 两个独立桶 | `_openid + date` | aiAnalyzeWrong |
-| `consent_tombstones` | minor 注销墓碑：注销 `ageGroup='minor'` 用户时落一条，重建/改组时恢复 minor 锁，防「注销→重进→选 adult→开 AI」绕过未成年人锁 | `_openid`（UNIQUE） | deleteAccount（写）/ quickstart · setProfile（读） |
+| `consent_tombstones` | 历史 minor 注销记录：为兼容旧数据，注销历史 `ageGroup='minor'` 用户时保留一条记录 | `_openid`（UNIQUE） | deleteAccount（写）/ quickstart（读） |
 
 ## 必建索引（运行时控制台已给出警告，**必须**在云控制台手动创建）
 
@@ -174,7 +174,7 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `ageGroup` | string | 注销时锁定的组别（当前仅 `'minor'` 落墓碑） | deleteAccount |
 | `deletedAt` | date | serverDate，最近一次注销时间 | deleteAccount |
 
-> **P0-A**：minor 是法定不可逆决策。`deleteAccount` 注销 `ageGroup='minor'` 用户时写一条墓碑（**不删**，注销不清此表）；`quickstart` 冷启重建 users doc 前查墓碑恢复 minor；`setProfile` 改 adult 前查墓碑兜底拒绝。`aiConsent` 不落墓碑——撤回同意是用户权利。
+> **历史兼容**：旧版本曾写入 `ageGroup='minor'`。`deleteAccount` 仍会为这类旧用户保留记录，`quickstart` 冷启重建时也会恢复该历史字段；当前隐私流程不再新增 `ageGroup` 或 `aiConsent`，AI 使用不依赖这些字段。
 
 ## 注销时数据清理范围（P11/P12）
 
@@ -235,7 +235,6 @@ db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
 | `feature_disabled` | 功能未开放 | feat-flag |
 | `mock_disabled` | 演示模式已关闭 | vipOrder |
 | `no_valid_field` | 没有可更新字段 | updateWrong |
-| `ai_consent_required` | <14 岁需监护人 AI 授权 | aiAnalyzeWrong |
 | **输入校验** |  |  |
 | `missing_param` | 必填参数缺失 | 所有入口 |
 | `invalid_param` | 参数不合法 / 状态非法 | vipOrder（订单已支付/超时）/ 未知 op |

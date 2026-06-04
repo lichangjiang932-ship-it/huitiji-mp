@@ -63,10 +63,6 @@ sequenceDiagram
     Detail->>Cloud: callFunction(aiAnalyzeWrong, {fileID, hint})
     Cloud->>AI: main(event)
     AI->>AI: account-guard / path-guard / quota-tier
-    alt <14 岁
-      AI->>AI: 校验 aiConsent 已勾选
-      Note over AI: 否则 code:ai_consent_required
-    end
     AI->>AI: chargeQuota（runTransaction，超卖防护）
     AI->>Sec: secCheck（图片）
     Sec-->>AI: ok / 阻断
