@@ -18,8 +18,12 @@ assert.ok(/bookRemovedCount/.test(dw) && /books'\)[\s\S]{0,40}\.where\([\s\S]{0,
   'delWrong should resync affected books count with _openid where-guard');
 
 const mw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/moveWrong/index.js'), 'utf8');
-assert.ok(/sourceBookSet/.test(mw) && /books'\)[\s\S]{0,40}\.where\([\s\S]{0,200}_id:\s*bookId[\s\S]{0,80}_openid:\s*openid[\s\S]{0,200}\)[\s\S]{0,40}\.update/.test(mw),
-  'moveWrong should resync source+target books count with _openid where-guard');
+// audit-67 H8: moveWrong 改用 _.inc(±n) 原子增减 book.count（替换原 count()+update 先读后写），
+// 仍保留 where({_id, _openid}).update 防御纵深（万一上游权限校验被绕过，DB 层仍挡跨 owner 写）。
+assert.ok(/movedFromBook/.test(mw), 'moveWrong should tally moved count per source book (movedFromBook)');
+assert.ok(/count:\s*_\.inc\(/.test(mw), 'moveWrong should use _.inc for atomic book.count update (H8)');
+assert.ok(/books'\)[\s\S]{0,40}\.where\([\s\S]{0,120}_openid:\s*openid[\s\S]{0,80}\)[\s\S]{0,40}\.update/.test(mw),
+  'moveWrong should update source/target books count with _openid where-guard');
 
 const sw = fs.readFileSync(path.join(__dirname, '../cloudfunctions/searchWrongs/index.js'), 'utf8');
 assert.ok(/ANY_SUBJECT/.test(sw), 'searchWrongs should ignore subject=全部');

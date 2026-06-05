@@ -41,6 +41,18 @@ function unionArr(a, b) {
   return Array.from(set);
 }
 
+// M9: currentStreak 合理性上界。连续打卡天数最早只能从产品上线日起算，
+// 因此 currentStreak ≤ (lastActiveDate − 上线日) 的天数 + 1。
+// 客户端把 currentStreak 直接刷到 clampInt 上限(1e6)是脏数据/作弊，服务端据此拒掉。
+const LAUNCH_EPOCH_MS = Date.UTC(2024, 0, 1); // 2024-01-01，产品上线前不可能有打卡
+function maxPlausibleStreak(lastActiveDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lastActiveDate || '')) return null; // 无锚点日期，无法界定
+  const ms = Date.parse(lastActiveDate + 'T00:00:00Z');
+  if (!Number.isFinite(ms)) return null;
+  if (ms < LAUNCH_EPOCH_MS) return 1;
+  return Math.floor((ms - LAUNCH_EPOCH_MS) / 86400000) + 1;
+}
+
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated' };
@@ -65,6 +77,17 @@ exports.main = async (event) => {
   const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
   const cur = (ur.data && ur.data[0]) || null;
   const curStreak = (cur && cur.streak) || {};
+
+  // M9: 服务端校验 currentStreak 合理性，拒绝超过「上线日 → lastActiveDate」间距的数值。
+  // 锚点日期优先用本次上行的 lastActiveDate，缺省回退到云端已存值。
+  if (cleanIncoming.currentStreak !== undefined) {
+    const anchorDate = cleanIncoming.lastActiveDate ||
+      (typeof curStreak.lastActiveDate === 'string' ? curStreak.lastActiveDate : '');
+    const bound = maxPlausibleStreak(anchorDate);
+    if (bound !== null && cleanIncoming.currentStreak > bound) {
+      return { ok: false, code: 'invalid_streak', msg: '打卡天数异常' };
+    }
+  }
 
   // 取大并集
   const merged = {};

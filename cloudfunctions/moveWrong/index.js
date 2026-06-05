@@ -47,9 +47,10 @@ exports.main = async (event = {}) => {
     }
   }
 
-  // 先拉要移动的错题，校验所有 ids 都属于当前用户，并记录原 bookId
+  // 先拉要移动的错题，校验所有 ids 都属于当前用户，并按原 bookId 统计题数
+  // （后续用 _.inc 原子增减各本子 count，故需精确知道每个源本子移出多少题）
   let foundCount = 0;
-  const sourceBookSet = new Set();
+  const movedFromBook = {}; // bookId('' 表全科本) -> 本次从该本子移走的题数
   for (let i = 0; i < list.length; i += 100) {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
@@ -58,7 +59,10 @@ exports.main = async (event = {}) => {
       .get();
     const rows = r.data || [];
     foundCount += rows.length;
-    rows.forEach(d => { if (d.bookId) sourceBookSet.add(d.bookId); });
+    rows.forEach(d => {
+      const b = d.bookId || '';
+      movedFromBook[b] = (movedFromBook[b] || 0) + 1;
+    });
   }
   if (foundCount !== list.length) {
     return { ok: false, code: 'permission_denied', msg: '部分错题不存在或无权限' };
@@ -74,17 +78,28 @@ exports.main = async (event = {}) => {
     total += (r.stats && r.stats.updated) || 0;
   }
 
-  // 同步源/目标 book 的 count
-  // audit4 P1-4 防御纵深: books.update 用 where({_id, _openid}) 形式，
-  // 万一上游 source/target 权限校验被改/绕过，DB 层仍能挡住跨 owner 写入。
-  const affected = new Set(sourceBookSet);
-  if (target) affected.add(target);
-  for (const bookId of affected) {
+  // H8: 用 _.inc(±n) 原子增减 book.count，替换原来的 count()+update（先读后写有竞态）。
+  // 牺牲历史 count 自愈能力换原子性：不再扫存量 wrongs 重算，只保证本次移动增减正确。
+  // 每道题从源本子移到 target：源 -n、target +n；源 == target 视为原地未动不计。
+  // where({_id, _openid}) 双重守门：即便上游权限校验被绕过，DB 层仍挡跨 owner 写入。
+  let intoTarget = 0;
+  for (const srcBook of Object.keys(movedFromBook)) {
+    if (srcBook === target) continue; // 原地移动，count 不变
+    const n = movedFromBook[srcBook];
+    intoTarget += n;
+    if (srcBook) { // '' 为虚拟全科本，无 count doc，跳过
+      try {
+        await db.collection('books')
+          .where({ _id: srcBook, _openid: openid })
+          .update({ data: { count: _.inc(-n) } });
+      } catch (e) { /* 忽略 */ }
+    }
+  }
+  if (target && intoTarget) {
     try {
-      const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
       await db.collection('books')
-        .where({ _id: bookId, _openid: openid })
-        .update({ data: { count: c.total } });
+        .where({ _id: target, _openid: openid })
+        .update({ data: { count: _.inc(intoTarget) } });
     } catch (e) { /* 忽略 */ }
   }
   return { ok: true, updated: total };

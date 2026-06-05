@@ -10,6 +10,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
+const { inferImageMime } = require('./_shared/image-mime');
 
 function notEnabledCode(code, errStr) {
   // 87014 业务码; 604100 / -604100 平台能力未开通
@@ -50,8 +51,9 @@ exports.main = async (event) => {
         return { ok: false, safe: null, reason: 'sec_not_enabled' };
       }
       const r = await cloud.downloadFile({ fileID });
+      // H5: 按真实 magic bytes 推断 contentType（jpeg/png/webp），不再硬编码 jpeg
       await cloud.openapi.security.imgSecCheck({
-        media: { contentType: 'image/jpeg', value: r.fileContent },
+        media: { contentType: inferImageMime(r.fileContent), value: r.fileContent },
         version: 2, scene: 1, openid
       });
       return { ok: true, safe: true };

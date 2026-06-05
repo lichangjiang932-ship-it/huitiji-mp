@@ -8,6 +8,15 @@ exports.main = async () => {
   const openid = ctx.OPENID || '';
   let streak = null;
   if (openid) {
+    // M10: 注销进行中（users.deleting=true 且未过 TTL）禁止重建/下发 users doc，
+    // 避免「注销中冷启 quickstart → 重建空 doc」复活刚注销的账号。
+    // 若 doc 已被物理删除（注销完成）则放行，按新用户冷启处理。
+    try {
+      const { assertNotDeleting } = require('./_shared/account-guard');
+      await assertNotDeleting(db, openid);
+    } catch (e) {
+      return { openid, appid: ctx.APPID || '', unionid: ctx.UNIONID || '', streak: null, deleting: true };
+    }
     const r = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     if (!r.data || !r.data.length) {
       // P0-A: 三视角 audit——重建 users doc 前先查 consent_tombstones。

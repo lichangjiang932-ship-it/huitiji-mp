@@ -105,11 +105,13 @@ exports.main = async (event) => {
 
   if (op === 'del') {
     if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
-    // 校验归属
-    try {
-      const d = await db.collection('books').doc(id).get();
-      if (d.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
-    } catch (e) { return { ok: false, code: 'book_not_found', msg: '本子不存在' }; }
+    // H9: 单步原子删除——直接带 _openid 守门 remove，避免「先 get 校验、再 remove」
+    // 之间归属被并发改的窗口。命中 0 行即「本子不存在或无权限」，统一返码。
+    const dr = await db.collection('books')
+      .where({ _id: id, _openid: openid })
+      .remove();
+    const removed = (dr && dr.stats && dr.stats.removed) || 0;
+    if (removed === 0) return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
     // 软处理: 把本里的错题 bookId 清空 (归入虚拟全科本)
     // 云端 where update 单次上限 1000 文档, 大本子需要循环直到 updated=0
     let guard = 0;
@@ -120,18 +122,20 @@ exports.main = async (event) => {
       const updated = (r && r.stats && r.stats.updated) || 0;
       if (updated === 0) break;
     }
-    await db.collection('books').doc(id).remove();
     return { ok: true };
   }
 
   if (op === 'rename') {
     if (!id || !name) return { ok: false, code: 'missing_param', msg: '缺 id/name' };
-    // 校验归属
-    let oldDoc;
+    // 读旧本以取 subject/grade 默认值（用于同名三元冲突检查）；
+    // 真正的归属保障在末尾 where({_id, _openid}).update 一步原子完成，
+    // 命中 0 行即「本子不存在或无权限」，避免「先 get、再 update」之间归属被并发改的窗口。
+    let oldDoc = null;
     try {
-      oldDoc = await db.collection('books').doc(id).get();
-      if (oldDoc.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
-    } catch (e) { return { ok: false, code: 'book_not_found', msg: '本子不存在' }; }
+      const q = await db.collection('books').where({ _id: id, _openid: openid }).limit(1).get();
+      oldDoc = (q.data || [])[0] || null;
+    } catch (e) { oldDoc = null; }
+    if (!oldDoc) return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
     if (Object.prototype.hasOwnProperty.call(event, 'coverImage')) patch.coverImage = coverImage; // 允许设空字符串清空
@@ -144,8 +148,8 @@ exports.main = async (event) => {
     }
     if (Array.isArray(event.subjects)) patch.subjects = cleanStringArray(event.subjects);
     // 重名三元冲突检查: (name, subject, grade) 与其他本重复则拒绝
-    const finalSubject = hasSubject ? (subject || '') : (oldDoc.data.subject || '');
-    const finalGrade = (hasGrade || hasTerm) ? (patch.grade || '') : (oldDoc.data.grade || '');
+    const finalSubject = hasSubject ? (subject || '') : (oldDoc.subject || '');
+    const finalGrade = (hasGrade || hasTerm) ? (patch.grade || '') : (oldDoc.grade || '');
     const conflict = await db.collection('books').where({
       _openid: openid, name, subject: finalSubject, grade: finalGrade,
       _id: _.neq(id)
@@ -153,7 +157,12 @@ exports.main = async (event) => {
     if (conflict.data && conflict.data.length) {
       return { ok: false, code: 'invalid_param', msg: '已存在同名同学科同年级的本子' };
     }
-    await db.collection('books').doc(id).update({ data: patch });
+    const ur = await db.collection('books')
+      .where({ _id: id, _openid: openid })
+      .update({ data: patch });
+    if (((ur && ur.stats && ur.stats.updated) || 0) === 0) {
+      return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
+    }
     return { ok: true };
   }
 
