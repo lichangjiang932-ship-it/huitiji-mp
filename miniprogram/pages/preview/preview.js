@@ -343,7 +343,11 @@ Page({
   // 触摸逻辑 (根据 mode 走不同分支)
   tStart(e) {
     const t = e.touches[0];
+    // M5: 落笔重置节流时间戳，保证首帧立即渲染
+    this._lastMoveTs = 0;
     if (this.data.mode === 'annotate') {
+      // M5: 轨迹点累积到挂 this 的数组，tMove 每帧 push、避免每帧拷贝整条 points
+      this._curStrokePoints = [[t.x, t.y]];
       this.setData({
         drawing: true,
         curStroke: { type: 'pen', points: [[t.x, t.y]] }
@@ -352,6 +356,7 @@ Page({
     }
     if (this.data.mode !== 'crop' && this.data.mode !== 'select') return;
     // crop 和 select 统一逻辑:手指落点 → 开始画矩形,松开生效
+    this._pendingRect = { x: t.x, y: t.y, w: 0, h: 0 };
     this.setData({
       drawing: true,
       startX: t.x, startY: t.y,
@@ -361,16 +366,31 @@ Page({
   tMove(e) {
     if (!this.data.drawing) return;
     const t = e.touches[0];
+    // M5: touchmove 每帧节流到 ~30fps（间隔 < 33ms 直接 return，不 setData）。
+    const now = Date.now();
     if (this.data.mode === 'annotate') {
-      const s = { ...this.data.curStroke, points: [...this.data.curStroke.points, [t.x, t.y]] };
-      this.setData({ curStroke: s });
+      // 点始终记录（不丢轨迹），仅渲染节流；避免每帧 [...points, p] 重建 O(n) 数组
+      this._curStrokePoints.push([t.x, t.y]);
+      if (now - (this._lastMoveTs || 0) < 33) return;
+      this._lastMoveTs = now;
+      this.setData({ curStroke: { ...this.data.curStroke, points: this._curStrokePoints.slice() } });
       return;
     }
-    this.setData({ curRect: H.rectFromPoints(this.data.startX, this.data.startY, t.x, t.y) });
+    // rect 模式：始终记录最新 rect 供 tEnd 收尾，渲染节流
+    const rect = H.rectFromPoints(this.data.startX, this.data.startY, t.x, t.y);
+    this._pendingRect = rect;
+    if (now - (this._lastMoveTs || 0) < 33) return;
+    this._lastMoveTs = now;
+    this.setData({ curRect: rect });
   },
   tEnd() {
     if (this.data.mode === 'annotate') {
-      const s = this.data.curStroke;
+      // M5: 节流可能跳过最后几帧 setData，落笔用累积的 _curStrokePoints 还原完整轨迹（最后一段不丢）
+      const pts = this._curStrokePoints || [];
+      const s = (this.data.curStroke && pts.length)
+        ? { ...this.data.curStroke, points: pts.slice() }
+        : this.data.curStroke;
+      this._curStrokePoints = []; // 落库后清空
       if (s && s.points && s.points.length > 2) {
         this.setData({
           annotations: [...this.data.annotations, s],
@@ -381,7 +401,9 @@ Page({
       }
       return;
     }
-    const r = this.data.curRect;
+    // M5: 用累积的 _pendingRect 收尾，保证最后一帧（被节流跳过的）也生效
+    const r = this._pendingRect || this.data.curRect;
+    this._pendingRect = null;
     this.setData({ drawing: false, curRect: null });
     if (H.isTooSmall(r)) return;
     if (this.data.mode === 'crop') {
