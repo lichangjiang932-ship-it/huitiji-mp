@@ -1,0 +1,113 @@
+// syncStreak: 同步本地 streak（连续打卡 + 成就 badges + 总练习数）到云端 users.streak 子文档。
+//
+// 设计要点：
+// - 仅写白名单字段：currentStreak / longestStreak / lastActiveDate / totalPractice / badges / subjects
+// - 服务端「取大并集」：数值字段只允许单调增长（防本地脏数据或并发回退）；
+//   badges/subjects 与现有云端值取并集（永不丢成就）；lastActiveDate 取较新（字符串字典序，YYYY-MM-DD 单调）
+// - 注销账号路径会单独删 users doc，streak 自然消失；这里不接 account-guard，
+//   注销过程中即便偶发上行也只是写入一个马上要被删的 doc，无副作用
+// - 高频调用：每 2 秒一次（前端防抖），按 openid 写本人 doc
+const cloud = require('wx-server-sdk');
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
+
+const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice'];
+
+function clampInt(v, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(Math.floor(n), max);
+}
+
+function sanitizeArray(arr, maxLen, maxItem) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const v of arr) {
+    if (typeof v !== 'string') continue;
+    if (v.length === 0 || v.length > maxItem) continue;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+function unionArr(a, b) {
+  const set = new Set();
+  for (const v of (a || [])) if (typeof v === 'string') set.add(v);
+  for (const v of (b || [])) if (typeof v === 'string') set.add(v);
+  return Array.from(set);
+}
+
+exports.main = async (event) => {
+  const openid = cloud.getWXContext().OPENID;
+  if (!openid) return { ok: false, code: 'unauthenticated' };
+
+  const incoming = (event && typeof event.patch === 'object' && event.patch) || {};
+
+  // 清洗 incoming
+  const cleanIncoming = {};
+  for (const k of NUMERIC_FIELDS) {
+    if (incoming[k] !== undefined) cleanIncoming[k] = clampInt(incoming[k], 1e6);
+  }
+  if (incoming.lastActiveDate !== undefined) {
+    const s = String(incoming.lastActiveDate || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) cleanIncoming.lastActiveDate = s;
+  }
+  if (incoming.badges !== undefined) cleanIncoming.badges = sanitizeArray(incoming.badges, 100, 40);
+  if (incoming.subjects !== undefined) cleanIncoming.subjects = sanitizeArray(incoming.subjects, 50, 20);
+
+  // M9: currentStreak 合理性校验。客户端可把数值刷到 1e6（cleanInt 上限），
+  // 服务端按「自 lastActiveDate 到今天的天数 + 1」截断；超出按合理值截断而非 reject，
+  // 避免破坏离线场景（手机离线一段时间后再上行）。
+  // 没传 lastActiveDate 不截断（客户端只刷部分字段）。
+  if (cleanIncoming.currentStreak !== undefined && cleanIncoming.lastActiveDate) {
+    const todayMs = Date.now();
+    // YYYY-MM-DD 按 UTC 解析（与前端 localDateKey 不同时区也可接受 ±1 容差）
+    const lastMs = Date.parse(cleanIncoming.lastActiveDate + 'T00:00:00Z');
+    if (Number.isFinite(lastMs)) {
+      const daysDiff = Math.max(0, Math.floor((todayMs - lastMs) / 86400000));
+      const ceiling = daysDiff + 1; // 间隔 0 天（今天活跃）→ 至多 1 天连签开端 + 历史累计…
+      // 我们对「截断后的 ceiling」要再 +1 容差应对时区/边界。这里直接采用 daysDiff+1。
+      if (cleanIncoming.currentStreak > ceiling) {
+        cleanIncoming.currentStreak = ceiling;
+      }
+    }
+  }
+
+  if (Object.keys(cleanIncoming).length === 0) return { ok: false, code: 'no_valid_field' };
+
+  // 查 users doc
+  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
+  const cur = (ur.data && ur.data[0]) || null;
+  const curStreak = (cur && cur.streak) || {};
+
+  // 取大并集
+  const merged = {};
+  for (const k of NUMERIC_FIELDS) {
+    const a = Number(curStreak[k]) || 0;
+    const b = cleanIncoming[k] !== undefined ? cleanIncoming[k] : a;
+    merged[k] = Math.max(a, b);
+  }
+  // 日期取较新（YYYY-MM-DD 字典序 = 时间顺序）
+  const dA = typeof curStreak.lastActiveDate === 'string' ? curStreak.lastActiveDate : '';
+  const dB = cleanIncoming.lastActiveDate || '';
+  merged.lastActiveDate = (dB > dA) ? dB : dA;
+  // badges/subjects 并集
+  merged.badges = unionArr(curStreak.badges, cleanIncoming.badges);
+  merged.subjects = unionArr(curStreak.subjects, cleanIncoming.subjects);
+
+  const patch = { streak: merged, updatedAt: db.serverDate() };
+
+  if (cur) {
+    await db.collection('users').doc(cur._id).update({ data: patch });
+  } else {
+    // users doc 还没建（quickstart 异常）：直接 add 一个最小 doc
+    await db.collection('users').add({
+      data: { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch },
+    });
+  }
+  return { ok: true, streak: merged };
+};
