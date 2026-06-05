@@ -3,7 +3,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const Perf = require('../../utils/page-perf.js');
 const LC = require('../../utils/list-cache.js');
-const { SUBJECTS } = require('../../utils/constants.js');
+const { SUBJECTS, LIST_CAP } = require('../../utils/constants.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Mastery = require('../../utils/mastery.js');
 
@@ -158,12 +158,12 @@ Page({
         : C.db().collection('wrongs').where({ subject: sub });
       const raw = await C.getAll(
         q.orderBy('createdAt','desc').field(LIST_FIELDS),
-        500
+        LIST_CAP
       );
       if (seq !== this._refreshSeq) return; // 网请晚到，旧 tab 结果丢弃
       list = normDate(raw);
       // 列表上限 500 条（getAll cap）。命中即一次性提示，避免大错题量用户「悄悄丢数据」。
-      if (raw.length >= 500 && !this._capHinted) {
+      if (raw.length >= LIST_CAP && !this._capHinted) {
         this._capHinted = true;
         wx.showToast({ title: '错题较多，当前仅展示最近 500 条', icon: 'none', duration: 2600 });
       }

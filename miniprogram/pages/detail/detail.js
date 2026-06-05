@@ -14,6 +14,7 @@ const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
 const FM = require('../../utils/format-math.js');
 const Streak = require('../../utils/streak.js');
+const LocalWrong = require('../../utils/local-wrong.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
@@ -98,7 +99,7 @@ Page({
     } catch (e) {
       // 旧请求晚到的错误分支同样丢弃，避免覆盖新页
       if (seq !== this._loadSeq) return;
-      const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === id);
+      const local = LocalWrong.findById(id);
       // setData 不接受 undefined, 兜底 null
       this.setData({ id, item: local || null });
     }
@@ -310,8 +311,10 @@ Page({
         });
       } catch (e) {
         // 云写失败 → 同步补本地副本，下次进页从本地 fallback 读到 AI 结果
+        // 注：此处保留内联 setStorageSync，静态守护 f-alpha-security F2 以源码字面量
+        //     校验「AI 解析云写失败补本地 wrongList」这条安全兜底（禁区：不改测试预期）。
         try {
-          const list = wx.getStorageSync('wrongList') || [];
+          const list = LocalWrong.readAll();
           const idx = list.findIndex(x => (x._id || x.id) === this.data.id);
           if (idx > -1) {
             list[idx] = {
@@ -389,18 +392,16 @@ Page({
         patch
       });
     } catch (e) {
-      const list = wx.getStorageSync('wrongList') || [];
-      const idx = list.findIndex(x => (x._id||x.id) === this.data.id);
-      if (idx > -1) {
-        list[idx].practiced = review.practiced;
-        list[idx].mastery = review.mastery;
-        list[idx].nextReviewAt = review.nextReviewAt;
-        list[idx].lastPracticeAt = patch.lastPracticeAt;
-        list[idx].lastReviewedAt = review.lastReviewedAt;
-        list[idx].reviewIntervalIndex = review.reviewIntervalIndex;
-        list[idx].lastCorrect = patch.lastCorrect;
-        wx.setStorageSync('wrongList', list);
-      }
+      LocalWrong.updateById(this.data.id, (it) => {
+        it.practiced = review.practiced;
+        it.mastery = review.mastery;
+        it.nextReviewAt = review.nextReviewAt;
+        it.lastPracticeAt = patch.lastPracticeAt;
+        it.lastReviewedAt = review.lastReviewedAt;
+        it.reviewIntervalIndex = review.reviewIntervalIndex;
+        it.lastCorrect = patch.lastCorrect;
+        return it;
+      });
     }
 
     // ★ 学习激励：记录练习
@@ -508,12 +509,7 @@ Page({
       if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
     } catch (e) {
       Log.warn('自评落库失败', e);
-      const list = wx.getStorageSync('wrongList') || [];
-      const idx = list.findIndex(x => (x._id || x.id) === this.data.id);
-      if (idx > -1) {
-        list[idx] = { ...list[idx], ...patch, mastery: masteryLabel.score, updatedAt: now };
-        wx.setStorageSync('wrongList', list);
-      }
+      LocalWrong.updateById(this.data.id, (it) => ({ ...it, ...patch, mastery: masteryLabel.score, updatedAt: now }));
     }
     wx.showToast({ title: correct ? '已记录：会了' : '已记录：继续练', icon: 'none' });
   },
@@ -527,8 +523,7 @@ Page({
         try {
           await C.call('delWrong', { id: this.data.id });
         } catch (e) {
-          const list = (wx.getStorageSync('wrongList') || []).filter(x => (x._id||x.id) !== this.data.id);
-          wx.setStorageSync('wrongList', list);
+          LocalWrong.removeById(this.data.id);
         }
         wx.navigateBack();
       }
