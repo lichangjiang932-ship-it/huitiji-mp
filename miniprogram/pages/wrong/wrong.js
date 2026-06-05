@@ -125,6 +125,9 @@ Page({
   },
 
   async refresh() {
+    // M2: 快速切 tab（语文→数学）时旧响应晚到不得覆盖新页。仿 detail.js M1 的 _loadSeq 守护，
+    // 每次进入自增序号，所有 await 之后比对；序号落后即丢弃，不 setData。
+    const seq = (this._refreshSeq = (this._refreshSeq || 0) + 1);
     const sub = this.data.activeSubject;
     const refreshKey = Perf.makeRefreshKey({ page: 'wrong', subject: sub, grade: this.data.grade });
     if (Perf.shouldSkipRefresh(this._refreshState, refreshKey, Date.now(), REFRESH_TTL)) {
@@ -140,6 +143,7 @@ Page({
       this.setData({ loading: true });
     }
     await C.ready();
+    if (seq !== this._refreshSeq) return; // 旧 tab 的 refresh 晚到，丢弃
     const normDate = arr => arr.map(x => {
       const { iso, label } = C.fmtDate(x.createdAt);
       // ★ 列表掌握度圆点：用统一 6 档口径预算颜色（避免 wxml 内联旧 5 档阈值）
@@ -156,6 +160,7 @@ Page({
         q.orderBy('createdAt','desc').field(LIST_FIELDS),
         500
       );
+      if (seq !== this._refreshSeq) return; // 网请晚到，旧 tab 结果丢弃
       list = normDate(raw);
       // 列表上限 500 条（getAll cap）。命中即一次性提示，避免大错题量用户「悄悄丢数据」。
       if (raw.length >= 500 && !this._capHinted) {
@@ -167,9 +172,11 @@ Page({
       // 只有「全部」科目时才覆盖（按科目过滤的子集不能当全量缓存）。
       if (isAll) { try { wx.setStorageSync('wrongList', list); } catch (_) {} }
     } catch (e) {
+      if (seq !== this._refreshSeq) return; // 旧 tab 的失败兜底也丢弃
       const local = wx.getStorageSync('wrongList') || [];
       list = normDate(isAll ? local : local.filter(x => x.subject === sub));
     }
+    if (seq !== this._refreshSeq) return; // 最终落库前再校验一次
     this._refreshState = { key: refreshKey, at: Date.now(), hasData: true };
     this.setData({ rawList: list }, () => this.applyFilter());
   },
