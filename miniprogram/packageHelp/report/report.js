@@ -39,6 +39,7 @@ Page({
       createdAt: new Date().toISOString()
     };
     let ok = false;
+    let imgFailedAll = false;
     try {
       await C.ready();
       // 先尝试上传图片到云存储
@@ -49,6 +50,8 @@ Page({
           if (fid) fileIDs.push(fid);
         } catch (e) { /* 单张失败不阻塞其它 */ }
       }
+      // M6: 选了图却一张都没传成功 → 明确反馈，不再静默吞掉
+      imgFailedAll = this.data.images.length > 0 && fileIDs.length === 0;
       await C.db().collection('reports').add({
         data: { ...payload, images: fileIDs, serverAt: C.db().serverDate() }
       });
@@ -58,8 +61,12 @@ Page({
       ReportQueue.pushQueue({ ...payload, localImages: this.data.images });
     }
     wx.hideLoading();
-    wx.showToast({ title: ok ? '已收到，会尽快处理' : '已记录，下次联网上报', icon: 'none', duration: 1500 });
-    setTimeout(() => wx.navigateBack(), 1000);
+    if (imgFailedAll) {
+      wx.showToast({ title: '图片上传失败，请检查网络', icon: 'none', duration: 2500 });
+    } else {
+      wx.showToast({ title: ok ? '已收到，会尽快处理' : '已记录，下次联网上报', icon: 'none', duration: 1500 });
+    }
+    setTimeout(() => wx.navigateBack(), imgFailedAll ? 2500 : 1000);
     this.setData({ submitting: false });
   }
 });

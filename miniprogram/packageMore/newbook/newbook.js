@@ -114,13 +114,14 @@ Page({
         subjects: book.subjects
       });
       wx.showToast({ title: '已创建' });
+      setTimeout(() => wx.navigateBack(), 500);
     } catch (e) {
-      const books = wx.getStorageSync('books') || [];
-      books.push({ _id: 'b' + Date.now(), ...book, sort: books.length });
-      wx.setStorageSync('books', books);
-      wx.showToast({ title: '已创建（本地）', icon: 'none' });
+      // M7: 本地降级 _id（'b'+Date.now()）上线后无法与云端记录匹配，会漫延脏数据。
+      // 直接报错让用户重试，不写本地 storage。
+      Log.warn('[newbook] 创建失败，不本地降级:', e && (e.errMsg || e.message));
+      this.setData({ saving: false });
+      wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' });
     }
-    setTimeout(() => wx.navigateBack(), 500);
   },
 
   // —— 排序弹层 ——
