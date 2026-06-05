@@ -24,4 +24,7 @@ const { NO_TERM_GRADES } = require('./grade.js');
 // "全部"前缀变体，给筛选下拉用
 const SUBJECTS_ALL = ['全部科目', ...SUBJECTS];
 
-module.exports = { SUBJECTS, GRADES, TERMS, NO_TERM_GRADES, SUBJECTS_ALL };
+// 错题列表本地 cap：wrong.js refresh() 的 getAll 第三参 + raw.length 阈值提示同用一个数。
+const LIST_CAP = 500;
+
+module.exports = { SUBJECTS, GRADES, TERMS, NO_TERM_GRADES, SUBJECTS_ALL, LIST_CAP };
