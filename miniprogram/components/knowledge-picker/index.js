@@ -79,6 +79,11 @@ Component({
       const text = this.data.searchText
       if (!text || text.length < 2) return
       const selected = { ...this.data.selected }
+      // H2: ≥5 闸门 —— 仅当会新增一项且总数将超 5 时拦截（已存在则为去重无操作，放行）
+      if (!selected[text] && Object.keys(selected).length + 1 > 5) {
+        wx.showToast({ title: '最多选 5 个知识点', icon: 'none' })
+        return
+      }
       selected[text] = true
       this.setData({ selected, selectedCount: Object.keys(selected).length, searchText: '' })
     }

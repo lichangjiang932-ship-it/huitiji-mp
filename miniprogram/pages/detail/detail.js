@@ -50,15 +50,20 @@ Page({
   },
   async onLoad(q) {
     if (!q || !q.id) return;
+    this._loadSeq = 0; // M1: 异步竞态守护序号
     this.setData({ id: q.id, analyzing: false }); // I4: 全新进页必重置 analyzing
     await this._loadItem(q.id);
     // K1: 试图拉同 bookId 的错题用作 siblings
     this._loadSiblings(q.bookId || (this.data.item && this.data.item.bookId) || 'all');
   },
   async _loadItem(id) {
+    // M1: 快速切换上一道/下一道时，旧请求晚到不得覆盖新页。
+    const seq = (this._loadSeq = (this._loadSeq || 0) + 1);
     await C.ready();
     try {
       const r = await C.db().collection('wrongs').doc(id).get();
+      // 旧请求（seq 落后）直接丢弃，避免覆盖更晚发起的加载结果
+      if (seq !== this._loadSeq) return;
       const item = r.data;
       const { iso, label } = C.fmtDate(item.createdAt);
       item.createdAt = iso;
@@ -91,6 +96,8 @@ Page({
       });
       this._hydrateLocalImages(item);
     } catch (e) {
+      // 旧请求晚到的错误分支同样丢弃，避免覆盖新页
+      if (seq !== this._loadSeq) return;
       const local = (wx.getStorageSync('wrongList') || []).find(x => (x._id||x.id) === id);
       // setData 不接受 undefined, 兜底 null
       this.setData({ id, item: local || null });

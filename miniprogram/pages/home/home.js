@@ -71,48 +71,60 @@ Page({
     const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
     return !!(ag && ag.v && storedVersion >= CONTACT.POLICY_VERSION);
   },
-  async onShow() {
+  // H14: 把 onShow 的同步态（打卡 / 用户 / 未读）合并成单个 setData payload，
+  // 避免一次 onShow 连发多次 setData 打满 IPC。
+  _prepareOnShowState() {
+    const payload = {};
     // ★ 每日打卡（容错）
     try {
-      this.setData({ streak: Streak.dailyCheckin() })
+      payload.streak = Streak.dailyCheckin();
     } catch (e) { /* 打卡失败不阻断首页 */ }
-
-    let user = wx.getStorageSync('user') || {};
     const msgs = wx.getStorageSync('messages') || [];
-    const unread = msgs.filter(m => !m.read).length;
-    // F4/F5: VipCache 带 5min TTL，立即返回本地，后台 sync 后二次 setData
-    user = VipCache.getVipQuick((freshUser) => {
+    payload.unreadCount = msgs.filter(m => !m.read).length;
+    // F4/F5: VipCache 带 5min TTL，立即返回本地，后台 sync 后二次 setData（异步回调独立）
+    payload.user = VipCache.getVipQuick((freshUser) => {
       this.setData({ user: freshUser });
     });
-    this.setData({ user, unreadCount: unread });
-    // C: 隐私同意作为真闸门——未同意隐私协议前不发起任何云端拉取，
-    // 等 privacy-modal 的 onPrivacyAgreed 再触发 onShow 加载。
-    if (!this._privacyAgreed()) return;
-    await C.ready();
-    // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
-    this._syncHintDismissed().catch(() => {});
-    const grade = G.getGrade();
-    const where = G.whereClause(grade);
-    await Promise.all([
-      this._loadCloudUnread(),
-      this._loadBooks(grade, where),
-      this._loadPapers(grade, where),
-      this._loadReviewStats(where),
-    ]);
+    return payload;
   },
 
-  // ★ 离线横幅「重新同步」：重跑 onShow 重新拉云端数据
-  // audit4 P2-3: 加入 _syncing 防抖。
-  // 历史教训：原本连点按钮 → 并发 N 次 onShow，弱网放大请求量、offline 横幅闪烁。
-  async retrySync() {
+  async onShow() {
+    // M3: 首次 onShow 与手动重试同源 _syncing 锁——
+    // 历史教训：弱网下生命周期 onShow 与 retrySync 并发跑，放大请求量、offline 横幅闪烁。
     if (this._syncing) return;
     this._syncing = true;
-    wx.showToast({ title: '正在重新同步', icon: 'loading', duration: 800 });
     try {
-      await this.onShow();
+      // H14: 同步态合并为单次 setData
+      this.setData(this._prepareOnShowState());
+      // C: 隐私同意作为真闸门——未同意隐私协议前不发起任何云端拉取，
+      // 等 privacy-modal 的 onPrivacyAgreed 再触发 onShow 加载。
+      if (!this._privacyAgreed()) return;
+      await C.ready();
+      // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
+      this._syncHintDismissed().catch(() => {});
+      const grade = G.getGrade();
+      const where = G.whereClause(grade);
+      // H14: 4 个异步加载并行，回调汇总为单次 setData（异步态与同步态分离）
+      const results = await Promise.all([
+        this._loadCloudUnread(),
+        this._loadBooks(grade, where),
+        this._loadPapers(grade, where),
+        this._loadReviewStats(where),
+      ]);
+      const merged = Object.assign({}, ...results.filter(Boolean));
+      if (Object.keys(merged).length) this.setData(merged);
+      // ★ 订阅消息：必须在 reviewOverdue 落盘后调用（依赖当次值，否则首次进 home 永不弹）
+      this._maybeAskSubscribe();
     } finally {
       this._syncing = false;
     }
+  },
+
+  // ★ 离线横幅「重新同步」：重跑 onShow 重新拉云端数据
+  // audit4 P2-3 + M3: 防抖锁统一收口到 onShow，本入口仅给即时反馈再委托 onShow。
+  async retrySync() {
+    wx.showToast({ title: '正在重新同步', icon: 'loading', duration: 800 });
+    await this.onShow();
   },
 
   async _loadReviewStats(where) {
@@ -132,23 +144,25 @@ Page({
         : reviewUpcoming > 0
           ? `${reviewUpcoming} 道明日需复习`
           : '暂无待复习错题'
-      this.setData({ reviewOverdue, reviewUpcoming, reviewMsg })
-      // ★ 订阅消息：必须在 reviewOverdue 落盘后调用（依赖当次值，否则首次进 home 永不弹）
-      this._maybeAskSubscribe()
+      // H14: 返回异步态由 onShow 汇总 setData；_maybeAskSubscribe 在汇总落盘后调用
+      return { reviewOverdue, reviewUpcoming, reviewMsg }
     } catch (e) { /* 离线跳过 */ }
+    return {}
   },
 
   async _loadCloudUnread() {
     try {
       const r = await C.db().collection('messages').where({ read: false }).count();
       const cloudUnread = (r && r.total) || 0;
-      if (cloudUnread !== this.data.unreadCount) this.setData({ unreadCount: cloudUnread });
+      if (cloudUnread !== this.data.unreadCount) return { unreadCount: cloudUnread };
     } catch (e) { /* 离线维持本地数 */ }
+    return {};
   },
 
   async _loadBooks(grade, where) {
     let books = [];
     let wrongCount = 0;
+    let offline = this.data.offline;
     try {
       let bookQuery = C.db().collection('books');
       let wrongQuery = C.db().collection('wrongs');
@@ -166,7 +180,7 @@ Page({
       ]);
       books = bData || [];
       wrongCount = cnt.total || 0;
-      if (this.data.offline) this.setData({ offline: false }); // 恢复在线
+      offline = false; // 恢复在线
       // E: 云端成功后回写本地 books 缓存（离线降级读的就是它），避免缓存永远是旧的。
       try { wx.setStorageSync('books', books); } catch (_) {}
     } catch (e) {
@@ -175,7 +189,7 @@ Page({
       const wrongs = G.filterList(wx.getStorageSync('wrongList') || [], grade);
       books = G.filterList(books, grade);
       wrongCount = wrongs.length;
-      this.setData({ offline: true }); // 核心数据走本地降级 → 提示离线
+      offline = true; // 核心数据走本地降级 → 提示离线
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
     books = await this._withCount(books);
@@ -218,7 +232,11 @@ Page({
     const allList = [allBook, ...books];
     // 批量把所有 coverImage cloud:// 一次性签成 https tempURL (含虚拟本)
     await this._signBookCoverImages(allList);
-    this.setData({ books: allList, wrongCount, booksLoaded: true });
+    // H14: 返回异步态由 onShow 汇总 setData；offline 随云端成功/降级切换
+    return Object.assign(
+      { books: allList, wrongCount, booksLoaded: true },
+      offline ? { offline: true } : { offline: false }
+    );
   },
 
   async _signBookCoverImages(books) {
@@ -251,10 +269,10 @@ Page({
       const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
       if (paperWhere) pq = pq.where(paperWhere);
       const p = await pq.orderBy('createdAt','desc').limit(5).get();
-      this.setData({ papers: this._decoratePapers(p.data) });
+      return { papers: this._decoratePapers(p.data) };
     } catch (e) {
       const list = G.filterList(wx.getStorageSync('paperList') || [], grade).slice(0, 5);
-      this.setData({ papers: this._decoratePapers(list) });
+      return { papers: this._decoratePapers(list) };
     }
   },
 
