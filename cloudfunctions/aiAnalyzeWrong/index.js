@@ -16,6 +16,7 @@ const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
+const { inferImageMime } = require('./_shared/image-mime');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -518,7 +519,7 @@ async function downloadAndCheckImage(openid, fileID) {
     if (cloud.openapi && cloud.openapi.security &&
         typeof cloud.openapi.security.imgSecCheck === 'function') {
       await cloud.openapi.security.imgSecCheck({
-        media: { contentType: 'image/jpeg', value: imgBuf.fileContent },
+        media: { contentType: inferImageMime(imgBuf.fileContent), value: imgBuf.fileContent },
         version: 2, scene: 1, openid
       });
     }
