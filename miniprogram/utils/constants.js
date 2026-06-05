@@ -17,10 +17,9 @@ const GRADES = [
 const TERMS = ['上学期', '下学期'];
 
 // 大学/考试类年级：不需要"上/下学期"维度
-const NO_TERM_GRADES = new Set([
-  '大一','大二','大三','大四',
-  '考研','考公务员','考教师证','司法考试','注册会计师','其他','其他年级'
-]);
+// audit-67 H16: 真源在 utils/grade.js，这里仅 re-export 保留向后兼容
+// （subject-picker 等历史调用方仍从 constants 引入 NO_TERM_GRADES）
+const { NO_TERM_GRADES } = require('./grade.js');
 
 // "全部"前缀变体，给筛选下拉用
 const SUBJECTS_ALL = ['全部科目', ...SUBJECTS];

@@ -75,7 +75,10 @@ async function localOf(idOrUrl) {
   if (idOrUrl.startsWith('cloud://')) {
     try {
       const r = await wx.cloud.getTempFileURL({ fileList: [idOrUrl] });
-      url = r.fileList[0].tempFileURL;
+      // audit-67 H1: 解构防御——空 fileList / 缺 tempFileURL 时回落到原 fileID，
+      // 避免 r.fileList[0] 取 undefined 触发 TypeError（在 r.fileList=[] 时会炸）。
+      const first = (r && r.fileList && r.fileList[0]) || {};
+      url = first.tempFileURL || idOrUrl;
     } catch (e) {
       return idOrUrl;
     }
