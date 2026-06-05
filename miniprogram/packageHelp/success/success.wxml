@@ -29,7 +29,7 @@
   </view>
 
   <view class="actions">
-    <view class="btn-print" bindtap="goPrint">组卷打印</view>
+    <view wx:if="{{canPrint}}" class="btn-print" bindtap="goPrint">组卷打印</view>
     <view class="btn-more" bindtap="goBook">查看错题本 ›</view>
   </view>
 </view>

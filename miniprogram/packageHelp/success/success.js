@@ -7,6 +7,7 @@ Page({
     subject: '',
     grade: '',
     paperId: '',
+    canPrint: false,
     bookName: '\u9519\u9898\u672c'
   },
   onLoad(q) {
@@ -18,7 +19,7 @@ Page({
     const paperId = (q && q.paperId) ? decodeURIComponent(q.paperId) : '';
     // \u62fc\u4e2a\u4eff\u7ade\u54c1\u7684\u201c\u9886\u57df\u5e74\u7ea7\u9519\u9898\u8bd5\u5377\u201d\u6807\u9898
     const bookName = (subject || '') + (grade || '') + '\u9519\u9898\u8bd5\u5377';
-    this.setData({ count, bookId, subject, grade, bookName, paperId });
+    this.setData({ count, bookId, subject, grade, bookName, paperId, canPrint: !!paperId });
   },
   // \u8fdb\u8be5\u9519\u9898\u672c\u8be6\u60c5
   goBook() {
