@@ -1202,6 +1202,14 @@ async function handlePractice(event, openid) {
   const consentErr = await verifyConsent(openid);
   if (consentErr) return consentErr;
 
+  // 归属校验：practice 必须基于本人已存在的错题（与单题 AI 的 verifyOwnership 同口径）。
+  // 防止有人直接调云函数、不拥有任何错题就白嫖出题额度。放在扣配额之前，故无需 refund。
+  const wrongId = cleanString(event && event.wrongId, 64).trim();
+  if (!wrongId) return { ok: false, code: 'missing_param', msg: '缺少题目来源' };
+  const ownRes = await db.collection('wrongs')
+    .where({ _openid: openid, _id: wrongId }).limit(1).get().catch(() => ({ data: [] }));
+  if (!ownRes.data || !ownRes.data.length) return { ok: false, code: 'permission_denied', msg: '无权限' };
+
   // 入参净化：题干摘要等客户端文本绝不未净化拼进 prompt
   const knowledge = cleanStringArray(event && event.knowledge, 6, 60);
   const questionType = normalizeQuestionType(event && event.questionType);
