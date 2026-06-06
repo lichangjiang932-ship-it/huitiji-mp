@@ -1,10 +1,19 @@
 # PROGRESS.md · 汇题辑（huitiji-mp）
 
-> 最后更新：2026-06-05 by main session（audit-67 round-2 全收口）
+> 最后更新：2026-06-06 by main session（PR #8/#9 cherry-pick 全收口）
 > 用途：跨会话的状态入口。新会话第一件事读这个文件，避免与上次冲突。
 > **冲突以代码为准**：本文件 ↔ git 不一致时以 git 为真，回头修本文件。
 
 ## 已完成
+
+- [x] **PR #8 / #9 cherry-pick 拆分合入**（2026-06-06） — 旧 codex PR 与 main CONFLICTING，按 review.md 分桶三波拼装
+  - W1（3 并行 · 0 冲突）：PR #18 复习排期 / #19 detail 编辑 / #20 wrong 列表 → squash `1cff181`
+  - W2（4 串行）：PR #21 全局接线 `8de0031` / #22 home 接线 `24d4c80` / #23 detail correct `0f6038f` / #24 paper-cache `e5f2f7f`
+  - W3（2 并行）：PR #25 report 截图重传（保 M6 toast，normalize 向后兼容）`cb1e8ec` / #26 preview 多页草稿持久化（含 shoot finishMulti，反退化守 M5 节流）`d407074`
+  - 关闭原始 PR #8（复习排期）/ #9（zero-interruption）并加 cherry-pick 索引
+  - 杂交策略：保留 main 已有进化点（M5 触摸节流、M6 失败 toast、_cloudEnablePromise globalData 位置），只 cherry-pick 真增量
+  - 测试 125 → 131（+6：home-onetap / detail-correct-batch-getall / preview-tmove-throttle 已在 / paper-cache-mirror / report-image-retry / preview-draft-persistence）
+  - 留尾：U 段隐私模型决策（砍 ageGroup/aiConsent）推独立 PR
 
 - [x] **audit-67 round-1 + round-2 全收口**（2026-06-05） — 第三方模型 67 项报告，三省六部 + git worktree + claude-c 并行修
   - round-1 PR #10/#11/#12：15 项（H/M 混合，详见 `.hermes/audit-67/final-report.md`）
@@ -67,13 +76,14 @@
 
 ## 当前活跃分支 / PR
 
-- `main` — 稳定基线（本次 audit4 后 HEAD = 合并 commit `83b4f37`）
-- 已合：`refactor/code-cleanup` / `feat/home-ui-and-all-wrong` / `fix/audit-67` / `fix/audit2-p0..p5` / `fix/post-deploy-polish` / `fix/audit4-followup`
+- `main` — 稳定基线（本次 PR #8/#9 拼装后 HEAD = `d407074`，131/131 全绿）
+- 已合：`refactor/code-cleanup` / `feat/home-ui-and-all-wrong` / `fix/audit-67` / `fix/audit2-p0..p5` / `fix/post-deploy-polish` / `fix/audit4-followup` / `cherry/pr8-w1{a,b,c}` / `cherry/pr9-w2{a,b,c,d}` / `cherry/pr9-w3{a,b}`
+- 已关：原始 `codex/fix-review-practice-flow`（PR #8）/ `codex/zero-interruption-audit-fixes`（PR #9）
 
 ## Harness 自检（每次会话开头默念）
 
 - **指令** AGENTS.md 完备
 - **环境** package-lock 在、`scripts/` 齐
-- **反馈** `npm test` 54/54 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
+- **反馈** `npm test` 131/131 ≈ 2 秒；GHA CI 跑于远端；smoke 需 staging envId 真机
 - **状态** 本文件
 - **工具** 红线在 AGENTS.md "禁区"
