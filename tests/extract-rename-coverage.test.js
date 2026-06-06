@@ -43,7 +43,8 @@ const home = fs.readFileSync(
   path.join(__dirname, '..', 'miniprogram', 'pages', 'home', 'home.js'),
   'utf8');
 assert.ok(/goExtract\s*\(/.test(home), 'home.js should expose goExtract');
-assert.ok(/mode=extract/.test(home), 'home.js should navigate to mode=extract');
+// 单源路由收口后，home 不再硬编码 mode=extract，改走 R.shootExtract()（内部即 mode=extract）。
+assert.ok(/R\.shootExtract\(\)/.test(home), 'home.js goExtract should route via R.shootExtract()');
 
 // shoot.js 接到老 url mode=erase 应映射为 extract
 const shoot = fs.readFileSync(
