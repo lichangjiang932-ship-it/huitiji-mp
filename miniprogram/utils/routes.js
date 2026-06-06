@@ -30,6 +30,7 @@ const wrongNeverPracticed = () => wrong({ practice: '练习0次' });
 
 // ===== 工具/详情页 =====
 const detail = (id, bookId) => '/pages/detail/detail' + _q({ id, bookId });
+const book = (id, params) => '/pages/book/book' + _q({ id, ...(params || {}) });
 const shoot = (mode, bookId) => '/pages/shoot/shoot' + _q({ mode, bookId });
 const shootWrong = (bookId) => shoot('wrong', bookId);
 const shootExtract = () => shoot('extract');
@@ -44,6 +45,7 @@ const mywrong = () => '/packageTool/mywrong/mywrong';
 const papers = () => '/packageTool/papers/papers';
 const printPaper = (paperId) => '/packageTool/print/print' + _q({ paperId });
 const subjectList = (type, subject) => '/packageTool/subject-list/subject-list' + _q({ type, subject });
+const scan = () => '/packageTool/scan/scan';
 
 // ===== 子包: packageMore =====
 const vip = () => '/packageMore/vip/vip';
@@ -63,9 +65,9 @@ module.exports = {
   // 错题/组卷
   wrong, wrongAll, wrongBySubject, wrongCompose, wrongReviewOverdue, wrongNeverPracticed,
   // 详情/拍照
-  detail, shoot, shootWrong, shootExtract, shootCompose,
+  detail, book, shoot, shootWrong, shootExtract, shootCompose,
   // 工具
-  reviewPlan, method, analysis, search, mywrong, papers, printPaper, subjectList,
+  reviewPlan, method, analysis, search, mywrong, papers, printPaper, subjectList, scan,
   // VIP/账号
   vip, vipPrivilege, messages, newbook, profileEdit, changeCover,
   // 帮助
