@@ -11,6 +11,7 @@ const { getReviewQueue } = _rs;
 const Streak = require('../../utils/streak.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 Page({
   data: {
@@ -47,16 +48,17 @@ Page({
       this.setData({ privacyVisible: true });
     }
   },
-  onPrivacyAgreed() {
+  async onPrivacyAgreed() {
     const u = wx.getStorageSync('user') || {};
     u.ageGroup = 'adult';
     wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
     // 隐私同意后才放开云端会话与数据拉取（C: 隐私同意作为真闸门）
     const app2 = getApp();
-    app2.globalData.privacyAgreed = true;
-    if (app2._initSession) { app2._initSession().catch(() => {}); }
-    // 同步 policyVersion / adult 到云端
+    if (app2.enableCloudAfterPrivacy) {
+      await app2.enableCloudAfterPrivacy().catch(() => false);
+    }
+    // 同步 policyVersion / adult / aiConsent 到云端（U 段决策推独立 PR 再砍 ageGroup/aiConsent）
     C.call('setProfile', {
       ageGroup: 'adult',
       aiConsent: true,
@@ -89,6 +91,8 @@ Page({
   },
 
   async onShow() {
+    // C: 隐私同意作为真闸门——未同意当前协议前不打卡、不拉 VIP、不发起任何云端请求。
+    if (!this._privacyAgreed()) return;
     // M3: 首次 onShow 与手动重试同源 _syncing 锁——
     // 历史教训：弱网下生命周期 onShow 与 retrySync 并发跑，放大请求量、offline 横幅闪烁。
     if (this._syncing) return;
@@ -96,9 +100,6 @@ Page({
     try {
       // H14: 同步态合并为单次 setData
       this.setData(this._prepareOnShowState());
-      // C: 隐私同意作为真闸门——未同意隐私协议前不发起任何云端拉取，
-      // 等 privacy-modal 的 onPrivacyAgreed 再触发 onShow 加载。
-      if (!this._privacyAgreed()) return;
       await C.ready();
       // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
       this._syncHintDismissed().catch(() => {});
@@ -131,11 +132,15 @@ Page({
     try {
       let q = C.db().collection('wrongs')
       if (where) q = q.where(where)
-      // 只拉需要复习的字段，减少带宽
-      const r = await q.field({
-        _id: true, nextReviewAt: true, mastery: true, practiced: true
-      }).limit(500).get()
-      const wrongs = (r && r.data) || []
+      // 待复习数必须基于全部错题统计。小程序端单次 .get() 只返回 20 条，
+      // 旧写法 .limit(500).get() 会被平台悄悄截断到 20 → 对错题多的用户"待复习"严重低估。
+      // 故走 getAll 分页拉全；只取复习判定所需字段，单页 payload 极小，命中实际条数即提前结束。
+      const wrongs = await C.getAll(
+        q.orderBy('createdAt', 'desc').field({
+          _id: true, nextReviewAt: true, mastery: true, practiced: true
+        }),
+        500
+      )
       const { overdue, upcoming } = getReviewQueue(wrongs)
       const reviewOverdue = overdue.length
       const reviewUpcoming = upcoming.length
@@ -269,9 +274,10 @@ Page({
       const paperWhere = G.wherePapersClause ? G.wherePapersClause(grade) : where;
       if (paperWhere) pq = pq.where(paperWhere);
       const p = await pq.orderBy('createdAt','desc').limit(5).get();
+      PaperCache.merge(p.data || []);  // 成功路径同步镜像
       return { papers: this._decoratePapers(p.data) };
     } catch (e) {
-      const list = G.filterList(wx.getStorageSync('paperList') || [], grade).slice(0, 5);
+      const list = G.filterList(PaperCache.get(), grade).slice(0, 5);
       return { papers: this._decoratePapers(list) };
     }
   },
@@ -304,7 +310,7 @@ Page({
   },
   openPaper(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
+    wx.navigateTo({ url: R.printPaper(id) });
   },
   longpressPaper(e) {
     const { id, title } = e.currentTarget.dataset || {};
@@ -326,6 +332,7 @@ Page({
         try {
           const rsp = await C.call('delPaper', { id });
           if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+          PaperCache.remove(id);  // 保持镜像同步
           wx.showToast({ title: '已删除' });
           this._scheduleRefresh();
         } catch (e) {
@@ -336,7 +343,7 @@ Page({
   },
   goShoot(e) {
     const mode = e.currentTarget.dataset.mode || 'wrong';
-    wx.navigateTo({ url: '/pages/shoot/shoot?mode=' + mode });
+    wx.navigateTo({ url: R.shoot(mode) });
   },
   _scheduleRefresh() {
     if (this._refreshing) return;
@@ -351,13 +358,10 @@ Page({
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
     const { id, name, subject } = ds;
     if (id && id !== 'all') {
-      let url = '/pages/book/book?id=' + id;
-      if (name) url += '&name=' + encodeURIComponent(name);
-      if (subject) url += '&subject=' + encodeURIComponent(subject);
-      wx.navigateTo({ url });
+      wx.navigateTo({ url: R.book(id, { name, subject }) });
       return;
     }
-    wx.navigateTo({ url: '/pages/wrong/wrong' });
+    wx.navigateTo({ url: R.wrongAll() });
   },
 
   // 长按 book 卡片: 出菜单
@@ -452,20 +456,20 @@ Page({
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/packageTool/scan/scan' });
+    wx.navigateTo({ url: R.scan() });
   },
   goExtract() {
     if (!FLAGS.extract) {
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
-    wx.navigateTo({ url: '/pages/shoot/shoot?mode=extract' });
+    wx.navigateTo({ url: R.shootExtract() });
   },
   // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
   goErase() { this.goExtract(); },
   goAllWrong() {
     // 复习横幅 → 错题列表并直接定位「待复习（逾期）」
-    wx.navigateTo({ url: '/pages/wrong/wrong?review=overdue' })
+    wx.navigateTo({ url: R.wrongReviewOverdue() })
   },
 
   // ★ 订阅消息：提醒用户开启复习提醒
