@@ -789,9 +789,10 @@ async function callAIAndShape(imgBuf, input, openid) {
     ],
     response_format: { type: 'json_object' },
     temperature: 0.2,
-    // 中文 1 token ≈ 1-2 字; 数学/物理大题讲解 + steps + plan + ocrText 需 3000+ 字
-    // 之前 1600 截断, 提到 4000 留余量
-    max_tokens: 4000
+    // 中文 1 token ≈ 1-2 字; 数学/物理大题讲解 + steps + plan + ocrText 需 3000+ 字。
+    // 一张图多题时（逐题 answer+explain+steps）输出成倍增长，4000 会截断导致
+    // “一次只讲了第一题”。提到 8000 给多题留足余量（只按实际输出 token 计费）。
+    max_tokens: 8000
   };
   try {
     resp = await callChatCompletions(payload);

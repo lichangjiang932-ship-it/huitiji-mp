@@ -57,6 +57,39 @@ function getAnswerText(w) {
   return w.aiAnswer || w.answer || '';
 }
 
+// 单道错题的 aiAnswer/aiExplain 可能本身是多小题（一张图多题），
+// 如 "1. 甲 2. 乙 3. 丙"。在 PDF 里挤成一行不好看，这里把子题拆换行。
+// 保守：只有识别到 ≥2 个从 1 递增的子题号才拆；否则原样返回（防 3.14 误判）。
+function formatMultiAnswer(text) {
+  const s = String(text || '').trim();
+  if (!s) return s;
+  // 找行首/句末/空白/冒号逗号右括号后的 N[.．、]（点后不跟数字，排除小数）
+  const re = /(?:^|[\n\r。！？!?；;：:，,）)]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
+  const hits = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    hits.push({ idx: m.index + m[0].indexOf(m[1]), no: parseInt(m[1], 10) });
+  }
+  // 只保留从 1 连续递增的链
+  const chain = [];
+  for (const h of hits) {
+    if (chain.length === 0) { if (h.no === 1) chain.push(h); }
+    else if (h.no === chain[chain.length - 1].no + 1) chain.push(h);
+  }
+  if (chain.length < 2) return s;
+  // 在每个子题号起点前插换行（首题不动）
+  let out = '';
+  let cursor = 0;
+  chain.forEach((h, i) => {
+    out += s.slice(cursor, h.idx);
+    if (i > 0) out += '\n';
+    cursor = h.idx;
+  });
+  out += s.slice(cursor);
+  return out.replace(/\n{2,}/g, '\n').trim();
+}
+exports._formatMultiAnswer = formatMultiAnswer;
+
 // 按题型给作答留白 (pt, 1pt ≈ 1/72 inch)
 // 真实试卷不画分隔线, 留对应大小空白让学生写
 function answerSpacePt(w) {
@@ -240,7 +273,7 @@ function renderPDF(paper, wrongs) {
         doc.y += answerSpacePt(w);
         if (answerPos === '题后' && ans) {
           resetColumnX();
-          doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${ans}`, { width: columnWidth });
+          doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${formatMultiAnswer(ans)}`, { width: columnWidth });
           doc.fillColor('#000');
         }
         doc.moveDown(0.7);
@@ -283,10 +316,10 @@ function renderPDF(paper, wrongs) {
 
         function renderAnsLine(w, idx) {
           const ans = getAnswerText(w);
-          doc.fontSize(11).fillColor('#333').text(`${idx}. ${ans || '—'}`);
+          doc.fontSize(11).fillColor('#333').text(`${idx}. ${formatMultiAnswer(ans) || '—'}`, { width: fullWidth });
           if (withExplain && w.aiExplain) {
             doc.fontSize(10).fillColor('#666')
-               .text(`   【解析】${w.aiExplain}`, { width: fullWidth });
+               .text(`   【解析】${formatMultiAnswer(w.aiExplain)}`, { width: fullWidth });
           }
           if (withExplain && w.aiSteps && w.aiSteps.length) {
             doc.fontSize(10).fillColor('#666').text('   【步骤】');

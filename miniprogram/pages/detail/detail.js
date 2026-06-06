@@ -48,6 +48,47 @@ Page({
     practiceState: 'idle',
     practiceQ: null,           // { question, answer, explain, questionType }
     practiceSelfDone: false,   // 本题已自评，避免重复落库
+    // 多题分块渲染：[{no, answer, explain}]，单题时一段 no 为空
+    aiBlocks: [],
+    aiMultiCount: 0,           // >1 时前端显示"共 N 题"提示
+  },
+  // 把 AI 答案/讲解按题号配对成分块结构，供 wxml 逐题渲染。
+  // 单题（最常见）→ 一段 no 为空，等价旧的整段展示，行为不回归。
+  //
+  // 关键：是否多题【只看 answer 是否拆出 ≥2 道】。一道单题的讲解常被 AI 写成
+  // 「1. 设x 2. 列方程 3. 解得」分步编号，若按 explain 段数判多题会假判成
+  // 「本图共 N 道题」并把答案甩进无题号孤块、与思路脱节（教师视角 R1/R3/R6）。
+  // 真·多题的错题图，answer 本身一定带「第N题」或「1. 2. 3.」分项；故以 answer 为准最稳。
+  // 单题的分步讲解交给下方独立的「步骤」区（aiSteps + stepfmt）渲染，这里不拆。
+  _buildAiBlocks(answer, explain) {
+    const ansSegs = FM.splitQuestions(answer || '');
+    const expSegs = FM.splitQuestions(explain || '');
+    const multi = ansSegs.length > 1;   // 仅 answer 拆出多题才进多题模式
+    if (!multi) {
+      // 单题：保持单段、no 空、explain 整段不拆（步骤编号由「步骤」区处理）
+      const wholeExplain = (explain || '').trim();
+      return {
+        blocks: (answer || explain)
+          ? [{ no: '', answer: (ansSegs[0] && ansSegs[0].text) || '', explain: wholeExplain }]
+          : [],
+        count: 0,
+      };
+    }
+    // 题号 → explain 文本映射，按 no 配对（no 为空也算一个桶）
+    const expByNo = {};
+    expSegs.forEach(s => { expByNo[s.no || '_'] = s.text; });
+    // 多题：以 answer 的题号为主轴；explain 同号并入，没配上的 explain 落到对应桶
+    const seen = {};
+    const blocks = ansSegs.map(s => {
+      seen[s.no] = true;
+      return { no: s.no, answer: s.text, explain: expByNo[s.no] || '' };
+    });
+    // explain 有、但 answer 没有的题号（AI 偶尔答案合并但讲解分开）补进来
+    expSegs.forEach(s => {
+      if (s.no && !seen[s.no]) blocks.push({ no: s.no, answer: '', explain: s.text });
+    });
+    blocks.sort((a, b) => (parseInt(a.no, 10) || 0) - (parseInt(b.no, 10) || 0));
+    return { blocks, count: blocks.length };
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -81,9 +122,12 @@ Page({
       item.aiExplain = FM.format(item.aiExplain)
       item.aiSteps = FM.formatList(item.aiSteps)
       item.aiPlan = FM.formatList(item.aiPlan)
+      const ab = this._buildAiBlocks(item.aiAnswer, item.aiExplain);
       this.setData({
         id,
         item,
+        aiBlocks: ab.blocks,
+        aiMultiCount: ab.count,
         practiced: item.practiced || 0,
         originalLocal: '',
         erasedLocal: '',
@@ -100,8 +144,15 @@ Page({
       // 旧请求晚到的错误分支同样丢弃，避免覆盖新页
       if (seq !== this._loadSeq) return;
       const local = LocalWrong.findById(id);
+      if (local) {
+        local.aiAnswer = FM.format(local.aiAnswer);
+        local.aiExplain = FM.format(local.aiExplain);
+        local.aiSteps = FM.formatList(local.aiSteps);
+        local.aiPlan = FM.formatList(local.aiPlan);
+      }
+      const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain);
       // setData 不接受 undefined, 兜底 null
-      this.setData({ id, item: local || null });
+      this.setData({ id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count });
     }
   },
   async _hydrateLocalImages(item) {
@@ -339,8 +390,11 @@ Page({
       patchSet['item.aiExplain'] = FM.format(patch.aiExplain);
       patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
       patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
+      const ab = this._buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain']);
       this.setData({
         ...patchSet,
+        aiBlocks: ab.blocks,
+        aiMultiCount: ab.count,
         showAnswer: true,
         analyzing: false
       });

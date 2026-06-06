@@ -33,6 +33,27 @@
 .arrow.on { transform: rotate(90deg); color: #3ec28f; display: inline-block; }
 .ac-body { margin-top: 16rpx; font-size: 26rpx; line-height: 1.7; padding: 24rpx; background: #f4f6f8; border-radius: 12rpx; }
 
+/* 多题提示 + 逐题分块（修复"多题挤一坨、没排版"） */
+.multi-tip {
+  font-size: 24rpx; color: #b76e00;
+  background: #fff7e6; border: 1rpx solid #ffe2b0;
+  border-radius: 12rpx; padding: 10rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+.q-block { margin-bottom: 8rpx; }
+/* 多题时每道题一张白卡，拉开间距一眼分清是第几题 */
+.q-block.multi {
+  background: #fff; border-radius: 12rpx;
+  padding: 20rpx 22rpx; margin-bottom: 18rpx;
+  border-left: 6rpx solid #3ec28f;
+  box-shadow: 0 2rpx 8rpx rgba(0,0,0,.03);
+}
+.q-block.multi:last-child { margin-bottom: 0; }
+.q-block-head {
+  font-size: 26rpx; font-weight: 700; color: #1a8d5f;
+  margin-bottom: 10rpx;
+}
+
 .loading { text-align: center; padding: 200rpx 0; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
 .practice { flex: 1; height: 92rpx; line-height: 92rpx; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border-radius: 46rpx; text-align: center; font-weight: 600; box-shadow: 0 4rpx 16rpx rgba(249,115,22,.25); }

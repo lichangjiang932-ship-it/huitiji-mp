@@ -97,8 +97,13 @@ module.exports.numbered = function (text) {
       </view>
       <view wx:if="{{showAnswer}}" class="ac-body">
         <block wx:if="{{item.aiAnswer}}">
-          <view class="ans-line"><text class="k">答案:</text> {{item.aiAnswer}}</view>
-          <view wx:if="{{item.aiExplain}}" class="ans-line"><text class="k">思路:</text> {{item.aiExplain}}</view>
+          <view wx:if="{{aiMultiCount > 1}}" class="multi-tip">本图共 {{aiMultiCount}} 道题，已逐题讲解</view>
+          <!-- 多题：逐题分块卡片；单题：aiBlocks 只有一段、no 为空，等价整段展示 -->
+          <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
+            <view wx:if="{{blk.no}}" class="q-block-head">第 {{blk.no}} 题</view>
+            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案:</text> {{blk.answer}}</view>
+            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">思路:</text> {{blk.explain}}</view>
+          </view>
           <view wx:if="{{item.aiSteps && item.aiSteps.length}}" class="ans-line">
             <text class="k">步骤:</text>
             <view wx:for="{{item.aiSteps}}" wx:key="*this" class="step">{{stepfmt.numbered(item) ? '' : (index+1) + '. '}}{{item}}</view>

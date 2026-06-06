@@ -19,4 +19,13 @@ assert.ok(/多题逐题写「1\. … 2\. …」/.test(src),
 assert.ok(/手机纯文本可读/.test(src) && /严禁 LaTeX/.test(src),
   '公式排版规则仍保留');
 
+// 多题输出 token 预算：主解析调用需足够大，否则一张图多题会被截断
+// 只讲第一题。这里守住“主调用 max_tokens ≥ 6000”。
+{
+  const m = src.match(/json_object[\s\S]{0,400}?max_tokens:\s*(\d+)/);
+  assert.ok(m, '应能找到主解析调用的 max_tokens');
+  assert.ok(parseInt(m[1], 10) >= 6000,
+    `主解析 max_tokens 应 ≥ 6000 以容多题，实际 ${m[1]}`);
+}
+
 console.log('ai multi-question prompt ok');
