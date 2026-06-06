@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
+const PaperCache = require('../../utils/paper-cache.js');
 Page({
   data: {
     subject: '',
@@ -40,11 +41,13 @@ Page({
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
       });
-      const r = await C.db().collection(col).where(where).orderBy('createdAt','desc').limit(50).get();
-      this.setData({ list: normDate(r.data), loading: false });
+      // 小程序端单次 .get() 上限 20，旧写法 limit(50).get() 会让该学科列表最多显示 20 条；走 getAll 分页拉全。
+      const rows = await C.getAll(C.db().collection(col).where(where).orderBy('createdAt','desc'), 200);
+      if (isPaper) PaperCache.merge(rows || []);
+      this.setData({ list: normDate(rows), loading: false });
     } catch (e) {
       const local = isPaper
-        ? (wx.getStorageSync('paperList') || [])
+        ? PaperCache.get()
         : (wx.getStorageSync('wrongList') || []).filter(x => x.subject === this.data.subject);
       const normDate = arr => arr.map(x => {
         const { iso, label } = C.fmtDate(x.createdAt);

@@ -6,6 +6,7 @@ const LC = require('../../utils/list-cache.js');
 const { SUBJECTS, LIST_CAP } = require('../../utils/constants.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Mastery = require('../../utils/mastery.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 // 智能组卷默认题量
 const SMART_PICK_N = 20;
@@ -558,6 +559,13 @@ Page({
         return;
       }
       paperId = r.paperId;
+      PaperCache.merge([{
+        _id: paperId,
+        wrongIds: ids,
+        count: ids.length,
+        settings,
+        createdAt: new Date().toISOString()
+      }]);
     } catch (err) {
       // audit4 P0-1: catch 分支不再造本地伪 paperId（"p"+Date.now()）塞 print 页。
       // 历史教训：网络瞬断/SDK 抛错/4xx 时构造的 'p173…' 在云端 papers 表不存在，
