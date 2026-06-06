@@ -1,9 +1,10 @@
 const C = require('../../utils/cloud.js');
 const Auth = require('../../utils/auth.js');
 const G = require('../../utils/grade-state.js');
+const ProfileSync = require('../../utils/profile-sync.js');
 
 Page({
-  data: { user: {}, edit: {}, saving: false, gpVisible: false },
+  data: { user: {}, edit: {}, saving: false, avatarUploading: false, gpVisible: false },
   onLoad() {
     const app = getApp();
     const u = wx.getStorageSync('user') || {};
@@ -19,16 +20,17 @@ Page({
     if (!paths || !paths[0]) return;
     const local = paths[0];
     const originalAvatar = (this.data.edit && this.data.edit.avatar) || '';
-    this.setData({ 'edit.avatar': local });
+    this.setData({ 'edit.avatar': local, avatarUploading: true });
     // 后台上传云存储
     try {
-      await C.ready();
-      const fileID = await C.uploadImage(local, 'avatar');
+      const fileID = await ProfileSync.uploadAvatar(local);
       this.setData({ 'edit.avatar': fileID });
     } catch (e) {
       // 上传失败：回滚到原 avatar，避免把 wxfile:// 临时路径持久化
       this.setData({ 'edit.avatar': originalAvatar });
       wx.showToast({ title: '头像上传失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ avatarUploading: false });
     }
   },
   onName(e) { this.setData({ 'edit.nickname': e.detail.value }); },
@@ -47,6 +49,10 @@ Page({
   onStudentGradeClose() { this.setData({ gpVisible: false }); },
   async save() {
     if (this.data.saving) return;
+    if (this.data.avatarUploading) {
+      wx.showToast({ title: '头像上传中，请稍候', icon: 'none' });
+      return;
+    }
     this.setData({ saving: true });
     // I9: 昵称内容安全检测
     try {
@@ -63,30 +69,16 @@ Page({
     // 合并写本地缓存：edit 是 onLoad 时的浅拷贝，期间云端可能更新 vip 等字段，
     // 整对象覆盖会丢，必须 merge。
     const cur = wx.getStorageSync('user') || {};
-    wx.setStorageSync('user', { ...cur, ...this.data.edit, updatedAt: Date.now() });
+    const nextUser = { ...cur, ...this.data.edit, updatedAt: Date.now() };
+    wx.setStorageSync('user', nextUser);
     // 就读年级同步到全局年级源，所有页面下次 onShow 自动跟上
     if (this.data.edit && this.data.edit.studentGrade) {
       G.setGrade(this.data.edit.studentGrade);
     }
-    // 同步资料字段到云：走 setProfile 白名单。avatar 仅在已上传为 cloud:// fileID 时上报
-    //（pickAvatar 失败会回滚为原值，不会把 wxfile:// 临时路径传上去；服务端也只收私有段 cloud://）。
-    // 敏感字段（vip/vipExpireAt 等）不在白名单内，前端无法越权写。
-    try {
-      const edit = this.data.edit || {};
-      const payload = {};
-      if (typeof edit.ageGroup === 'string') payload.ageGroup = edit.ageGroup;
-      if (typeof edit.aiConsent === 'boolean') payload.aiConsent = edit.aiConsent;
-      if (typeof edit.hintDismissed === 'boolean') payload.hintDismissed = edit.hintDismissed;
-      if (typeof edit.avatar === 'string' && edit.avatar.indexOf('cloud://') === 0) payload.avatar = edit.avatar;
-      ['studentGrade', 'nickname', 'region', 'gender'].forEach(k => {
-        if (typeof edit[k] === 'string' && edit[k]) payload[k] = edit[k];
-      });
-      if (Object.keys(payload).length) {
-        await C.call('setProfile', payload);
-      }
-    } catch (e) { /* 云未通也无妨，本地已落盘 */ }
+    // 同步失败会保留待重试补丁；空字符串也要同步，允许用户清空可选资料。
+    const syncResult = await ProfileSync.syncProfile(nextUser);
     this.setData({ saving: false });
-    wx.showToast({ title: '已保存' });
+    wx.showToast({ title: syncResult.ok ? '已保存' : '已保存，联网后同步', icon: 'none' });
     setTimeout(() => wx.navigateBack(), 500);
   }
 });

@@ -38,6 +38,9 @@ exports.main = async (event) => {
   // 先读当前 doc 用于变更检测 / 审计
   const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
   const cur = (ur.data && ur.data[0]) || null;
+  const oldAvatar = cur && typeof cur.avatar === 'string' && isOwnedAvatar(cur.avatar, openid)
+    ? cur.avatar
+    : '';
 
   const patch = {};
   const auditFrom = {};
@@ -66,8 +69,8 @@ exports.main = async (event) => {
   // 资料字段迁云（换设备恢复）：avatar 须为本人私有段 cloud:// fileID。
   // 前端 uploadImage(local, 'avatar') 落 avatar/<openid>/...，校验路径含 /<openid>/ 目录段，
   // 拒绝写入临时路径或他人路径，防越权 / 持久化无效临时图。
-  if (event && typeof event.avatar === 'string' && event.avatar) {
-    if (isOwnedAvatar(event.avatar, openid)) {
+  if (event && typeof event.avatar === 'string') {
+    if (event.avatar === '' || isOwnedAvatar(event.avatar, openid)) {
       patch.avatar = event.avatar;
     }
   }
@@ -93,6 +96,10 @@ exports.main = async (event) => {
     const addData = { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch };
     if (auditEntry) addData.consentHistory = [auditEntry];
     await db.collection('users').add({ data: addData });
+  }
+  // 头像替换或清空成功后，尽力删除旧的本人头像，避免云存储长期堆积。
+  if (oldAvatar && Object.prototype.hasOwnProperty.call(patch, 'avatar') && patch.avatar !== oldAvatar) {
+    try { await cloud.deleteFile({ fileList: [oldAvatar] }); } catch (e) {}
   }
   return { ok: true, patch };
 };
