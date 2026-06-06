@@ -1,6 +1,5 @@
 // Regression: paperList is a maintained offline mirror, not a stale fallback.
-// 精简版（W2-B）：只断言 paper-cache util 自身 + home.js 接线。
-// analysis/print/wrong/subject-list 接线由 W2-D 任务负责，对应断言届时再补。
+// （W2-D 完整版：覆盖 5 个文件的镜像断言）
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -34,11 +33,19 @@ assert.deepStrictEqual(cache.get()[0].settings, { answer: true });
 cache.remove('p1');
 assert.deepStrictEqual(cache.get().map(p => p._id || p.id), ['p2']);
 
-// home.js 接线：成功路径 merge、降级路径读 PaperCache、删除同步 remove。
+// 5 文件接线断言
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const home = read('miniprogram/pages/home/home.js');
+const analysis = read('miniprogram/packageTool/analysis/analysis.js');
+const print = read('miniprogram/packageTool/print/print.js');
+const wrong = read('miniprogram/pages/wrong/wrong.js');
+const subjectList = read('miniprogram/packageTool/subject-list/subject-list.js');
 
-assert.ok(/paper-cache/.test(home), 'home should import paper-cache');
+[home, analysis, print, wrong, subjectList].forEach((src, index) => {
+  assert.ok(/paper-cache/.test(src),
+    `paper cache should be imported in file #${index + 1}`);
+});
+
 assert.ok(/PaperCache\.merge\(p\.data/.test(home),
   'home successful limited paper reads should merge into the cache');
 assert.ok(/PaperCache\.get\(\)/.test(home),
@@ -47,5 +54,14 @@ assert.ok(/PaperCache\.remove\(id\)/.test(home),
   'home paper deletion should drop the id from the cache');
 assert.ok(!/wx\.getStorageSync\(['"]paperList['"]\)/.test(home),
   'home should no longer read paperList storage directly');
+
+assert.ok(/PaperCache\.(replace|merge)\(papers/.test(analysis),
+  'analysis successful paper reads should update the cache');
+assert.ok(/PaperCache\.merge\(\[paper\]\)/.test(print),
+  'print successful single-paper reads should merge into the cache');
+assert.ok(/PaperCache\.merge\(\[\{[\s\S]{0,240}_id:\s*paperId/.test(wrong),
+  'successful compose should add the real paper ID to the cache');
+assert.ok(/if \(isPaper\) PaperCache\.merge\(rows/.test(subjectList),
+  'subject paper reads should merge into the cache');
 
 console.log('paper cache mirror ok');

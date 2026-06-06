@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS_ALL } = require('../../utils/constants.js');
 const Mastery = require('../../utils/mastery.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 // 6 档掌握程度（单一口径，见 utils/mastery.js）
 const MASTERY = Mastery.MASTERY_LABELS;
@@ -113,8 +114,10 @@ Page({
     }
     try {
       papers = await C.getAll(C.db().collection('papers').orderBy('createdAt','desc'), 200);
+      if (papers.length < 200) PaperCache.replace(papers);
+      else PaperCache.merge(papers);
     } catch (e) {
-      papers = wx.getStorageSync('paperList') || [];
+      papers = PaperCache.get();
     }
     this._wrongs = wrongs;
     this._papers = papers;
