@@ -110,6 +110,8 @@ App({
         bindWechat: true
       };
       wx.setStorageSync('user', merged);
+      // 本地资料编辑失败时会留待同步补丁；拿到 openid 后先补发，再拉云端档案。
+      try { await require('./utils/profile-sync.js').flushPendingPatch(); } catch (e) {}
       // 第10条：换设备恢复资料——把云端 users 资料字段 merge 回本地（云端有值以云端为准）。
       try { await this._mergeCloudProfile(merged); } catch (e) {}
       // 静默同步云端 VIP 状态（防止本地篡改）。非关键，失败忽略。
@@ -140,14 +142,14 @@ App({
     const merged = { ...(wx.getStorageSync('user') || localUser) };
     let changed = false;
     ['avatar', 'nickname', 'region', 'gender', 'studentGrade'].forEach(k => {
-      if (typeof cu[k] === 'string' && cu[k] && merged[k] !== cu[k]) {
+      if (Object.prototype.hasOwnProperty.call(cu, k) && typeof cu[k] === 'string' && merged[k] !== cu[k]) {
         merged[k] = cu[k];
         changed = true;
       }
     });
     if (changed) wx.setStorageSync('user', merged);
     // 云端年级回灌到全局年级源，让各页 onShow 跟上
-    if (typeof cu.studentGrade === 'string' && cu.studentGrade) {
+    if (Object.prototype.hasOwnProperty.call(cu, 'studentGrade') && typeof cu.studentGrade === 'string') {
       try { require('./utils/grade-state.js').setGrade(cu.studentGrade); } catch (e) {}
     }
   },
