@@ -443,6 +443,7 @@ Page({
         || '';
       const r = await C.call('aiAnalyzeWrong', {
         op: 'practice',
+        wrongId: item._id || this.data.id,   // 后端按此校验归属：只为本人错题出同类题
         knowledge: (item.knowledge && item.knowledge.length ? item.knowledge : item.knowledgePoints) || [],
         questionType: item.questionType || '',
         subject: item.subject || '',

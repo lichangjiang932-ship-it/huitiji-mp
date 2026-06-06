@@ -33,6 +33,10 @@ assert.ok((cloud.match(/await refundPracticeQuota\(openid\)/g) || []).length >= 
 assert.ok(/handlePractice[\s\S]*?const consentErr = await verifyConsent\(openid\)/.test(cloud),
   'handlePractice 应复用 verifyConsent 儿童授权闸门');
 
+// 归属校验：practice 必须校验 wrongId 属于本人（与单题 AI verifyOwnership 同口径，防直接调函数白嫖）
+assert.ok(/where\(\{ _openid: openid, _id: wrongId \}\)/.test(cloud),
+  'handlePractice 应校验 wrongId 归属本人');
+
 // 域名守卫
 assert.ok(/handlePractice[\s\S]*?isAllowedBaseUrl\(BASE_URL\)/.test(cloud),
   'handlePractice 应有 isAllowedBaseUrl 域名守卫');
@@ -65,7 +69,7 @@ function patchRequire(stubMap) {
 
 // 记录所有被扣配额的 docId，验证用的是 practice 桶
 const chargedKeys = [];
-const state = { users: {} };
+const state = { users: {}, wrongs: {} };
 
 function makeDb() {
   const _cmd = { inc: (n) => ({ __op: 'inc', n }), gt: (v) => ({ __op: 'gt', v }), lt: (v) => ({ __op: 'lt', v }), eq: (v) => ({ __op: 'eq', v }) };
@@ -145,19 +149,28 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
   try {
     // (a) 普通用户：扣配额走 practice 桶（docId 含 _practice_）。
     //     network reject → AI 调用失败，但配额已扣证明分桶正确，且会 refund。
+    state.wrongs.wP1 = { _openid: 'oPRACTICE1', _id: 'wP1' };
     chargedKeys.length = 0;
-    const r1 = await ai.main({ op: 'practice', knowledge: ['一元一次方程'], questionType: '计算', subject: '数学' });
+    const r1 = await ai.main({ op: 'practice', wrongId: 'wP1', knowledge: ['一元一次方程'], questionType: '计算', subject: '数学' });
     assert.strictEqual(r1.ok, false, 'network reject 时 practice 应失败（已扣额已退额）');
     assert.ok(r1.code === 'ai_network' || r1.code === 'ai_timeout', 'practice 失败应是网络/超时类: ' + r1.code);
     assert.ok(chargedKeys.some(k => /_practice_/.test(k)), 'practice 必须扣 practice 桶（docId 含 _practice_），实际: ' + JSON.stringify(chargedKeys));
     assert.ok(!chargedKeys.some(k => /_review_/.test(k)), 'practice 不得扣 review 桶');
 
+    // (a2) 归属校验：传不属于自己的 wrongId → permission_denied，且不扣配额（校验在扣额前）。
+    chargedKeys.length = 0;
+    const rOwn = await ai.main({ op: 'practice', wrongId: 'not-mine', knowledge: ['x'], questionType: '计算', subject: '数学' });
+    assert.strictEqual(rOwn.ok, false);
+    assert.strictEqual(rOwn.code, 'permission_denied', '不属于本人的 wrongId 应被拒');
+    assert.ok(!chargedKeys.length, '归属校验失败不应扣配额');
+
     // (b) 零打扰：成年默认放行；历史 minor 标记不再被 consent 闸门拦（产品决策变更）。
     //     verifyConsent 恒返回 null，走到配额/网络节点（network reject → 失败但已扣已退）。
     state.users.u_minor = { _openid: 'oMINOR', ageGroup: 'minor', aiConsent: false };
+    state.wrongs.wM1 = { _openid: 'oMINOR', _id: 'wM1' };
     cloudStub.getWXContext = () => ({ OPENID: 'oMINOR' });
     chargedKeys.length = 0;
-    const r2 = await ai.main({ op: 'practice', knowledge: ['分数'], questionType: '填空', subject: '数学' });
+    const r2 = await ai.main({ op: 'practice', wrongId: 'wM1', knowledge: ['分数'], questionType: '填空', subject: '数学' });
     assert.strictEqual(r2.ok, false);
     assert.notStrictEqual(r2.code, 'ai_consent_required', 'minor 不再被 consent 闸门拦');
     assert.ok(r2.code === 'ai_network' || r2.code === 'ai_timeout', 'minor 放行后走网络失败: ' + r2.code);
@@ -184,6 +197,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
   assert.ok(/practiceState/.test(js) && /'showing-question'/.test(js) && /'showing-answer'/.test(js),
     'detail 应有 idle/loading/showing-question/showing-answer 状态机');
   assert.ok(/op: 'practice'/.test(js), 'genPractice 应调 op:practice');
+  assert.ok(/wrongId: item\._id/.test(js), 'genPractice 应传 wrongId 供后端归属校验');
   // 我会了 → practiced+1 + lastCorrect:true
   assert.ok(/practiced: nextPracticed, lastCorrect: true, lastPracticeAt: now/.test(js),
     '我会了应 patch practiced+1 + lastCorrect:true + lastPracticeAt');
