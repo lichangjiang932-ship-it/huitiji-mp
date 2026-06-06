@@ -12,7 +12,7 @@ const path = require('path');
 let pageDef;
 const cloudCalls = { ready: 0, get: 0, calls: [] };
 
-global.getApp = () => ({ globalData: { cloudReady: true, openid: 'test_openid' } });
+global.getApp = () => ({ globalData: { cloudReady: true, openid: 'test_openid', privacyAgreed: true } });
 global.Page = def => { pageDef = def; };
 
 function makeDb(returnRows) {

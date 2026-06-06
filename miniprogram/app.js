@@ -30,7 +30,9 @@ App({
     openid: '',
     cloudReady: false,
     // C: 隐私同意闸门状态。onLaunch 从 storage 读 privacyAgreed 是否匹配当前 POLICY_VERSION。
-    privacyAgreed: false
+    privacyAgreed: false,
+    // C: 云能力开门 Promise（防并发初始化），仅在用户同意协议后赋值。
+    _cloudEnablePromise: null
   },
   onLaunch() {
     // J9: storage 架构迁移 (老用户升级不崩)
@@ -53,28 +55,12 @@ App({
       } catch (e) {}
     });
 
-    if (!wx.cloud) {
-      Log.error('请使用 2.2.3 以上基础库以使用云能力');
-      return;
-    }
-    const initOptions = { traceUser: true };
-    if (this.globalData.env) {
-      initOptions.env = this.globalData.env;
-    } else {
-      Log.warn('[云开发] env 为空（可能是 local 环境），将使用默认环境初始化。若后续云函数调用失败，请跑 scripts/set-env.js 切到 prod/staging。');
-    }
-    wx.cloud.init(initOptions);
-    this.globalData.cloudReady = true;
-
-    // C: 隐私同意闸门——已同意当前版本协议才拉档案；未同意时等首页 privacy-modal
-    //    的 onPrivacyAgreed 再调 _initSession。SDK init 无害可保留。
+    // C: 隐私同意闸门——未同意当前版本协议前，不初始化云 SDK、不拉档案、不重传反馈。
+    //    wx.cloud.init 推迟到 enableCloudAfterPrivacy（用户同意后由本方法或 privacy-modal 触发）。
     this.globalData.privacyAgreed = this._readPrivacyAgreed();
     if (this.globalData.privacyAgreed) {
-      this._initSession();
+      this.enableCloudAfterPrivacy().catch((e) => Log.warn('[cloud] enable after privacy failed', e));
     }
-
-    // G5: 离线举报队列后台重传（每次启动尝试一次）
-    setTimeout(() => this.flushPendingReports(), 3000);
   },
 
   // C: 读 storage 判断是否已同意当前 POLICY_VERSION 隐私协议
@@ -86,10 +72,49 @@ App({
     } catch (e) { return false; }
   },
 
+  // 当前隐私协议是唯一云能力闸门。重复调用复用同一 Promise，避免并发初始化 SDK / 会话。
+  // 首页 privacy-modal 同意后 / onLaunch 检测到已同意时调用，做 wx.cloud.init + 会话拉起 + 离线重传。
+  async enableCloudAfterPrivacy() {
+    if (!this._readPrivacyAgreed()) {
+      this.globalData.privacyAgreed = false;
+      return false;
+    }
+    this.globalData.privacyAgreed = true;
+    if (this.globalData._cloudEnablePromise) return this.globalData._cloudEnablePromise;
+
+    this.globalData._cloudEnablePromise = (async () => {
+      if (!wx.cloud) {
+        Log.error('请使用 2.2.3 以上基础库以使用云能力');
+        return false;
+      }
+      if (!this.globalData.cloudReady) {
+        const initOptions = { traceUser: true };
+        if (this.globalData.env) {
+          initOptions.env = this.globalData.env;
+        } else {
+          Log.warn('[云开发] env 为空（可能是 local 环境），将使用默认环境初始化。若后续云函数调用失败，请跑 scripts/set-env.js 切到 prod/staging。');
+        }
+        wx.cloud.init(initOptions);
+        this.globalData.cloudReady = true;
+      }
+      await this._initSession();
+      // G5: 离线举报队列仅在用户同意协议后后台重传。
+      setTimeout(() => this.flushPendingReports(), 3000);
+      return true;
+    })();
+
+    try {
+      return await this.globalData._cloudEnablePromise;
+    } catch (e) {
+      this.globalData._cloudEnablePromise = null;
+      throw e;
+    }
+  },
+
   // 登录态初始化：quickstart 拿 openid → 兜底建用户档案 → 静默同步云端 VIP。
   // 用 async/await 平铺原来的两层嵌套回调，任一步抛错都被收口在本方法内。
   async _initSession() {
-    this.globalData.privacyAgreed = true;
+    if (!this.globalData.privacyAgreed || !this.globalData.cloudReady) return;
     try {
       const r = await wx.cloud.callFunction({ name: 'quickstart' });
       this.globalData.openid = (r.result && r.result.openid) || '';

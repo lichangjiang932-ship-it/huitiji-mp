@@ -129,6 +129,9 @@ function _scheduleCloudSync() {
 function _flushCloudSync() {
   // 仅在云开发可用且已登录态时上行
   if (typeof wx === 'undefined' || !wx.cloud || !wx.cloud.callFunction) return
+  let app
+  try { app = getApp() } catch (e) { return }
+  if (!app || !app.globalData || app.globalData.privacyAgreed !== true) return
   let cur
   try { cur = getStreak() } catch (e) { return }
   // 仅传增量「白名单」字段——服务端会合并到 users.streak
