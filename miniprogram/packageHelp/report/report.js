@@ -25,6 +25,20 @@ Page({
     const i = e.currentTarget.dataset.i;
     this.setData({ images: this.data.images.filter((_, x) => x !== i) });
   },
+  async _persistPendingImages(images) {
+    if (!wx.saveFile) return images;
+    return Promise.all(images.map(async (image) => {
+      if (!image.localPath || image.fileID) return image;
+      try {
+        const saved = await new Promise((resolve, reject) => {
+          wx.saveFile({ tempFilePath: image.localPath, success: resolve, fail: reject });
+        });
+        return { ...image, localPath: saved.savedFilePath || image.localPath };
+      } catch (e) {
+        return image;
+      }
+    }));
+  },
   // F11: 真写入云端 reports 集合（失败回退本地 storage，至少留痕）
   async submit() {
     if (this.data.submitting) return;
@@ -38,27 +52,35 @@ Page({
       imageCount: this.data.images.length,
       createdAt: new Date().toISOString()
     };
+    const imageRefs = this.data.images.map(localPath => ({ localPath, fileID: '' }));
     let ok = false;
     let imgFailedAll = false;
     try {
       await C.ready();
       // 先尝试上传图片到云存储
-      const fileIDs = [];
-      for (const local of this.data.images) {
+      for (const image of imageRefs) {
         try {
-          const fid = await require('../../utils/cloud.js').uploadImage(local, 'report');
-          if (fid) fileIDs.push(fid);
+          const fid = await C.uploadImage(image.localPath, 'report');
+          if (fid) {
+            image.fileID = fid;
+            image.localPath = '';
+          }
         } catch (e) { /* 单张失败不阻塞其它 */ }
       }
       // M6: 选了图却一张都没传成功 → 明确反馈，不再静默吞掉
-      imgFailedAll = this.data.images.length > 0 && fileIDs.length === 0;
+      imgFailedAll = this.data.images.length > 0 && imageRefs.every(img => !img.fileID);
+      if (imageRefs.some(image => !image.fileID)) {
+        throw new Error('report_image_upload_failed');
+      }
+      const fileIDs = imageRefs.map(image => image.fileID).filter(Boolean);
       await C.db().collection('reports').add({
         data: { ...payload, images: fileIDs, serverAt: C.db().serverDate() }
       });
       ok = true;
     } catch (e) {
-      // 云端失败 → 至少落本地，下次启动可上报
-      ReportQueue.pushQueue({ ...payload, localImages: this.data.images });
+      // 云端失败 → 保存未上传截图并记录已上传 fileID，下次启动只补缺失部分。
+      const images = await this._persistPendingImages(imageRefs);
+      ReportQueue.pushQueue({ ...payload, images });
     }
     wx.hideLoading();
     if (imgFailedAll) {
