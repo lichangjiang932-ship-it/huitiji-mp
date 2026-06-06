@@ -70,6 +70,8 @@ function buildSystemPrompt(userGrade) {
    - 求和写 Σ(k=0..N-1), 不要 \\sum_{k=0}^{N-1}; 下标写 X(k) 或 a_n
    - π ω δ ∞ ≤ ≥ × 等可直接用 Unicode 字符, 不要堆叠成乱码
 8. 严格输出 JSON, 不要 markdown 围栏, 不要任何 JSON 以外的话
+   重要：字符串值内部如需引用某个词或专有名词，必须使用中文引号「」或『』，
+   严禁使用英文双引号 " （会破坏 JSON 转义）。例如写「轴对称图形」而不是 "轴对称图形"。
 
 ${gradeLine}
 
@@ -214,6 +216,114 @@ function tryRepairTruncatedJson(raw) {
 }
 exports._tryRepairTruncatedJson = tryRepairTruncatedJson;
 exports._isAllowedBaseUrl = isAllowedBaseUrl;
+
+// 字符串值内未转义引号修复: AI（如小米 mimo）有时会在字符串里直接写英文双引号
+// 引用某个词（如 …符合"是中心对称但不是轴对称"的条件），导致 JSON.parse 在字符串
+// 中间提前结束。这跟截断是两类问题（tryRepairTruncatedJson 救不了），所以单写一支。
+//
+// 策略: 单趟扫描 + in-string 状态机
+//   * 遇到 \  → 转义序列, 跳过下一字符整体复制
+//   * 在字符串内遇到 "  → 用 lookahead 判断这是真结束还是误用:
+//       - 跳过尾部空白后, 下一字符是 , } ] : 或 EOF → 真结束
+//       - 否则视作未转义内嵌引号 → 替换为 \"
+//   * 字符串外的 " 直接进入字符串状态
+// 处理完再 JSON.parse 校验; 不行返回 null（不抛, 上层会再走 truncated 修复或回 ai_bad_response）。
+// 注意: 已正确转义的 \" 因为前一字符是 \, 走转义分支, 不会被误改。
+function repairUnescapedQuotes(raw) {
+  let s = String(raw || '').trim();
+  if (s.startsWith('```')) {
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  }
+  const first = s.indexOf('{');
+  const last = s.lastIndexOf('}');
+  if (first < 0 || last < first) return null;
+  s = s.slice(first, last + 1);
+
+  // 已合法就别动, 保留原结构
+  try { JSON.parse(s); return s; } catch (_) {}
+
+  const n = s.length;
+  let out = '';
+  let inStr = false;
+  let i = 0;
+  while (i < n) {
+    const ch = s[i];
+    if (!inStr) {
+      out += ch;
+      if (ch === '"') inStr = true;
+      i++;
+      continue;
+    }
+    // 在字符串内
+    if (ch === '\\') {
+      // 转义序列: 整体保留 \ 和下一字符
+      if (i + 1 < n) {
+        out += ch + s[i + 1];
+        i += 2;
+      } else {
+        out += ch;
+        i++;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      // lookahead: 跳过 ASCII 空白
+      let j = i + 1;
+      while (j < n) {
+        const c = s[j];
+        if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { j++; continue; }
+        break;
+      }
+      const next = j < n ? s[j] : '';
+      if (next === '' || next === ',' || next === '}' || next === ']' || next === ':') {
+        // 真闭合: 字符串结束
+        out += '"';
+        inStr = false;
+        i++;
+      } else {
+        // 未转义内嵌引号 → 补上 \"
+        out += '\\"';
+        i++;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+
+  try { JSON.parse(out); return out; } catch (_) { return null; }
+}
+exports._repairUnescapedQuotes = repairUnescapedQuotes;
+
+// 三处 AI 返回 parse 失败链路抽出来统一处: 先直 parse, 失败优先走"未转义引号修复",
+// 再走"截断修复"。
+// 注意顺序: 引号修复要求字符串有闭合 } (否则直接返回 null), 对真截断不会误命中;
+// 而截断修复会贪心截到最后一个 `",` 处, 对"完整但内嵌引号"的输入会丢字段(如丢 explain)
+// → 必须把保数据完整的引号修复放前面, 截断修复兜底。truncated=true 时上层向前端提示"内容可能不完整"。
+function tryParseAIJson(content) {
+  const raw = String(content || '');
+  // step 1: 原样 (去围栏)
+  try {
+    return { ok: true, parsed: JSON.parse(stripJsonFence(raw)), truncated: false };
+  } catch (_) {}
+  // step 2: 字符串内未转义引号修复 (结构完整但字符串值里写了未转义 " 的常见 mimo bug)
+  const fixedQuotes = repairUnescapedQuotes(raw);
+  if (fixedQuotes) {
+    try {
+      // 不算截断: 引号修复成功说明结构其实是完整的, 数据无损
+      return { ok: true, parsed: JSON.parse(fixedQuotes), truncated: false };
+    } catch (_) {}
+  }
+  // step 3: 截断修复 (max_tokens 切断 → 贪心截到最后安全锚点, 会丢尾部字段)
+  const repaired = tryRepairTruncatedJson(raw);
+  if (repaired) {
+    try {
+      return { ok: true, parsed: JSON.parse(repaired), truncated: true };
+    } catch (_) {}
+  }
+  return { ok: false, raw: raw.slice(0, 500) };
+}
+exports._tryParseAIJson = tryParseAIJson;
 
 function isImageInputUnsupported(text) {
   return /image_url|image|vision|multimodal|modal|图片|图像|多模态|不支持.*图/i.test(String(text || ''));
@@ -732,23 +842,14 @@ async function callAIAndShape(imgBuf, input, openid) {
 
   let parsed;
   let truncated = false;
-  try {
-    parsed = JSON.parse(stripJsonFence(content));
-  } catch (e) {
-    // 截断了 -> 尝试修复
-    const repaired = tryRepairTruncatedJson(content);
-    if (repaired) {
-      try {
-        parsed = JSON.parse(repaired);
-        truncated = true; // 标记后续返回时告知前端"部分截断"
-      } catch (e2) {
-        await refundQuota(openid);
-        return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败 (截断修复也失败)', raw: content.slice(0, 500) };
-      }
-    } else {
+  {
+    const r = tryParseAIJson(content);
+    if (!r.ok) {
       await refundQuota(openid);
-      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 500) };
+      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: r.raw };
     }
+    parsed = r.parsed;
+    truncated = !!r.truncated;
   }
 
   // AI 输出文本过 msgSecCheck（fail-closed）
@@ -848,6 +949,7 @@ ${gradeLine}
 4. risks 提醒该生最易出现的复习陷阱（如只看不练、跨学科切换太频繁、薄弱学科被回避等），具体到该生数据。
 5. 公式用手机可读纯文本(a/b、√(x)、a^2、Σ(k=0..N))，不要 LaTeX。
 严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
+重要：字符串值内部如需引用某个词或专有名词，必须使用中文引号「」或『』，严禁使用英文双引号 " （会破坏 JSON 转义）。例如写「轴对称图形」而不是 "轴对称图形"。
 JSON 结构:
 {
   "goal": "本轮复习总目标，1 句话不超 40 字（如：3 周内把薄弱学科 X 提升到 70%）",
@@ -1068,15 +1170,13 @@ async function handleReviewPlan(event, openid) {
   if (!content) { await refundReviewQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
-  try {
-    parsed = JSON.parse(stripJsonFence(content));
-  } catch (_) {
-    const repaired = tryRepairTruncatedJson(content);
-    try { parsed = repaired ? JSON.parse(repaired) : null; } catch (_e) { parsed = null; }
-    if (!parsed) {
+  {
+    const r = tryParseAIJson(content);
+    if (!r.ok) {
       await refundReviewQuota(openid);
-      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 300) };
+      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: r.raw.slice(0, 300) };
     }
+    parsed = r.parsed;
   }
 
   const blocked = await reviewOutputSecCheck(openid, parsed);
@@ -1134,6 +1234,7 @@ ${gradeLine}
 4. answer 写标准答案（选择题写选项字母+内容）；explain 写清解题思路，让学生对完答案能看懂为什么。
 5. 公式用手机可读纯文本(a/b、√(x)、a^2、Σ(k=0..N))，不要 LaTeX / Markdown 数学标记。
 严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
+重要：字符串值内部如需引用某个词或专有名词，必须使用中文引号「」或『』，严禁使用英文双引号 " （会破坏 JSON 转义）。例如写「轴对称图形」而不是 "轴对称图形"。
 JSON 结构:
 {
   "question": "新题题干（含选项，如果是选择题）",
@@ -1274,15 +1375,13 @@ async function handlePractice(event, openid) {
   if (!content) { await refundPracticeQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
-  try {
-    parsed = JSON.parse(stripJsonFence(content));
-  } catch (_) {
-    const repaired = tryRepairTruncatedJson(content);
-    try { parsed = repaired ? JSON.parse(repaired) : null; } catch (_e) { parsed = null; }
-    if (!parsed) {
+  {
+    const r = tryParseAIJson(content);
+    if (!r.ok) {
       await refundPracticeQuota(openid);
-      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: content.slice(0, 300) };
+      return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: r.raw.slice(0, 300) };
     }
+    parsed = r.parsed;
   }
 
   const blocked = await practiceOutputSecCheck(openid, parsed);
