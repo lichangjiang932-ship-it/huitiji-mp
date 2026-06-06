@@ -61,9 +61,15 @@ function strokeD(stroke) {
 // 多页编辑状态快照 · 读取。从 preview Page.data 萤量出跨页需要保留的字段。
 function snapshotPageState(data) {
   return {
+    imgSrc: data.imgSrc,
+    originalSrc: data.originalSrc,
+    mode: data.mode,
+    rotation: data.rotation,
+    firstCropDone: data.firstCropDone,
     rects: data.rects,
     pendingRect: data.pendingRect,
     pendingIsFull: data.pendingIsFull,
+    labelText: data.labelText,
     annotations: data.annotations,
     crop: data.crop,
     erasedSrc: data.erasedSrc
@@ -74,12 +80,18 @@ function snapshotPageState(data) {
 function restorePageState(saved, fallbackImg) {
   const s = saved || {};
   const savedRects = Array.isArray(s) ? s : (s.rects || []);
+  const imgSrc = (typeof s.imgSrc === 'string' && s.imgSrc) || fallbackImg;
+  const originalSrc = (typeof s.originalSrc === 'string' && s.originalSrc) || imgSrc;
   return {
-    imgSrc: fallbackImg,
-    originalSrc: fallbackImg,
+    imgSrc,
+    originalSrc,
+    mode: s.mode || 'crop',
+    rotation: Number(s.rotation) || 0,
+    firstCropDone: !!s.firstCropDone,
     rects: savedRects,
     pendingRect: s.pendingRect || null,
     pendingIsFull: !!s.pendingIsFull,
+    labelText: typeof s.labelText === 'string' ? s.labelText : '',
     annotations: s.annotations || [],
     crop: s.crop || null,
     erasedSrc: s.erasedSrc || ''
