@@ -131,8 +131,10 @@ Page({
         const where = G.whereClause();
         if (where) q = q.where(where);
       }
-      const r = await q.orderBy('createdAt', 'desc').limit(200).field({ _id: true }).get();
-      const ids = (r.data || []).map(x => x._id);
+      // 小程序端单次 .get() 上限 20，旧写法 limit(200).get() 会让上/下一题只能在 20 道内翻；
+      // 走 getAll 分页拉全本子（或本年级）错题 id，保证 prev/next 能贯穿整本。
+      const rows = await C.getAll(q.orderBy('createdAt', 'desc').field({ _id: true }), 200);
+      const ids = rows.map(x => x._id);
       const idx = ids.indexOf(this.data.id);
       this.setData({
         siblings: ids,
@@ -357,7 +359,7 @@ Page({
   async _recordPractice(correct) {
     const item = this.data.item || {}
     // ★ 智能教练：用艾宾浩斯调度器计算下次复习
-    const review = refreshReviewPlan(item)
+    const review = refreshReviewPlan(item, correct)
     // 用练习后的完整状态算档位（含「练 ≥2 次但最近仍错 → 封顶基本懂」修正）
     const masteryLabel = Mastery.tierOf({
       ...item,
@@ -406,8 +408,8 @@ Page({
 
     // ★ 学习激励：记录练习
     Streak.recordPractice()
-    // ★ 完全掌握徽章：某题练习达 5 次即解锁
-    if (review.practiced >= 5) Streak.recordMastered()
+    // ★ 完全掌握徽章：某题「会了」累计达 5 次才解锁
+    if (correct && review.practiced >= 5) Streak.recordMastered()
 
     const intervalDays = [1, 3, 7, 15, 30][Math.min(review.reviewIntervalIndex, 4)]
     // ★ 反馈：按统一熟练度档位给文案 + 振动（无 emoji，与全站一致）
@@ -418,7 +420,7 @@ Page({
       wx.vibrateShort && wx.vibrateShort({ type: 'light' })
       wx.showToast({ title: `进步中 · ${masteryLabel.label} ${review.mastery}%`, icon: 'none' })
     } else {
-      wx.showToast({ title: `继续加油 · ${masteryLabel.label}`, icon: 'none' })
+      wx.showToast({ title: `${masteryLabel.label} · 明天再复习这道`, icon: 'none' })
     }
   },
   markCorrect() { this._recordPractice(true); },
