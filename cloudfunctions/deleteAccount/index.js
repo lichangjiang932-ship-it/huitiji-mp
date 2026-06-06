@@ -238,6 +238,17 @@ exports.main = async () => {
 
   // P0-5: 二轮兑底——在删资源后再 collectFileIDs，捡起 TTL/account-guard 期间并发写入的漏网。
   let storageDeleted2 = 0;
+  // R3 修复：syncStreak 等"正常使用中写 users"的云函数未接 assertNotDeleting，
+  // 若其上行落地晚于上面第 3 步删 users，会 upsert 出一条只含 streak 的残留 users doc，
+  // 让注销不彻底（家长预期"云端清干净"）且下次同 openid 重进被 quickstart 当老用户。
+  // 这里无条件二删 users（此刻账号正注销，任何 users doc 都是迟到残留）；
+  // 墓碑在独立集合 consent_tombstones，不受影响。
+  try {
+    const ur2 = await db.collection('users').where({ _openid: openid }).limit(1).get();
+    if (ur2.data && ur2.data.length) {
+      await db.collection('users').doc(ur2.data[0]._id).remove();
+    }
+  } catch (_) {}
   try {
     const fileIDs2 = await collectFileIDs(openid);
     if (fileIDs2.length) {

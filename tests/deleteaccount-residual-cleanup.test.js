@@ -169,6 +169,31 @@ async function testCleansAllResidualCollections() {
   } finally { restore(); }
 }
 
+async function testSecondPassRemovesLateUsersDoc() {
+  // R3 回归：syncStreak 未接 assertNotDeleting，可在注销窗口期 upsert 出一条只含
+  // streak 的残留 users doc（晩于第 3 步删 users）。deleteAccount 二轮兑底必须无条件
+  // 再删一次 users，否则注销不彻底。用“同 openid 两条 users doc”模拟：第3步删首条，
+  // 二轮必须删掉迟到那条。没有修复时会残留 1 条。
+  const openid = 'oLATE';
+  const other = 'oKEEP';
+  const state = {
+    users: {
+      u1: { _id: 'u1', _openid: openid, ageGroup: 'adult' },           // 原始 doc
+      u2: { _id: 'u2', _openid: openid, vip: false, streak: { c: 9 } }, // syncStreak 迟到 upsert 残留
+      uX: { _id: 'uX', _openid: other, ageGroup: 'adult' }             // 其他用户不能误删
+    }
+  };
+  const { fn, restore } = load(makeDb(state), openid);
+  try {
+    const r = await fn.main();
+    assert.strictEqual(r.ok, true);
+    const remaining = Object.values(state.users).filter(d => d._openid === openid);
+    assert.strictEqual(remaining.length, 0,
+      'R3: 注销后不得残留任何本 openid 的 users doc（含 syncStreak 迟到残留）');
+    assert.ok(state.users.uX, '其他用户 users doc 不能被误删');
+  } finally { restore(); }
+}
+
 async function testMissingCollectionDoesNotBlock() {
   const openid = 'oRES2';
   const state = {
@@ -195,6 +220,7 @@ async function testMissingCollectionDoesNotBlock() {
 
 (async () => {
   await testCleansAllResidualCollections();
+  await testSecondPassRemovesLateUsersDoc();
   await testMissingCollectionDoesNotBlock();
   console.log('deleteAccount residual cleanup ok');
 })().catch(e => { console.error(e); process.exit(1); });
