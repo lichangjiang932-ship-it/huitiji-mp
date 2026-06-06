@@ -73,7 +73,10 @@ page .topbar {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 88rpx 220rpx 16rpx 24rpx;
+  /* 顶部预留状态栏/刘海/灵动岛：原固定 88rpx 在灵动岛/高挖孔机型（状态栏 ~118rpx）不够，
+     导致返回/标题被顶端压住。改用 safe-area-inset-top 自适应， max() 保底 88rpx
+     （部分设备/开发者工具下 env 可能为 0）。其余边距不变：右 220rpx 留胶囊，左 24rpx。 */
+  padding: max(88rpx, calc(env(safe-area-inset-top) + 24rpx)) 220rpx 16rpx 24rpx;
 }
 
 page .topbar .back,
@@ -94,7 +97,8 @@ page .hero > .back {
 page .hero > .back {
   position: absolute;
   left: 24rpx;
-  top: 88rpx;
+  /* 与 topbar 顶距同源：灵动岛/高挖孔下跟随 safe-area。 */
+  top: max(88rpx, calc(env(safe-area-inset-top) + 24rpx));
 }
 
 page .t-spacer,
