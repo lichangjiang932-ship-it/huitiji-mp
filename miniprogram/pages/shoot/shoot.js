@@ -1,5 +1,6 @@
 const Auth = require('../../utils/auth.js');
 const Log = require('../../utils/log.js');
+const Draft = require('../preview/helpers/draft.js');
 
 Page({
   data: {
@@ -111,18 +112,24 @@ Page({
       wx.showToast({ title: '跨页拍摄至少需要 2 张', icon: 'none' });
       return;
     }
-    // 临时存一下，预览页从 globalData 读；同时持久化到 storage，
-    // 进程被回收（globalData 丢失）后 preview 仍可从草稿恢复（F: 多页拍摄草稿恢复）。
+    // 临时存一下，预览页从 globalData 读；同时把临时图复制到 USER_DATA_PATH 并持久化草稿，
+    // 进程被回收（globalData 丢失）后 preview 仍可从草稿完整恢复（F: 多页拍摄草稿恢复）。
     const app = getApp();
-    app.globalData.multiPagesTemp = this.data.multiPages;
+    let pages = this.data.multiPages;
     try {
-      wx.setStorageSync('multiPagesDraft', {
-        pages: this.data.multiPages,
+      pages = Draft.persistPages(this.data.multiPages);
+      Draft.saveDraft({
+        pages,
         bookId: this.data.bookId || '',
         flow: this.data.mode,
+        currentPageIdx: 0,
+        multiPageRects: {},
         at: Date.now()
       });
-    } catch (_) {}
+    } catch (_) {
+      // 持久化失败兜底：仍用临时路径，至少当前进程可用
+    }
+    app.globalData.multiPagesTemp = pages;
     wx.navigateTo({
       url: '/pages/preview/preview?multi=1&bookId=' + encodeURIComponent(this.data.bookId || '') + '&flow=' + encodeURIComponent(this.data.mode)
     });

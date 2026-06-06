@@ -8,6 +8,7 @@ const SP = require('./helpers/save-pipeline.js');
 const CC = require('./helpers/crop-canvas.js');
 const FL = require('./helpers/flow.js');
 const EM = require('./helpers/export-menu.js');
+const Draft = require('./helpers/draft.js');
 
 Page({
   data: {
@@ -48,19 +49,23 @@ Page({
     wx.showLoading({ title: '正在打开...', mask: true });
     const app = getApp();
     if (q && q.multi) {
-      // 跨页模式：优先用 globalData；进程被回收时从 storage 草稿恢复（F）。
-      // 不在此处清空 globalData/草稿，留待用户明确完成（onPicked 成功）/放弃（back）时清。
+      // 跨页模式：globalData 用于当前进程快取，持久化草稿用于进程回收后的完整恢复。
+      const draft = Draft.loadDraft();
       let pages = app.globalData.multiPagesTemp;
-      if (!pages || !pages.length) {
-        pages = this._recoverDraftPages();
-      }
+      if (!pages || !pages.length) pages = draft && draft.pages;
       if (pages && pages.length) {
+        const draftMatches = !!(draft && draft.pages.length === pages.length
+          && draft.pages.every((p, i) => p === pages[i]));
+        const multiPageRects = draftMatches ? draft.multiPageRects : {};
+        const currentPageIdx = draftMatches ? draft.currentPageIdx : 0;
+        const restored = H.restorePageState(multiPageRects[currentPageIdx], pages[currentPageIdx]);
+        this._loadedMultiDraft = draftMatches ? draft : null;
         this.setData({
           multiPages: pages,
-          imgSrc: pages[0],
-          originalSrc: pages[0],
-          currentPageIdx: 0,
-          isMulti: true
+          currentPageIdx,
+          isMulti: true,
+          multiPageRects,
+          ...restored
         });
       } else {
         // 无可用草稿（globalData 丢且 storage 也无/文件失效）→ 提示重拍
@@ -73,6 +78,8 @@ Page({
         });
         return;
       }
+      if ((!q.bookId) && draft && draft.bookId) this.setData({ bookId: draft.bookId });
+      if ((!q.flow) && draft && draft.flow) this.setData({ flow: draft.flow });
     } else if (q && q.src) {
       const s = decodeURIComponent(q.src);
       this.setData({ imgSrc: s, originalSrc: s });
@@ -88,30 +95,63 @@ Page({
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
 
+  onHide() {
+    this._saveMultiDraft();
+  },
+
   onUnload() {
+    this._saveMultiDraft();
     // 兑底: 页面退出时如有残留 loading 一并关掉
     wx.hideLoading();
   },
 
-  // F: 从 storage 草稿恢复多页；逐张校验文件是否仍存在（进程重启后临时路径可能失效）。
-  // 任一张失效则视为整份草稿失效（返回空），避免拿半截草稿继续保存。
-  _recoverDraftPages() {
-    let draft = null;
-    try { draft = wx.getStorageSync('multiPagesDraft'); } catch (_) {}
-    const pages = draft && Array.isArray(draft.pages) ? draft.pages : [];
-    if (!pages.length) return [];
-    const fs = wx.getFileSystemManager();
-    for (const p of pages) {
-      try { fs.accessSync(p); } catch (_) { return []; }
+  _saveMultiDraft() {
+    if (!this.data.isMulti || this._draftClosed || !this.data.multiPages.length) return null;
+    const currentPageIdx = this.data.currentPageIdx || 0;
+    const snapshots = {
+      ...this.data.multiPageRects,
+      [currentPageIdx]: H.snapshotPageState(this.data)
+    };
+    const sources = this.data.multiPages.map((page, index) => {
+      const state = snapshots[index];
+      return index === currentPageIdx ? ((state && state.imgSrc) || page) : page;
+    });
+    try {
+      const pages = Draft.persistPages(sources);
+      const multiPageRects = {};
+      Object.keys(snapshots).forEach((key) => {
+        const index = Number(key);
+        const page = pages[index] || sources[index];
+        multiPageRects[key] = { ...snapshots[key], imgSrc: page, originalSrc: page };
+      });
+      const draft = Draft.saveDraft({
+        pages,
+        bookId: this.data.bookId || '',
+        flow: this.data.flow || 'wrong',
+        currentPageIdx,
+        multiPageRects,
+        at: (this._loadedMultiDraft && this._loadedMultiDraft.at) || Date.now()
+      });
+      this._loadedMultiDraft = draft;
+      // 保持内存中的保存源与草稿一致，后续直接保存也会使用持久化后的当前图片。
+      this.data.multiPages = pages;
+      this.data.multiPageRects = multiPageRects;
+      if (pages[currentPageIdx]) {
+        this.data.imgSrc = pages[currentPageIdx];
+        this.data.originalSrc = pages[currentPageIdx];
+      }
+      return draft;
+    } catch (e) {
+      return null;
     }
-    return pages;
   },
 
   // F: 用户明确完成 / 放弃时清掉草稿与 globalData
   _clearMultiDraft() {
+    this._draftClosed = true;
     const app = getApp();
     if (app && app.globalData) app.globalData.multiPagesTemp = null;
-    try { wx.removeStorageSync('multiPagesDraft'); } catch (_) {}
+    Draft.clearDraft();
   },
 
   switchPage(e) {
@@ -119,15 +159,18 @@ Page({
     if (!Number.isInteger(i)) return;
     if (i === this.data.currentPageIdx) return;
     // 保存当前页编辑态，避免多页切换丢失未保存的框选/标注
-    const cache = {
+    const draft = this._saveMultiDraft();
+    const pages = (draft && draft.pages) || this.data.multiPages;
+    const cache = (draft && draft.multiPageRects) || {
       ...this.data.multiPageRects,
       [this.data.currentPageIdx]: H.snapshotPageState(this.data)
     };
     this.setData({
       currentPageIdx: i,
-      ...H.restorePageState(cache[i], this.data.multiPages[i]),
+      ...H.restorePageState(cache[i], pages[i]),
+      multiPages: pages,
       multiPageRects: cache
-    });
+    }, () => this._saveMultiDraft());
   },
 
   back() {
@@ -257,7 +300,7 @@ Page({
       patch.pendingIsFull = true;
       this._autoFullRect = false;
     }
-    this.setData(patch);
+    this.setData(patch, () => this._saveMultiDraft());
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
     if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
@@ -293,7 +336,7 @@ Page({
           this._autoFullRect = true; // 尺寸未知，兜底等 onImgLoad
         }
       }
-      this.setData(patch);
+      this.setData(patch, () => this._saveMultiDraft());
     };
     if (typeof wx.editImage !== 'function') {
       // 老版本基础库兜底:不弹编辑器,直接进入下一步
@@ -337,7 +380,7 @@ Page({
         this._autoFullRect = false;
       }
     }
-    this.setData(patch);
+    this.setData(patch, () => this._saveMultiDraft());
   },
 
   // 触摸逻辑 (根据 mode 走不同分支)
@@ -517,8 +560,9 @@ Page({
       const gradeMeta = normalizeGradeMeta(grade, term);
       const gradeStr = gradeMeta.grade;
       let bookId = (this.data.bookId === 'all') ? '' : (this.data.bookId || '');
+      const multiDraft = this.data.isMulti ? this._saveMultiDraft() : null;
       const pages = (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1)
-        ? this.data.multiPages
+        ? ((multiDraft && multiDraft.pages) || this.data.multiPages)
         : null;
       const sharedLabel = (this.data.rects[0] && this.data.rects[0].label) || '';
       const ctx = {
