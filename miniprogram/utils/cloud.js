@@ -2,7 +2,22 @@
 const app = getApp();
 const { reportLocal } = require('./error.js');
 
+function hasPrivacyConsent() {
+  return !!(app && app.globalData && app.globalData.privacyAgreed === true);
+}
+
+function privacyError() {
+  const err = new Error('请先阅读并同意隐私协议');
+  err.code = 'privacy_required';
+  return err;
+}
+
+function assertPrivacy() {
+  if (!hasPrivacyConsent()) throw privacyError();
+}
+
 function ready() {
+  if (!hasPrivacyConsent()) return Promise.reject(privacyError());
   return new Promise((resolve) => {
     if (app.globalData.cloudReady) return resolve(true);
     let n = 0;
@@ -29,8 +44,14 @@ function readyOpenid() {
   });
 }
 
-const db = () => wx.cloud.database();
-const _ = () => wx.cloud.database().command;
+const db = () => {
+  assertPrivacy();
+  return wx.cloud.database();
+};
+const _ = () => {
+  assertPrivacy();
+  return wx.cloud.database().command;
+};
 
 async function call(name, data = {}) {
   const r = await callRaw(name, data);
@@ -38,6 +59,7 @@ async function call(name, data = {}) {
 }
 
 async function callRaw(name, data = {}) {
+  assertPrivacy();
   await ready();
   // P3: 伪 oid (local_xxx) 严禁调云，避免数据丢掉后恢复不了
   const app = getApp();
@@ -56,6 +78,7 @@ async function callRaw(name, data = {}) {
 }
 
 async function uploadImage(tempFilePath, prefix = 'wrong') {
+  assertPrivacy();
   await ready();
   // 路径带 openid 片段，供后端 addWrong/eraseHandwriting 做归属校验
   // 首次冷启动 quickstart 还没返回时等一等
@@ -110,4 +133,7 @@ function fmtDate(v) {
   return { iso: d.toISOString(), label };
 }
 
-module.exports = { ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll, fmtDate };
+module.exports = {
+  ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll, fmtDate,
+  hasPrivacyConsent, privacyError
+};

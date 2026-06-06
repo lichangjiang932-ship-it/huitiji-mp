@@ -391,9 +391,12 @@ Page({
   async _loadKpOptions() {
     try {
       await C.ready()
-      const r = await C.db().collection('wrongs').field({ knowledgePoints: true }).limit(500).get()
+      const rows = await C.getAll(
+        C.db().collection('wrongs').field({ knowledgePoints: true }),
+        500
+      )
       const kpSet = new Set()
-      ;(r && r.data || []).forEach(item => {
+      ;(rows || []).forEach(item => {
         if (Array.isArray(item.knowledgePoints)) {
           item.knowledgePoints.forEach(kp => kpSet.add(kp))
         }

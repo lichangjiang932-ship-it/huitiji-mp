@@ -1,5 +1,5 @@
 // 隐私协议确认弹窗（单屏）。
-// 用户零打扰：成年默认可用 AI，不再有年龄三屏 / 监护人勾选 / AI 授权开关。
+// 当前协议是唯一云能力闸门；AI 处理仅由用户主动使用对应功能触发，不另设授权开关。
 // 隐私正文保留「未满 14 岁请在监护人陪同下使用」一行合规文案。
 // P0-3: POLICY_VERSION 改读 contact.js，老用户版本过期会被强制重弹。
 const CONTACT = require('../../utils/contact.js');
@@ -37,6 +37,11 @@ Component({
         ageGroup: 'adult',
         aiConsent: true
       });
+      // C: 同意即开门——触发云能力初始化（init + 会话 + 离线重传）。幂等，复用 app 内 Promise。
+      try {
+        const app = getApp();
+        app && app.enableCloudAfterPrivacy && app.enableCloudAfterPrivacy().catch(() => {});
+      } catch (e) {}
       if (wx.requirePrivacyAuthorize) {
         wx.requirePrivacyAuthorize({
           success: () => this.triggerEvent('agreed'),

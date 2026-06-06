@@ -1,7 +1,7 @@
 
 const assert = require('assert');
 
-global.getApp = () => ({ globalData: { cloudReady: true } });
+global.getApp = () => ({ globalData: { cloudReady: true, privacyAgreed: true } });
 global.wx = {
   cloud: {
     database: () => ({ command: {} }),

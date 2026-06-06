@@ -26,6 +26,8 @@ const path = require('path');
       callFunction: (opts) => { callFunctionCalls.push(opts); },
     },
   };
+  // C: _flushCloudSync 现受隐私闸门保护，需 mock 已同意态
+  global.getApp = () => ({ globalData: { privacyAgreed: true } });
 
   // 用「拦截 setTimeout」让 2s 防抖在测试里可手动推进
   const origSetTimeout = setTimeout;
