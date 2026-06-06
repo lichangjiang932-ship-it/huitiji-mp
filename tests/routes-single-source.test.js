@@ -26,6 +26,10 @@ assert.strictEqual(R.changeCover('B1', '数学本'),
 assert.strictEqual(R.changeCover('B1'), '/packageMore/change-cover/change-cover?id=B1');
 assert.strictEqual(R.printPaper(undefined), '/packageTool/print/print');
 assert.strictEqual(R.shoot(), '/pages/shoot/shoot');
+assert.strictEqual(R.book('B1'), '/pages/book/book?id=B1');
+assert.strictEqual(R.book('B1', { name: '数学本', subject: '数学' }),
+  '/pages/book/book?id=B1&name=' + encodeURIComponent('数学本') + '&subject=' + encodeURIComponent('数学'));
+assert.strictEqual(R.scan(), '/packageTool/scan/scan');
 
 // XSS / 注入防御：含 & = ? 等字符的输入必须被 encode
 const evil = 'a&b=c?d';
@@ -46,6 +50,8 @@ assert.ok(R.wrongBySubject(evil).includes(encodeURIComponent(evil)),
 
 // 反向：复用方不应再有硬编码 '/packageMore/vip/vip' 等高频路径字面量
 // （routes.js 自身除外）
+// TODO(W2-B): home.js 6 处硬编码 → R.book()/R.scan() 接线在下一波次做（与 #3/#5/#9 一起合并 home.js）。
+// 届时把 '/pages/book/book?id=' 与 '/packageTool/scan/scan' 加进 HOT_PATHS 反向锁定。
 const HOT_PATHS = [
   '/packageMore/vip/vip',
   '/packageMore/vip-privilege/vip-privilege',
