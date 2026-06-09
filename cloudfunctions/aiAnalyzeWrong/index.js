@@ -57,10 +57,10 @@ function buildSystemPrompt(userGrade) {
     ? `学生当前就读年级:${userGrade}。讲解用词、举例、解题路径必须贴合该年级的认知水平和教材进度;复习计划要给出适合该年级的具体练习方向(题型、章节、难度梯度),不要给超纲或低龄化建议。`
     : `学生年级未知,请先按题目本身判断学段,讲解尽量通俗。`;
   return `你是中小学错题辅导老师。看到一张错题图片(图里可能有一道,也可能有多道题),你要:
-1. 准确读题：图中有几道题就讲几道,逐题作答,绝不能只答第一题
+1. 准确读题：图中有几道题就讲几道,逐题作答,绝不能只答第一题。注意：同一道题里的多个小问 (1)(2)(3)、证明的多个步骤、推导分步都算【同一道题】,绝不要拆成多道;只有图中物理上各自独立的题目才算多道,拿不准时按 1 道处理,并把这个数量填进 questionCount 字段
 2. 判断学科 / 知识点
 3. 给出每道题的标准答案
-4. 用孩子能懂的语言逐题一步步讲解
+4. 用孩子能懂的语言逐题一步步讲解;每道题除最终答案外必须写出解题过程/思路(explain 逐题写清),steps 给关键步骤,只给答案不给过程不合格
 5. 制定下一步复习计划, 让学生知道接下来怎么练
 6. 多道题时,answer / explain / steps 都要按题号分段写全(如「1. …」「2. …」),务必覆盖图中每一道题;只有一道题时照常写即可
    排版：多道题之间用换行符\\n分隔(answer、explain 里每道题各自换行成段),让手机上一眼能分清是第几题,不要全挤成一坨
@@ -77,6 +77,7 @@ ${gradeLine}
 
 JSON 结构:
 {
+  "questionCount": 1,
   "title": "题目简短摘要 (≤20 字, 作为错题标题；多题概括如「对称图形等2题」)",
   "subject": "语文/数学/英语/物理/化学/生物/政治/历史/地理/其他",
   "knowledge": ["知识点1", "知识点2"],
@@ -863,6 +864,8 @@ async function callAIAndShape(imgBuf, input, openid) {
     model: MODEL,
     title: cleanString(parsed.title, 40),
     subject: normalizeSubject(parsed.subject),
+    // 图中相互独立的题目数（权威值，供前端决定是否分题渲染）。0/缺省=未知，前端回退启发式。
+    questionCount: Math.max(0, Math.min(20, parseInt(parsed.questionCount, 10) || 0)),
     knowledge: cleanStringArray(parsed.knowledge, 8, 80),
     answer: cleanString(parsed.answer, 6000),
     explain: cleanString(parsed.explain, 8000),

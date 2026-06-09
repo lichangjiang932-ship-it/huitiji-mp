@@ -95,6 +95,11 @@ Page({
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
 
+  onReady() {
+    // 触摸层位置量一次：用于把 touch 的 clientX/Y（视口坐标）换算成层内坐标
+    this._measureTouchLayer();
+  },
+
   onHide() {
     this._saveMultiDraft();
   },
@@ -300,7 +305,7 @@ Page({
       patch.pendingIsFull = true;
       this._autoFullRect = false;
     }
-    this.setData(patch, () => this._saveMultiDraft());
+    this.setData(patch, () => { this._saveMultiDraft(); this._measureTouchLayer(); });
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
     if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
@@ -383,9 +388,28 @@ Page({
     this.setData(patch, () => this._saveMultiDraft());
   },
 
+  // 触摸层是普通 <view>，touch 事件只有 clientX/Y（视口坐标），没有 canvas 的 x/y。
+  // 量一次触摸层左上角，clientX/Y 减去它即得层内坐标（与矩形/涂鸦渲染同一坐标系）。
+  _measureTouchLayer() {
+    try {
+      wx.createSelectorQuery().in(this).select('.touch-layer').boundingClientRect((r) => {
+        if (r) { this._layerLeft = r.left; this._layerTop = r.top; }
+      }).exec();
+    } catch (e) { /* 量不到就退化为视口坐标，不致崩 */ }
+  },
+  _touchPoint(e) {
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    if (!t) return null;
+    // 老逻辑用的 t.x/t.y 在 <view> 触摸事件里是 undefined（那是 canvas 专有）→ 取 clientX/Y
+    const cx = t.clientX != null ? t.clientX : t.x;
+    const cy = t.clientY != null ? t.clientY : t.y;
+    if (cx == null || cy == null) return null;
+    return { x: cx - (this._layerLeft || 0), y: cy - (this._layerTop || 0) };
+  },
   // 触摸逻辑 (根据 mode 走不同分支)
   tStart(e) {
-    const t = e.touches[0];
+    const t = this._touchPoint(e);
+    if (!t) return;   // 触点/坐标缺失：直接返回，不再 setData(undefined)，消除控制台告警
     // M5: 落笔重置节流时间戳，保证首帧立即渲染
     this._lastMoveTs = 0;
     if (this.data.mode === 'annotate') {
@@ -408,7 +432,8 @@ Page({
   },
   tMove(e) {
     if (!this.data.drawing) return;
-    const t = e.touches[0];
+    const t = this._touchPoint(e);
+    if (!t) return;
     // M5: touchmove 每帧节流到 ~30fps（间隔 < 33ms 直接 return，不 setData）。
     const now = Date.now();
     if (this.data.mode === 'annotate') {

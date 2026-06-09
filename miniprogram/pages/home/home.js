@@ -29,6 +29,7 @@ Page({
     reviewOverdue: 0,
     reviewUpcoming: 0,
     reviewMsg: '',
+    reviewBannerDismissed: false, // 用户点 × 收起复习横幅（待复习数再增多时才重新出现）
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
     // ★ 离线提示：核心数据云端拉取失败时置 true，提示用户当前为本地缓存
@@ -149,10 +150,23 @@ Page({
         : reviewUpcoming > 0
           ? `${reviewUpcoming} 道明日需复习`
           : '暂无待复习错题'
+      // 横幅关闭态：按「天」记 —— 当天点过 × 就收起，次日自动再出现。
+      // （旧的"按数量压制"会在清空后再积累时仍长期不提醒，对学习提醒太弱，故改每日恢复。）
+      const reviewBannerDismissed = wx.getStorageSync('reviewBannerDismissDate') === this._todayKey()
       // H14: 返回异步态由 onShow 汇总 setData；_maybeAskSubscribe 在汇总落盘后调用
-      return { reviewOverdue, reviewUpcoming, reviewMsg }
+      return { reviewOverdue, reviewUpcoming, reviewMsg, reviewBannerDismissed }
     } catch (e) { /* 离线跳过 */ }
     return {}
+  },
+
+  // 复习横幅「×」：仅收起当天；次日 onShow 时 dismissDate≠今天 → 自动再出现，避免长期压制提醒。
+  dismissReviewBanner() {
+    wx.setStorageSync('reviewBannerDismissDate', this._todayKey())
+    this.setData({ reviewBannerDismissed: true })
+  },
+  _todayKey() {
+    const d = new Date()
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()
   },
 
   async _loadCloudUnread() {

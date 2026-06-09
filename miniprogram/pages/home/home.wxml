@@ -32,13 +32,14 @@
     <text class="offline-retry" bindtap="retrySync">重新同步</text>
   </view>
 
-  <!-- ★ 智能教练：复习提醒横幅 -->
-  <view wx:if="{{reviewOverdue > 0}}" class="review-banner" bindtap="goAllWrong">
+  <!-- ★ 智能教练：复习提醒横幅（可关闭：点 × 收起，待复习数再增多时才重新出现）-->
+  <view wx:if="{{reviewOverdue > 0 && !reviewBannerDismissed}}" class="review-banner" bindtap="goAllWrong">
     <view class="rb-body">
       <view class="rb-title">{{reviewOverdue}} 道错题待复习</view>
       <view class="rb-sub">点击查看逾期未复习的错题</view>
     </view>
     <text class="rb-arrow">›</text>
+    <text class="rb-close" catchtap="dismissReviewBanner" aria-label="关闭提醒">×</text>
   </view>
 
   <!-- 三张功能卡：白底 + 左 icon 右文字 -->

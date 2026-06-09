@@ -22,7 +22,9 @@ Page({
     });
   },
   delImg(e) {
-    const i = e.currentTarget.dataset.i;
+    // data-i 经 WXML→JS 常变成字符串，必须先转数字再按下标比较，否则 x(数字)!==i(字符串) 永远成立、删不掉。
+    const i = Number(e.currentTarget.dataset.i);
+    if (!Number.isInteger(i)) return;
     this.setData({ images: this.data.images.filter((_, x) => x !== i) });
   },
   async _persistPendingImages(images) {
@@ -46,17 +48,32 @@ Page({
     if (!this.data.desc) { wx.showToast({ title: '请填写描述', icon: 'none' }); return; }
     this.setData({ submitting: true });
     wx.showLoading({ title: '提交中...', mask: true });
+    const gd = (getApp() && getApp().globalData) || {};
     const payload = {
       reason: this.data.reasons[this.data.pickedIdx],
       desc: String(this.data.desc).slice(0, 1000),
       imageCount: this.data.images.length,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      // 排障字段：环境 + 版本，便于运营后台定位（app.js 离线重传会原样写回）
+      envType: gd.envType || '',
+      version: gd.version || ''
     };
     const imageRefs = this.data.images.map(localPath => ({ localPath, fileID: '' }));
     let ok = false;
     let imgFailedAll = false;
     try {
       await C.ready();
+      // 内容安全边界：举报描述是 UGC，运营后台会查看/流转，先过云端 msgSecCheck。
+      // 命中违规直接拦下；能力未开通 / 检测异常则 fail-open，不阻断正常反馈。
+      try {
+        const sec = await C.call('secCheck', { type: 'text', value: payload.desc });
+        if (sec && sec.ok && sec.safe === false) {
+          wx.hideLoading();
+          this.setData({ submitting: false });
+          wx.showToast({ title: sec.msg || '描述含不适宜内容，请修改后再提交', icon: 'none', duration: 2500 });
+          return;
+        }
+      } catch (e) { /* 检测不可用 → 放行 */ }
       // 先尝试上传图片到云存储
       for (const image of imageRefs) {
         try {

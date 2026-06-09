@@ -18,9 +18,9 @@ const FM = require(path.join(root, 'miniprogram', 'utils', 'format-math.js'));
 
 // --- 从 detail.js 抽取 _buildAiBlocks(answer, explain) { ... } 方法体 ---
 const src = fs.readFileSync(path.join(root, 'miniprogram', 'pages', 'detail', 'detail.js'), 'utf8');
-const startKey = '_buildAiBlocks(answer, explain) {';
+const startKey = '_buildAiBlocks(answer, explain, count) {';
 const startIdx = src.indexOf(startKey);
-assert.ok(startIdx >= 0, 'detail.js 应包含 _buildAiBlocks(answer, explain) 方法');
+assert.ok(startIdx >= 0, 'detail.js 应包含 _buildAiBlocks(answer, explain, count) 方法');
 // 从方法体起始大括号开始做括号配平，截出完整函数体
 let i = startIdx + startKey.length - 1; // 指向 '{'
 let depth = 0, bodyStart = i + 1, end = -1;
@@ -34,7 +34,8 @@ const body = src.slice(bodyStart, end);
 
 // 用抽出的函数体构造可调用函数；注入 FM 闭包（源码里用的是模块级 FM）
 // eslint-disable-next-line no-new-func
-const buildAiBlocks = new Function('FM', 'answer', 'explain', body).bind(null, FM);
+// 注入 count 形参：不传(undefined)→回退启发式(下方 R1/R3/R4 等用例)；传数字→后端权威口径。
+const buildAiBlocks = new Function('FM', 'answer', 'explain', 'count', body).bind(null, FM);
 
 // ---------- R1：单题 + 分步编号 explain（最常见，必驳回归点）----------
 {
@@ -102,4 +103,20 @@ const buildAiBlocks = new Function('FM', 'answer', 'explain', body).bind(null, F
   assert.strictEqual(r.blocks.length, 0, '空答案+空讲解 → 无块');
 }
 
-console.log('detail _buildAiBlocks multi-detection (R1/R3/R4) ok');
+// ---------- 后端权威 questionCount===1 → 强制单题（修 #1：一道题被拆成多题）----------
+{
+  // answer 带「1. 2.」编号，但后端判定就 1 道（含多个证明步骤）→ 不拆，整段保留
+  const r = buildAiBlocks('1. 先证S是后继函数 2. 故f原始递归', '推导见上', 1);
+  assert.strictEqual(r.count, 0, 'questionCount=1 应强制单题，即便答案带 1. 2. 编号');
+  assert.strictEqual(r.blocks.length, 1);
+  assert.ok(r.blocks[0].answer.includes('先证S是后继函数') && r.blocks[0].answer.includes('故f原始递归'),
+    'questionCount=1 的单块应保留整段答案，不丢后续编号段');
+}
+
+// ---------- 后端权威 questionCount>1 → 多题分块 ----------
+{
+  const r = buildAiBlocks('第1题：甲 第2题：乙', '第1题：A 第2题：B', 2);
+  assert.strictEqual(r.count, 2, 'questionCount=2 应多题分块');
+}
+
+console.log('detail _buildAiBlocks multi-detection (R1/R3/R4 + 权威count) ok');

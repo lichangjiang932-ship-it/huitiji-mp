@@ -205,6 +205,8 @@ App({
             imageCount: item.imageCount || 0,
             images: fileIDs,
             createdAt: item.createdAt,
+            envType: item.envType || '',
+            version: item.version || '',
             offlineSubmit: true,
             serverAt: db.serverDate()
           }

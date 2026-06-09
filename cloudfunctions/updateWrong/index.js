@@ -11,7 +11,7 @@ const C = require('./_shared/clamp');
 const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
-  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan',
+  'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan', 'aiQuestionCount',
   'questionType', 'questionTypeUserSet',
   // ★ 智能教练新增字段
   'knowledgePoints', 'errorType', 'difficulty',
@@ -44,6 +44,7 @@ function cleanField(k, v) {
   if (k === 'difficulty') return C.clampField(k, v); // 1-5
   if (['lastReviewedAt', 'nextReviewAt'].includes(k)) return cleanString(v, 40);
   if (k === 'reviewIntervalIndex') return C.clampField(k, v); // 0-5
+  if (k === 'aiQuestionCount') return Math.max(0, Math.min(20, parseInt(v, 10) || 0)); // 图中题数（前端分题渲染用）
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });

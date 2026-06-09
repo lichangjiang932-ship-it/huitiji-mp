@@ -556,6 +556,7 @@
 .rb-title { font-size: 28rpx; font-weight: 700; color: #92400e; }
 .rb-sub { font-size: 22rpx; color: #a16207; margin-top: 4rpx; }
 .rb-arrow { font-size: 32rpx; color: #d97706; }
+.rb-close { font-size: 34rpx; line-height: 1; color: #b45309; padding: 4rpx 4rpx 4rpx 16rpx; flex-shrink: 0; }
 
 /* ★ 离线提示横幅 */
 .offline-banner {

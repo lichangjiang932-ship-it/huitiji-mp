@@ -60,16 +60,18 @@ Page({
   // 「本图共 N 道题」并把答案甩进无题号孤块、与思路脱节（教师视角 R1/R3/R6）。
   // 真·多题的错题图，answer 本身一定带「第N题」或「1. 2. 3.」分项；故以 answer 为准最稳。
   // 单题的分步讲解交给下方独立的「步骤」区（aiSteps + stepfmt）渲染，这里不拆。
-  _buildAiBlocks(answer, explain) {
+  _buildAiBlocks(answer, explain, count) {
     const ansSegs = FM.splitQuestions(answer || '');
     const expSegs = FM.splitQuestions(explain || '');
-    const multi = ansSegs.length > 1;   // 仅 answer 拆出多题才进多题模式
+    // 是否多题：优先用后端权威 questionCount —— count===1 强制单题，修复「一道题被 AI/前端拆成多题」；
+    // count 缺省(0/老数据) 才回退到「answer 拆出 ≥2 段」的启发式。
+    const authoritative = Number(count) || 0;
+    const multi = authoritative >= 1 ? authoritative > 1 : ansSegs.length > 1;
     if (!multi) {
-      // 单题：保持单段、no 空、explain 整段不拆（步骤编号由「步骤」区处理）
-      const wholeExplain = (explain || '').trim();
+      // 单题：整段答案 + 整段思路当一块（即便答案里带「1. 2.」步骤编号也不拆，步骤序号交给下方「步骤」区）
       return {
         blocks: (answer || explain)
-          ? [{ no: '', answer: (ansSegs[0] && ansSegs[0].text) || '', explain: wholeExplain }]
+          ? [{ no: '', answer: (answer || '').trim(), explain: (explain || '').trim() }]
           : [],
         count: 0,
       };
@@ -122,7 +124,7 @@ Page({
       item.aiExplain = FM.format(item.aiExplain)
       item.aiSteps = FM.formatList(item.aiSteps)
       item.aiPlan = FM.formatList(item.aiPlan)
-      const ab = this._buildAiBlocks(item.aiAnswer, item.aiExplain);
+      const ab = this._buildAiBlocks(item.aiAnswer, item.aiExplain, item.aiQuestionCount);
       this.setData({
         id,
         item,
@@ -150,7 +152,7 @@ Page({
         local.aiSteps = FM.formatList(local.aiSteps);
         local.aiPlan = FM.formatList(local.aiPlan);
       }
-      const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain);
+      const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
       // setData 不接受 undefined, 兜底 null
       this.setData({ id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count });
     }
@@ -297,6 +299,19 @@ Page({
       wx.showToast({ title: '需要错题图片', icon: 'none' });
       return;
     }
+    // 已有 AI 讲解 → 再点会再扣一次今日额度，先确认；不重解就直接展开已有答案，避免误触白白消耗。
+    if (item.aiAnswer) {
+      const reAnalyze = await new Promise((resolve) => {
+        wx.showModal({
+          title: '重新解析？',
+          content: '这道题已有 AI 讲解，重新解析会消耗一次今日额度。',
+          confirmText: '重新解析', cancelText: '看原讲解',
+          success: (r) => resolve(!!r.confirm),
+          fail: () => resolve(false)
+        });
+      });
+      if (!reAnalyze) { this.setData({ showAnswer: true }); return; }
+    }
     this.setData({ analyzing: true });
     wx.showLoading({ title: 'AI 讲题中...' });
     try {
@@ -333,6 +348,7 @@ Page({
       const patch = {
         aiAnswer: truncate(r.answer), aiExplain: truncate(r.explain),
         aiSteps: truncate(r.steps), aiPlan: r.plan,
+        aiQuestionCount: r.questionCount || 0,
         knowledge: r.knowledge,
         ocrText: r.ocrText
       };
@@ -352,6 +368,7 @@ Page({
             aiExplain: patch.aiExplain,
             aiSteps: patch.aiSteps,
             aiPlan: patch.aiPlan,
+            aiQuestionCount: patch.aiQuestionCount,
             knowledge: patch.knowledge,
             ocrText: patch.ocrText,
             aiHint: r.explain,
@@ -390,7 +407,7 @@ Page({
       patchSet['item.aiExplain'] = FM.format(patch.aiExplain);
       patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
       patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
-      const ab = this._buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain']);
+      const ab = this._buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount);
       this.setData({
         ...patchSet,
         aiBlocks: ab.blocks,
