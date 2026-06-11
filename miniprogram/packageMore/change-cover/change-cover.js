@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
-const Covers = require('../../utils/cover-presets.js');
+// cover-presets 只被 packageMore 两页使用，故随分包放（主包不背未使用 JS，过体积审计）
+const Covers = require('../cover-presets.js');
 const Log = require('../../utils/log.js');
 
 Page({

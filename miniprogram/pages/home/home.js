@@ -29,7 +29,7 @@ Page({
     reviewOverdue: 0,
     reviewUpcoming: 0,
     reviewMsg: '',
-    reviewBannerDismissed: false, // 用户点 × 收起复习横幅（待复习数再增多时才重新出现）
+    reviewBannerDismissed: false, // 用户点 × 收起复习横幅（按天记：当天收起，次日自动恢复）
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
     // ★ 离线提示：核心数据云端拉取失败时置 true，提示用户当前为本地缓存
@@ -49,6 +49,7 @@ Page({
       this.setData({ privacyVisible: true });
     }
   },
+  onUnload() { this._unloaded = true; },
   async onPrivacyAgreed() {
     const u = wx.getStorageSync('user') || {};
     u.ageGroup = 'adult';
@@ -86,7 +87,7 @@ Page({
     payload.unreadCount = msgs.filter(m => !m.read).length;
     // F4/F5: VipCache 带 5min TTL，立即返回本地，后台 sync 后二次 setData（异步回调独立）
     payload.user = VipCache.getVipQuick((freshUser) => {
-      this.setData({ user: freshUser });
+      if (!this._unloaded) this.setData({ user: freshUser });
     });
     return payload;
   },
@@ -155,8 +156,8 @@ Page({
       const reviewBannerDismissed = wx.getStorageSync('reviewBannerDismissDate') === this._todayKey()
       // H14: 返回异步态由 onShow 汇总 setData；_maybeAskSubscribe 在汇总落盘后调用
       return { reviewOverdue, reviewUpcoming, reviewMsg, reviewBannerDismissed }
-    } catch (e) { /* 离线跳过 */ }
-    return {}
+    } catch (e) { /* 离线跳过：显式重置避免残留旧值 */ }
+    return { reviewOverdue: 0, reviewUpcoming: 0, reviewMsg: '' }
   },
 
   // 复习横幅「×」：仅收起当天；次日 onShow 时 dismissDate≠今天 → 自动再出现，避免长期压制提醒。
@@ -166,7 +167,9 @@ Page({
   },
   _todayKey() {
     const d = new Date()
-    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    return d.getFullYear() + '-' + mm + '-' + dd
   },
 
   async _loadCloudUnread() {
@@ -211,7 +214,9 @@ Page({
       offline = true; // 核心数据走本地降级 → 提示离线
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
-    books = await this._withCount(books);
+    try {
+      books = await this._withCount(books);
+    } catch (_) { /* 降级：保留原始 count */ }
     // 给每本预计算"默认学科": subjects[0] 优先, 否则从书名里匹配学科关键字
     const ALL_SUBJECTS = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
     // 学科 → 单字水印; 没有学科时按 cover 主题给字
@@ -250,7 +255,9 @@ Page({
     };
     const allList = [allBook, ...books];
     // 批量把所有 coverImage cloud:// 一次性签成 https tempURL (含虚拟本)
-    await this._signBookCoverImages(allList);
+    try {
+      await this._signBookCoverImages(allList);
+    } catch (_) { /* 降级：封面签名失败不阻塞首页渲染 */ }
     // H14: 返回异步态由 onShow 汇总 setData；offline 随云端成功/降级切换
     return Object.assign(
       { books: allList, wrongCount, booksLoaded: true },

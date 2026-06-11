@@ -42,7 +42,7 @@ Page({
     const ok = await Auth.request('scope.camera');
     if (ok) {
       this.setData({ cameraAuthed: true });
-      this.data.ctx = wx.createCameraContext();
+      this._ctx = wx.createCameraContext();
     }
   },
   camError(e) { Log.warn('cam err', e.detail); },
@@ -74,12 +74,12 @@ Page({
     if (paths && paths[0]) this.handleImage(paths[0]);
   },
   async shoot() {
-    if (!this.data.cameraAuthed || !this.data.ctx) {
+    if (!this.data.cameraAuthed || !this._ctx) {
       const paths = await Auth.chooseImage({ count: 1, sourceType: ['camera','album'] }).catch(() => null);
       if (paths && paths[0]) this.handleImage(paths[0]);
       return;
     }
-    this.data.ctx.takePhoto({
+    this._ctx.takePhoto({
       quality: 'normal',
       success: (res) => this.handleImage(res.tempImagePath),
       fail: () => wx.showToast({ title: '拍照没成，再拍一张看看', icon: 'none' })

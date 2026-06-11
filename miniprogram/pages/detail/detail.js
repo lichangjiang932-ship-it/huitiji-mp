@@ -13,10 +13,31 @@ const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
 const FM = require('../../utils/format-math.js');
+const MR = require('../../utils/math-render.js');
 const Streak = require('../../utils/streak.js');
 const LocalWrong = require('../../utils/local-wrong.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+
+// —— 公式论文化（展示层）——
+// FM.format 清洗后的纯文本再过 math-render，上下标转 rich-text（z^(-1)→z⁻¹、b0→b₀）。
+// 云端/DB 仍存纯文本；以下 html 字段只供 <rich-text> 渲染。
+function blocksWithHtml(blocks) {
+  return (blocks || []).map(b => ({
+    ...b,
+    answerHtml: MR.toRichText(b.answer),
+    explainHtml: MR.toRichText(b.explain)
+  }));
+}
+// 步骤行编号在 html 里预拼（多题时 AI 已带「第N题：」前缀则不再叠加，口径同旧 wxs stepfmt）
+function stepsToHtml(steps) {
+  const arr = Array.isArray(steps) ? steps : [];
+  return arr.map((s, i) => MR.toRichText(/^第\d+题/.test(s) ? s : (i + 1) + '. ' + s));
+}
+function planToHtml(plan) {
+  const arr = Array.isArray(plan) ? plan : [];
+  return arr.map((s, i) => MR.toRichText((i + 1) + '. ' + s));
+}
 
 Page({
   data: {
@@ -70,9 +91,9 @@ Page({
     if (!multi) {
       // 单题：整段答案 + 整段思路当一块（即便答案里带「1. 2.」步骤编号也不拆，步骤序号交给下方「步骤」区）
       return {
-        blocks: (answer || explain)
+        blocks: blocksWithHtml((answer || explain)
           ? [{ no: '', answer: (answer || '').trim(), explain: (explain || '').trim() }]
-          : [],
+          : []),
         count: 0,
       };
     }
@@ -90,7 +111,7 @@ Page({
       if (s.no && !seen[s.no]) blocks.push({ no: s.no, answer: '', explain: s.text });
     });
     blocks.sort((a, b) => (parseInt(a.no, 10) || 0) - (parseInt(b.no, 10) || 0));
-    return { blocks, count: blocks.length };
+    return { blocks: blocksWithHtml(blocks), count: blocks.length };
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -130,6 +151,8 @@ Page({
         item,
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(item.aiSteps),
+        aiPlanHtml: planToHtml(item.aiPlan),
         practiced: item.practiced || 0,
         originalLocal: '',
         erasedLocal: '',
@@ -154,7 +177,11 @@ Page({
       }
       const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
       // setData 不接受 undefined, 兜底 null
-      this.setData({ id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count });
+      this.setData({
+        id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(local && local.aiSteps),
+        aiPlanHtml: planToHtml(local && local.aiPlan)
+      });
     }
   },
   async _hydrateLocalImages(item) {
@@ -174,19 +201,19 @@ Page({
     });
   },
   async _loadSiblings(bookId) {
+    const seq = (this._sibSeq = (this._sibSeq || 0) + 1);
     try {
       await C.ready();
+      if (seq !== this._sibSeq) return;
       let q = C.db().collection('wrongs');
       if (bookId && bookId !== 'all') {
         q = q.where({ bookId });
       } else {
-        // 全错题视图：按全局年级过滤，避免拉到 200 条跨年级数据导致 prev/next 跳到无关学段
         const where = G.whereClause();
         if (where) q = q.where(where);
       }
-      // 小程序端单次 .get() 上限 20，旧写法 limit(200).get() 会让上/下一题只能在 20 道内翻；
-      // 走 getAll 分页拉全本子（或本年级）错题 id，保证 prev/next 能贯穿整本。
       const rows = await C.getAll(q.orderBy('createdAt', 'desc').field({ _id: true }), 200);
+      if (seq !== this._sibSeq) return;
       const ids = rows.map(x => x._id);
       const idx = ids.indexOf(this.data.id);
       this.setData({
@@ -412,6 +439,8 @@ Page({
         ...patchSet,
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(patchSet['item.aiSteps']),
+        aiPlanHtml: planToHtml(patchSet['item.aiPlan']),
         showAnswer: true,
         analyzing: false
       });
@@ -494,10 +523,10 @@ Page({
       wx.showToast({ title: `${masteryLabel.label} · 明天再复习这道`, icon: 'none' })
     }
   },
-  markCorrect() { this._recordPractice(true); },
-  markWrong() { this._recordPractice(false); },
+  markCorrect() { if (!this._practicing) { this._practicing = true; this._recordPractice(true).finally(() => { this._practicing = false; }); } },
+  markWrong() { if (!this._practicing) { this._practicing = true; this._recordPractice(false).finally(() => { this._practicing = false; }); } },
   // 兼容旧入口
-  practice() { this._recordPractice(true); },
+  practice() { if (!this._practicing) { this._practicing = true; this._recordPractice(true).finally(() => { this._practicing = false; }); } },
 
   // ===== AI 出同类题 · 自测练习 =====
   // 讲解出现后才显示入口；点「出道同类题测我」→ 云函数 op:'practice' 出 1 道新题。
@@ -537,6 +566,9 @@ Page({
           question: FM.format(r.question),
           answer: FM.format(r.answer),
           explain: FM.format(r.explain),
+          questionHtml: MR.toRichText(FM.format(r.question)),
+          answerHtml: MR.toRichText(FM.format(r.answer)),
+          explainHtml: MR.toRichText(FM.format(r.explain)),
           questionType: r.questionType || ''
         }
       });
@@ -564,26 +596,40 @@ Page({
     const item = this.data.item || {};
     this.setData({ practiceSelfDone: true });
     const now = Date.now();
-    const nextPracticed = correct ? (this.data.practiced || 0) + 1 : (this.data.practiced || 0);
-    const patch = correct
-      ? { practiced: nextPracticed, lastCorrect: true, lastPracticeAt: now }
-      : { lastCorrect: false, lastPracticeAt: now };
-    // 乐观更新档位：用自评后的状态重算（数值由 calculateMastery 自动反映）
-    const masteryLabel = Mastery.tierOf({ ...item, practiced: nextPracticed, lastCorrect: correct });
+    const review = refreshReviewPlan(item, correct)
+    const masteryLabel = Mastery.tierOf({
+      ...item,
+      practiced: review.practiced,
+      mastery: review.mastery,
+      nextReviewAt: review.nextReviewAt,
+      lastCorrect: !!correct,
+    })
+    const patch = {
+      practiced: review.practiced,
+      lastCorrect: !!correct,
+      lastPracticeAt: now,
+      lastReviewedAt: review.lastReviewedAt,
+      nextReviewAt: review.nextReviewAt,
+      mastery: review.mastery,
+      reviewIntervalIndex: review.reviewIntervalIndex,
+    }
     this.setData({
-      practiced: nextPracticed,
+      practiced: review.practiced,
       masteryLabel,
-      'item.practiced': nextPracticed,
-      'item.mastery': masteryLabel.score,
-      'item.lastCorrect': correct,
+      'item.practiced': review.practiced,
+      'item.mastery': review.mastery,
+      'item.lastCorrect': patch.lastCorrect,
       'item.lastPracticeAt': now,
+      'item.nextReviewAt': review.nextReviewAt,
+      'item.reviewIntervalIndex': review.reviewIntervalIndex,
+      'item.lastReviewedAt': review.lastReviewedAt,
     });
     try {
       const r = await C.call('updateWrong', { id: this.data.id, patch });
       if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
     } catch (e) {
       Log.warn('自评落库失败', e);
-      LocalWrong.updateById(this.data.id, (it) => ({ ...it, ...patch, mastery: masteryLabel.score, updatedAt: now }));
+      LocalWrong.updateById(this.data.id, (it) => ({ ...it, ...patch, updatedAt: now }));
     }
     wx.showToast({ title: correct ? '已记录：会了' : '已记录：继续练', icon: 'none' });
   },

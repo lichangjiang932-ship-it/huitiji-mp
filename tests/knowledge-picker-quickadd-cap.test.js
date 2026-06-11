@@ -22,6 +22,8 @@ function makeCtx(selected) {
       selected: { ...selected },
       selectedCount: Object.keys(selected).length,
       searchText: '新知识点',
+      points: [{ name: '函数' }],
+      filteredPoints: [],
     },
     setData(patch) { Object.assign(this.data, patch); },
   };
@@ -47,6 +49,15 @@ onQuickAdd.call(ctx4);
 assert.strictEqual(Object.keys(ctx4.data.selected).length, 5,
   '4 项时快速添加应增加到 5');
 assert.ok(ctx4.data.selected['新知识点'], '新项应被写入');
-assert.strictEqual(toastCalls, 0, '未超限不应弹 toast');
+assert.strictEqual(toastCalls, 1, '添加成功应有一次「已添加」反馈 toast');
+// 2026-06-04: 自定义项必须插入列表可见（旧版只加计数不进列表，看着像没生效）
+assert.strictEqual(ctx4.data.points[0].name, '新知识点', '自定义项应插到列表最前');
+assert.ok(ctx4.data.points[0].custom, '自定义项应带 custom 标记');
+assert.strictEqual(ctx4.data.filteredPoints, ctx4.data.points, '添加后应重置过滤列表');
+assert.strictEqual(ctx4.data.searchText, '', '添加后应清空搜索框');
+
+// —— 用例 3：超限路径不应污染列表 ——
+assert.ok(!ctx5.data.points.some(p => p.name === '新知识点'),
+  '超限被拦时不应把自定义项插入列表');
 
 console.log('knowledge-picker quickAdd cap ok');

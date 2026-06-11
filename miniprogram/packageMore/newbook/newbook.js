@@ -1,7 +1,8 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
-const Covers = require('../../utils/cover-presets.js');
+// cover-presets 只被 packageMore 两页使用，故随分包放（主包不背未使用 JS，过体积审计）
+const Covers = require('../cover-presets.js');
 const Log = require('../../utils/log.js');
 
 Page({
@@ -9,7 +10,7 @@ Page({
     name: '',
     // 学科列表带 selected flag (WXML indexOf 在某些场景不重渲, 直接维护带 flag 的列表)
     subjectList: SUBJECTS.map(s => ({ name: s, selected: false })),
-    // 5 张预设图 + 1 个上传占位 (utils/cover-presets.js 统一)
+    // 5 张预设图 + 1 个上传占位 (packageMore/cover-presets.js 统一)
     covers: [...Covers.IMG_COVERS, Covers.UPLOAD_PLACEHOLDER],
     pickedCover: 'img1',
     pickedCoverImage: '',  // _signCoverImages 跑完才填; 避免初始用 cloud:// 直绑撞 500
@@ -129,10 +130,8 @@ Page({
     let list = [];
     try {
       await C.ready();
-      const r = await C.db().collection('books').orderBy('sort','asc').get();
-      list = r.data || [];
+      list = await C.getAll(C.db().collection('books').orderBy('sort','asc'), 500);
     } catch (e) {
-      // 云端出错 (未开通/超时/集合不存在) → 本地 fallback
       list = (wx.getStorageSync('books') || []).slice();
       list.sort((a, b) => (a.sort || 0) - (b.sort || 0));
     }

@@ -22,15 +22,18 @@
 
 /* 开通按钮 (黑底金字) */
 /* P4-2/D6: 顶栏增大 vip-btn 触控目标到 ≥80rpx（≈40px），减少 45 岁家长误触 */
+/* 浅金软色 chip：顶栏是「扁平浅色 icon + 小字」风格，
+   旧版深棕底大胶囊（#2d2a26、80rpx 高）是全栏唯一重色块，突兀。 */
 .vip-btn {
   display: flex; align-items: center; gap: 8rpx;
-  background: #2d2a26;
-  color: #f5d18a; font-size: 26rpx; font-weight: 600;
-  padding: 20rpx 32rpx; border-radius: 40rpx;
+  background: #fbf3e0;
+  color: #8a6420; font-size: 24rpx; font-weight: 600;
+  padding: 12rpx 24rpx; border-radius: 32rpx;
+  border: 1rpx solid #ecd9ad;
   line-height: 1;
-  min-height: 80rpx; box-sizing: border-box;
+  min-height: 60rpx; box-sizing: border-box;
 }
-.vip-btn .icon { font-size: 26rpx; color: #f5d18a; }
+.vip-btn .icon { font-size: 24rpx; color: #b48a3c; }
 
 /* 顶栏图标按钮：扁平 icon + 下方文字标签 */
 .top-action {

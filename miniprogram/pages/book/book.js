@@ -4,6 +4,14 @@ const { SUBJECTS } = require('../../utils/constants.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
 
+// 本页列表只渲染 标题/学科/日期(dateStr)，不展示 AI 讲解/步骤/原文等大字段。
+// 默认 getAll 会拉全字段(含 aiAnswer/aiExplain/aiSteps/aiPlan/ocrText/knowledge，单条可达数十 KB)，
+// setData 整列过桥负载暴增 → 录入错题后 redirect 进本页"最后一下"明显卡顿。
+// 只投影列表所需字段，既减小网络 payload 又显著缩短 setData 渲染耗时。
+const BOOK_LIST_FIELDS = {
+  _id: true, id: true, title: true, subject: true, createdAt: true
+};
+
 Page({
   data: {
     bookId: '',
@@ -35,6 +43,9 @@ Page({
     this.setData({ bookDisplayName: prettyBookName(this.data.bookName) });
   },
   async onShow() {
+    // 每次可见都重查（不做"脏标记跳过"缓存）：detail 页可删题/AI 补标题后 navigateBack 回本页，
+    // 本页无法感知这些跨页变更，缓存跳过会展示已删除的题（2026-06-11 外部修改引入过此回归）。
+    // 性能由 BOOK_LIST_FIELDS 字段投影保障（payload 已极小），无需再省这一次查询。
     const grade = G.getGrade();
     this.setData({ loading: true, grade, gradeLabel: G.shortLabel(grade) });
     await C.ready();
@@ -51,7 +62,7 @@ Page({
       if (conds.length === 1) query = query.where(conds[0]);
       else if (conds.length > 1) query = query.where(C._().and(conds));
 
-      const rawList = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      const rawList = await C.getAll(query.orderBy('createdAt', 'desc').field(BOOK_LIST_FIELDS), 500);
       const normDate = arr => arr.map(x => {
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
@@ -151,19 +162,22 @@ Page({
       title: '删除错题',
       content: `确定删除选中的 ${this.data.selCount} 道错题？`,
       confirmColor: '#e3504e',
-      success: res
+      success: res,
+      fail() { res({ confirm: false }); }
     }));
     if (!r.confirm) return;
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '删除中...' });
+    let cloudOk = true;
     try {
       await C.call('delWrong', { ids });
     } catch (e) {
+      cloudOk = false;
       const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
       wx.setStorageSync('wrongList', list);
     }
     wx.hideLoading();
-    wx.showToast({ title: '已删除' });
+    wx.showToast({ title: cloudOk ? '已删除' : '已从本地删除，联网后同步', icon: 'none' });
     this.exitManage();
     this.onShow();
   },
@@ -171,8 +185,7 @@ Page({
     if (!this.data.selCount) return;
     let books = [];
     try {
-      const r = await C.db().collection('books').get();
-      books = r.data;
+      books = await C.getAll(C.db().collection('books').orderBy('sort', 'asc'), 500);
     } catch (e) {
       books = wx.getStorageSync('books') || [];
     }

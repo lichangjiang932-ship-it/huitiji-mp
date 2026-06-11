@@ -37,16 +37,20 @@ Component({
 
   methods: {
     onSearch(e) {
-      const text = (e.detail.value || '').trim().toLowerCase()
+      // searchText 必须存「原样」输入：input 的 value 绑定了 searchText，
+      // 若回写 trim/lowercase 后的文本会打断安卓中文输入法连打、英文被强制小写
+      // （自定义知识点「DNA」会变「dna」）。仅在过滤比较时做 lowercase。
+      const raw = e.detail.value || ''
+      const text = raw.trim().toLowerCase()
       const points = this.data.points
-      if (!text) { this.setData({ filteredPoints: points, searchText: '' }); return }
+      if (!text) { this.setData({ filteredPoints: points, searchText: raw }); return }
 
       const filtered = points.filter(p => {
         if (p.name.toLowerCase().includes(text)) return true
         if (p.aliases && p.aliases.some(a => a.toLowerCase().includes(text))) return true
         return false
       })
-      this.setData({ filteredPoints: filtered, searchText: text })
+      this.setData({ filteredPoints: filtered, searchText: raw })
     },
 
     onTap(e) {
@@ -75,8 +79,9 @@ Component({
     },
 
     onQuickAdd() {
-      // 快速添加：搜索框内容直接作为自定义知识点
-      const text = this.data.searchText
+      // 快速添加：搜索框内容直接作为自定义知识点。
+      // 键盘确认键（confirm-type=search 的 bindconfirm）与「+ 添加」行共用本入口。
+      const text = (this.data.searchText || '').trim()
       if (!text || text.length < 2) return
       const selected = { ...this.data.selected }
       // H2: ≥5 闸门 —— 仅当会新增一项且总数将超 5 时拦截（已存在则为去重无操作，放行）
@@ -85,7 +90,20 @@ Component({
         return
       }
       selected[text] = true
-      this.setData({ selected, selectedCount: Object.keys(selected).length, searchText: '' })
+      // 自定义项不在预置列表里 → 插到列表最前并重置过滤，让用户「看得见已选中」。
+      // 旧实现只更新计数不进列表，看起来像没生效（用户反馈"无法自定义"的主因之一）。
+      let points = this.data.points || []
+      if (!points.some(p => p.name === text)) {
+        points = [{ name: text, custom: true }, ...points]
+      }
+      this.setData({
+        selected,
+        selectedCount: Object.keys(selected).length,
+        searchText: '',
+        points,
+        filteredPoints: points
+      })
+      wx.showToast({ title: `已添加「${text}」`, icon: 'none', duration: 1200 })
     }
   }
 })

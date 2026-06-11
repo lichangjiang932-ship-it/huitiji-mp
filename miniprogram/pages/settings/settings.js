@@ -96,8 +96,11 @@ Page({
       // J14: 检查本地是否有未同步数据
       const localWrong = (wx.getStorageSync('wrongList') || []).length;
       const pendingReports = ReportQueue.getQueue().length;
-      const warn = (localWrong || pendingReports)
-        ? `本地还有 ${localWrong} 道未同步错题 / ${pendingReports} 条未发送反馈。退出后永久丢失。`
+      const parts = [];
+      if (localWrong) parts.push(`${localWrong} 道未同步错题`);
+      if (pendingReports) parts.push(`${pendingReports} 条未发送反馈`);
+      const warn = parts.length
+        ? `本地还有${parts.join('、')}。退出后永久丢失。`
         : '退出后本地缓存会被清除。';
       wx.showModal({
         title: '退出登录？',
@@ -123,7 +126,15 @@ Page({
     let wrongs = [];
     try {
       await C.ready();
-      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc'), 2000);
+      // 备份文本只用 标题/学科/答案/错因/熟练度因子/知识点/日期；
+      // 投影掉 aiExplain/aiSteps/ocrText/rect 等大字段，2000 道时显著提速。
+      const EXPORT_FIELDS = {
+        _id: true, subject: true, title: true, aiAnswer: true,
+        errorType: true, difficulty: true, practiced: true, lastCorrect: true,
+        nextReviewAt: true, knowledgePoints: true, createdAt: true
+      };
+      wrongs = await C.getAll(
+        C.db().collection('wrongs').orderBy('createdAt', 'desc').field(EXPORT_FIELDS), 2000);
     } catch (e) {
       // 离线降级：用本地缓存
       wrongs = wx.getStorageSync('wrongList') || [];

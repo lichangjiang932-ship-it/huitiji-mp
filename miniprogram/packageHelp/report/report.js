@@ -84,15 +84,18 @@ Page({
           }
         } catch (e) { /* 单张失败不阻塞其它 */ }
       }
-      // M6: 选了图却一张都没传成功 → 明确反馈，不再静默吞掉
-      imgFailedAll = this.data.images.length > 0 && imageRefs.every(img => !img.fileID);
-      if (imageRefs.some(image => !image.fileID)) {
-        throw new Error('report_image_upload_failed');
-      }
+      // 部分图片失败时，只对失败的图片排队重试，已成功的 fileID 直接入库
+      const failedImages = imageRefs.filter(img => !img.fileID);
+      imgFailedAll = this.data.images.length > 0 && failedImages.length === imageRefs.length;
       const fileIDs = imageRefs.map(image => image.fileID).filter(Boolean);
       await C.db().collection('reports').add({
         data: { ...payload, images: fileIDs, serverAt: C.db().serverDate() }
       });
+      // 对失败的图片单独排队，下次启动补传
+      if (failedImages.length) {
+        const pending = await this._persistPendingImages(failedImages);
+        ReportQueue.pushQueue({ ...payload, images: pending });
+      }
       ok = true;
     } catch (e) {
       // 云端失败 → 保存未上传截图并记录已上传 fileID，下次启动只补缺失部分。

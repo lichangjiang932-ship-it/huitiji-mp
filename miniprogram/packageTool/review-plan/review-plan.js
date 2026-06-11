@@ -197,11 +197,12 @@ Page({
       });
       try {
         const grade = G.getGrade();
+        const total = (this.data.insight && this.data.insight.total) || (wx.getStorageSync('wrongList') || []).length;
         wx.setStorageSync(cacheKeyFor(grade), {
           at: Date.now(),
           grade,
-          total: (this.data.insight && this.data.insight.total) || 0,
-          plan: r   // 存 raw，下次进页面用 _normalizePlan 还原（向前兼容服务端新增字段）
+          total,
+          plan: r
         });
       } catch (_) {}
     } catch (e) {

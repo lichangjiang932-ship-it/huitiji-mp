@@ -19,6 +19,14 @@ function cacheKeyFor(grade) {
 const MASTERY_WEAK = Mastery.WEAK_LABELS;   // 完全不懂 + 略懂
 const masteryOf = Mastery.labelOf;
 
+// 规则建议只读这些字段（与 analysis.js 的 STATS_FIELDS 同步维护），投影掉 AI 大文本。
+const STATS_FIELDS = {
+  _id: true, subject: true, grade: true, gradeBase: true, term: true,
+  practiced: true, lastCorrect: true, lastPracticeAt: true,
+  errorType: true, difficulty: true, nextReviewAt: true, mastery: true,
+  createdAt: true
+};
+
 Page({
   data: {
     loading: true,
@@ -45,7 +53,9 @@ Page({
     await C.ready();
     let wrongs = [];
     try {
-      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc'), 1000);
+      // 规则建议只用 学科/练习/掌握度因子/年级 字段，投影掉 AI 大文本（同 analysis 页）。
+      wrongs = await C.getAll(
+        C.db().collection('wrongs').orderBy('createdAt', 'desc').field(STATS_FIELDS), 1000);
     } catch (e) {
       wrongs = wx.getStorageSync('wrongList') || [];
     }

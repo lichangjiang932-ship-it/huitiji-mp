@@ -198,17 +198,18 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     'detail 应有 idle/loading/showing-question/showing-answer 状态机');
   assert.ok(/op: 'practice'/.test(js), 'genPractice 应调 op:practice');
   assert.ok(/wrongId: item\._id/.test(js), 'genPractice 应传 wrongId 供后端归属校验');
-  // 我会了 → practiced+1 + lastCorrect:true
-  assert.ok(/practiced: nextPracticed, lastCorrect: true, lastPracticeAt: now/.test(js),
-    '我会了应 patch practiced+1 + lastCorrect:true + lastPracticeAt');
-  assert.ok(/const nextPracticed = correct \? \(this\.data\.practiced \|\| 0\) \+ 1 : \(this\.data\.practiced \|\| 0\)/.test(js),
-    '我会了 practiced+1，还不会保持原值');
-  // 还不会 → 仅 lastCorrect:false，不加 practiced
-  assert.ok(/\{ lastCorrect: false, lastPracticeAt: now \}/.test(js),
-    '还不会只 patch lastCorrect:false + lastPracticeAt，不含 practiced');
-  // mastery 不手动赋值数值，走 calculateMastery（Mastery.tierOf）
-  assert.ok(/Mastery\.tierOf\(\{ \.\.\.item, practiced: nextPracticed, lastCorrect: correct \}\)/.test(js),
-    'mastery 应由 Mastery.tierOf 自动反映，不手动赋值');
+  // 2026-06-11 H2: 自评统一走 refreshReviewPlan(item, correct)——
+  // 「会了」practiced+1 并推进艾宾浩斯间隔；「还不会」不加 practiced、排近期重试。
+  // （correct=false 不推进的语义由 review-still-practicing.test 锁 refreshReviewPlan 本体）
+  assert.ok(/const review = refreshReviewPlan\(item, correct\)/.test(js),
+    '自评应走 refreshReviewPlan 统一排期');
+  assert.ok(/practiced: review\.practiced/.test(js) && /lastCorrect: !!correct/.test(js),
+    'patch 应取 review.practiced + lastCorrect');
+  assert.ok(/nextReviewAt: review\.nextReviewAt/.test(js) && /reviewIntervalIndex: review\.reviewIntervalIndex/.test(js),
+    'patch 应同步 nextReviewAt/reviewIntervalIndex（自评也要更新复习时间表）');
+  // mastery 不手动赋值数值，走 Mastery.tierOf（喂 review 后状态）
+  assert.ok(/Mastery\.tierOf\(\{[\s\S]{0,120}practiced: review\.practiced/.test(js),
+    'mastery 档位应由 Mastery.tierOf 按 review 后状态重算');
   // 走现有 updateWrong
   assert.ok(/C\.call\('updateWrong', \{ id: this\.data\.id, patch \}\)/.test(js),
     '自评落库走现有 updateWrong');
