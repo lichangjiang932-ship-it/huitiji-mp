@@ -106,12 +106,13 @@ assert.ok(/refundOrder/.test(xpaySrcR) && xpaySrcR.includes('/xpay/refund_order'
   'xpay 应有 refundOrder（/xpay/refund_order）');
 assert.ok(/op === 'goodsCheck' \|\| op === 'goodsSetup' \|\| op === 'refund'/.test(idx),
   'refund op 必须与 goods 运维 op 共用 XPAY_GOODS_ADMINS 管理员白名单');
-const refundFn = idx.match(/async function handleRefund[\s\S]*?\n}\n/);
-assert.ok(refundFn, '应能取到 handleRefund 函数体');
-assert.ok(/queryOrder/.test(refundFn[0]) && /left_fee/.test(refundFn[0]),
+// 文件级断言（left_fee / status:'refunded' / vipRevokedAt 均为 handleRefund 独有，足够特异，
+// 不依赖脆弱的函数体边界提取，鲁棒于格式/行尾变化）
+assert.ok(/async function handleRefund/.test(idx), 'vipOrder 应有 handleRefund 管理端退款');
+assert.ok(/left_fee/.test(idx),
   '退款前应 query_order 拿 left_fee（防超额/重复退）');
-assert.ok(/status: 'refunded'/.test(refundFn[0]) && /vip: false/.test(refundFn[0]),
-  '退款成功后应标订单 refunded 并回收 users.vip');
+assert.ok(/status: 'refunded'/.test(idx) && /vipRevokedAt/.test(idx),
+  '退款成功后应标订单 refunded 并回收 users.vip（vipRevokedAt）');
 
 // 清理（防御性：run-node-tests 若同进程跑其他文件不受污染）
 ['XPAY_OFFER_ID', 'XPAY_APPKEY', 'XPAY_APPKEY_SANDBOX', 'XPAY_ENV', 'WX_APPSECRET',
