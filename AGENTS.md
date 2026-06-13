@@ -16,7 +16,7 @@
 - `tests/` — 43 个 node-style test 文件 + `run-node-tests.js`（无 jest runtime）
 - `scripts/` — sync / check / deploy / init-db / set-env / smoke-cloud
 - `docs/` — ARCHITECTURE / DATA_FLOW / DEPLOY_CHECKLIST / DEPS_UPGRADE / SCHEMA / SMOKE_TEST / STORAGE_KEYS / superpowers/
-- 根 `AUDIT*` / `RELEASE_NOTES*` / `REPAIR_PLAN*` — 历史审计报告（**只读不改**，新审计另起文件）
+- 根 `RELEASE_NOTES*` — 发版说明；历次审查/修复报告已清理（见 git 历史），新报告不长期留仓库
 
 ## 测试 / lint / build
 
@@ -33,7 +33,6 @@
 - `cloudfunctions/<fn>/_shared/` — sync 脚本生成，手改会被 CI 拒
 - `cloudfunctions/common/` 的版本号 — `wx-server-sdk` 升 3.x 是 deferred 议题，独立分支 `chore/wx-server-sdk-3` 才能动
 - `miniprogram/env.local.js` — 用户本地状态，`.gitignore` 中
-- `AUDIT*.md` / `RELEASE_NOTES_V*.md` / `REPAIR_PLAN*.md` — 历史报告，新审计另开新文件
 - `vipOrder.confirm` 的 `ALLOW_MOCK_CONFIRM` 闸门 — **保留 mock confirm 是产品决策**（MEMORY §1.1），不要"修正"成强制真支付
 - `preview.js` behaviors 拆分 — deferred 到 v0.5，触动面太大
 
@@ -69,9 +68,7 @@
 
 ## 当前活跃分支 / PR
 
-- `main` — 稳定基线（本地可能领先 origin数个 commit，看 `PROGRESS.md`）
-- 已合：`refactor/code-cleanup` / `feat/home-ui-and-all-wrong` / `fix/audit-67` / `fix/audit2-p0..p5` / `fix/post-deploy-polish`
-- **任务状态入口：`PROGRESS.md`**（进行中 / 待办 / 已推迟）
+- `main` — 稳定基线（与 origin/main 同步）
 
 ## 上架前生产侧 TODO（非代码）
 
