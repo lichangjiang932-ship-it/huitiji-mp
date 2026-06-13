@@ -5,12 +5,20 @@ Page({
   data: {
     stats: { wrong: 0, paper: 0, accuracy: 0 },
     grade: '不限年级',
-    gpVisible: false
+    gpVisible: false,
+    loading: false
   },
   async onShow() {
-    await C.ready();
+    this.setData({ loading: true });
+    try {
+      await C.ready();
+    } catch (_) {
+      this.setData({ loading: false });
+      return;
+    }
     this.setData({ grade: G.getGrade() });
     await this.refreshStats();
+    this.setData({ loading: false });
   },
 
   async refreshStats() {

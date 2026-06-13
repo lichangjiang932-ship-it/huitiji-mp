@@ -12,6 +12,8 @@ const Streak = require('../../utils/streak.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
 const PaperCache = require('../../utils/paper-cache.js');
+const { presetCoverIds } = require('../../utils/cloud-assets.js');
+const Access = require('../../utils/access.js');
 
 Page({
   data: {
@@ -29,11 +31,13 @@ Page({
     reviewOverdue: 0,
     reviewUpcoming: 0,
     reviewMsg: '',
-    reviewBannerDismissed: false, // 用户点 × 收起复习横幅（待复习数再增多时才重新出现）
+    reviewBannerDismissed: false, // 用户点 × 收起复习横幅（按天记：当天收起，次日自动恢复）
     // ★ 学习激励
     streak: { currentStreak: 0, longestStreak: 0, totalPractice: 0 },
     // ★ 离线提示：核心数据云端拉取失败时置 true，提示用户当前为本地缓存
     offline: false,
+    accessBanner: '',     // '' | 'trial' | 'expired'（试用/会员横幅）
+    accessDaysLeft: 0,
   },
   onLoad() {
     // K10 / P4-3 D7: 读本地老状态作为快反馈，云端 users.hintDismissed 在 onShow 里看齐
@@ -49,6 +53,7 @@ Page({
       this.setData({ privacyVisible: true });
     }
   },
+  onUnload() { this._unloaded = true; },
   async onPrivacyAgreed() {
     const u = wx.getStorageSync('user') || {};
     u.ageGroup = 'adult';
@@ -86,9 +91,24 @@ Page({
     payload.unreadCount = msgs.filter(m => !m.read).length;
     // F4/F5: VipCache 带 5min TTL，立即返回本地，后台 sync 后二次 setData（异步回调独立）
     payload.user = VipCache.getVipQuick((freshUser) => {
-      this.setData({ user: freshUser });
+      if (!this._unloaded) this.setData({ user: freshUser });
     });
+    // ★ 试用/会员横幅（2026-06-12 商业模式：全功能 VIP + 新用户 3 天试用）
+    try {
+      const a = Access.getAccess((fresh) => {
+        if (!this._unloaded) this.setData(this._accessBannerState(fresh));
+      });
+      Object.assign(payload, this._accessBannerState(a));
+    } catch (e) { /* 访问态失败不阻断首页 */ }
     return payload;
+  },
+
+  // 横幅三态：vip → 不显示；试用中 → 倒计时；试用结束 → 开通引导
+  _accessBannerState(a) {
+    if (!a || a.vip) return { accessBanner: '', accessDaysLeft: 0 };
+    if (a.trialActive) return { accessBanner: 'trial', accessDaysLeft: Access.trialDaysLeft(a) };
+    if (a.allowed === false) return { accessBanner: 'expired', accessDaysLeft: 0 };
+    return { accessBanner: '', accessDaysLeft: 0 };
   },
 
   async onShow() {
@@ -155,8 +175,8 @@ Page({
       const reviewBannerDismissed = wx.getStorageSync('reviewBannerDismissDate') === this._todayKey()
       // H14: 返回异步态由 onShow 汇总 setData；_maybeAskSubscribe 在汇总落盘后调用
       return { reviewOverdue, reviewUpcoming, reviewMsg, reviewBannerDismissed }
-    } catch (e) { /* 离线跳过 */ }
-    return {}
+    } catch (e) { /* 离线跳过：显式重置避免残留旧值 */ }
+    return { reviewOverdue: 0, reviewUpcoming: 0, reviewMsg: '' }
   },
 
   // 复习横幅「×」：仅收起当天；次日 onShow 时 dismissDate≠今天 → 自动再出现，避免长期压制提醒。
@@ -166,7 +186,9 @@ Page({
   },
   _todayKey() {
     const d = new Date()
-    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    return d.getFullYear() + '-' + mm + '-' + dd
   },
 
   async _loadCloudUnread() {
@@ -211,7 +233,9 @@ Page({
       offline = true; // 核心数据走本地降级 → 提示离线
     }
     // 给每本算上实际题数 (本地 fallback 用 wrongList)
-    books = await this._withCount(books);
+    try {
+      books = await this._withCount(books);
+    } catch (_) { /* 降级：保留原始 count */ }
     // 给每本预计算"默认学科": subjects[0] 优先, 否则从书名里匹配学科关键字
     const ALL_SUBJECTS = (app.globalData && app.globalData.subjects) || ['语文','数学','英语','物理','化学','生物','政治','历史','地理','信息技术','其他'];
     // 学科 → 单字水印; 没有学科时按 cover 主题给字
@@ -238,19 +262,22 @@ Page({
       const cover = COVER_MIGRATE[b.cover] || b.cover || 'cream';
       return { ...b, firstSubject, coverChar, cover, displayName: prettyBookName(b.name) };
     });
-    // "全科错题本" 永远是第一张 (虚拟本); 用固定 cloud:// 封面图
+    // "全科错题本" 永远是第一张 (虚拟本); 封面用第一张预设图 (cloud-assets.js 单源)，
+    // 未配置 PRESET_BUCKET 时为 '' → 走 CSS cream 封面
     const allBook = {
       _id: 'all',
       name: '全科错题本',
       cover: 'cream',
-      coverImage: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 18_19_48.png',
+      coverImage: presetCoverIds()[0] || '',
       count: wrongCount,
       virtual: true,
       coverChar: '全'
     };
     const allList = [allBook, ...books];
     // 批量把所有 coverImage cloud:// 一次性签成 https tempURL (含虚拟本)
-    await this._signBookCoverImages(allList);
+    try {
+      await this._signBookCoverImages(allList);
+    } catch (_) { /* 降级：封面签名失败不阻塞首页渲染 */ }
     // H14: 返回异步态由 onShow 汇总 setData；offline 随云端成功/降级切换
     return Object.assign(
       { books: allList, wrongCount, booksLoaded: true },

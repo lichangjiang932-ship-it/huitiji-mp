@@ -3,6 +3,7 @@ const Log = require('../../utils/log.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Streak = require('../../utils/streak.js');
 const PaperCache = require('../../utils/paper-cache.js');
+const Access = require('../../utils/access.js');
 
 Page({
   data: {
@@ -181,6 +182,8 @@ Page({
   async share()    { await this.persistSettings(); await this.exportAndAct('share'); },
 
   async exportAndAct(mode) {
+    // 全功能 VIP 门禁：生成 PDF（generatePaper）云端有硬闸，这里提前拦免得点了才报错
+    if (!Access.ensureAccess()) return;
     if (!this.data.paperId) { wx.showToast({ title: '试卷不存在', icon: 'none' }); return; }
     wx.showLoading({ title: '生成 PDF 中...', mask: true });
     let r;

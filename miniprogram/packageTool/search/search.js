@@ -1,5 +1,6 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
+const Access = require('../../utils/access.js');
 
 Page({
   data: {
@@ -24,6 +25,8 @@ Page({
     this.setData({ keyword: e.currentTarget.dataset.k }, () => this.doSearch());
   },
   async doSearch() {
+    // 全功能 VIP 门禁：搜索属功能操作（云端 searchWrongs 有硬闸）
+    if (!Access.ensureAccess()) return;
     const k = (this.data.keyword || '').trim();
     if (!k) return;
     const h = [k, ...this.data.history.filter(x => x !== k)].slice(0, 10);

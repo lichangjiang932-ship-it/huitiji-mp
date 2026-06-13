@@ -32,6 +32,16 @@
     <text class="offline-retry" bindtap="retrySync">重新同步</text>
   </view>
 
+  <!-- ★ 试用/会员横幅：试用中倒计时；试用结束引导开通（VIP 不显示） -->
+  <view wx:if="{{accessBanner === 'trial'}}" class="access-banner" bindtap="goVip">
+    <text class="access-text">免费试用全部功能中 · 还剩 {{accessDaysLeft}} 天</text>
+    <text class="access-link">开通会员</text>
+  </view>
+  <view wx:elif="{{accessBanner === 'expired'}}" class="access-banner expired" bindtap="goVip">
+    <text class="access-text">免费试用已结束，开通会员继续使用全部功能</text>
+    <text class="access-link expired">去开通</text>
+  </view>
+
   <!-- ★ 智能教练：复习提醒横幅（可关闭：点 × 收起，待复习数再增多时才重新出现）-->
   <view wx:if="{{reviewOverdue > 0 && !reviewBannerDismissed}}" class="review-banner" bindtap="goAllWrong">
     <view class="rb-body">

@@ -56,7 +56,9 @@
 
 .loading { text-align: center; padding: 200rpx 0; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
-.practice { flex: 1; height: 92rpx; line-height: 92rpx; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border-radius: 46rpx; text-align: center; font-weight: 600; box-shadow: 0 4rpx 16rpx rgba(249,115,22,.25); }
+/* 底栏三键统一 88rpx 高 / 44rpx 半径（等高同弧度胶囊）：
+   旧版「会了」单独 92/46 + 重投影，与左侧两键弧度不齐，并排看着别扭。 */
+.practice { flex: 1; height: 88rpx; line-height: 88rpx; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border-radius: 44rpx; text-align: center; font-weight: 600; box-shadow: 0 2rpx 10rpx rgba(249,115,22,.2); }
 .btn-wrong {
   flex: 0 0 auto;
   padding: 0 28rpx;
@@ -79,6 +81,8 @@
   margin-right: 16rpx;
 }
 .ans-line { margin-bottom: 12rpx; line-height: 1.6; font-size: 28rpx; color: #1f2328; white-space: pre-wrap; }
+/* 公式 rich-text（math-render 输出）：跟随「答案:」标签行内排版；换行由 <br/> 控制 */
+.rt { display: inline; }
 .ans-line .k { color: #3ec28f; font-weight: 600; margin-right: 8rpx; }
 .ans-line .step { padding-left: 16rpx; color: #5a606b; font-size: 26rpx; }
 .ans-line .chip {

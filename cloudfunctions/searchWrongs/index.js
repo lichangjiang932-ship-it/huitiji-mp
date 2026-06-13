@@ -68,6 +68,9 @@ exports.main = async (event) => {
   event = event || {};
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
+  const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+  if (vipGate) return vipGate;
   if (!checkSearchRateLocal(openid)) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
   const dbOk = await RL.allow(db, 'searchWrongs:' + openid, 60_000, 60);
   if (!dbOk) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };

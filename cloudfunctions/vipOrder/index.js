@@ -1,86 +1,368 @@
-// vipOrder: VIP 订单创建与确认（后端 mock，至少保证状态无法被前端直接篡改）
+// vipOrder: VIP 订单创建 / 支付 / 确认发货
+//
+// 两种模式（按 xpay.js getConfig().configured 自动分流）：
+//   1. 真支付（微信小程序虚拟支付 wx.requestVirtualPayment，道具直购）：
+//      create 返回 payParams（signData/paySig/signature）→ 前端拉起支付 →
+//      confirm 用 /xpay/query_order 服务端查单验证已支付才发权益（前端 success 不可信）；
+//      同时接收微信「xpay_goods_deliver_notify」消息推送（云开发控制台需把该事件绑定到本函数），
+//      推送同样先查单验证再发货，应答 {ErrCode:0} 即视为发货成功。
+//   2. 体验版（环境变量未配齐时）：confirm 走 mock 白送，受 ALLOW_MOCK_CONFIRM=1 闸门控制。
+//
+// 发权益三不变量（tests/vip-confirm-order-then-grant.test.js 锁定）：
+//   ① 先 users.update(vip 字段) 再 vipOrders.update(status:paid)
+//   ② 已 paid 订单幂等返回 alreadyPaid，不再写库
+//   ③ users.update 失败 throw VIP_GRANT_FAILED，订单保持 pending 可重试
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const XPay = require('./xpay.js');
 
 // 套餐 ID 用「时长描述」命名，避免 `half` 让人误以为是半年（实际是 1.5 年）。
 // 保留 `half` 作为历史别名，老 vipOrders 记录仍可 confirm。
+// productId 必须与虚拟支付后台「道具管理」已发布道具的 ID 一致（错误码 -15010）。
 const PLAN_MAP = {
-  eighteen: { months: 18, name: '1年半会员' },
-  year:     { months: 12, name: '1年会员' },
-  season:   { months: 3,  name: '季度会员' },
-  half:     { months: 18, name: '1年半会员' }
+  eighteen: { months: 18, name: '1年半会员', productId: 'vip_eighteen' },
+  year:     { months: 12, name: '1年会员',   productId: 'vip_year' },
+  season:   { months: 3,  name: '季度会员',  productId: 'vip_season' },
+  half:     { months: 18, name: '1年半会员', productId: 'vip_eighteen' }
 };
+
+// 价格分 → '¥12.8' / '¥128' 展示串（单源在服务端，保证展示价 === 下单价）
+function fmtYuan(fen) {
+  if (!fen) return '';
+  return '¥' + (fen / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+function resolveAppid() {
+  return process.env.WX_APPID || cloud.getWXContext().APPID || '';
+}
+
+// 拉/建用户档案
+async function ensureUser(openid) {
+  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
+  if (ur.data && ur.data.length) return ur.data[0];
+  const newUser = {
+    _openid: openid,
+    vip: false,
+    vipExpireAt: null,
+    createdAt: db.serverDate(),
+    updatedAt: db.serverDate()
+  };
+  const addR = await db.collection('users').add({ data: newUser });
+  return { ...newUser, _id: addR._id };
+}
+
+// 发权益（mock 与真支付共用）。续费叠加：以现有未过期 vipExpireAt 为起点。
+// codex-audit #1 幂等设计：到期目标先以**绝对值**写到订单 grantExpireAt（granting 标记），
+// users 再按该绝对值写入——此后任何一步失败的重试都复用同一个绝对值，
+// 杜绝「标 paid 失败 → 订单仍 pending → 重复 confirm 反复从新 vipExpireAt 续期」的双发。
+// 写入顺序不变量（tests/vip-confirm-order-then-grant.test.js 锁定）：
+//   ① granting 标记写失败 → 直接抛（尚未动 users，重试零副作用）
+//   ② users.update 失败 → throw VIP_GRANT_FAILED，不标 paid
+//   ③ status:'paid' 必须在 users.update 之后；写失败吞掉，重试走①复用同值幂等补标
+async function grantVipForOrder(order, openid, source) {
+  const user = await ensureUser(openid);
+
+  // ① 幂等锚点：订单上已有授予目标（上次发到一半）则复用，否则现算并先落到订单
+  let expire = order.grantExpireAt ? new Date(order.grantExpireAt) : null;
+  if (!expire || isNaN(expire.getTime())) {
+    const plan = PLAN_MAP[order.planId];
+    const now = new Date();
+    const baseExpire = (user.vipExpireAt && new Date(user.vipExpireAt) > now)
+      ? new Date(user.vipExpireAt)
+      : now;
+    expire = new Date(baseExpire);
+    expire.setMonth(expire.getMonth() + plan.months);
+    await db.collection('vipOrders').doc(order._id).update({
+      data: { grantExpireAt: expire, grantingAt: db.serverDate() }
+    });
+  }
+
+  // ② 发权益：写绝对值（重试只会写同一个值，不会叠加续期）
+  try {
+    await db.collection('users').doc(user._id).update({
+      data: {
+        vip: true,
+        vipExpireAt: expire,
+        vipPlan: order.planId,
+        vipSource: source,   // 'xpay' 真支付 / 'mock_trial' 体验版，区分配额口径
+        updatedAt: db.serverDate()
+      }
+    });
+  } catch (e) {
+    throw { code: 'VIP_GRANT_FAILED', msg: '权益发放失败，订单未标记已支付，稍后请重试 confirm' };
+  }
+
+  // ③ 标订单 paid（失败吞掉：grantExpireAt 已在订单上，下次 confirm 复用同值幂等补标）
+  await db.collection('vipOrders').doc(order._id).update({
+    data: { status: 'paid', paidAt: db.serverDate(), expireAt: expire }
+  }).catch(() => { /* 权益已发，重试无双发风险 */ });
+
+  return expire;
+}
+
+// 管理端退款（op:'refund'，已过 XPAY_GOODS_ADMINS 白名单）。
+// 入参 { orderId? | outTradeNo?, reason?, reqFrom? }。流程：定位订单 → query_order 拿可退金额
+// → refund_order → 标订单 refunded → 回收该用户会员（退款即终止会员，单会员模型）。
+async function handleRefund(event, cfg) {
+  if (!cfg.configured) return { ok: false, code: 'xpay_not_configured', missing: cfg.missing };
+  try {
+    // 定位订单（orderId 优先，否则按 outTradeNo）
+    let order = null;
+    if (event.orderId) {
+      const or = await db.collection('vipOrders').doc(String(event.orderId)).get().catch(() => null);
+      order = or && or.data;
+    } else if (event.outTradeNo) {
+      const q = await db.collection('vipOrders').where({ outTradeNo: String(event.outTradeNo) }).limit(1).get();
+      order = q.data && q.data[0];
+    }
+    if (!order) return { ok: false, code: 'not_found', msg: '订单不存在' };
+    if (!order.outTradeNo) return { ok: false, code: 'invalid_param', msg: '该订单非真支付订单（无 outTradeNo），不可退款' };
+    if (order.status === 'refunded') return { ok: true, alreadyRefunded: true };
+    if (order.status !== 'paid') return { ok: false, code: 'invalid_param', msg: '仅已支付订单可退款，当前状态：' + order.status };
+
+    const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
+    // 查单拿当前可退金额（left_fee），避免超额退/重复退
+    const odr = await XPay.queryOrder(cfg, token, order._openid, order.outTradeNo);
+    const leftFee = (odr.raw && Number(odr.raw.left_fee)) || 0;
+    const refundFee = leftFee > 0 ? leftFee : (order.priceFen || 0);
+    if (!refundFee) return { ok: false, code: 'invalid_param', msg: '无可退金额（可能已退完）' };
+
+    const refundNo = XPay.buildRefundNo();
+    await XPay.refundOrder(cfg, token, {
+      openid: order._openid,
+      outTradeNo: order.outTradeNo,
+      refundFee,
+      refundNo,
+      reason: event.reason || '3',
+      reqFrom: event.reqFrom || '1'
+    });
+
+    // 标订单 refunded（幂等锚点：退款单号 + 金额留痕）
+    await db.collection('vipOrders').doc(order._id).update({
+      data: { status: 'refunded', refundedAt: db.serverDate(), refundNo, refundFee }
+    }).catch(() => {});
+
+    // 回收会员：退款即终止（单会员模型；多笔叠加的极端场景由管理员二次核对）
+    const ur = await db.collection('users').where({ _openid: order._openid }).limit(1).get();
+    if (ur.data && ur.data[0]) {
+      await db.collection('users').doc(ur.data[0]._id).update({
+        data: { vip: false, vipExpireAt: null, vipRevokedAt: db.serverDate(), updatedAt: db.serverDate() }
+      }).catch(() => {});
+    }
+    return { ok: true, refundNo, refundFee };
+  } catch (e) {
+    return { ok: false, code: 'refund_failed', msg: (e && e.message) || '退款失败' };
+  }
+}
+
+// 微信「xpay_goods_deliver_notify」消息推送（用户支付成功 → 发货）。
+// 入口按报文形状识别（MsgType:'event' 且无业务 op）。伪造推送无利可图：
+// 发货前必经 /xpay/query_order 服务端查单验证，未支付订单不会发权益；
+// 已支付订单即使被人代触发，权益也只发给订单 _openid 本人。
+// 应答 {ErrCode:0} = 发货成功不再重推；{ErrCode:1} = 让微信稍后重推。
+async function handleDeliverNotify(event) {
+  try {
+    const outTradeNo = String(event.OutTradeNo || '');
+    if (!outTradeNo) return { ErrCode: 0, ErrMsg: 'ignored: no OutTradeNo' };
+
+    const q = await db.collection('vipOrders').where({ outTradeNo }).limit(1).get();
+    const order = q.data && q.data[0];
+    if (!order) return { ErrCode: 0, ErrMsg: 'ignored: order not found' };
+    if (order.status === 'paid') return { ErrCode: 0, ErrMsg: 'ok' };
+    if (event.OpenId && order._openid !== event.OpenId) {
+      return { ErrCode: 0, ErrMsg: 'ignored: openid mismatch' };
+    }
+
+    const cfg = XPay.getConfig();
+    if (!cfg.configured) return { ErrCode: 1, ErrMsg: 'xpay not configured yet' };
+
+    // 不直接信推送内容，服务端查单验证已支付
+    const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
+    const odr = await XPay.queryOrder(cfg, token, order._openid, outTradeNo);
+    if (!odr.paid) return { ErrCode: 1, ErrMsg: 'order not paid yet, status=' + odr.status };
+
+    await grantVipForOrder(order, order._openid, 'xpay');
+    // 应答 ErrCode:0 即完成发货确认；notify_provide_goods 仅作兜底，失败不影响应答
+    try { await XPay.notifyProvideGoods(cfg, token, outTradeNo); } catch (e) { /* 推送应答已覆盖 */ }
+    return { ErrCode: 0, ErrMsg: 'ok' };
+  } catch (e) {
+    return { ErrCode: 1, ErrMsg: 'retry: ' + ((e && (e.msg || e.message)) || 'internal') };
+  }
+}
 
 exports.main = async (event) => {
   const { op, planId, orderId } = event;
   const openid = cloud.getWXContext().OPENID;
+
+  // 消息推送分支（推送调用可能带也可能不带用户 OPENID，按报文形状识别）：必须在 openid 闸门之前
+  if (event && event.Event === 'xpay_goods_deliver_notify' && event.MsgType === 'event' && !op) {
+    return handleDeliverNotify(event);
+  }
+
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P0-5: deleting 账号闸门（状态查询不拦，仅拦 create/confirm）
   if (op === 'create' || op === 'confirm') {
     try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-    catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
-    // audit4-D: rate-limit。1s/2 次（防 mock confirm 刷接口、防刷 vipOrders 表）
+    catch (e) { return { ok: false, code: e.code, msg: '账号正在注销中，请稍后重试' }; }
+    // audit4-D: rate-limit。1s/2 次（防 confirm 刷接口、防刷 vipOrders 表）
     const RL = require('./_shared/rate-limit');
     if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2)) {
-      return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
+      return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
     }
   }
 
-  // 拉/建用户档案
-  const ensureUser = async () => {
-    const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
-    if (ur.data && ur.data.length) return ur.data[0];
-    const newUser = {
-      _openid: openid,
-      vip: false,
-      vipExpireAt: null,
-      createdAt: db.serverDate(),
-      updatedAt: db.serverDate()
-    };
-    const addR = await db.collection('users').add({ data: newUser });
-    return { ...newUser, _id: addR._id };
-  };
+  // —— 道具自检 / 自助发布（排障用）——
+  // 背景：虚拟支付的道具库按环境(0现网/1沙箱)隔离，后台 UI 的「发布」不一定覆盖沙箱，
+  // 报 -15010(道具未发布) 时用这两个 op 直查/直发微信道具库。
+  // goodsCheck：查当前 XPAY_ENV 环境的上传/发布任务状态（只读）。
+  // goodsSetup：把三档道具上传到当前环境并发布（内容固定为 PLAN_MAP+环境变量价格，幂等可重跑，无滥用面）。
+  // 管理端运维 op（道具自检/发布 + 退款）：挂 XPAY_GOODS_ADMINS 白名单（逗号分隔 openid，
+  // 未配置 = 全拒）。普通用户不得触发 start_upload_goods / start_publish_goods / refund_order。
+  // 注意 create/confirm 不挂任何管理员门禁（P4 决策），只锁这些运维 op。
+  if (op === 'goodsCheck' || op === 'goodsSetup' || op === 'refund') {
+    const admins = String(process.env.XPAY_GOODS_ADMINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!admins.includes(openid)) {
+      return { ok: false, code: 'permission_denied', msg: '仅管理员可操作（云函数环境变量 XPAY_GOODS_ADMINS 配置管理员 openid）' };
+    }
+    const cfg = XPay.getConfig();
+    if (op === 'refund') return handleRefund(event, cfg);
+    if (!cfg.configured) return { ok: false, code: 'xpay_not_configured', missing: cfg.missing };
+    try {
+      const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
+      const out = { ok: true, env: cfg.env };
+      if (op === 'goodsSetup') {
+        // 两段式 + 幂等：本次先发起上传、紧接着尝试发布（不内置等待，3 秒默认超时也能跑完）。
+        // 上传是异步任务——若 publish 反馈「任务运行中/上传中」，隔 1 分钟再跑一次本 op 即可。
+        const items = ['eighteen', 'year', 'season'].map((k) => ({
+          id: PLAN_MAP[k].productId,
+          name: '汇题辑' + PLAN_MAP[k].name,
+          price: cfg.prices[k],
+          remark: PLAN_MAP[k].name
+        }));
+        out.upload = await XPay.callXpay('/xpay/start_upload_goods',
+          { env: cfg.env, upload_item: items }, cfg.appKey, token)
+          .catch((e) => ({ error: (e && e.message) || String(e) }));
+        out.publish = await XPay.callXpay('/xpay/start_publish_goods',
+          { env: cfg.env, publish_item: items.map((it) => ({ id: it.id })) }, cfg.appKey, token)
+          .catch((e) => ({ error: (e && e.message) || String(e) }));
+        return out;
+      }
+      // goodsCheck：查上传/发布任务状态（status: 0 无任务 1 运行中 2 部分失败 3 成功；
+      // item 内 upload_status/publish_status: 2=成功）
+      out.uploadTask = await XPay.callXpay('/xpay/query_upload_goods', { env: cfg.env }, cfg.appKey, token)
+        .catch((e) => ({ error: (e && e.message) || String(e) }));
+      out.publishTask = await XPay.callXpay('/xpay/query_publish_goods', { env: cfg.env }, cfg.appKey, token)
+        .catch((e) => ({ error: (e && e.message) || String(e) }));
+      return out;
+    } catch (e) {
+      return { ok: false, code: 'pay_verify_failed', msg: (e && e.message) || 'goods check failed' };
+    }
+  }
 
-  // 查询当前 VIP 状态
+  // 套餐与支付配置（前端据 configured 分流真支付 / 体验版 UI；价格单源在服务端）
+  if (op === 'plans') {
+    const cfg = XPay.getConfig();
+    const plans = Object.keys(PLAN_MAP).filter((k) => k !== 'half').map((k) => ({
+      id: k,
+      name: PLAN_MAP[k].name,
+      months: PLAN_MAP[k].months,
+      priceFen: cfg.configured ? cfg.prices[k] : 0,
+      priceText: cfg.configured ? fmtYuan(cfg.prices[k]) : ''
+    }));
+    // missing：未配齐时返回缺的环境变量名（仅变量名无值），前端 Log + 云端测试都能直接看到原因
+    return { ok: true, configured: cfg.configured, env: cfg.env, plans, missing: cfg.missing };
+  }
+
+  // 查询当前 VIP / 试用状态（口径与 _shared/vip-gate 一致）
   if (op === 'status') {
     const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
     const u = ur.data && ur.data[0];
-    if (!u) return { ok: true, vip: false, expireAt: null };
-    const now = new Date();
-    const isVip = !!u.vip && u.vipExpireAt && new Date(u.vipExpireAt) > now;
-    return { ok: true, vip: isVip, expireAt: u.vipExpireAt || null, plan: u.vipPlan || '' };
+    const now = Date.now();
+    if (!u) {
+      // 档案尚未建（quickstart 即将补建）→ 按试用中放行口径
+      return { ok: true, vip: false, expireAt: null, trialActive: true, trialEndAt: null, allowed: true };
+    }
+    const isVip = !!(u.vip && u.vipExpireAt && new Date(u.vipExpireAt).getTime() > now);
+    let trialEndTs = u.trialEndAt ? new Date(u.trialEndAt).getTime() : 0;
+    if (!trialEndTs && u.createdAt) trialEndTs = new Date(u.createdAt).getTime() + 3 * 24 * 60 * 60 * 1000;
+    const trialActive = trialEndTs ? now < trialEndTs : false;
+    return {
+      ok: true,
+      vip: isVip,
+      expireAt: u.vipExpireAt || null,
+      plan: u.vipPlan || '',
+      trialActive,
+      trialEndAt: trialEndTs || null,
+      allowed: isVip || trialActive
+    };
   }
 
   // 创建订单
   if (op === 'create') {
     const plan = PLAN_MAP[planId];
     if (!plan) return { ok: false, code: 'invalid_param', msg: '非法套餐' };
-    // eslint-disable-next-line no-unused-vars
-    const now = new Date();
-    const expire = new Date();
-    expire.setMonth(expire.getMonth() + plan.months);
+    const cfg = XPay.getConfig();
+
+    // —— 体验版：仅建 pending 单，confirm 走 mock ——
+    if (!cfg.configured) {
+      const expire = new Date();
+      expire.setMonth(expire.getMonth() + plan.months);
+      const r = await db.collection('vipOrders').add({
+        data: {
+          _openid: openid,
+          planId,
+          planName: plan.name,
+          status: 'pending', // pending | paid | cancelled
+          createdAt: db.serverDate(),
+          expireAt: expire // 预计到期时间（支付后回写 users）
+        }
+      });
+      return { ok: true, orderId: r._id };
+    }
+
+    // —— 真支付：code 换 session_key → 建单 → 返回 wx.requestVirtualPayment 参数 ——
+    if (!event.loginCode) {
+      return { ok: false, code: 'login_failed', msg: '缺少 loginCode（支付前需 wx.login）' };
+    }
+    let sess;
+    try {
+      sess = await XPay.code2Session(resolveAppid(), cfg.appSecret, event.loginCode);
+    } catch (e) {
+      return { ok: false, code: 'login_failed', msg: (e && e.message) || 'code2Session 失败' };
+    }
+    // code 必须属于调用者本人（防拿他人 code 代下单）
+    if (sess.openid && sess.openid !== openid) {
+      return { ok: false, code: 'login_failed', msg: '登录态不匹配，请重试' };
+    }
+
+    const priceFen = cfg.prices[planId === 'half' ? 'eighteen' : planId];
+    const outTradeNo = XPay.buildOutTradeNo();
     const r = await db.collection('vipOrders').add({
       data: {
         _openid: openid,
         planId,
         planName: plan.name,
-        status: 'pending', // pending | paid | cancelled
+        status: 'pending',
         createdAt: db.serverDate(),
-        expireAt: expire // 预计到期时间（支付后回写 users）
+        outTradeNo,
+        priceFen,
+        productId: plan.productId,
+        env: cfg.env
       }
     });
-    return { ok: true, orderId: r._id };
+    const payParams = XPay.buildClientPayParams(cfg, {
+      productId: plan.productId,
+      priceFen,
+      outTradeNo,
+      attach: outTradeNo,
+      sessionKey: sess.sessionKey
+    });
+    return { ok: true, orderId: r._id, payParams, priceFen, priceText: fmtYuan(priceFen) };
   }
 
-  // INTENTIONAL MOCK: 产品决策保留——上架时此 confirm 路径会一直白送 VIP（体验版）。
-  // P0-1: 生产默认拒；需打开请设云函数环境变量 ALLOW_MOCK_CONFIRM=1。
-  // 正式接入 wx.requestPayment 后，整个 mock 分支需替换为校验微信支付回调凭证。
   if (op === 'confirm') {
-    if (process.env.ALLOW_MOCK_CONFIRM !== '1') {
-      return { ok: false, code: 'mock_disabled', msg: '体验版自动开通已在本环境关闭' };
-    }
     if (!orderId) return { ok: false, code: 'missing_param', msg: '缺 orderId' };
     const or = await db.collection('vipOrders').doc(orderId).get().catch(() => null);
     if (!or || !or.data) return { ok: false, code: 'not_found', msg: '订单不存在' };
@@ -91,12 +373,37 @@ exports.main = async (event) => {
       return {
         ok: true,
         alreadyPaid: true,
-        mockConfirm: true,
         expireAt: or.data.expireAt ? new Date(or.data.expireAt).toISOString().slice(0, 10) : null
       };
     }
 
-    // 订单超过 30 分钟未支付不允许 confirm
+    const cfg = XPay.getConfig();
+
+    // —— 真支付：服务端查单验证（前端 success 回调不可信），已支付才发权益 ——
+    if (cfg.configured && or.data.outTradeNo) {
+      let odr;
+      try {
+        const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
+        odr = await XPay.queryOrder(cfg, token, openid, or.data.outTradeNo);
+        if (!odr.paid) {
+          return { ok: false, code: 'not_paid', msg: '尚未查到支付成功，稍后自动到账', status: odr.status };
+        }
+        const expire = await grantVipForOrder(or.data, openid, 'xpay');
+        try { await XPay.notifyProvideGoods(cfg, token, or.data.outTradeNo); } catch (e) { /* 推送/重查兜底 */ }
+        return { ok: true, expireAt: expire.toISOString().slice(0, 10) };
+      } catch (e) {
+        if (e && e.code === 'VIP_GRANT_FAILED') throw e;
+        return { ok: false, code: 'pay_verify_failed', msg: (e && e.message) || '支付校验失败' };
+      }
+    }
+
+    // —— 体验版 INTENTIONAL MOCK：白送通道，生产默认拒。 ——
+    // P0-1: 需打开请设云函数环境变量 ALLOW_MOCK_CONFIRM=1。
+    if (process.env.ALLOW_MOCK_CONFIRM !== '1') {
+      return { ok: false, code: 'mock_disabled', msg: '体验版自动开通已在本环境关闭' };
+    }
+
+    // 订单超过 30 分钟未支付不允许 confirm（仅体验版路径；真支付以查单为准）
     const createdAtMs = or.data.createdAt ? new Date(or.data.createdAt).getTime() : 0;
     if (createdAtMs && (Date.now() - createdAtMs) > 30 * 60 * 1000) {
       await db.collection('vipOrders').doc(orderId).update({
@@ -105,38 +412,7 @@ exports.main = async (event) => {
       return { ok: false, code: 'invalid_param', msg: '订单已超时' };
     }
 
-    const plan = PLAN_MAP[or.data.planId];
-    // 续费叠加：以现有未过期 vipExpireAt 为起点，否则从 now 起算
-    const user = await ensureUser();
-    const now = new Date();
-    const baseExpire = (user.vipExpireAt && new Date(user.vipExpireAt) > now)
-      ? new Date(user.vipExpireAt)
-      : now;
-    const expire = new Date(baseExpire);
-    expire.setMonth(expire.getMonth() + plan.months);
-
-    // P0-C 两阶段写补事务：先发权益（users.update），再标订单 paid（vipOrders.update）。
-    // 若 users.update 失败 → 直接 throw VIP_GRANT_FAILED，订单仍 pending，下次 confirm 可重试。
-    // 若 vipOrders.update 失败（权益已发） → 静默吞掉，下次 confirm 走幂等会重新标 paid。
-    // 旧顺序「先标 paid 再发权益」一旦中间失败就出现「用户付钱、订单 paid、权益没发」黑洞，无法自愈。
-    try {
-      await db.collection('users').doc(user._id).update({
-        data: {
-          vip: true,
-          vipExpireAt: expire,
-          vipPlan: or.data.planId,
-          vipSource: 'mock_trial',   // P0-1: 标记体验版，与真付费 paid 区开配额
-          updatedAt: db.serverDate()
-        }
-      });
-    } catch (e) {
-      throw { code: 'VIP_GRANT_FAILED', msg: '权益发放失败，订单未标记已支付，稍后请重试 confirm' };
-    }
-
-    await db.collection('vipOrders').doc(orderId).update({
-      data: { status: 'paid', paidAt: db.serverDate(), expireAt: expire }
-    }).catch(() => { /* 权益已发，下次 confirm 走幂等修正 */ });
-
+    const expire = await grantVipForOrder(or.data, openid, 'mock_trial');
     return { ok: true, mockConfirm: true, expireAt: expire.toISOString().slice(0, 10) };
   }
 

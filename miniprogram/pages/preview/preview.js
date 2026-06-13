@@ -138,7 +138,8 @@ Page({
         at: (this._loadedMultiDraft && this._loadedMultiDraft.at) || Date.now()
       });
       this._loadedMultiDraft = draft;
-      // 保持内存中的保存源与草稿一致，后续直接保存也会使用持久化后的当前图片。
+      // 注意：以下直接赋值 this.data 不触发渲染，仅更新内部状态。
+      // 调用方 (switchPage/onPicked) 紧跟 setData，届时视图会统一刷新。
       this.data.multiPages = pages;
       this.data.multiPageRects = multiPageRects;
       if (pages[currentPageIdx]) {

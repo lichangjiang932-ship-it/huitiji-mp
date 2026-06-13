@@ -1,27 +1,130 @@
 .page {
   min-height: 100vh;
-  background: linear-gradient(180deg, #fff5e0 0%, #f4f6f8 400rpx);
-  padding-bottom: 40rpx;
+  background: linear-gradient(180deg, #fff5e0 0%, #f4f6f8 480rpx);
 }
 
 .back { color: #1f2328; }
 
-.hero { padding: 16rpx 40rpx 32rpx; }
-.hero-sub { font-size: 26rpx; color: #b89055; margin-bottom: 8rpx; }
-.hero-title { font-size: 42rpx; font-weight: 700; color: #1f2328; line-height: 1.3; }
+/* 配置诊断（仅开发者可见场景：支付未启用） */
+.config-hint {
+  margin: 8rpx 24rpx 16rpx;
+  padding: 18rpx 24rpx;
+  background: #fff1ec;
+  border: 1rpx solid #f5c9b8;
+  border-radius: 16rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #c0532f;
+  word-break: break-all;
+}
 
-/* 套餐 */
-.plans { display: flex; gap: 16rpx; padding: 16rpx 24rpx; }
+/* 沙箱提示 */
+.sandbox-tip {
+  margin: 8rpx 24rpx 16rpx;
+  padding: 14rpx 24rpx;
+  background: #eef6ff;
+  border: 1rpx solid #cfe3f8;
+  border-radius: 16rpx;
+  font-size: 22rpx;
+  color: #4a7bb5;
+}
+
+/* —— 会员主卡：深金渐变 —— */
+.member-card {
+  margin: 8rpx 24rpx 16rpx;
+  padding: 36rpx 32rpx 28rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, #33291a 0%, #6e5527 70%, #8a6a35 100%);
+  box-shadow: 0 12rpx 32rpx rgba(110, 85, 39, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+.mc-row {
+  display: flex;
+  align-items: flex-start;
+}
+.mc-titles { flex: 1; min-width: 0; }
+.mc-title {
+  font-size: 44rpx;
+  font-weight: 800;
+  color: #f6dca6;
+  letter-spacing: 2rpx;
+}
+.mc-sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: rgba(246, 220, 166, 0.75);
+}
+.mc-badge {
+  width: 88rpx; height: 88rpx;
+  border-radius: 50%;
+  background: rgba(246, 220, 166, 0.16);
+  display: flex; align-items: center; justify-content: center;
+  color: #f6dca6;
+  font-size: 44rpx;
+  flex-shrink: 0;
+}
+.mc-chip {
+  display: inline-block;
+  margin-top: 24rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 26rpx;
+  background: rgba(246, 220, 166, 0.18);
+  border: 1rpx solid rgba(246, 220, 166, 0.45);
+  font-size: 22rpx;
+  color: #f6dca6;
+}
+
+/* —— 权益 6 宫格 —— */
+.rights-card {
+  margin: 0 24rpx 16rpx;
+  padding: 28rpx 16rpx 12rpx;
+  background: #fff;
+  border-radius: 24rpx;
+}
+.rc-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1f2328;
+  padding: 0 16rpx 8rpx;
+}
+.rc-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.rc-item {
+  width: 33.33%;
+  text-align: center;
+  padding: 20rpx 0;
+  box-sizing: border-box;
+}
+.rc-icon {
+  width: 80rpx; height: 80rpx;
+  margin: 0 auto 10rpx;
+  border-radius: 22rpx;
+  background: #fff8e8;
+  color: #b8860b;
+  font-size: 38rpx;
+  display: flex; align-items: center; justify-content: center;
+}
+.rc-name { font-size: 22rpx; color: #5a606b; }
+
+/* —— 套餐 —— */
+.plans { display: flex; gap: 16rpx; padding: 8rpx 24rpx 0; }
 .plan {
   flex: 1;
   background: #fff;
-  border-radius: 20rpx;
-  padding: 32rpx 12rpx 24rpx;
+  border-radius: 24rpx;
+  padding: 34rpx 12rpx 26rpx;
   text-align: center;
   border: 4rpx solid transparent;
   position: relative;
 }
-.plan.on { border-color: #e2a04a; background: #fff8e8; }
+.plan.on {
+  border-color: #e2a04a;
+  background: #fff8e8;
+  box-shadow: 0 8rpx 20rpx rgba(226, 160, 74, 0.18);
+}
 .tag {
   position: absolute; top: -16rpx; left: 50%; transform: translateX(-50%);
   background: #e3504e; color: #fff;
@@ -29,102 +132,80 @@
   border-radius: 24rpx;
   white-space: nowrap;
 }
-.p-name { font-size: 24rpx; color: #5a606b; margin-bottom: 16rpx; }
+.p-name { font-size: 24rpx; color: #5a606b; margin-bottom: 14rpx; }
 .p-price { font-size: 22rpx; color: #e3504e; }
-.p-price .num { font-size: 44rpx; font-weight: 700; }
-.p-monthly { font-size: 22rpx; color: #e2a04a; margin-top: 8rpx; }
-.p-original { font-size: 20rpx; color: #b6bcc6; text-decoration: line-through; margin-top: 4rpx; }
+.p-price .num { font-size: 46rpx; font-weight: 800; }
+.p-monthly { font-size: 20rpx; color: #9aa0ab; margin-top: 8rpx; }
+.p-free { font-size: 28rpx; font-weight: 700; color: #b8860b; }
 
-/* 支付方式 */
+/* —— 支付方式 —— */
 .pay-section {
   background: #fff; margin: 16rpx 24rpx;
-  border-radius: 20rpx; padding: 28rpx 28rpx 8rpx;
+  border-radius: 24rpx; padding: 28rpx 28rpx 8rpx;
 }
-.ps-title { font-size: 28rpx; font-weight: 600; margin-bottom: 20rpx; }
+.ps-title { font-size: 28rpx; font-weight: 700; margin-bottom: 12rpx; }
 .pay-row {
   display: flex; align-items: center;
   padding: 20rpx 0;
-  border-bottom: 2rpx solid #f1f3f5;
 }
-.pay-row:last-child { border-bottom: none; }
 .pay-icon {
   width: 60rpx; height: 60rpx; border-radius: 12rpx;
-  color: #fff; font-weight: 700;
+  color: #fff;
   display: flex; align-items: center; justify-content: center;
   margin-right: 20rpx; font-size: 32rpx;
 }
-.pay-icon.wx  { background: #3ec28f; }
-.pay-icon.ali { background: #5ba8f5; }
+.pay-icon.wx { background: #3ec28f; }
 .pay-name { flex: 1; font-size: 28rpx; }
 .radio {
   width: 36rpx; height: 36rpx; border-radius: 50%;
   border: 4rpx solid #cfd4dc;
-  color: transparent; font-size: 24rpx;
+  color: transparent; font-size: 22rpx;
   display: flex; align-items: center; justify-content: center;
 }
 .radio.on { border-color: #e3504e; color: #e3504e; }
 
-/* 介绍 */
-.intro-section {
-  background: #fff; margin: 16rpx 24rpx;
-  border-radius: 20rpx; padding: 32rpx 28rpx;
-}
-.is-title { font-size: 30rpx; font-weight: 700; text-align: center; }
-.is-sub { font-size: 22rpx; color: #8a8f99; text-align: center; margin-top: 8rpx; margin-bottom: 32rpx; }
-.pain-row {
-  display: flex; justify-content: space-around; align-items: center;
-}
-.pain { text-align: center; }
-.pain-illu {
-  width: 100rpx; height: 100rpx; border-radius: 20rpx;
-  background: #f4f6f8;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 44rpx;
-  margin: 0 auto 12rpx;
-}
-.pain-illu.big {
-  background: #e3504e; color: #fff;
-  font-weight: 800; font-size: 52rpx;
-}
-.pain-text { font-size: 22rpx; color: #5a606b; }
-
-/* 底部固定 */
+/* —— 底部固定区 —— */
+.bottom-space { height: 260rpx; }
 .bottom-fix {
   position: fixed; left: 0; right: 0; bottom: 0;
   background: #fff;
-  padding-bottom: calc(env(safe-area-inset-bottom));
-}
-.notice {
-  background: #fff5cf;
-  color: #b89055;
-  font-size: 22rpx;
-  text-align: center;
-  padding: 12rpx 24rpx;
+  box-shadow: 0 -8rpx 24rpx rgba(31, 35, 40, 0.06);
+  border-radius: 28rpx 28rpx 0 0;
+  padding: 20rpx 0 calc(env(safe-area-inset-bottom) + 12rpx);
 }
 .agree {
   display: flex; align-items: center; justify-content: center;
-  padding: 16rpx 24rpx 8rpx;
+  padding: 4rpx 24rpx 12rpx;
   font-size: 22rpx; color: #5a606b;
 }
 .checkbox {
-  width: 28rpx; height: 28rpx; border-radius: 50%;
+  width: 30rpx; height: 30rpx; border-radius: 50%;
   border: 2rpx solid #cfd4dc;
-  margin-right: 8rpx;
+  margin-right: 10rpx;
   display: flex; align-items: center; justify-content: center;
   font-size: 18rpx; color: #fff;
+  flex-shrink: 0;
 }
 .checkbox.on { background: #3ec28f; border-color: #3ec28f; }
+.agree-link { color: #b8860b; }
+.agree-tail { color: #9aa0ab; }
 .buy-btn {
-  margin: 12rpx 24rpx 16rpx;
+  margin: 4rpx 24rpx 10rpx;
   background: linear-gradient(90deg, #ff8a3e, #e3504e);
   color: #fff;
-  height: 92rpx; line-height: 92rpx;
+  height: 96rpx; line-height: 96rpx;
   border-radius: 48rpx;
   text-align: center;
-  font-size: 32rpx; font-weight: 600;
+  font-size: 32rpx; font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(227, 80, 78, 0.25);
+}
+.notice {
+  font-size: 20rpx;
+  color: #9aa0ab;
+  text-align: center;
 }
 
-/* 离开确认 */
+/* —— 离开确认 —— */
 .leave-mask {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.6);
@@ -146,13 +227,14 @@
 .lm-sub { font-size: 26rpx; color: #5a606b; }
 .lm-desc { font-size: 22rpx; color: #8a8f99; margin-top: 8rpx; margin-bottom: 28rpx; }
 .lm-rights {
-  display: flex; justify-content: space-around;
+  display: flex; flex-wrap: wrap;
   background: #fff8e8;
   border-radius: 16rpx;
-  padding: 20rpx 0;
+  padding: 12rpx 0;
   margin-bottom: 28rpx;
 }
-.lr-icon { font-size: 40rpx; margin-bottom: 8rpx; color: #e2a04a; }
+.lm-right { width: 33.33%; padding: 12rpx 0; box-sizing: border-box; }
+.lr-icon { font-size: 38rpx; margin-bottom: 8rpx; color: #e2a04a; }
 .lr-name { font-size: 22rpx; color: #5a606b; }
 .lm-go {
   background: linear-gradient(90deg, #ff8a3e, #e3504e);

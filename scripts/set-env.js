@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ENVS = {
-  prod:    { envId: 'cloud1-7g56gaj702c99bfd', envType: 'prod',    label: '生产环境（线上小程序）' },
+  prod:    { envId: 'cloud1-d1g5fya62f7319918', envType: 'prod',    label: '生产环境（线上小程序）' },
   staging: { envId: '',                         envType: 'staging', label: '预发环境（提审 / 体验版）——用前需填真 envId' },
   local:   { envId: '',                         envType: 'local',   label: '本地开发（不连云）' }
 };

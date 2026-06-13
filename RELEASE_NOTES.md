@@ -212,7 +212,7 @@ await db.collection('wrongs').where({ grade: '初一上' })
 ### 部署
 
 ```bash
-export CB_ENV_ID=cloud1-7g56gaj702c99bfd
+export CB_ENV_ID=cloud1-d1g5fya62f7319918
 ./scripts/redeploy-cloudfunctions.sh  # 现在含 updateWrongMany + migrateGrade
 ```
 

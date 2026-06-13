@@ -1,6 +1,14 @@
 'use strict';
 
 const COLLECTIONS = [
+  // 核心业务集合（小程序端直查 + 云函数读写；新环境必须先有集合，否则建索引会报"集合不存在"）
+  'wrongs',
+  'books',
+  'papers',
+  'users',
+  'messages',
+  'reports',
+  // 内部集合（云函数专用：日志 / 限频 / 配额 / 订单 / 注销墓碑）
   'error_log',
   'rate_limit',
   'papers_quota',

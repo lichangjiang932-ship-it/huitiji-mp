@@ -1,11 +1,5 @@
-<wxs module="stepfmt">
-// 多题时 AI 已在每条 step 前标「第N题：」；此时不再叠加前端连续编号，避免双重编号。
-// 单题（最常见）场景 step 不带该前缀，照常用 index+1. 编号——行为零变化。
-module.exports.numbered = function (text) {
-  if (typeof text !== 'string') return false
-  return getRegExp('^第\\d+题').test(text)
-}
-</wxs>
+<!-- 公式论文化：答案/思路/步骤/计划走 <rich-text>（math-render 预转 sup/sub），
+     步骤编号已在 detail.js stepsToHtml 预拼（多题「第N题」前缀不叠加，口径同旧 wxs）。 -->
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
@@ -40,17 +34,17 @@ module.exports.numbered = function (text) {
       </view>
     </view>
 
-    <!-- ★ 知识点标签 -->
+    <!-- ★ 知识点标签（AI 讲题自动标记，只读） -->
     <view class="tag-section">
-      <view class="tag-head" bindtap="openKpPicker">
+      <view class="tag-head">
         <text class="tag-title">知识点</text>
-        <text class="tag-edit muted">编辑 ›</text>
+        <text wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}" class="tag-edit muted">AI 标记</text>
       </view>
       <view class="tag-list">
         <view wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}">
           <text wx:for="{{item.knowledgePoints}}" wx:key="*this" class="chip kp-chip">{{item}}</text>
         </view>
-        <text wx:else class="muted tag-empty">点击标记知识点，精准复习</text>
+        <text wx:else class="muted tag-empty">点「AI 讲题」自动标记知识点，精准复习</text>
       </view>
     </view>
 
@@ -75,7 +69,7 @@ module.exports.numbered = function (text) {
       <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap">图片加载失败 · 点击重试</view>
-      <view wx:else class="no-img muted">无图片</view>
+      <view wx:elif="{{!item.localImg && !item.imageFileID && !item.tempPath}}" class="no-img muted">无图片</view>
       <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
     </view>
     <view class="stat">
@@ -101,20 +95,17 @@ module.exports.numbered = function (text) {
           <!-- 多题：逐题分块卡片；单题：aiBlocks 只有一段、no 为空，等价整段展示 -->
           <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
             <view wx:if="{{blk.no}}" class="q-block-head">第 {{blk.no}} 题</view>
-            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案:</text> {{blk.answer}}</view>
-            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">思路:</text> {{blk.explain}}</view>
+            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案:</text> <rich-text class="rt" nodes="{{blk.answerHtml}}"/></view>
+            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">思路:</text> <rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
           </view>
           <view wx:if="{{item.aiSteps && item.aiSteps.length}}" class="ans-line">
             <text class="k">步骤:</text>
-            <view wx:for="{{item.aiSteps}}" wx:key="*this" class="step">{{stepfmt.numbered(item) ? '' : (index+1) + '. '}}{{item}}</view>
+            <view wx:for="{{aiStepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
           </view>
-          <view wx:if="{{item.knowledge && item.knowledge.length}}" class="ans-line">
-            <text class="k">知识点:</text>
-            <text wx:for="{{item.knowledge}}" wx:key="*this" class="chip">{{item}}</text>
-          </view>
+          <!-- 知识点已在顶部「知识点」区统一展示（AI 自动标记），答案卡内不再重复 -->
           <view wx:if="{{item.aiPlan && item.aiPlan.length}}" class="ans-line">
             <text class="k">复习计划:</text>
-            <view wx:for="{{item.aiPlan}}" wx:key="*this" class="step">{{index+1}}. {{item}}</view>
+            <view wx:for="{{aiPlanHtml}}" wx:for-item="ph" wx:key="*this" class="step"><rich-text class="rt" nodes="{{ph}}"/></view>
           </view>
         </block>
         <view wx:else class="muted">还未解析, 点下方 "AI 讲题" 让智能助手帮你解题</view>
@@ -138,7 +129,7 @@ module.exports.numbered = function (text) {
       <view wx:elif="{{practiceState === 'loading'}}" class="practice-loading muted">AI 出题中...</view>
 
       <block wx:elif="{{practiceQ}}">
-        <view class="practice-q">{{practiceQ.question}}</view>
+        <view class="practice-q"><rich-text class="rt" nodes="{{practiceQ.questionHtml}}"/></view>
 
         <view wx:if="{{practiceState === 'showing-question'}}" class="practice-actions">
           <view class="practice-btn" bindtap="revealPracticeAnswer">看答案</view>
@@ -147,8 +138,8 @@ module.exports.numbered = function (text) {
 
         <block wx:elif="{{practiceState === 'showing-answer'}}">
           <view class="practice-ans">
-            <view class="ans-line"><text class="k">答案:</text> {{practiceQ.answer}}</view>
-            <view wx:if="{{practiceQ.explain}}" class="ans-line"><text class="k">解析:</text> {{practiceQ.explain}}</view>
+            <view class="ans-line"><text class="k">答案:</text> <rich-text class="rt" nodes="{{practiceQ.answerHtml}}"/></view>
+            <view wx:if="{{practiceQ.explain}}" class="ans-line"><text class="k">解析:</text> <rich-text class="rt" nodes="{{practiceQ.explainHtml}}"/></view>
           </view>
           <view wx:if="{{!practiceSelfDone}}" class="practice-self">
             <text class="practice-self-q">这道题你做对了吗？</text>
@@ -172,9 +163,6 @@ module.exports.numbered = function (text) {
     <view class="btn-wrong" bindtap="markWrong" aria-label="这道还没掌握">还要练</view>
     <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
   </view>
-
-  <!-- ★ 知识点选择器 -->
-  <knowledge-picker subject="{{item.subject || '数学'}}" value="{{item.knowledgePoints || []}}" visible="{{kpVisible}}" bind:change="onKpChange" bind:close="closeKpPicker"/>
 
   <!-- ★ 错因选择 sheet -->
   <view wx:if="{{errorSheetVisible}}" class="mask" bindtap="closeErrorSheet">

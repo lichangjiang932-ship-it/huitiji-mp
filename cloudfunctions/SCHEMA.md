@@ -36,7 +36,7 @@
 
 快速创建链接（复制粘贴到开发者工具控制台回车）：
 ```
-cloud://createindex?env=cloud1-7g56gaj702c99bfd&collection=wrongs&from=console&s=%5B%7B%22field%22%3A%22bookId%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22grade%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22gradeBase%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
+cloud://createindex?env=cloud1-d1g5fya62f7319918&collection=wrongs&from=console&s=%5B%7B%22field%22%3A%22bookId%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22grade%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22gradeBase%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
 ```
 
 ### ② `messages` — 消息中心按用户+时间查询
@@ -52,7 +52,7 @@ cloud://createindex?env=cloud1-7g56gaj702c99bfd&collection=wrongs&from=console&s
 
 快速创建链接：
 ```
-cloud://createindex?env=cloud1-7g56gaj702c99bfd&collection=messages&from=console&s=%5B%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
+cloud://createindex?env=cloud1-d1g5fya62f7319918&collection=messages&from=console&s=%5B%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
 ```
 
 ## 推荐索引（性能补充）

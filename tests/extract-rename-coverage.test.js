@@ -35,8 +35,9 @@ assert.ok(/extract:\s*true/.test(flags),
 const drawer = fs.readFileSync(
   path.join(__dirname, '..', 'miniprogram', 'components', 'side-drawer', 'index.js'),
   'utf8');
-assert.ok(/mode=extract/.test(drawer),
-  'side-drawer should navigate to mode=extract');
+// 路由已收口到 routes.js：R.shootExtract() === '/pages/shoot/shoot?mode=extract'
+assert.ok(/R\.shootExtract\(\)|mode=extract/.test(drawer),
+  'side-drawer should navigate to extract shoot mode');
 
 // home.js 提供 goExtract（goErase 转发兼容老分享链接）
 const home = fs.readFileSync(

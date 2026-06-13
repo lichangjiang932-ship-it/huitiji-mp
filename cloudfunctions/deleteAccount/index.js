@@ -176,11 +176,15 @@ exports.main = async () => {
   // 落 consent_tombstones 墓碑（只按 _openid 索引），下次 quickstart 重建 users doc
   // 时必须先恢复 minor。否则未成年人可走「注销→重新进入→选 adult→开 AI」绕过 minor 锁。
   // 注：aiConsent 不落墓碑——撤回同意本身是用户权利。
+  // 2026-06-12: trialEndAt 同落墓碑——3 天免费试用按 openid 一次性，
+  // 防「注销→重新注册→试用重置」无限白嫖（openid 对同一用户恒定）。
   let tombstoneAgeGroup = null;
+  let tombstoneTrialEndAt = null;
   try {
     const ur0 = await db.collection('users').where({ _openid: openid }).limit(1).get();
     const cur0 = ur0.data && ur0.data[0];
     if (cur0 && cur0.ageGroup === 'minor') tombstoneAgeGroup = 'minor';
+    if (cur0 && cur0.trialEndAt) tombstoneTrialEndAt = cur0.trialEndAt;
   } catch (_) {}
 
   // 1. 先收集云存储文件（删数据库前必须先拿）
@@ -209,18 +213,22 @@ exports.main = async () => {
     await db.collection('users').doc(ur.data[0]._id).remove();
   }
 
-  // P0-A: 写 minor 墓碑（在 users doc 删除后写，保证墓碑不会被误清）。
+  // P0-A: 写墓碑（在 users doc 删除后写，保证墓碑不会被误清）。
   // 墓碑 doc 用 _openid 作为查询索引，幂等：再次注销时 set 覆盖。
-  if (tombstoneAgeGroup === 'minor') {
+  // 内容：minor 锁（法定不可逆）+ trialEndAt（试用一次性，防注销重置）。
+  if (tombstoneAgeGroup === 'minor' || tombstoneTrialEndAt) {
     try {
+      const tombData = { deletedAt: db.serverDate() };
+      if (tombstoneAgeGroup === 'minor') tombData.ageGroup = 'minor';
+      if (tombstoneTrialEndAt) tombData.trialEndAt = tombstoneTrialEndAt;
       // 先尝试 update；如果不存在 add 一条
       const probe = await db.collection('consent_tombstones').where({ _openid: openid }).limit(1).get();
       if (probe.data && probe.data.length) {
         await db.collection('consent_tombstones').doc(probe.data[0]._id)
-          .update({ data: { ageGroup: 'minor', deletedAt: db.serverDate() } });
+          .update({ data: tombData });
       } else {
         await db.collection('consent_tombstones').add({
-          data: { _openid: openid, ageGroup: 'minor', deletedAt: db.serverDate() }
+          data: { _openid: openid, ...tombData }
         });
       }
     } catch (_) { /* 墓碑写失败不阻断注销 */ }

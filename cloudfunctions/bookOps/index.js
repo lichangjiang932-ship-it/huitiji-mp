@@ -33,6 +33,12 @@ exports.main = async (event) => {
     try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
     catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
   }
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：建本/改名/排序属功能操作；
+  // del（数据删除权）/ syncCount（系统校准）/ 读操作保持免费
+  if (op === 'add' || op === 'rename' || op === 'reorder') {
+    const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+    if (vipGate) return vipGate;
+  }
   const id = cleanString(event.id, 80);
   const name = cleanString(event.name, 80);
   const cover = cleanString(event.cover, 40);

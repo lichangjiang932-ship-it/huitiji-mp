@@ -4,6 +4,8 @@
 // 2. delWrong 在历史脏数据下：owned wrong 的 bookId 指向他人 book 时，
 //    books.update 必须靠 _openid 守门挡住，不能让别人的 count 漂移。
 // 3. addWrong 给 realBookId += 1 时同样要带 _openid where 守门。
+// 本测试聚焦其他行为，关掉全功能 VIP 门禁（vip-gate 急停开关），fake db 无 users 档案
+process.env.VIP_GATE_DISABLED = '1';
 const assert = require('assert');
 const Module = require('module');
 

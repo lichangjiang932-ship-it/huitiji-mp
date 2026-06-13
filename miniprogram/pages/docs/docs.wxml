@@ -1,4 +1,8 @@
 <view class="page">
+  <block wx:if="{{loading}}">
+    <skeleton type="grid" rows="{{3}}"/>
+  </block>
+  <block wx:else>
   <!-- 复习分析卡 -->
   <view class="analysis" bindtap="goAnalysis">
     <view class="a-head">
@@ -52,4 +56,5 @@
 
   <grade-picker visible="{{gpVisible}}" current="{{grade}}"
                 bind:pick="onGradePick" bind:close="onGradeClose"/>
+  </block>
 </view>

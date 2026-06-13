@@ -73,7 +73,7 @@
   <view class="bottom-bar">
     <block wx:if="{{selectMode}}">
       <view class="bb-link" bindtap="toggleAll">
-        {{selectedCount===list.length && list.length>0 ? '取消全选' : '全选'}}
+        {{selectedCount===filteredCount && filteredCount>0 ? '取消全选' : '全选'}}
       </view>
       <!-- K5: 批量删 -->
       <view class="bb-link danger {{selectedCount?'':'disabled'}}" bindtap="batchDelete">删除({{selectedCount}})</view>

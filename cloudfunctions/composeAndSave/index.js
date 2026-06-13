@@ -72,6 +72,9 @@ exports.main = async (event) => {
   const title = TS.sanitize(cleanString(event.title, 120), { max: 120 });
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
+  const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+  if (vipGate) return vipGate;
   if (!wrongIds.length) return { ok: false, code: 'missing_param', msg: '缺 wrongIds' };
 
   // P0-5: 抽 _shared/account-guard

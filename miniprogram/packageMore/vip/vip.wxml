@@ -4,19 +4,36 @@
     <view class="back" bindtap="back" aria-label="返回">‹</view>
   </view>
 
-  <!-- 体验版 banner -->
-  <view class="trial-banner">
-    <view class="tb-title">当前为体验版</view>
-    <view class="tb-desc">无需付费即可解锁全部功能。正式付费功能上线时另行通知。</view>
+  <!-- 配置诊断：仅「支付未启用」时出现，告诉开发者缺什么；配置好后永不显示 -->
+  <view wx:if="{{configHint}}" class="config-hint">{{configHint}}</view>
+
+  <!-- 沙箱联调提示 -->
+  <view wx:if="{{configured && sandbox}}" class="sandbox-tip">沙箱测试环境 · 不会真实扣款（iOS 不支持沙箱）</view>
+
+  <!-- 会员主卡 -->
+  <view class="member-card">
+    <view class="mc-row">
+      <view class="mc-titles">
+        <view class="mc-title">汇题辑会员</view>
+        <view class="mc-sub">错题整理 · AI 讲题 · 一站搞定</view>
+      </view>
+      <view class="mc-badge"><view class="icon icon-crown"/></view>
+    </view>
+    <view class="mc-chip">{{configured ? '新用户享 3 天全功能免费试用' : '体验版 · 当前免费开通全部功能'}}</view>
   </view>
 
-  <!-- Hero -->
-  <view class="hero">
-    <view class="hero-sub">错题整理工具</view>
-    <view class="hero-title">拍照一拍，AI 提取试题并自动解答</view>
+  <!-- 权益 6 宫格 -->
+  <view class="rights-card">
+    <view class="rc-title">会员权益</view>
+    <view class="rc-grid">
+      <view wx:for="{{rights}}" wx:key="name" class="rc-item">
+        <view class="rc-icon"><view class="icon icon-{{item.icon}}"/></view>
+        <view class="rc-name">{{item.name}}</view>
+      </view>
+    </view>
   </view>
 
-  <!-- 套餐（体验版：仅展示时长，无价格） -->
+  <!-- 套餐（价格由服务端单源给出） -->
   <view class="plans">
     <view
       wx:for="{{plans}}" wx:key="id"
@@ -24,47 +41,39 @@
       data-id="{{item.id}}" bindtap="pick">
       <view wx:if="{{item.tag}}" class="tag">{{item.tag}}</view>
       <view class="p-name">{{item.name}}</view>
-      <view class="p-monthly">体验版 · 免费开通</view>
+      <block wx:if="{{configured}}">
+        <view class="p-price">¥<text class="num">{{item.priceNum}}</text></view>
+        <view class="p-monthly">{{item.monthlyText}}</view>
+      </block>
+      <block wx:else>
+        <view class="p-free">免费开通</view>
+        <view class="p-monthly">体验版</view>
+      </block>
     </view>
   </view>
 
-  <!-- 支付方式（体验版 - 暂未开放） -->
-  <view class="pay-section">
-    <view class="ps-title">支付方式（暂未开放）</view>
-    <view class="pay-row disabled">
+  <!-- 支付方式（真支付启用后才展示；小程序内仅微信支付） -->
+  <view wx:if="{{configured}}" class="pay-section">
+    <view class="ps-title">支付方式</view>
+    <view class="pay-row">
       <view class="pay-icon wx"><view class="icon icon-wechat"/></view>
       <view class="pay-name">微信支付</view>
-      <view class="radio">○</view>
-    </view>
-    <view class="pay-row disabled">
-      <view class="pay-icon ali">支</view>
-      <view class="pay-name">支付宝支付</view>
-      <view class="radio">○</view>
+      <view class="radio on">●</view>
     </view>
   </view>
 
-  <!-- 介绍 -->
-  <view class="intro-section">
-    <view class="is-title">汇题辑能做什么？</view>
-    <view class="is-sub">一个错题整理与复习的工具</view>
-    <view class="pain-row">
-      <view class="pain"><view class="pain-illu"><view class="icon icon-clock"/></view><view class="pain-text">手抄错题耗时较长</view></view>
-      <view class="pain hard"><view class="pain-illu big">整</view></view>
-      <view class="pain"><view class="pain-illu"><view class="icon icon-trend-down"/></view><view class="pain-text">复习缺少结构化材料</view></view>
-    </view>
-  </view>
+  <!-- 占位让出底部固定区 -->
+  <view class="bottom-space"></view>
 
-  <!-- 占位间距 -->
-  <view style="height: 200rpx;"></view>
-
-  <!-- 底部购买区（体验版） -->
+  <!-- 底部购买区 -->
   <view class="bottom-fix">
-    <view class="notice">体验版 · 当前免费开通，正式付费上线时另行通知</view>
     <view class="agree" bindtap="toggleAgree">
       <view class="checkbox {{agreed?'on':''}}"><view wx:if="{{agreed}}" class="icon icon-check"/></view>
-      <text>同意《会员服务协议》</text>
+      <text>同意</text><text class="agree-link" catchtap="goAgreement">《会员服务协议》</text>
+      <text wx:if="{{configured}}" class="agree-tail"> · 到期不自动续费</text>
     </view>
-    <view class="buy-btn" bindtap="pay">立即开通（体验版）</view>
+    <view class="buy-btn" bindtap="pay">{{configured ? '立即支付 ' + pickedPriceText : '立即开通（体验版）'}}</view>
+    <view class="notice">{{configured ? '支付即时到账 · 新用户享 3 天免费试用' : '体验版 · 正式付费上线时另行通知'}}</view>
   </view>
 
   <!-- 离开确认弹窗 -->
@@ -72,7 +81,7 @@
     <view class="leave-modal" catchtap="">
       <view class="lm-illu"><view class="icon icon-book-open"/><view class="icon icon-mascot"/></view>
       <view class="lm-title">真的要离开吗？</view>
-      <view class="lm-sub">开通体验版，体验完整功能</view>
+      <view class="lm-sub">{{configured ? '开通会员，解锁全部功能' : '开通体验版，体验完整功能'}}</view>
       <view class="lm-desc">拍照一拍，AI 提取试题并自动解答</view>
       <view class="lm-rights">
         <view wx:for="{{rights}}" wx:key="name" class="lm-right">
@@ -80,7 +89,7 @@
           <view class="lr-name">{{item.name}}</view>
         </view>
       </view>
-      <view class="lm-go" bindtap="stay">前往开通</view>
+      <view class="lm-go" bindtap="stay">{{configured ? '继续开通' : '前往开通'}}</view>
       <view class="lm-leave" bindtap="leave">以后再说</view>
     </view>
   </view>

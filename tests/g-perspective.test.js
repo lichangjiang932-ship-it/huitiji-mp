@@ -23,10 +23,11 @@ const appJs = read('miniprogram/app.js');
 assert.ok(/flushPendingReports/.test(appJs) && /ReportQueue|__reports_pending/.test(appJs),
   'app.js should flush pending reports on launch (via ReportQueue)');
 
-// G6: vip.js 合规警告注释
+// G6: vip.js 合规——已接入真·虚拟支付（wx.requestVirtualPayment），
+// 仍需保留「展示价 === 下单价（goodsPrice）=== 后台道具价」合规说明注释
 const vip = read('miniprogram/packageMore/vip/vip.js');
-assert.ok(/wx\.requestPayment/.test(vip) && /合规/.test(vip),
-  'vip.js should warn about real wx.requestPayment for compliance');
+assert.ok(/wx\.requestVirtualPayment/.test(vip) && /合规/.test(vip),
+  'vip.js should use wx.requestVirtualPayment and keep price-consistency compliance note');
 
 // G9: cloudfunctions/README.md
 assert.ok(exists('cloudfunctions/README.md'), 'cloudfunctions README missing');

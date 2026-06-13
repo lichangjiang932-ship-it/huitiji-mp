@@ -1,12 +1,14 @@
 const app = getApp();
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
+const R = require('../../utils/routes.js');
 const Perf = require('../../utils/page-perf.js');
 const LC = require('../../utils/list-cache.js');
 const { SUBJECTS, LIST_CAP } = require('../../utils/constants.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Mastery = require('../../utils/mastery.js');
 const PaperCache = require('../../utils/paper-cache.js');
+const Access = require('../../utils/access.js');
 
 // 智能组卷默认题量
 const SMART_PICK_N = 20;
@@ -80,7 +82,8 @@ Page({
     // 4 个弹窗 (只显示一个)
     popKey: '',
     // 来源弹窗
-    sourceOptions: ['默认错题本','随堂测验','单元测试','期中考试','期末考试','课后练习','校外辅导'],
+    // 「校外辅导」→「自主练习」：教培类敏感词清洗（类目审核风险），纯筛选标签、无历史数据写入此值
+    sourceOptions: ['默认错题本','随堂测验','单元测试','期中考试','期末考试','课后练习','自主练习'],
     // 时间弹窗
     timeOptions: ['全部','7天内','15天内','30天内','自定义'],
     timeOrders: ['由近及远','由远及近'],
@@ -275,6 +278,7 @@ Page({
       loading: false,
       selected: sel,
       selectedCount: Object.keys(sel).length,
+      filteredCount: list.length,
       gradeLabel: G.shortLabel(grade),
       sourceLabel: source === '全部' ? '错题来源' : source,
       timeLabel,
@@ -392,10 +396,16 @@ Page({
   async _loadKpOptions() {
     try {
       await C.ready()
-      const rows = await C.getAll(
-        C.db().collection('wrongs').field({ knowledgePoints: true }),
-        500
-      )
+      const sub = this.data.activeSubject;
+      const grade = this.data.grade;
+      let q = C.db().collection('wrongs').field({ knowledgePoints: true, subject: true });
+      const conds = [];
+      if (sub && sub !== '全部') conds.push({ subject: sub });
+      const gradeWhere = G.whereClause(grade);
+      if (gradeWhere) conds.push(gradeWhere);
+      if (conds.length === 1) q = q.where(conds[0]);
+      else if (conds.length > 1) q = q.where(C._().and(conds));
+      const rows = await C.getAll(q, 500)
       const kpSet = new Set()
       ;(rows || []).forEach(item => {
         if (Array.isArray(item.knowledgePoints)) {
@@ -406,7 +416,7 @@ Page({
     } catch (e) { /* 离线跳过 */ }
   },
 
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
+  goShoot() { wx.navigateTo({ url: R.shootWrong() }); },
 
   // K6 快筛
   pickQuick(e) {
@@ -426,18 +436,18 @@ Page({
       success: async (r) => {
         if (!r.confirm) return;
         wx.showLoading({ title: '删除中', mask: true });
+        let cloudOk = true;
         try { await C.call('delWrong', { ids }); }
         catch (e) {
-          // 本地降级
+          cloudOk = false;
           const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
           wx.setStorageSync('wrongList', list);
         }
         wx.hideLoading();
-        // 从 rawList 中除掉
         const raw = (this.data.rawList || []).filter(x => !ids.includes(x._id || x.id));
         this.setData({ rawList: raw, selectMode: false, selected: {}, selectedCount: 0 });
         this.applyFilter();
-        wx.showToast({ title: `已删除 ${ids.length} 道` });
+        wx.showToast({ title: cloudOk ? `已删除 ${ids.length} 道` : `已从本地删除 ${ids.length} 道，联网后同步`, icon: 'none' });
       }
     });
   },
@@ -460,18 +470,21 @@ Page({
     this.setData({ selected: sel, selectedCount: Object.keys(sel).length });
   },
   toggleAll() {
-    const allChecked = this.data.list.length > 0 && this.data.selectedCount === this.data.list.length;
+    const full = this._filtered || [];
+    const allChecked = full.length > 0 && this.data.selectedCount === full.length;
     if (allChecked) {
       this.setData({ selected: {}, selectedCount: 0 });
     } else {
       const sel = {};
-      this.data.list.forEach(x => { sel[x._id || x.id] = true; });
-      this.setData({ selected: sel, selectedCount: this.data.list.length });
+      full.forEach(x => { sel[x._id || x.id] = true; });
+      this.setData({ selected: sel, selectedCount: full.length });
     }
   },
 
   // ★ 智能组卷：免去手动勾选，按「最该复习」或「随机」自动选题，再走原组卷流程
   smartCompose() {
+    // 全功能 VIP 门禁：组卷属功能操作（云端 composeAndSave 有硬闸，这里提前拦体验更好）
+    if (!Access.ensureAccess()) return;
     // audit4 P1-1: 如果当前已经在选择态且有勾选，先确认再覆盖。
     // 历史教训：原实现无论 selectMode/selectedCount 直接 setData({selected: new}) 全覆盖，
     // 当前 UI 只在 wx:else 露按钮所以不可能触发，但未来若把按钮搬到选择态下

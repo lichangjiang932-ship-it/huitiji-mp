@@ -3,6 +3,8 @@
 //   - addWrong 成功后给所属本子 +1（原来完全不维护 → 只 add 的本子永远显示 0）
 //   - delWrong 删题后 -1
 //   - 边界：count 不能为负（guard + 从源头重算自愈）
+// 本测试聚焦其他行为，关掉全功能 VIP 门禁（vip-gate 急停开关），fake db 无 users 档案
+process.env.VIP_GATE_DISABLED = '1';
 const assert = require('assert');
 const Module = require('module');
 

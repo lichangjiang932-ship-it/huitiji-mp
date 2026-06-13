@@ -5,6 +5,7 @@ const G = require('../../utils/grade-state.js');
 const Log = require('../../utils/log.js');
 const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
 const _kd = require('../../utils/knowledge-data.js');
+const Access = require('../../utils/access.js');
 const ERROR_TYPES = _kd.ERROR_TYPES;
 const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
 // audit4 P2-6: errorNameOf 统一从 knowledge-data 取，避免重复定义。
@@ -13,10 +14,31 @@ const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
 const FM = require('../../utils/format-math.js');
+const MR = require('../../utils/math-render.js');
 const Streak = require('../../utils/streak.js');
 const LocalWrong = require('../../utils/local-wrong.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+
+// —— 公式论文化（展示层）——
+// FM.format 清洗后的纯文本再过 math-render，上下标转 rich-text（z^(-1)→z⁻¹、b0→b₀）。
+// 云端/DB 仍存纯文本；以下 html 字段只供 <rich-text> 渲染。
+function blocksWithHtml(blocks) {
+  return (blocks || []).map(b => ({
+    ...b,
+    answerHtml: MR.toRichText(b.answer),
+    explainHtml: MR.toRichText(b.explain)
+  }));
+}
+// 步骤行编号在 html 里预拼（多题时 AI 已带「第N题：」前缀则不再叠加，口径同旧 wxs stepfmt）
+function stepsToHtml(steps) {
+  const arr = Array.isArray(steps) ? steps : [];
+  return arr.map((s, i) => MR.toRichText(/^第\d+题/.test(s) ? s : (i + 1) + '. ' + s));
+}
+function planToHtml(plan) {
+  const arr = Array.isArray(plan) ? plan : [];
+  return arr.map((s, i) => MR.toRichText((i + 1) + '. ' + s));
+}
 
 Page({
   data: {
@@ -38,7 +60,6 @@ Page({
     questionTypeIdx: -1,
     imgLoadErr: false,
     // ★ 智能教练新增
-    kpVisible: false,
     errorSheetVisible: false,
     difficultySheetVisible: false,
     ERROR_TYPES,
@@ -70,9 +91,9 @@ Page({
     if (!multi) {
       // 单题：整段答案 + 整段思路当一块（即便答案里带「1. 2.」步骤编号也不拆，步骤序号交给下方「步骤」区）
       return {
-        blocks: (answer || explain)
+        blocks: blocksWithHtml((answer || explain)
           ? [{ no: '', answer: (answer || '').trim(), explain: (explain || '').trim() }]
-          : [],
+          : []),
         count: 0,
       };
     }
@@ -90,7 +111,7 @@ Page({
       if (s.no && !seen[s.no]) blocks.push({ no: s.no, answer: '', explain: s.text });
     });
     blocks.sort((a, b) => (parseInt(a.no, 10) || 0) - (parseInt(b.no, 10) || 0));
-    return { blocks, count: blocks.length };
+    return { blocks: blocksWithHtml(blocks), count: blocks.length };
   },
   async onLoad(q) {
     if (!q || !q.id) return;
@@ -117,6 +138,11 @@ Page({
       // ★ 熟练度：统一口径重算（含错因/难度/逾期），档位与进度条宽度保持一致
       const masteryLabel = Mastery.tierOf(item)
       item.mastery = masteryLabel.score
+      // 知识点改为 AI 讲题自动标记（写入 knowledgePoints）。存量错题若只有旧的 AI
+      // knowledge 字段而无 knowledgePoints，加载时镜像回填用于展示，老数据也能直接看到。
+      if ((!item.knowledgePoints || !item.knowledgePoints.length) && Array.isArray(item.knowledge) && item.knowledge.length) {
+        item.knowledgePoints = item.knowledge.slice(0, 5)
+      }
       // 错因 id → 中文名（meta-row 展示用，避免显示英文 code）
       item.errorTypeName = errorNameOf(item.errorType)
       // AI 公式规范：展示前清洗 LaTeX/乱码（云端存原始，仅展示层清洗）
@@ -130,6 +156,8 @@ Page({
         item,
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(item.aiSteps),
+        aiPlanHtml: planToHtml(item.aiPlan),
         practiced: item.practiced || 0,
         originalLocal: '',
         erasedLocal: '',
@@ -154,7 +182,11 @@ Page({
       }
       const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
       // setData 不接受 undefined, 兜底 null
-      this.setData({ id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count });
+      this.setData({
+        id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(local && local.aiSteps),
+        aiPlanHtml: planToHtml(local && local.aiPlan)
+      });
     }
   },
   async _hydrateLocalImages(item) {
@@ -174,19 +206,19 @@ Page({
     });
   },
   async _loadSiblings(bookId) {
+    const seq = (this._sibSeq = (this._sibSeq || 0) + 1);
     try {
       await C.ready();
+      if (seq !== this._sibSeq) return;
       let q = C.db().collection('wrongs');
       if (bookId && bookId !== 'all') {
         q = q.where({ bookId });
       } else {
-        // 全错题视图：按全局年级过滤，避免拉到 200 条跨年级数据导致 prev/next 跳到无关学段
         const where = G.whereClause();
         if (where) q = q.where(where);
       }
-      // 小程序端单次 .get() 上限 20，旧写法 limit(200).get() 会让上/下一题只能在 20 道内翻；
-      // 走 getAll 分页拉全本子（或本年级）错题 id，保证 prev/next 能贯穿整本。
       const rows = await C.getAll(q.orderBy('createdAt', 'desc').field({ _id: true }), 200);
+      if (seq !== this._sibSeq) return;
       const ids = rows.map(x => x._id);
       const idx = ids.indexOf(this.data.id);
       this.setData({
@@ -251,6 +283,8 @@ Page({
     const qt = QUESTION_TYPES[i];
     const item = this.data.item || {};
     if (item.questionType === qt && item.questionTypeUserSet) return;
+    // 编辑类（改题型），过 VIP 门禁
+    if (!Access.ensureAccess()) return;
     // 乐观更新 UI（点路径 setData，避免全量 item 走 IPC）
     this.setData({
       'item.questionType': qt,
@@ -293,6 +327,8 @@ Page({
     wx.previewImage({ current: url, urls: [url] });
   },
   async aiAnalyze() {
+    // 全功能 VIP 门禁：AI 讲题（云端 aiAnalyzeWrong 有硬闸）
+    if (!Access.ensureAccess()) return;
     if (this.data.analyzing) return;
     const item = this.data.item;
     if (!item || !item.imageFileID) {
@@ -345,6 +381,10 @@ Page({
         if (s.length <= max) return s;
         return s.slice(0, max) + '\n…（内容过长已截断）';
       };
+      // 2026-06-12: 知识点改由 AI 讲题自动标记（取消手动 knowledge-picker）。
+      // AI 返回的知识点同步写入 knowledgePoints —— 这是全项目通用字段
+      // （错题列表内联、知识点筛选、导出都读它），详情页顶部只读展示它。
+      const aiKps = Array.isArray(r.knowledge) ? r.knowledge.filter(Boolean).slice(0, 5) : [];
       const patch = {
         aiAnswer: truncate(r.answer), aiExplain: truncate(r.explain),
         aiSteps: truncate(r.steps), aiPlan: r.plan,
@@ -352,6 +392,8 @@ Page({
         knowledge: r.knowledge,
         ocrText: r.ocrText
       };
+      // 仅当 AI 真返回了知识点才覆盖，避免空结果抹掉历史标记
+      if (aiKps.length) patch.knowledgePoints = aiKps;
       // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
       if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
         patch.subject = r.subject;
@@ -370,6 +412,7 @@ Page({
             aiPlan: patch.aiPlan,
             aiQuestionCount: patch.aiQuestionCount,
             knowledge: patch.knowledge,
+            ...(aiKps.length ? { knowledgePoints: aiKps } : {}),
             ocrText: patch.ocrText,
             aiHint: r.explain,
             tags: r.knowledge,
@@ -412,6 +455,8 @@ Page({
         ...patchSet,
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
+        aiStepsHtml: stepsToHtml(patchSet['item.aiSteps']),
+        aiPlanHtml: planToHtml(patchSet['item.aiPlan']),
         showAnswer: true,
         analyzing: false
       });
@@ -460,10 +505,12 @@ Page({
       'item.lastCorrect': patch.lastCorrect,
     })
     try {
-      await C.call('updateWrong', {
+      const r = await C.call('updateWrong', {
         id: this.data.id,
         patch
       });
+      // call() 对 {ok:false} 不抛错；显式判定，否则 rate_limited 等会被当成功而静默丢失
+      if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
     } catch (e) {
       LocalWrong.updateById(this.data.id, (it) => {
         it.practiced = review.practiced;
@@ -494,14 +541,16 @@ Page({
       wx.showToast({ title: `${masteryLabel.label} · 明天再复习这道`, icon: 'none' })
     }
   },
-  markCorrect() { this._recordPractice(true); },
-  markWrong() { this._recordPractice(false); },
+  markCorrect() { if (!this._practicing) { this._practicing = true; this._recordPractice(true).finally(() => { this._practicing = false; }); } },
+  markWrong() { if (!this._practicing) { this._practicing = true; this._recordPractice(false).finally(() => { this._practicing = false; }); } },
   // 兼容旧入口
-  practice() { this._recordPractice(true); },
+  practice() { if (!this._practicing) { this._practicing = true; this._recordPractice(true).finally(() => { this._practicing = false; }); } },
 
   // ===== AI 出同类题 · 自测练习 =====
   // 讲解出现后才显示入口；点「出道同类题测我」→ 云函数 op:'practice' 出 1 道新题。
   async genPractice() {
+    // 全功能 VIP 门禁：AI 举一反三（云端硬闸兜底）
+    if (!Access.ensureAccess()) return;
     if (this.data.practiceState === 'loading') return;
     const item = this.data.item;
     if (!item) return;
@@ -537,6 +586,9 @@ Page({
           question: FM.format(r.question),
           answer: FM.format(r.answer),
           explain: FM.format(r.explain),
+          questionHtml: MR.toRichText(FM.format(r.question)),
+          answerHtml: MR.toRichText(FM.format(r.answer)),
+          explainHtml: MR.toRichText(FM.format(r.explain)),
           questionType: r.questionType || ''
         }
       });
@@ -564,26 +616,40 @@ Page({
     const item = this.data.item || {};
     this.setData({ practiceSelfDone: true });
     const now = Date.now();
-    const nextPracticed = correct ? (this.data.practiced || 0) + 1 : (this.data.practiced || 0);
-    const patch = correct
-      ? { practiced: nextPracticed, lastCorrect: true, lastPracticeAt: now }
-      : { lastCorrect: false, lastPracticeAt: now };
-    // 乐观更新档位：用自评后的状态重算（数值由 calculateMastery 自动反映）
-    const masteryLabel = Mastery.tierOf({ ...item, practiced: nextPracticed, lastCorrect: correct });
+    const review = refreshReviewPlan(item, correct)
+    const masteryLabel = Mastery.tierOf({
+      ...item,
+      practiced: review.practiced,
+      mastery: review.mastery,
+      nextReviewAt: review.nextReviewAt,
+      lastCorrect: !!correct,
+    })
+    const patch = {
+      practiced: review.practiced,
+      lastCorrect: !!correct,
+      lastPracticeAt: now,
+      lastReviewedAt: review.lastReviewedAt,
+      nextReviewAt: review.nextReviewAt,
+      mastery: review.mastery,
+      reviewIntervalIndex: review.reviewIntervalIndex,
+    }
     this.setData({
-      practiced: nextPracticed,
+      practiced: review.practiced,
       masteryLabel,
-      'item.practiced': nextPracticed,
-      'item.mastery': masteryLabel.score,
-      'item.lastCorrect': correct,
+      'item.practiced': review.practiced,
+      'item.mastery': review.mastery,
+      'item.lastCorrect': patch.lastCorrect,
       'item.lastPracticeAt': now,
+      'item.nextReviewAt': review.nextReviewAt,
+      'item.reviewIntervalIndex': review.reviewIntervalIndex,
+      'item.lastReviewedAt': review.lastReviewedAt,
     });
     try {
       const r = await C.call('updateWrong', { id: this.data.id, patch });
       if (!r || r.ok === false) throw new Error((r && r.msg) || '写入失败');
     } catch (e) {
       Log.warn('自评落库失败', e);
-      LocalWrong.updateById(this.data.id, (it) => ({ ...it, ...patch, mastery: masteryLabel.score, updatedAt: now }));
+      LocalWrong.updateById(this.data.id, (it) => ({ ...it, ...patch, updatedAt: now }));
     }
     wx.showToast({ title: correct ? '已记录：会了' : '已记录：继续练', icon: 'none' });
   },
@@ -603,18 +669,10 @@ Page({
       }
     });
   },
-  // ★ 知识点选择器
-  openKpPicker() { this.setData({ kpVisible: true }) },
-  closeKpPicker() { this.setData({ kpVisible: false }) },
-  async onKpChange(e) {
-    const knowledgePoints = e.detail.value || []
-    this.setData({ kpVisible: false, 'item.knowledgePoints': knowledgePoints })
-    try {
-      await C.call('updateWrong', { id: this.data.id, patch: { knowledgePoints } })
-    } catch (e) { Log.warn('知识点保存失败', e) }
-  },
-  // ★ 错因选择
-  openErrorSheet() { this.setData({ errorSheetVisible: true }) },
+  // 知识点已改为 AI 讲题自动标记（写入 knowledgePoints），不再手动选取——
+  // openKpPicker/onKpChange 及 knowledge-picker 组件已移除。
+  // ★ 错因选择（编辑类，过 VIP 门禁；拦在打开面板前，避免乐观更新后云端静默拒写）
+  openErrorSheet() { if (!Access.ensureAccess()) return; this.setData({ errorSheetVisible: true }) },
   closeErrorSheet() { this.setData({ errorSheetVisible: false }) },
   async onErrorPick(e) {
     const errorType = e.currentTarget.dataset.id
@@ -627,8 +685,8 @@ Page({
       await C.call('updateWrong', { id: this.data.id, patch: { errorType } })
     } catch (e) { Log.warn('错因保存失败', e) }
   },
-  // ★ 难度选择
-  openDiffSheet() { this.setData({ difficultySheetVisible: true }) },
+  // ★ 难度选择（编辑类，过 VIP 门禁）
+  openDiffSheet() { if (!Access.ensureAccess()) return; this.setData({ difficultySheetVisible: true }) },
   closeDiffSheet() { this.setData({ difficultySheetVisible: false }) },
   async onDiffPick(e) {
     const difficulty = Number(e.currentTarget.dataset.v)

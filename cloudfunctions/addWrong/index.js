@@ -53,6 +53,9 @@ function cleanRect(rect) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
+  const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+  if (vipGate) return vipGate;
   // P0-5: 抽 _shared/account-guard，与其他云函数同源一致
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }

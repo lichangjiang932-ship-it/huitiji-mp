@@ -1,3 +1,4 @@
+const R = require('../../utils/routes.js');
 Component({
   properties: { visible: { type: Boolean, value: false } },
   data: {
@@ -12,12 +13,11 @@ Component({
     tap(e) {
       const k = e.currentTarget.dataset.k;
       this.triggerEvent('close');
-      const map = {
-        main:    '/pages/home/home',
-        extract: '/pages/shoot/shoot?mode=extract',
-        compose: '/pages/wrong/wrong?compose=1'
-      };
       if (k === 'main') return;
+      const map = {
+        extract: R.shootExtract(),
+        compose: R.wrongCompose()
+      };
       wx.navigateTo({ url: map[k] });
     }
   }

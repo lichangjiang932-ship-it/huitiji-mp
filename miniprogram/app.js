@@ -122,6 +122,11 @@ App({
       if (r.result && r.result.streak) {
         try { require('./utils/streak.js').mergeFromCloud(r.result.streak); } catch (e) {}
       }
+      // 2026-06-12: quickstart 下发的访问态（VIP/3 天试用）灌入 vip-cache，
+      // 启动即有 allowed 判定，功能入口拦截（utils/access.js）不用再等一次 status 往返
+      if (r.result && r.result.access) {
+        try { require('./utils/vip-cache.js').primeFromQuickstart(r.result.access); } catch (e) {}
+      }
       // 兜底建一个用户档案，本地缓存一份
       const u = wx.getStorageSync('user') || {};
       // openid 还没到时不写死 id 占位；migrate v2 把 region 默认 '河南' 清掉，这里也不要再写回。

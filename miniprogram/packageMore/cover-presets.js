@@ -1,12 +1,9 @@
 // utils/cover-presets.js · newbook / change-cover / 其他选封面页面共用
 // image = cloud:// fileID (DB 存); imageUrl = https tempURL (页面渲染, 各页 onLoad 时 wx.cloud.getTempFileURL 签)
-const IMG_COVERS = [
-  { id: 'img1', cls: 'img', image: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 18_19_48.png' },
-  { id: 'img2', cls: 'img', image: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 18_16_49.png' },
-  { id: 'img3', cls: 'img', image: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 18_18_10.png' },
-  { id: 'img4', cls: 'img', image: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 17_39_19.png' },
-  { id: 'img5', cls: 'img', image: 'cloud://cloud1-7g56gaj702c99bfd.636c-cloud1-7g56gaj702c99bfd-1383759218/images/ChatGPT Image 2026年5月26日 17_42_56.png' }
-];
+// 预设封面 fileID 单源在 utils/cloud-assets.js（换云环境只改那里）；
+// PRESET_BUCKET 未配置时为空列表，选择器只剩自定义上传。
+const { presetCoverIds } = require('../utils/cloud-assets.js');
+const IMG_COVERS = presetCoverIds().map((fid, i) => ({ id: 'img' + (i + 1), cls: 'img', image: fid }));
 
 // 自定义上传的 cover 占位 (UI 用); 用户点它会触发选图 + 上传
 const UPLOAD_PLACEHOLDER = { id: 'upload', cls: 'img upload', image: '' };
@@ -41,8 +38,14 @@ async function uploadCustomCover() {
   const tmpPath = choose.tempFiles && choose.tempFiles[0] && choose.tempFiles[0].tempFilePath;
   if (!tmpPath) throw new Error('未选到图');
 
-  const app = getApp();
-  const openid = (app && app.globalData && app.globalData.openid) || 'anon';
+  // codex-audit #6: openid 未就绪时不再落 'anon' 路径（anon 文件注销清理收不到、归属校验对不上）
+  const C = require('../utils/cloud.js');
+  const openid = await C.readyOpenid();
+  if (!openid) {
+    const err = new Error('openid 未就绪');
+    err.code = 'openid_required';
+    throw err;
+  }
   const ts = Date.now();
   const ext = ((tmpPath.match(/\.(\w+)$/) || [, 'png'])[1] || 'png').toLowerCase();
   const cloudPath = `images/user/${openid}/cover-${ts}.${ext}`;

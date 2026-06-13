@@ -18,13 +18,16 @@ function assertPrivacy() {
 
 function ready() {
   if (!hasPrivacyConsent()) return Promise.reject(privacyError());
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (app.globalData.cloudReady) return resolve(true);
     let n = 0;
     const t = setInterval(() => {
-      if (app.globalData.cloudReady || ++n > 30) {
+      if (app.globalData.cloudReady) {
         clearInterval(t);
-        resolve(app.globalData.cloudReady);
+        resolve(true);
+      } else if (++n > 30) {
+        clearInterval(t);
+        reject(new Error('cloud_init_timeout'));
       }
     }, 100);
   });
@@ -32,13 +35,16 @@ function ready() {
 
 // 等 openid 拉到（quickstart 的异步），最多 3s
 function readyOpenid() {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (app.globalData.openid) return resolve(app.globalData.openid);
     let n = 0;
     const t = setInterval(() => {
-      if (app.globalData.openid || ++n > 30) {
+      if (app.globalData.openid) {
         clearInterval(t);
-        resolve(app.globalData.openid || '');
+        resolve(app.globalData.openid);
+      } else if (++n > 30) {
+        clearInterval(t);
+        reject(new Error('openid_fetch_timeout'));
       }
     }, 100);
   });

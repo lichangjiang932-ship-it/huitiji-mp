@@ -1,6 +1,7 @@
 const Auth = require('../../utils/auth.js');
 const Log = require('../../utils/log.js');
 const Draft = require('../preview/helpers/draft.js');
+const Access = require('../../utils/access.js');
 
 Page({
   data: {
@@ -15,6 +16,11 @@ Page({
     showModeTip: true  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
   },
   onLoad(q) {
+    // 全功能 VIP 门禁：拍题/提取所有路径都汇聚到本页，试用结束在此统一拦（云端 addWrong 仍有硬闸）
+    if (!Access.ensureAccess()) {
+      setTimeout(() => wx.navigateBack({ fail: () => {} }), 300);
+      return;
+    }
     if (q && q.mode) {
       // 向后兼容：老分享链路 mode=erase 映射到 extract
       const m = q.mode === 'erase' ? 'extract' : q.mode;
@@ -42,7 +48,7 @@ Page({
     const ok = await Auth.request('scope.camera');
     if (ok) {
       this.setData({ cameraAuthed: true });
-      this.data.ctx = wx.createCameraContext();
+      this._ctx = wx.createCameraContext();
     }
   },
   camError(e) { Log.warn('cam err', e.detail); },
@@ -74,12 +80,12 @@ Page({
     if (paths && paths[0]) this.handleImage(paths[0]);
   },
   async shoot() {
-    if (!this.data.cameraAuthed || !this.data.ctx) {
+    if (!this.data.cameraAuthed || !this._ctx) {
       const paths = await Auth.chooseImage({ count: 1, sourceType: ['camera','album'] }).catch(() => null);
       if (paths && paths[0]) this.handleImage(paths[0]);
       return;
     }
-    this.data.ctx.takePhoto({
+    this._ctx.takePhoto({
       quality: 'normal',
       success: (res) => this.handleImage(res.tempImagePath),
       fail: () => wx.showToast({ title: '拍照没成，再拍一张看看', icon: 'none' })

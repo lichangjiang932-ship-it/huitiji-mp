@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// scripts/init-db.js · 一键建集合 + 索引
+// scripts/init-db.js · 一键建集合 + 索引 + 集合权限
 //
 // 自动化范围:
-//   ✓ 创建新集合 (error_log / rate_limit / papers_quota / vipOrders / ai_quota / consent_tombstones)
-//   ✓ 创建全部 16 个性能索引
-//   ✓ 幂等: 已存在的集合 / 索引会跳过, 不会重复建也不会出错
+//   ✓ 创建全部集合 (核心: wrongs/books/papers/users/messages/reports + 内部集合, 清单见 db-schema.js)
+//   ✓ 创建全部性能索引 (清单见 db-schema.js INDEXES)
+//   ✓ 集合权限统一设为「仅创建者可读写」(PRIVATE, 即 DEPLOY.md 要求的权限档)
+//   ✓ 幂等: 已存在的集合 / 索引会跳过, 不会重复建也不会出错; 权限重复设无副作用
 //
 // 注意:
 //   ✗ users / ai_quota / papers_quota 三表新建的 UNIQUE 索引
@@ -20,12 +21,12 @@
 //   PowerShell:
 //     $env:TENCENTCLOUD_SECRETID  = "AKIDxxx..."
 //     $env:TENCENTCLOUD_SECRETKEY = "yyy..."
-//     $env:CB_ENV_ID = "cloud1-7g56gaj702c99bfd"
+//     $env:CB_ENV_ID = "cloud1-d1g5fya62f7319918"
 //     node scripts/init-db.js
 //   Git Bash:
 //     export TENCENTCLOUD_SECRETID=AKIDxxx
 //     export TENCENTCLOUD_SECRETKEY=yyy
-//     export CB_ENV_ID=cloud1-7g56gaj702c99bfd
+//     export CB_ENV_ID=cloud1-d1g5fya62f7319918
 //     node scripts/init-db.js
 //
 // 退出码: 0 全成功 / 1 有失败
@@ -88,7 +89,7 @@ function skip(msg) { console.log(`  \x1b[90m=\x1b[0m ${msg}`); }
 function fail(msg) { console.log(`  \x1b[31m✗\x1b[0m ${msg}`); }
 
 async function pruneStaleIndexes() {
-  console.log('\n\x1b[1;36m==> 0/2 清理过时索引 (--prune)\x1b[0m');
+  console.log('\n\x1b[1;36m==> 0/3 清理过时索引 (--prune)\x1b[0m');
   // 白名单: 每个集合该有的索引名
   const wanted = {};
   for (const [coll, idxName] of INDEXES) {
@@ -144,7 +145,7 @@ async function pruneStaleIndexes() {
 }
 
 async function ensureCollections() {
-  console.log('\n\x1b[1;36m==> 1/2 建集合\x1b[0m');
+  console.log('\n\x1b[1;36m==> 1/3 建集合\x1b[0m');
   let failed = 0;
   for (const name of COLLECTIONS) {
     try {
@@ -170,7 +171,7 @@ async function ensureCollections() {
 }
 
 async function ensureIndexes() {
-  console.log('\n\x1b[1;36m==> 2/2 建索引\x1b[0m');
+  console.log('\n\x1b[1;36m==> 2/3 建索引\x1b[0m');
   let failed = 0;
   let created = 0;
   let skipped = 0;
@@ -208,13 +209,36 @@ async function ensureIndexes() {
   return failed;
 }
 
+// 集合权限统一设为「仅创建者可读写」(PRIVATE)。
+// 用 TCB 原始 API ModifyDatabaseACL (即控制台权限设置背后的接口, manager-node 无封装方法)。
+// 单个失败不阻塞其他集合, 失败的到控制台手动设即可。
+async function ensureAcl() {
+  console.log('\n\x1b[1;36m==> 3/3 设置集合权限 (仅创建者可读写)\x1b[0m');
+  const svc = manager.commonService('tcb');
+  let failed = 0;
+  for (const name of COLLECTIONS) {
+    try {
+      await svc.call({
+        Action: 'ModifyDatabaseACL',
+        Param: { EnvId: envId, CollectionName: name, AclTag: 'PRIVATE' }
+      });
+      ok(`${name} → 仅创建者可读写`);
+    } catch (e) {
+      fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台手动设为「仅创建者可读写」`);
+      failed++;
+    }
+  }
+  return failed;
+}
+
 (async () => {
   console.log(`\x1b[1m目标环境\x1b[0m: ${envId}`);
   if (PRUNE) console.log('\x1b[33m启用 --prune\x1b[0m: 不在白名单的索引将被删除');
   const f0 = PRUNE ? await pruneStaleIndexes() : 0;
   const f1 = await ensureCollections();
   const f2 = await ensureIndexes();
-  const total = f0 + f1 + f2;
+  const f3 = await ensureAcl();
+  const total = f0 + f1 + f2 + f3;
   if (total === 0) {
     console.log('\n\x1b[1;32m✓ 数据库初始化完成\x1b[0m');
     console.log('\n剩下两件事 (官方无 API, 必须人工):');

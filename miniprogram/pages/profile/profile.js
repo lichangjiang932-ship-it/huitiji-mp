@@ -35,8 +35,9 @@ Page({
     const isMinor = ag.ageGroup === 'minor';
     const menu = isMinor ? FULL_MENU.filter(x => !x._minorHide) : FULL_MENU;
     // F4/F5: 立即用本地缓存，VipCache 后台 sync 完二次 setData
+    const seq = (this._vipSeq = (this._vipSeq || 0) + 1);
     const user = VipCache.getVipQuick((freshUser) => {
-      this.setData({ user: freshUser });
+      if (this._vipSeq === seq) this.setData({ user: freshUser });
     });
     this.setData({ user, isMinor, menu });
     // ★ 成就：已获得 + 全部（含未解锁），供成就卡与浮层展示（本地 streak）

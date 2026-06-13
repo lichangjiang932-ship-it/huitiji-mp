@@ -9,7 +9,7 @@
 #
 # 用法:
 #   # A. 装好 tcb 后真部署
-#   export CB_ENV_ID=cloud1-7g56gaj702c99bfd
+#   export CB_ENV_ID=cloud1-d1g5fya62f7319918
 #   bash scripts/deploy-all.sh
 #
 #   # B. 只看清单不真部署 (无需 tcb)

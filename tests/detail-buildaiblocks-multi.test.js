@@ -32,10 +32,16 @@ for (; i < src.length; i++) {
 assert.ok(end > bodyStart, '应能配平抽出 _buildAiBlocks 函数体');
 const body = src.slice(bodyStart, end);
 
-// 用抽出的函数体构造可调用函数；注入 FM 闭包（源码里用的是模块级 FM）
+// 用抽出的函数体构造可调用函数；注入 FM / blocksWithHtml 闭包（源码里是模块级引用）。
+// blocksWithHtml 用真实实现等价的最小 stub（加 html 字段），本测试只断言 no/answer/explain/count。
+const MR = require(path.join(root, 'miniprogram', 'utils', 'math-render.js'));
+const blocksWithHtmlStub = (blocks) => (blocks || []).map(b => ({
+  ...b, answerHtml: MR.toRichText(b.answer), explainHtml: MR.toRichText(b.explain)
+}));
 // eslint-disable-next-line no-new-func
 // 注入 count 形参：不传(undefined)→回退启发式(下方 R1/R3/R4 等用例)；传数字→后端权威口径。
-const buildAiBlocks = new Function('FM', 'answer', 'explain', 'count', body).bind(null, FM);
+const buildAiBlocks = new Function('FM', 'blocksWithHtml', 'answer', 'explain', 'count', body)
+  .bind(null, FM, blocksWithHtmlStub);
 
 // ---------- R1：单题 + 分步编号 explain（最常见，必驳回归点）----------
 {

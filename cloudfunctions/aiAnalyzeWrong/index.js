@@ -506,6 +506,12 @@ exports.main = async (event) => {
   // 任何节点返 ok:false 立即短路返回。quota refund 由各节点内部负责。
 
   const openid = cloud.getWXContext().OPENID;
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：在 op 分发前统一拦，
+  // 覆盖讲题 / reviewPlan / practice 全部路径。openid 为空时交由各分支原有鉴权处理。
+  if (openid) {
+    const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+    if (vipGate) return vipGate;
+  }
   // op='reviewPlan'：基于本人全部错题生成「专属复习方案」（纯文本，不走单题图片 pipeline）。
   if (event && event.op === 'reviewPlan') return handleReviewPlan(event, openid);
   // op='practice'：基于一道错题的知识点/题型，AI 出一道同类型新题供自测（纯文本，独立配额桶）。

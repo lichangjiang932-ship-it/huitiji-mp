@@ -1,5 +1,7 @@
 // tests/compose-quota-refund.test.js
 // Failed compose attempts must not consume paper or daily quotas.
+// 本测试聚焦其他行为，关掉全功能 VIP 门禁（vip-gate 急停开关），fake db 无 users 档案
+process.env.VIP_GATE_DISABLED = '1';
 const assert = require('assert');
 const Module = require('module');
 

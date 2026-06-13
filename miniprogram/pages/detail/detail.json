@@ -1,9 +1,3 @@
 {
-  "navigationStyle": "custom",
-  "usingComponents": {
-    "knowledge-picker": "/components/knowledge-picker/index"
-  },
-  "componentPlaceholder": {
-    "knowledge-picker": "view"
-  }
+  "navigationStyle": "custom"
 }

@@ -235,13 +235,16 @@ function recordPractice() {
   const streak = getStreak()
   streak.totalPractice += 1
 
+  // 走 _enqueueUnlockToast 统一队列（与 unlock/dailyCheckin 一致）：
+  // 同一链路并发解锁（如练第 5 次同时触发 master + kill50）时合并成一条 toast，
+  // 不再互相覆盖；文案口径也统一为「解锁成就」。
   if (streak.totalPractice >= 50 && !streak.badges.includes('kill50')) {
     streak.badges.push('kill50')
-    wx.showToast({ title: '获得徽章：消灭 50 题', icon: 'none', duration: 2000 })
+    _enqueueUnlockToast(BADGES.kill50.name)
   }
   if (streak.totalPractice >= 100 && !streak.badges.includes('kill100')) {
     streak.badges.push('kill100')
-    wx.showToast({ title: '获得徽章：消灭 100 题', icon: 'none', duration: 2000 })
+    _enqueueUnlockToast(BADGES.kill100.name)
   }
 
   saveStreak(streak)

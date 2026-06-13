@@ -10,6 +10,7 @@ const { friendly } = require('../../utils/err-msg.js');
 const VipCache = require('../../utils/vip-cache.js');
 const Mastery = require('../../utils/mastery.js');
 const R = require('../../utils/routes.js');
+const Access = require('../../utils/access.js');
 
 // 缓存分桶：按年级独立 key，避免初中↔高中切换看到 stale 提示或错位方案
 // 旧统一 key '__review_plan_cache' 历史数据会被 _readCache(grade) 视作"非当前年级"自然过期；
@@ -154,6 +155,8 @@ Page({
   },
 
   async onGenAI() {
+    // 全功能 VIP 门禁（3 天试用）：云端 aiAnalyzeWrong 有硬闸，这里提前拦
+    if (!Access.ensureAccess()) return;
     if (this.data.state === 'loading') return;
 
     if (REQUIRE_VIP && !this.data.isVip) {
@@ -197,11 +200,12 @@ Page({
       });
       try {
         const grade = G.getGrade();
+        const total = (this.data.insight && this.data.insight.total) || (wx.getStorageSync('wrongList') || []).length;
         wx.setStorageSync(cacheKeyFor(grade), {
           at: Date.now(),
           grade,
-          total: (this.data.insight && this.data.insight.total) || 0,
-          plan: r   // 存 raw，下次进页面用 _normalizePlan 还原（向前兼容服务端新增字段）
+          total,
+          plan: r
         });
       } catch (_) {}
     } catch (e) {

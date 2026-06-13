@@ -22,15 +22,18 @@
 
 /* 开通按钮 (黑底金字) */
 /* P4-2/D6: 顶栏增大 vip-btn 触控目标到 ≥80rpx（≈40px），减少 45 岁家长误触 */
+/* 浅金软色 chip：顶栏是「扁平浅色 icon + 小字」风格，
+   旧版深棕底大胶囊（#2d2a26、80rpx 高）是全栏唯一重色块，突兀。 */
 .vip-btn {
   display: flex; align-items: center; gap: 8rpx;
-  background: #2d2a26;
-  color: #f5d18a; font-size: 26rpx; font-weight: 600;
-  padding: 20rpx 32rpx; border-radius: 40rpx;
+  background: #fbf3e0;
+  color: #8a6420; font-size: 24rpx; font-weight: 600;
+  padding: 12rpx 24rpx; border-radius: 32rpx;
+  border: 1rpx solid #ecd9ad;
   line-height: 1;
-  min-height: 80rpx; box-sizing: border-box;
+  min-height: 60rpx; box-sizing: border-box;
 }
-.vip-btn .icon { font-size: 26rpx; color: #f5d18a; }
+.vip-btn .icon { font-size: 24rpx; color: #b48a3c; }
 
 /* 顶栏图标按钮：扁平 icon + 下方文字标签 */
 .top-action {
@@ -578,6 +581,37 @@
   padding: 6rpx 18rpx;
   border: 1rpx solid #3ec28f;
   border-radius: 24rpx;
+}
+
+/* ★ 试用/会员横幅（试用中 = 暖黄；试用结束 = 橙红引导） */
+.access-banner {
+  margin: 0 24rpx 16rpx;
+  padding: 18rpx 24rpx;
+  background: #fff8e8;
+  border: 1rpx solid #f3dfb3;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.access-banner.expired {
+  background: #fff1ec;
+  border-color: #f5c9b8;
+}
+.access-text { flex: 1; min-width: 0; font-size: 24rpx; color: #8a6d3b; }
+.access-banner.expired .access-text { color: #c0532f; }
+.access-link {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #b8860b;
+  padding: 6rpx 18rpx;
+  border: 1rpx solid #d9b25f;
+  border-radius: 24rpx;
+}
+.access-link.expired {
+  color: #e3504e;
+  border-color: #e3504e;
 }
 
 /* ★ 学习激励打卡条 */

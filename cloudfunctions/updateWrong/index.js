@@ -18,6 +18,15 @@ const ALLOWED = [
   'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex'
 ];
 
+// 2026-06-12 商业模式：复习状态推进（「会了/还要练」的艾宾浩斯排期 + 掌握度）零 AI 成本、
+// 是留存核心，且已对用户承诺「已保存的错题仍可随时复习」。故 patch/inc 仅含这些字段时
+// 豁免 VIP 门禁——试用结束/未开会员也能继续复习已有错题。
+// 反之含任一其它字段（错因/难度/标题/AI 回写等编辑类）则过门禁。
+const REVIEW_ONLY_FIELDS = [
+  'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
+  'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex'
+];
+
 function cleanString(v, max = 1000) {
   if (v == null) return '';
   return String(v).slice(0, max);
@@ -73,6 +82,14 @@ exports.main = async (event) => {
   if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停。
+  // 复习状态推进（仅含 REVIEW_ONLY_FIELDS）豁免门禁——复习已有错题始终免费。
+  const touchedKeys = [...Object.keys(patch), ...(inc ? Object.keys(inc) : [])];
+  const reviewOnly = touchedKeys.length > 0 && touchedKeys.every(k => REVIEW_ONLY_FIELDS.includes(k));
+  if (!reviewOnly) {
+    const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+    if (vipGate) return vipGate;
+  }
   // P0-5: 抽 _shared/account-guard
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
@@ -120,3 +137,4 @@ exports.main = async (event) => {
 // 仅供测试
 exports._cleanField = cleanField;
 exports._ALLOWED = ALLOWED;
+exports._REVIEW_ONLY_FIELDS = REVIEW_ONLY_FIELDS;

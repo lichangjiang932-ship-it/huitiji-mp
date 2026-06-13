@@ -7,7 +7,10 @@ function joinList(arr) {
 module.exports = { joinList: joinList };
 </wxs>
 
-<view wx:if="{{visible}}" class="mask" bindtap="onClose">
+<!-- 键盘适配 v3（布局位移）：mask 用 padding-bottom 把 sheet 顶到键盘上方。
+     纯布局位移对「同层渲染」和「原生回退」两种 input 都生效（原生 input 跟随布局、不跟随 transform）；
+     不再强制 always-embed（v2 方案，安卓真机 fixed+scroll-view 下整层不渲染，2026-06-12 视频复现）。 -->
+<view wx:if="{{visible}}" class="mask" style="padding-bottom:{{kbHeight}}px" bindtap="onClose">
   <view class="sheet" catchtap="">
     <view class="head">
       <view class="title">选择知识点（{{subject}}）</view>
@@ -15,7 +18,7 @@ module.exports = { joinList: joinList };
     </view>
 
     <view class="search-bar">
-      <input class="search-input" placeholder="搜索或输入自定义知识点" value="{{searchText}}" bindinput="onSearch" confirm-type="search" adjust-position="{{false}}" always-embed="{{true}}"/>
+      <input class="search-input" placeholder="搜索或输入自定义知识点" value="{{searchText}}" bindinput="onSearch" bindconfirm="onQuickAdd" confirm-type="done" adjust-position="{{false}}" bindfocus="onKbShow" bindkeyboardheightchange="onKbShow" bindblur="onKbHide"/>
       <view wx:if="{{searchText && searchText.length >= 2}}" class="quick-add" bindtap="onQuickAdd">+ 添加「{{searchText}}」</view>
     </view>
 

@@ -4,6 +4,14 @@ const { SUBJECTS } = require('../../utils/constants.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
 
+// 本页列表只渲染 标题/学科/日期(dateStr)，不展示 AI 讲解/步骤/原文等大字段。
+// 默认 getAll 会拉全字段(含 aiAnswer/aiExplain/aiSteps/aiPlan/ocrText/knowledge，单条可达数十 KB)，
+// setData 整列过桥负载暴增 → 录入错题后 redirect 进本页"最后一下"明显卡顿。
+// 只投影列表所需字段，既减小网络 payload 又显著缩短 setData 渲染耗时。
+const BOOK_LIST_FIELDS = {
+  _id: true, id: true, title: true, subject: true, createdAt: true
+};
+
 Page({
   data: {
     bookId: '',
@@ -36,7 +44,14 @@ Page({
   },
   async onShow() {
     const grade = G.getGrade();
-    this.setData({ loading: true, grade, gradeLabel: G.shortLabel(grade) });
+    this.setData({ grade, gradeLabel: G.shortLabel(grade) });
+    // 无脏标记时跳过云端查询，直接用缓存渲染
+    if (!this._dirty && this.data.rawList && this.data.rawList.length) {
+      this.applyFilter();
+      return;
+    }
+    this._dirty = false;
+    this.setData({ loading: true });
     await C.ready();
     try {
       // 服务端把 bookId 和 grade 都过滤掉,减小返回 payload 和分页 RTT
@@ -51,7 +66,7 @@ Page({
       if (conds.length === 1) query = query.where(conds[0]);
       else if (conds.length > 1) query = query.where(C._().and(conds));
 
-      const rawList = await C.getAll(query.orderBy('createdAt', 'desc'), 500);
+      const rawList = await C.getAll(query.orderBy('createdAt', 'desc').field(BOOK_LIST_FIELDS), 500);
       const normDate = arr => arr.map(x => {
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
@@ -151,28 +166,31 @@ Page({
       title: '删除错题',
       content: `确定删除选中的 ${this.data.selCount} 道错题？`,
       confirmColor: '#e3504e',
-      success: res
+      success: res,
+      fail() { res({ confirm: false }); }
     }));
     if (!r.confirm) return;
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '删除中...' });
+    let cloudOk = true;
     try {
       await C.call('delWrong', { ids });
     } catch (e) {
+      cloudOk = false;
       const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
       wx.setStorageSync('wrongList', list);
     }
     wx.hideLoading();
-    wx.showToast({ title: '已删除' });
+    wx.showToast({ title: cloudOk ? '已删除' : '已从本地删除，联网后同步', icon: 'none' });
     this.exitManage();
+    this._dirty = true;
     this.onShow();
   },
   async openMoveSheet() {
     if (!this.data.selCount) return;
     let books = [];
     try {
-      const r = await C.db().collection('books').get();
-      books = r.data;
+      books = await C.getAll(C.db().collection('books').orderBy('sort', 'asc'), 500);
     } catch (e) {
       books = wx.getStorageSync('books') || [];
     }
@@ -197,6 +215,7 @@ Page({
     wx.showToast({ title: '已移动' });
     this.setData({ showMoveSheet: false });
     this.exitManage();
+    this._dirty = true;
     this.onShow();
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },

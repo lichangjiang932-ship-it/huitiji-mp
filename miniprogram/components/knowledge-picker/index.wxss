@@ -1,6 +1,8 @@
-.mask{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:flex-end}
-/* 输入框透明浮空：靠 input 的 always-embed(同层渲染) + adjust-position=false 解决，
-   不再用 CSS 抬升 sheet（原生 input 不跟随 CSS 重定位，反而更乱） */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:flex-end;box-sizing:border-box}
+/* 键盘适配病史（勿回退到前两版）：
+   v1 CSS transform 抬升 sheet → 原生回退 input 不跟随 transform，输入框"透明浮空"，撤回；
+   v2 always-embed 强制同层 → 安卓真机 fixed+scroll-view 下整层不渲染（2026-06-12 视频复现），撤回；
+   v3（现行）mask padding-bottom 布局位移（wxml 内联 style）：纯布局，同层/原生两种 input 都跟随。 */
 .sheet{width:100%;max-height:70vh;background:#fff;border-radius:20rpx 20rpx 0 0;display:flex;flex-direction:column;box-sizing:border-box}
 .head{display:flex;align-items:center;justify-content:space-between;padding:28rpx 32rpx 16rpx;border-bottom:1rpx solid #f0f0f0;box-sizing:border-box}
 .title{font-size:32rpx;font-weight:600;color:#1a1a2e}

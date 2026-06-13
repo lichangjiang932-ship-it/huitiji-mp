@@ -10,6 +10,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const RL = require('./_shared/rate-limit');
 
 const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice'];
 
@@ -56,6 +57,11 @@ function maxPlausibleStreak(lastActiveDate) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated' };
+
+  // 限频：每 60 秒最多 20 次（前端防抖 2 秒，服务端宽松兜底）
+  if (!await RL.allow(db, 'syncStreak:' + openid, 60_000, 20)) {
+    return { ok: false, code: 'rate_limited' };
+  }
 
   const incoming = (event && typeof event.patch === 'object' && event.patch) || {};
 

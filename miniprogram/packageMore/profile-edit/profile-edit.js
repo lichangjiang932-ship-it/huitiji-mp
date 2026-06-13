@@ -64,6 +64,9 @@ Page({
           wx.showModal({ title: '昵称不合适', content: '昵称含不适宜内容，请修改后重试', showCancel: false });
           return;
         }
+        if (!sec) {
+          wx.showToast({ title: '安全检测暂不可用，联网后将复核', icon: 'none', duration: 2000 });
+        }
       }
     } catch (e) { /* 检测出错不阻断 */ }
     // 合并写本地缓存：edit 是 onLoad 时的浅拷贝，期间云端可能更新 vip 等字段，

@@ -41,8 +41,14 @@ const CODE_MAP = {
   // 业务校验
   feature_disabled:    '该功能暂未开放',
   mock_disabled:       '演示模式已关闭',
-  vip_required:        'AI 定制复习方案为 VIP 专属功能，开通后可用',
+  vip_required:        '免费试用已结束，开通会员后继续使用全部功能',
   vip_grant_failed:    '权益开通失败，请稍后再试',
+  // 虚拟支付（vipOrder 真支付链路）/ 会员门禁
+  access_check_failed: '服务繁忙，稍后再试',
+  login_failed:        '登录态获取失败，请重试',
+  not_paid:            '还没有查到支付结果，到账后会自动开通',
+  pay_verify_failed:   '支付校验失败，请稍后重试',
+  pay_cancelled:       '已取消支付',
   no_valid_field:      '没有可更新的字段',
   no_wrongs:           '还没有错题，先去收集几道再来',
   ai_consent_required: '小于 14 岁需监护人勾选第三方 AI 授权才能使用',

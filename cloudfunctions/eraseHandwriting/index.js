@@ -7,6 +7,8 @@
 //   - openai: OpenAI vision + 文本掩膜 (需 OPENAI_API_KEY)
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+// codex-audit #2: db 必须在模块顶层（VIP 门禁在 main 入口就要用，原先函数内声明会 TDZ 崩溃）
+const db = cloud.database();
 const { isOwnedPathStrict } = require('./_shared/path-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
 const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
@@ -24,10 +26,12 @@ exports.main = async (event) => {
   const { fileID, wrongId } = event;
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
+  const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
+  if (vipGate) return vipGate;
   if (!fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
 
   // P0-5: deleting 账号闸门
-  const db = cloud.database();
   try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
   catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
   // audit4-D: rate-limit、2s/2 次（擦除是重活上传+算法/外部 API）

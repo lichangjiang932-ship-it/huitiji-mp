@@ -46,6 +46,9 @@ exports.main = async (event) => {
   const auditFrom = {};
   const auditTo = {};
   if (event && typeof event.ageGroup === 'string' && ALLOWED_AGE.has(event.ageGroup)) {
+    // 零打扰产品规则（2026-06-04 设计文档）：ageGroup 是历史遗留字段，不再控制任何
+    // AI 权限，也不设 minor→adult 切换锁（deleteaccount-minor-tombstone.test 钉此契约；
+    // 墓碑机制只用于注销重建时恢复历史标记）。
     if (!cur || cur.ageGroup !== event.ageGroup) {
       auditFrom.ageGroup = cur ? cur.ageGroup : null;
       auditTo.ageGroup = event.ageGroup;

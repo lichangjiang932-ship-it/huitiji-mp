@@ -33,12 +33,11 @@
 }
 ```
 
-打开 `miniprogram/app.js`，确认云环境 ID：
+云环境 ID 不在 `app.js` 里硬编码，由 `scripts/set-env.js` 生成的 `miniprogram/env.local.js`（git-ignored）提供：
 
-```js
-globalData: {
-  env: 'cloud1-xxxxxxx'
-}
+```bash
+node scripts/set-env.js status   # 查看当前环境
+node scripts/set-env.js prod     # 切到生产环境（envId 维护在 set-env.js 顶部 ENVS 表）
 ```
 
 ## 3. 开通云开发
@@ -46,13 +45,24 @@ globalData: {
 1. 在微信开发者工具左上角点击「云开发」。
 2. 新建环境。
 3. 复制环境 ID。
-4. 写入 `miniprogram/app.js` 的 `globalData.env`。
+4. 填入 `scripts/set-env.js` 顶部 `ENVS.prod.envId`，并同步 `cloudbaserc.json` 的 `envId`。
+5. 运行 `node scripts/set-env.js prod` 重新生成 `miniprogram/env.local.js`。
 
 正式上线前不要留空环境 ID。
 
 ## 4. 创建数据库集合
 
-在「云开发 → 数据库」中新建：
+**推荐一键脚本**（集合 + 索引 + 权限一次建齐，幂等可重跑）：
+
+```powershell
+$env:TENCENTCLOUD_SECRETID  = "AKIDxxx"   # https://console.cloud.tencent.com/cam/capi
+$env:TENCENTCLOUD_SECRETKEY = "yyy"
+node scripts/init-db.js                    # envId 读 cloudbaserc.json
+```
+
+完整集合清单见 `scripts/db-schema.js`（12 个：下面 6 个核心 + reports + 5 个内部集合）。
+
+手动路线：在「云开发 → 数据库」中新建：
 
 - `wrongs`
 - `books`
@@ -63,7 +73,8 @@ globalData: {
 
 权限全部设置为：**仅创建者可读写**。
 
-云存储权限建议也设置为：**仅创建者可读写**。
+云存储权限保持默认：**所有用户可读，仅创建者可读写**。
+（预设封面图放在 `images/` 由管理员上传，需要所有用户可读才能签出临时链接；用户自己上传的错题图、自定义封面创建者就是本人，不受影响。若改成「仅创建者可读写」，预设封面将全员不可见。）
 
 ## 5. 建立数据库索引
 
@@ -119,41 +130,86 @@ globalData: {
 
 **上传并部署：云端安装依赖**
 
-必部署：
+必部署（22 个，即 `cloudfunctions/` 下除 `common` 外全部目录）：
 
 - `quickstart`
 - `addWrong`
 - `delWrong`
 - `updateWrong`
+- `updateWrongMany`
 - `moveWrong`
 - `bookOps`
 - `listMine`
 - `searchWrongs`
 - `composeAndSave`
 - `generatePaper`
+- `delPaper`
 - `markRead`
+- `setProfile`
+- `syncStreak`
+- `secCheck`
 - `deleteAccount`
 - `vipOrder`
 - `eraseHandwriting`
+- `cleanupExpiredExports`
+- `migrateGrade`
+- `aiAnalyzeWrong`（AI 讲题/复习计划；未配环境变量时返回 ai_not_configured，主流程不受影响）
 
-可选部署：
+当前项目不使用 OCR。
 
-- `aiAnalyzeWrong`
-
-当前项目不使用 OCR，`ocrImage` 不需要部署。
-
-不要把 `common` 当成云函数部署，它是共享代码目录。
+不要把 `common` 当成云函数部署，它是共享代码目录（改 `common/lib/` 后先 `npm run sync` 再部署各函数）。
 
 ## 7. 可选环境变量
 
-### AI 讲题
+### AI 讲题 / AI 复习计划
 
-云函数：`aiAnalyzeWrong`
+云函数：`aiAnalyzeWrong`（在云开发控制台 → 云函数 → aiAnalyzeWrong → 配置 → 环境变量）
+
+首选（小米 MiMo，详见 `XIAOMI_MIMO_SETUP.md`）：
+
+```env
+XIAOMI_MIMO_API_KEY=你的 API Key
+XIAOMI_MIMO_BASE_URL=https://api.xiaomimimo.com/v1
+XIAOMI_MIMO_MODEL=mimo-v2.5
+```
+
+或任意 OpenAI 兼容服务：
 
 ```env
 OPENAI_API_KEY=你的 API Key
 OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o-mini
+```
+
+可选调节：
+
+```env
+AI_REVIEW_DAILY_LIMIT=5        # AI 复习计划每日配额（默认 5）
+AI_PRACTICE_DAILY_LIMIT=3      # AI 举一反三每日配额（默认 3）
+REVIEW_PLAN_REQUIRE_VIP=1      # 复习计划仅 VIP 可用（默认不限制）
+```
+
+### VIP 真支付（微信小程序虚拟支付）
+
+云函数：`vipOrder`。不配置时 vip 页保持「体验版（免费开通）」；配齐后自动切换为 `wx.requestVirtualPayment` 真支付。完整启用步骤（后台道具创建、消息推送绑定等）见 `docs/MIGRATION_NEW_ENV.md` 第 7 节。
+
+```env
+XPAY_OFFER_ID=虚拟支付后台的offerId
+XPAY_APPKEY=现网AppKey
+XPAY_APPKEY_SANDBOX=沙箱AppKey
+XPAY_ENV=0                  # 0 现网 / 1 沙箱联调
+WX_APPSECRET=小程序AppSecret
+XPAY_PRICE_EIGHTEEN=16800   # 三档价格（单位：分，¥168=16800），须与后台道具价一致
+XPAY_PRICE_YEAR=16800       # ¥168
+XPAY_PRICE_SEASON=5800      # ¥58
+```
+
+### 全功能会员门禁（2026-06-12 商业模式）
+
+全部功能性云函数默认要求「会员或 3 天试用期内」（`_shared/vip-gate.js`，规则见 `docs/MIGRATION_NEW_ENV.md` 第 9 节）。无需配置即生效；线上紧急放行时给对应云函数设：
+
+```env
+VIP_GATE_DISABLED=1   # 急停：对该函数关闭会员门禁
 ```
 
 ### OCR

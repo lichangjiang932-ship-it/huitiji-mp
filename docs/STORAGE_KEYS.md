@@ -29,6 +29,7 @@
 | `__vip_status_cache` | utils/vip-cache.js | getVipStatus 拉到后 | TTL 过期 / 退出登录 | cache（云端 users.vip 权威） |
 | `__img_cache_v1` | utils/image-cache.js | 拍摄后图像 base64 落本地 | 容量超限 LRU / 退出登录 | cache（云端 cos fileID 权威） |
 | `__review_plan_cache` | pages/method | 点「生成 AI 复习方案」成功后 | 退出登录（clearStorage）/ 重新生成覆盖 | cache（AI 文本结果，云端不存；年级变更不复用） |
+| `__vip_pending_order` | packageMore/vip | 真支付拉起前持久化 orderId | confirm 成功 / 用户取消 / 24h TTL / 订单不可恢复 | 恢复记录（支付成功但 confirm 中断时 onShow 静默补到账；confirm 幂等） |
 
 ## 退出登录清空清单
 

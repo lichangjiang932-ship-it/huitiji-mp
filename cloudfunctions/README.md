@@ -23,7 +23,7 @@
 | **`syncStreak`** | utils/streak.js 防抖 2s | `{patch:{currentStreak, longestStreak, lastActiveDate, totalPractice, badges[], subjects[]}}` | `{ok, streak}` | 服务端取大并集（数值单调增 + 数组并集 + 日期取较新） |
 | `updateWrong` | detail 更新单条 | `{id, patch:{...}}` | `{ok}` | own + 字段白名单 ALLOWED |
 | **`updateWrongMany`** | 批量更新备用 | `{ids[], patch:{...}}` | `{ok, updated}` | own (`_.in` 分批 100) |
-| `vipOrder` | vip 页 / home VipCache | `{op:'create'/'confirm'/'status', planId?, orderId?}` | `{ok, vip?, expireAt?, orderId?}` | E: 自增 expire；防重复 confirm |
+| `vipOrder` | vip 页 / home VipCache / 微信发货推送 | `{op:'plans'/'create'/'confirm'/'status', planId?, orderId?, loginCode?}` 或推送事件 `xpay_goods_deliver_notify` | `{ok, plans?, payParams?, vip?, expireAt?, orderId?}` / `{ErrCode}` | 真支付：虚拟支付签名 + /xpay/query_order 查单验证后发权益；未配 XPAY_* 环境变量回落体验版 mock（ALLOW_MOCK_CONFIRM 闸门）；自增 expire；幂等防重复 confirm |
 | **`migrateGrade`** | 一次性数据迁移 | `{op:'dry'/'run', collection?, limit?}` | `{ok, results[]}` | ADMIN_OPENIDS 白名单 |
 
 ## 字段约定
@@ -38,7 +38,7 @@
 ## 部署
 
 ```bash
-export CB_ENV_ID=cloud1-7g56gaj702c99bfd
+export CB_ENV_ID=cloud1-d1g5fya62f7319918
 ./scripts/redeploy-cloudfunctions.sh
 ```
 
