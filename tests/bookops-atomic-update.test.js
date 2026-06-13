@@ -4,6 +4,9 @@
 // 验证：不存在 id → permission_denied；他人 _openid → permission_denied；本人正常路径仍 ok。
 const assert = require('assert');
 const Module = require('module');
+// 本测试验证 del/rename 原子更新逻辑，与 VIP 门禁无关；缺档建档会走 ensureUser（mock 不支持），
+// 故绕过门禁专注测功能（与 book-count-atomic / audit4-cf-defense 同做法）。
+process.env.VIP_GATE_DISABLED = '1';
 
 function patchRequire(stubMap) {
   const original = Module.prototype.require;

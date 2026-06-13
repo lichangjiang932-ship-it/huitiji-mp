@@ -34,14 +34,17 @@ async function getAccess(db, openid) {
   // trialEndAt 缺失（老档案未回填）按 createdAt+3 天估算
   let trialEndAt = u && u.trialEndAt ? new Date(u.trialEndAt).getTime() : 0;
   if (!trialEndAt && u && u.createdAt) trialEndAt = new Date(u.createdAt).getTime() + TRIAL_MS;
-  // doc 不存在 → 放行；存在但两个时间字段都没有 → 视为过期（不给永久试用后门）
-  const trialActive = !u ? true : (trialEndAt ? now < trialEndAt : false);
+  // 存在但两个时间字段都没有 → 视为过期（不给永久试用后门）。
+  // doc 不存在 → noDoc:true，交由 requireVipOrTrial 建档后判定，不再直接放行
+  // （堵「直调云函数从不触发建档 → doc 永不存在 → 永久放行」白嫖口）。
+  const trialActive = trialEndAt ? now < trialEndAt : false;
 
   return {
     vip: vipActive,
     trialActive,
     trialEndAt: trialEndAt || null,
-    allowed: vipActive || trialActive
+    allowed: vipActive || trialActive,
+    noDoc: !u
   };
 }
 
@@ -50,11 +53,28 @@ async function getAccess(db, openid) {
 async function requireVipOrTrial(db, openid) {
   if (process.env.VIP_GATE_DISABLED === '1') return null;
   const acc = await getAccess(db, openid);
-  if (acc.allowed) return null;
   if (acc.unknown) {
     // DB 读取失败：fail-closed 但给可重试语义，避免被当成「要充值」误导
     return { ok: false, code: 'access_check_failed', msg: '服务繁忙，请稍后重试' };
   }
+  // users doc 不存在：服务端自己建档（发首次 3 天试用 / 墓碑恢复 trialEndAt），不依赖
+  // 客户端先调 quickstart。否则懂技术者可直调云函数、从不触发建档 → doc 永不存在 →
+  // 永久放行白嫖。建档幂等、有并发竞态保护；运行时 require 破 ensure-user↔vip-gate 循环依赖。
+  if (acc.noDoc) {
+    try {
+      const { ensureUser } = require('./ensure-user');
+      const u = await ensureUser(db, openid, {});
+      const now = Date.now();
+      const vipActive = !!(u && u.vip && u.vipExpireAt && new Date(u.vipExpireAt).getTime() > now);
+      const tEnd = u && u.trialEndAt ? new Date(u.trialEndAt).getTime() : 0;
+      if (vipActive || (tEnd && now < tEnd)) return null;
+      return { ok: false, code: 'vip_required', trialExpired: true, trialEndAt: tEnd || null, msg: '免费试用已结束，开通会员后继续使用' };
+    } catch (e) {
+      // 建档失败（DB 抖动 / 墓碑表异常）→ fail-closed 可重试，不放行
+      return { ok: false, code: 'access_check_failed', msg: '服务繁忙，请稍后重试' };
+    }
+  }
+  if (acc.allowed) return null;
   return {
     ok: false,
     code: 'vip_required',

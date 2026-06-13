@@ -3,6 +3,9 @@
 // 验证：10 道题分 10 次并发从 b1 移到 b2 → b1.count -10、b2.count +10（增减总和 = ±10）。
 const assert = require('assert');
 const Module = require('module');
+// 本测试验证 moveWrong 原子增减 book.count，与 VIP 门禁无关；缺档建档会走 ensureUser（mock 不支持），
+// 故绕过门禁专注测功能（与 book-count-atomic / audit4-cf-defense 同做法）。
+process.env.VIP_GATE_DISABLED = '1';
 
 function patchRequire(stubMap) {
   const original = Module.prototype.require;

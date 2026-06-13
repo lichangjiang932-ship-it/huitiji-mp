@@ -9,13 +9,24 @@ function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8')
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function mockDb(userDoc) {
+// mockDb(userDoc, opts)：userDoc=null 模拟 doc 不存在；opts.tombstone 模拟 consent_tombstones 命中。
+// doc 不存在时支持 ensureUser 建档（add 后重读返回新档），用于验证 gate 缺档建档逻辑。
+function mockDb(userDoc, opts = {}) {
+  let added = null;
   return {
-    collection() {
+    _getAdded: () => added,
+    serverDate: () => new Date(),
+    collection(name) {
       return {
         where() {
-          return { limit() { return { get: async () => ({ data: userDoc ? [userDoc] : [] }) }; } };
-        }
+          return { limit() { return { get: async () => {
+            if (name === 'consent_tombstones') return { data: opts.tombstone ? [opts.tombstone] : [] };
+            if (added) return { data: [added] };
+            return { data: userDoc ? [userDoc] : [] };
+          } }; } };
+        },
+        add: async ({ data }) => { added = { ...data, _id: 'NEW_U' }; return { _id: 'NEW_U' }; },
+        doc() { return { update: async () => ({ stats: { updated: 1 } }) }; }
       };
     }
   };
@@ -45,9 +56,16 @@ function mockDb(userDoc) {
   assert.ok(g && g.code === 'vip_required', 'createdAt 10 天前且无 trialEndAt 应过期');
   g = await gate.requireVipOrTrial(mockDb({ vip: false, createdAt: new Date(Date.now() - 1 * DAY) }), 'U1');
   assert.strictEqual(g, null, 'createdAt 1 天前且无 trialEndAt 应仍在试用');
-  // users doc 缺失（quickstart 竞态）→ 放行
-  g = await gate.requireVipOrTrial(mockDb(null), 'U1');
-  assert.strictEqual(g, null, '档案缺失应放行（quickstart 即将补建）');
+  // P1 修复：users doc 缺失（新用户没先调 quickstart / 攻击者直调云函数）→ gate 自己建档发
+  // 3 天试用再判定，放行；但 doc 已被建立（不再是"永久放行白嫖口"）
+  const dbNew = mockDb(null);
+  g = await gate.requireVipOrTrial(dbNew, 'U1');
+  assert.strictEqual(g, null, '缺档新用户应建档发试用后放行');
+  assert.ok(dbNew._getAdded() && dbNew._getAdded().trialEndAt, 'gate 缺档时必须建档并写 trialEndAt（堵永久放行）');
+  // P1 修复：缺档但墓碑有过期 trialEndAt（注销重建白嫖）→ 建档恢复过期值 → 拦 vip_required
+  const expiredTomb = { _openid: 'U1', trialEndAt: new Date(Date.now() - 5 * DAY) };
+  g = await gate.requireVipOrTrial(mockDb(null, { tombstone: expiredTomb }), 'U1');
+  assert.ok(g && g.code === 'vip_required', '注销重建（墓碑试用已过期）应建档后拦截，不重发试用');
   // codex-audit #4: 档案存在但两个时间字段都缺（异常档案）→ 按过期，不给永久试用后门
   g = await gate.requireVipOrTrial(mockDb({ vip: false }), 'U1');
   assert.ok(g && g.code === 'vip_required', '异常档案（无 trialEndAt/createdAt）应按试用过期');
