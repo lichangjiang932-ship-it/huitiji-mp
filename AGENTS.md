@@ -61,7 +61,7 @@
 - **rate-limit 必须走 `rate_limit` 集合**（多实例可靠），不要用 in-memory Map
 - **写云函数必须先过 account-guard**（注销中防写污染）+ path-guard（fileID 越权）
 - **AI 输出必须 secCheck**（区分异常类型 + 配额回滚）
-- **minor + aiConsent 双层闸门**（前端 detail.js + 服务端 aiAnalyzeWrong + setProfile）
+- **未成年人「零打扰」**（2026-06-04 产品决策，勿改回双闸门）：所有用户默认放行 AI，无年龄选择 / AI 授权二次勾选 / 服务端 minor 闸门；`ageGroup`/`aiConsent` 是遗留字段、不控权限（`verifyConsent` 恒放行）。合规靠隐私协议告知 + 监护人指导（见 agreement 儿童隐私政策），不是代码闸门
 - **PDF 默认 fileID 鉴权下载**，`ALLOW_TEMP_URL=1` 才放 tempURL
 - **wxss 改 home/shoot 注意 safe-area** — 灵动岛/华为顶端贴脸是真 bug（5-24 修过）
 - **CSS animation 切换要 `wx.nextTick` 强制重建**（setData false → nextTick → true）

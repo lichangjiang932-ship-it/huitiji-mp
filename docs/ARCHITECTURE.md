@@ -98,7 +98,8 @@ graph TB
 | 配额扣减必须走 `runTransaction` | `aiAnalyzeWrong/index.js → chargeQuota` |
 | 写操作必须经 `assertNotDeleting` | `_shared/account-guard.js` |
 | 内容安全 fail-closed | `aiAnalyzeWrong` 接收 secCheck 失败必拒 |
-| 14 岁以下 AI 需家长授权 | `aiAnalyzeWrong → ai_consent_required` |
+| 功能需会员 / 3 天试用 | `_shared/vip-gate.js → vip_required`（缺档建档后判定） |
+| 未成年人零打扰 | `verifyConsent` 恒放行；无 AI 授权闸门，靠协议告知 + 监护人指导 |
 
 ## 部署拓扑
 
