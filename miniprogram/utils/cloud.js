@@ -16,9 +16,14 @@ function assertPrivacy() {
   if (!hasPrivacyConsent()) throw privacyError();
 }
 
+// ⚠️ 契约：超时**静默 resolve falsy，绝不 reject**（仅隐私未同意才 reject）。
+// 全项目 ~10 处「裸 await C.ready()」（wrong/book/detail/print/method/analysis/search/
+// subject-list/change-cover…）写在 try 之外，靠后续云查询各自的 catch 走本地降级；
+// 若此处超时改抛错，这些页面会在弱网下卡死 loading、本地降级永不执行，
+// analysis 还会因 _fetching 锁未释放而永久失效（2026-06-11 外部修改引入过此回归，勿重蹈）。
 function ready() {
   if (!hasPrivacyConsent()) return Promise.reject(privacyError());
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     if (app.globalData.cloudReady) return resolve(true);
     let n = 0;
     const t = setInterval(() => {
@@ -27,15 +32,16 @@ function ready() {
         resolve(true);
       } else if (++n > 30) {
         clearInterval(t);
-        reject(new Error('cloud_init_timeout'));
+        resolve(app.globalData.cloudReady);
       }
     }, 100);
   });
 }
 
-// 等 openid 拉到（quickstart 的异步），最多 3s
+// 等 openid 拉到（quickstart 的异步），最多 3s。
+// 同上契约：超时 resolve('')——uploadImage 依赖空串走 openid_required 友好报错，勿改 reject。
 function readyOpenid() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     if (app.globalData.openid) return resolve(app.globalData.openid);
     let n = 0;
     const t = setInterval(() => {
@@ -44,7 +50,7 @@ function readyOpenid() {
         resolve(app.globalData.openid);
       } else if (++n > 30) {
         clearInterval(t);
-        reject(new Error('openid_fetch_timeout'));
+        resolve(app.globalData.openid || '');
       }
     }, 100);
   });

@@ -43,14 +43,11 @@ Page({
     this.setData({ bookDisplayName: prettyBookName(this.data.bookName) });
   },
   async onShow() {
+    // 每次可见都重查（不做"脏标记跳过"缓存）：detail 页可删题/AI 补标题后 navigateBack 回本页，
+    // 本页无法感知这些跨页变更，缓存跳过会展示已删除的题（2026-06-11 外部修改引入过此回归）。
+    // 性能由 BOOK_LIST_FIELDS 字段投影保障（payload 已极小），无需再省这一次查询。
     const grade = G.getGrade();
     this.setData({ grade, gradeLabel: G.shortLabel(grade) });
-    // 无脏标记时跳过云端查询，直接用缓存渲染
-    if (!this._dirty && this.data.rawList && this.data.rawList.length) {
-      this.applyFilter();
-      return;
-    }
-    this._dirty = false;
     this.setData({ loading: true });
     await C.ready();
     try {
@@ -183,7 +180,6 @@ Page({
     wx.hideLoading();
     wx.showToast({ title: cloudOk ? '已删除' : '已从本地删除，联网后同步', icon: 'none' });
     this.exitManage();
-    this._dirty = true;
     this.onShow();
   },
   async openMoveSheet() {
@@ -215,7 +211,6 @@ Page({
     wx.showToast({ title: '已移动' });
     this.setData({ showMoveSheet: false });
     this.exitManage();
-    this._dirty = true;
     this.onShow();
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },

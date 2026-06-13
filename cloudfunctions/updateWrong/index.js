@@ -119,9 +119,15 @@ exports.main = async (event) => {
   }
   data.updatedAt = db.serverDate();
 
-  // P1-4: 用户写入路径 msgSecCheck（拼 title/aiHint/ocrText/answer）
-  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain']
-    .map(k => (typeof data[k] === 'string' ? data[k] : ''))
+  // P1-4: 用户写入路径 msgSecCheck。knowledgePoints/tags 是用户可自由输入的文本
+  // （知识点选择器支持自定义），同样要送审——上线审查发现旧版漏了这两个数组字段。
+  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain','knowledgePoints','tags']
+    .map(k => {
+      const v = data[k];
+      if (typeof v === 'string') return v;
+      if (Array.isArray(v)) return v.join('\n');
+      return '';
+    })
     .filter(Boolean).join('\n').slice(0, 2500);
   if (checkBlob) {
     const sec = await TS.check(cloud, openid, checkBlob);
