@@ -94,10 +94,15 @@ function mockDb(userDoc) {
   }
 
   // —— ③ 试用期生命周期 ——
+  // 建档墓碑恢复逻辑已收敛到 _shared/ensure-user（P1-A 单一入口），quickstart 委托建档。
   const qs = read('cloudfunctions/quickstart/index.js');
-  assert.ok(/trialEndAt: restoredTrialEndAt \|\| new Date\(Date\.now\(\) \+ TRIAL_MS\)/.test(qs),
-    'quickstart 建档应写 trialEndAt（优先墓碑恢复）');
-  assert.ok(/tomb\.data\[0\]\.trialEndAt/.test(qs), 'quickstart 应从墓碑恢复 trialEndAt（防注销重置试用）');
+  assert.ok(/ensureUser\(db, openid/.test(qs),
+    'quickstart 建档应委托 ensure-user 单一入口（含墓碑 trialEndAt 恢复）');
+  const eu = read('cloudfunctions/common/lib/ensure-user.js');
+  assert.ok(/trialEndAt: tomb\.trialEndAt \|\| new Date\(Date\.now\(\) \+ TRIAL_MS\)/.test(eu),
+    'ensure-user 建档应写 trialEndAt（优先墓碑恢复）');
+  assert.ok(/consent_tombstones/.test(eu) && /t\.trialEndAt/.test(eu),
+    'ensure-user 应从墓碑恢复 trialEndAt（防注销重置试用）');
   assert.ok(/access:/.test(qs) && /allowed: vipActive \|\| trialActive/.test(qs),
     'quickstart 应返回 access 访问态');
   const da = read('cloudfunctions/deleteAccount/index.js');

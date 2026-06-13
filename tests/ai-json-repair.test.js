@@ -197,5 +197,86 @@ step('f) 完全无法救的乱码: 返回 ok:false 不抛异常', () => {
   }
 });
 
+// ============== P1-D 截断锚点状态机 + 可信度降级 ==============
+assert.strictEqual(typeof ai._findLastStructuralStringEnd, 'function',
+  '_findLastStructuralStringEnd must be exported');
+assert.strictEqual(typeof ai._truncatedResultTrustworthy, 'function',
+  '_truncatedResultTrustworthy must be exported');
+
+// ---------------- g) 值内含 `",` 字面量 + 真截断: 锚点不被字符串内逗号误导 ----------------
+step('g) 值内 \\", 字面量 + 截断: 不误判闭合, 不丢已闭合字段', () => {
+  // explain 截断在半路, 且其值内有一个转义引号紧跟逗号 (\",)。
+  // 旧 lastIndexOf('",') 会把锚点落到 explain 字符串内部的那个 `",` → 截出非法 JSON 直接全丢;
+  // 新状态机跳过转义, 锚点落在 answer 的结构性闭合处, 至少救回 title/subject/answer。
+  const raw = '{"title":"几何对称题","subject":"数学","answer":"选A才正确","explain":"判断依据是\\",符合中心对称';
+  assert.throws(() => JSON.parse(raw), 'raw 应是非法 JSON');
+
+  // 自检: 裸 lastIndexOf('",') 锚点确实落在 explain 字符串内部 (盲区), 证明这条用例有区分度
+  const naiveIdx = raw.lastIndexOf('",');
+  assert.ok(naiveIdx > raw.indexOf('explain'), '裸锚点应落在 explain 内部 (旧算法盲区)');
+
+  let r;
+  assert.doesNotThrow(() => { r = ai._tryParseAIJson(raw); });
+  assert.strictEqual(r.ok, true, '新锚点应能修出可信结果');
+  assert.strictEqual(r.truncated, true, '截断修复应标 truncated');
+  assert.strictEqual(r.parsed.title, '几何对称题');
+  assert.strictEqual(r.parsed.subject, '数学');
+  assert.strictEqual(r.parsed.answer, '选A才正确', 'answer 已闭合, 不应被字符串内逗号截碎丢掉');
+});
+
+// ---------------- h) 末尾 \" 转义截断: 状态机正确跳过转义边界 ----------------
+step('h) 末尾 \\" 转义边界截断: 不把 \\" 误当结构闭合', () => {
+  // explain 写到 …借\"明月\ 时被 max_tokens 切断 (最后一个字符是落单反斜杠/转义引号)。
+  // 锚点必须落在前一个结构闭合点 (answer 之后), 不能被 explain 里的 \" 误判为字段结束。
+  const raw = '{"title":"古诗","subject":"语文","answer":"答案是《静夜思》","explain":"诗人借\\"明月\\"寄托';
+  assert.throws(() => JSON.parse(raw));
+  let r;
+  assert.doesNotThrow(() => { r = ai._tryParseAIJson(raw); });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.truncated, true);
+  assert.strictEqual(r.parsed.answer, '答案是《静夜思》', 'answer 应完整救回');
+  // explain 被截 → 要么丢, 要么是合法子串; 关键是不抛 + answer 不丢
+  if (typeof r.parsed.explain === 'string') {
+    assert.ok(!r.parsed.explain.includes(' '), 'explain 若保留必须是合法字符串');
+  }
+});
+
+// ---------------- i) 中文引号「」+ 中文逗号截断: 不误判 + 残骸降级 ----------------
+step('i) 中文引号「」+ 中文逗号截断: 结构化字段救回, 残骸则降级', () => {
+  // i-1: explain 用中文引号「」与中文逗号, 截断在中文标点处。
+  //   AI 越用中文引号, 旧 `",` 锚点越救不回 (中文逗号 ， ≠ ASCII ,)。
+  //   新算法靠结构性 ASCII 锚点, 应救回前面的 knowledge 数组。
+  const raw1 = '{"title":"文言文","subject":"语文","knowledge":["实词","句式"],"explain":"作者云「学而时习之，不亦说乎」，后文被截';
+  assert.throws(() => JSON.parse(raw1));
+  let r1;
+  assert.doesNotThrow(() => { r1 = ai._tryParseAIJson(raw1); });
+  assert.strictEqual(r1.ok, true, '应能救回结构化交付物 (knowledge)');
+  assert.strictEqual(r1.truncated, true);
+  assert.ok(Array.isArray(r1.parsed.knowledge) && r1.parsed.knowledge.length === 2,
+    `knowledge 数组应完整救回, 实际: ${JSON.stringify(r1.parsed.knowledge)}`);
+
+  // i-2: 截断后只剩 title/subject 骨架 (主体 answer/explain/数组 全被截没) → 不可信, 必须降级。
+  //   不能把"有题无解"的残骸当完整结果写库。
+  const raw2 = '{"title":"只有标题和学科","subject":"数学","answer":"截';
+  assert.throws(() => JSON.parse(raw2));
+  let r2;
+  assert.doesNotThrow(() => { r2 = ai._tryParseAIJson(raw2); });
+  assert.strictEqual(r2.ok, false, '主体被截没的残骸必须降级 (ok:false), 不写库');
+  assert.strictEqual(r2.truncated, true, '降级原因是截断, 应带 truncated:true 供前端提示重试');
+  assert.strictEqual(typeof r2.raw, 'string', '降级应回带 raw 片段供排障');
+
+  // i-3: 直接单测可信度判定函数边界
+  assert.strictEqual(ai._truncatedResultTrustworthy({ title: 'x', subject: '数学' }), false,
+    '仅 title/subject 骨架 → 不可信');
+  assert.strictEqual(ai._truncatedResultTrustworthy({ title: 'x', answer: '正确答案A' }), true,
+    'answer 有实质内容 → 可信');
+  assert.strictEqual(ai._truncatedResultTrustworthy({ title: 'x', explain: 'ab' }), false,
+    'explain 过短 (<4 字) → 不可信');
+  assert.strictEqual(ai._truncatedResultTrustworthy({ title: 'x', steps: ['第一步'] }), true,
+    'steps 非空数组 → 可信');
+  assert.strictEqual(ai._truncatedResultTrustworthy({ title: 'x', stages: [] }), false,
+    '空 stages 数组 → 不可信');
+});
+
 restore();
 console.log(`ai-json-repair ok (${pass} cases)`);

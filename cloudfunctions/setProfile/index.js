@@ -9,6 +9,7 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
+const { ensureUser } = require('./_shared/ensure-user');
 
 const ALLOWED_AGE = new Set(['adult', 'minor']);
 // 资料字段长度上限（防止超长写入）
@@ -96,9 +97,12 @@ exports.main = async (event) => {
     if (auditEntry) upd.data.consentHistory = _.push([auditEntry]);
     await db.collection('users').doc(cur._id).update(upd);
   } else {
-    const addData = { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch };
-    if (auditEntry) addData.consentHistory = [auditEntry];
-    await db.collection('users').add({ data: addData });
+    // doc 不存在：走 ensure-user 单一入口建档，先查 consent_tombstones 恢复
+    // trialEndAt/minor（命中不发新试用），堵「注销→setProfile 抢先建档刷新试用」旁路（P1-A）。
+    // patch 里只含资料/合规白名单字段，绝不含 trialEndAt/vip，故墓碑口径不会被覆盖。
+    const initPatch = { ...patch };
+    if (auditEntry) initPatch.consentHistory = [auditEntry];
+    await ensureUser(db, openid, initPatch);
   }
   // 头像替换或清空成功后，尽力删除旧的本人头像，避免云存储长期堆积。
   if (oldAvatar && Object.prototype.hasOwnProperty.call(patch, 'avatar') && patch.avatar !== oldAvatar) {

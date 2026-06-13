@@ -19,3 +19,4 @@ bench-report.json
 .hermes/
 .review/
 .batch-report.md
+.cc-prompt-p1.md

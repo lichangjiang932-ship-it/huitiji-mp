@@ -3,6 +3,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const { TRIAL_MS } = require('./_shared/vip-gate');
+const { ensureUser } = require('./_shared/ensure-user');
 
 exports.main = async () => {
   const ctx = cloud.getWXContext();
@@ -21,32 +22,15 @@ exports.main = async () => {
     }
     const r = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     if (!r.data || !r.data.length) {
-      // P0-A: 三视角 audit——重建 users doc 前先查 consent_tombstones。
-      // ① 上次注销时 ageGroup='minor' → 必须恢复 minor 锁，避免
-      //    「注销→重启 quickstart→空 doc→setProfile(adult)」绕过未成年人锁。
-      // ② 上次注销留有 trialEndAt → 恢复，3 天试用按 openid 一次性（防注销重置）。
-      let restoredAgeGroup = null;
-      let restoredTrialEndAt = null;
-      try {
-        const tomb = await db.collection('consent_tombstones')
-          .where({ _openid: openid }).limit(1).get();
-        if (tomb.data && tomb.data[0]) {
-          if (tomb.data[0].ageGroup === 'minor') restoredAgeGroup = 'minor';
-          if (tomb.data[0].trialEndAt) restoredTrialEndAt = new Date(tomb.data[0].trialEndAt);
-        }
-      } catch (_) { /* 墓碑表不存在或读失败 → 不阻断冷启 */ }
-      const base = {
-        _openid: openid,
-        vip: false,
-        vipExpireAt: null,
-        // 2026-06-12 商业模式：新用户自建档起 3 天免费试用全部功能
-        trialEndAt: restoredTrialEndAt || new Date(Date.now() + TRIAL_MS),
-        createdAt: db.serverDate(),
-        updatedAt: db.serverDate()
-      };
-      if (restoredAgeGroup) base.ageGroup = restoredAgeGroup;
-      await db.collection('users').add({ data: base }).catch(() => null);
-      user = base;
+      // 建档统一走 _shared/ensure-user：doc 不存在时先查 consent_tombstones 恢复
+      // trialEndAt/minor（命中不发新试用），未命中才发首次 3 天试用。墓碑恢复逻辑单源于此，
+      // 不在 quickstart 内另写一套，避免与 setProfile/syncStreak 行为分叉（P1-A）。
+      user = await ensureUser(db, openid, {}).catch(() => null);
+      if (!user) {
+        // DB 抖动导致建档失败：给前端一个内存试用态兜底（与历史 fail-open 一致），
+        // 真正的功能门禁仍在各云函数服务端 vip-gate 二次校验，不靠这里防白嫖。
+        user = { vip: false, vipExpireAt: null, trialEndAt: new Date(Date.now() + TRIAL_MS) };
+      }
     } else {
       const u = r.data[0];
       user = u;

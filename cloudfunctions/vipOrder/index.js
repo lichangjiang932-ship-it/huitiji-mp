@@ -16,6 +16,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const XPay = require('./xpay.js');
+const { ensureUser } = require('./_shared/ensure-user');
 
 // 套餐 ID 用「时长描述」命名，避免 `half` 让人误以为是半年（实际是 1.5 年）。
 // 保留 `half` 作为历史别名，老 vipOrders 记录仍可 confirm。
@@ -37,19 +38,10 @@ function resolveAppid() {
   return process.env.WX_APPID || cloud.getWXContext().APPID || '';
 }
 
-// 拉/建用户档案
-async function ensureUser(openid) {
-  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
-  if (ur.data && ur.data.length) return ur.data[0];
-  const newUser = {
-    _openid: openid,
-    vip: false,
-    vipExpireAt: null,
-    createdAt: db.serverDate(),
-    updatedAt: db.serverDate()
-  };
-  const addR = await db.collection('users').add({ data: newUser });
-  return { ...newUser, _id: addR._id };
+// 拉/建用户档案。建档统一走 _shared/ensure-user（先查 consent_tombstones 恢复
+// trialEndAt/minor，命中不发新试用），与 quickstart/setProfile/syncStreak 同一套墓碑口径（P1-A）。
+async function ensureUserDoc(openid) {
+  return ensureUser(db, openid, {});
 }
 
 // 发权益（mock 与真支付共用）。续费叠加：以现有未过期 vipExpireAt 为起点。
@@ -61,7 +53,7 @@ async function ensureUser(openid) {
 //   ② users.update 失败 → throw VIP_GRANT_FAILED，不标 paid
 //   ③ status:'paid' 必须在 users.update 之后；写失败吞掉，重试走①复用同值幂等补标
 async function grantVipForOrder(order, openid, source) {
-  const user = await ensureUser(openid);
+  const user = await ensureUserDoc(openid);
 
   // ① 幂等锚点：订单上已有授予目标（上次发到一半）则复用，否则现算并先落到订单
   let expire = order.grantExpireAt ? new Date(order.grantExpireAt) : null;

@@ -11,6 +11,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const RL = require('./_shared/rate-limit');
+const { ensureUser } = require('./_shared/ensure-user');
 
 const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice'];
 
@@ -115,10 +116,10 @@ exports.main = async (event) => {
   if (cur) {
     await db.collection('users').doc(cur._id).update({ data: patch });
   } else {
-    // users doc 还没建（quickstart 异常）：直接 add 一个最小 doc
-    await db.collection('users').add({
-      data: { _openid: openid, vip: false, createdAt: db.serverDate(), ...patch },
-    });
+    // users doc 还没建（quickstart 异常）：走 ensure-user 单一入口建档，
+    // 先查 consent_tombstones 恢复 trialEndAt（命中不发新试用），堵「注销→syncStreak
+    // 抢先建档刷新 3 天试用」旁路（P1-A）。patch 只含 streak/updatedAt，不覆盖墓碑口径。
+    await ensureUser(db, openid, patch);
   }
   return { ok: true, streak: merged };
 };

@@ -171,6 +171,38 @@ function stripJsonFence(content) {
   return s;
 }
 
+// 扫描全串，维护 in-string / 转义状态，返回「最后一个结构性字符串闭合点」的下标：
+// 即在结构层真正闭合、且其后(跳过空白)紧跟 , } ] 的那个闭引号位置（值结束 / 数组元素结束）。
+// 裸 lastIndexOf('",') 会把字符串值内的 \" 转义边界或中文标点误当锚点 → 这里靠状态机规避：
+//   * 字符串内遇 \ → 跳过其转义的下一字符整体（\" 不被当闭合）
+//   * 只有「闭引号 + 后随结构分隔符」才算锚点；key 的闭引号后随 : 不计
+function findLastStructuralStringEnd(s) {
+  const n = s.length;
+  let inStr = false;
+  let last = -1;
+  for (let i = 0; i < n; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (ch === '\\') { i++; continue; }   // 跳过转义字符整体（含 \"）
+      if (ch === '"') {
+        inStr = false;
+        let j = i + 1;
+        while (j < n) {
+          const c = s[j];
+          if (c === ' ' || c === '\t' || c === '\n' || c === '\r') { j++; continue; }
+          break;
+        }
+        const next = j < n ? s[j] : '';
+        if (next === ',' || next === '}' || next === ']') last = i;
+      }
+      continue;
+    }
+    if (ch === '"') inStr = true;
+  }
+  return last;
+}
+exports._findLastStructuralStringEnd = findLastStructuralStringEnd;
+
 // 截断 JSON 修复: AI 输出超 max_tokens 时, JSON 可能停在字符串中间
 // 策略: 找最后一个完整 key 截断, 补齐括号
 function tryRepairTruncatedJson(raw) {
@@ -185,12 +217,12 @@ function tryRepairTruncatedJson(raw) {
   // 已经完整就不动
   try { JSON.parse(s); return s; } catch (_) {}
 
-  // 找最后一个安全的截断点: 上一个 "key": value, 后面
-  // 简单策略: 从末尾往前找最后一个 `",` (字符串结束 + 逗号), 截到那
-  // 然后补 } 收尾
-  const lastSafeIdx = s.lastIndexOf('",');
-  if (lastSafeIdx < 0) {
-    // 没找到, 试直接补 "}
+  // 找最后一个「结构性闭合点」(状态机, 见 findLastStructuralStringEnd)，
+  // 而不是裸 lastIndexOf('",')——后者对「\" 转义边界 / 中文标点」有盲区，
+  // 会把锚点落到字符串值内部，截断时反而切碎一个本来完整的字段。
+  const anchor = findLastStructuralStringEnd(s);
+  if (anchor < 0) {
+    // 没找到结构锚点, 试直接补 "}
     const candidates = ['"}', '"]}', '}'];
     for (const tail of candidates) {
       try {
@@ -201,8 +233,8 @@ function tryRepairTruncatedJson(raw) {
     }
     return null;
   }
-  // 截到 `",` 处保留逗号前的字符串
-  let truncated = s.slice(0, lastSafeIdx + 1); // 保留闭引号
+  // 截到锚点处保留闭引号
+  let truncated = s.slice(0, anchor + 1);
   // 平衡括号: 数组多少个 [, 对应多少 ]; 对象多少 {, 对应 }
   const openBraces = (truncated.match(/\{/g) || []).length;
   const closeBraces = (truncated.match(/\}/g) || []).length;
@@ -296,10 +328,31 @@ function repairUnescapedQuotes(raw) {
 }
 exports._repairUnescapedQuotes = repairUnescapedQuotes;
 
+// 截断修复结果可信度校验：truncation 修复是贪心截断，可能把题目主体（answer/explain/解析）
+// 整段截没，只剩 title/subject 这种骨架。把这种残骸当完整结果写库 → 用户看到一条"有题无解"
+// 的错题。这里加一道底线：截断修复出来的对象必须至少留有一项实质交付物，否则判不可信、降级。
+//   * 文本核心字段（answer/explain/解析/question/overview/goal）任一非空且≥4 字 → 可信
+//   * 结构化交付（stages/steps/plan/priorities/knowledge/tips/risks）任一非空数组 → 可信
+//   * 都没有 → 残骸，不可信
+const AI_CONTENT_TEXT_FIELDS = ['answer', 'explain', '解析', 'question', 'overview', 'goal'];
+const AI_CONTENT_ARRAY_FIELDS = ['stages', 'steps', 'plan', 'priorities', 'knowledge', 'tips', 'risks'];
+function truncatedResultTrustworthy(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  for (const k of AI_CONTENT_TEXT_FIELDS) {
+    const v = parsed[k];
+    if (typeof v === 'string' && v.trim().length >= 4) return true;
+  }
+  for (const k of AI_CONTENT_ARRAY_FIELDS) {
+    if (Array.isArray(parsed[k]) && parsed[k].length > 0) return true;
+  }
+  return false;
+}
+exports._truncatedResultTrustworthy = truncatedResultTrustworthy;
+
 // 三处 AI 返回 parse 失败链路抽出来统一处: 先直 parse, 失败优先走"未转义引号修复",
 // 再走"截断修复"。
 // 注意顺序: 引号修复要求字符串有闭合 } (否则直接返回 null), 对真截断不会误命中;
-// 而截断修复会贪心截到最后一个 `",` 处, 对"完整但内嵌引号"的输入会丢字段(如丢 explain)
+// 而截断修复会贪心截到最后一个结构锚点, 对"完整但内嵌引号"的输入会丢字段(如丢 explain)
 // → 必须把保数据完整的引号修复放前面, 截断修复兜底。truncated=true 时上层向前端提示"内容可能不完整"。
 function tryParseAIJson(content) {
   const raw = String(content || '');
@@ -319,7 +372,13 @@ function tryParseAIJson(content) {
   const repaired = tryRepairTruncatedJson(raw);
   if (repaired) {
     try {
-      return { ok: true, parsed: JSON.parse(repaired), truncated: true };
+      const parsed = JSON.parse(repaired);
+      // 截断后的可信度闸门: 主体被截没的残骸不当完整结果, 降级让上层 refund + 回 ai_bad_response,
+      // 前端据此重试。保留 truncated:true 标明降级原因, 避免残缺数据写库 (P1-D)。
+      if (!truncatedResultTrustworthy(parsed)) {
+        return { ok: false, truncated: true, raw: raw.slice(0, 500) };
+      }
+      return { ok: true, parsed, truncated: true };
     } catch (_) {}
   }
   return { ok: false, raw: raw.slice(0, 500) };

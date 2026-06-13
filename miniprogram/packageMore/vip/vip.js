@@ -1,3 +1,6 @@
+// packageMore/vip/vip.js · 会员开通页（真支付 / 体验版双链路）
+// P1-B: PENDING_KEY 仅在支付 success 回调里落盘（取消/未付不落），避免重进页空打 confirm。
+// P1-C: 「已取消支付」文案仅真支付路径生效，体验版失败走「开通失败，请重试」。
 const C = require('../../utils/cloud.js');
 const { friendly } = require('../../utils/err-msg.js');
 const VipCache = require('../../utils/vip-cache.js');
@@ -128,12 +131,21 @@ Page({
       }
     } catch (e) {
       wx.hideLoading();
-      // 用户主动取消不算错误；取消即放弃本单，清掉恢复记录
-      if (e && (e.errCode === -2 || /cancel/i.test(e.errMsg || ''))) {
+      // P1-C: 「已取消支付」文案只在真支付路径（configured）生效。体验版没有真支付动作，
+      // 链路偶发回带 cancel 字样（errCode -2 / errMsg 含 cancel）不代表用户取消支付，
+      // 误显「已取消支付」会让体验版用户困惑——体验版失败一律走「开通失败，请重试」。
+      const isCancel = this.data.configured &&
+        (e && (e.errCode === -2 || /cancel/i.test(e.errMsg || '')));
+      if (isCancel) {
+        // 用户主动取消即放弃本单，清掉恢复记录（本单未付，无需 onShow 恢复）
         try { wx.removeStorageSync(PENDING_KEY); } catch (e2) {}
         wx.showToast({ title: '已取消支付', icon: 'none' });
+      } else if (!this.data.configured) {
+        // 体验版失败：独立文案，不暴露支付/取消语义
+        Log.warn('[vip] trial open failed, detail:', e);
+        wx.showToast({ title: friendly(e) || '开通失败，请重试', icon: 'none' });
       } else {
-        // 排障：完整错误对象进控制台（toast 只给友好文案，真实原因看这里 / 云函数日志）
+        // 真支付非取消失败——排障：完整错误对象进控制台（toast 只给友好文案）
         Log.warn('[vip] pay failed, detail:', e);
         wx.showToast({ title: friendly(e) || '本次购买未完成，金额未扣', icon: 'none' });
       }
@@ -153,8 +165,6 @@ Page({
     const login = await new Promise((res, rej) => wx.login({ success: res, fail: rej }));
     const r1 = await C.call('vipOrder', { op: 'create', planId: this.data.pickId, loginCode: login.code });
     if (!r1 || !r1.ok || !r1.payParams) throw (r1 && r1.ok === false ? r1 : new Error((r1 && r1.msg) || '创建订单失败'));
-    // 拉起支付前先持久化订单号：支付成功而 confirm 中断时，onShow 可恢复（confirm 幂等）
-    try { wx.setStorageSync(PENDING_KEY, { orderId: r1.orderId, at: Date.now() }); } catch (e) {}
     wx.hideLoading();
 
     await new Promise((res, rej) => {
@@ -163,8 +173,23 @@ Page({
         signData: r1.payParams.signData,   // 服务端 stringify 的原串，不可改动
         paySig: r1.payParams.paySig,
         signature: r1.payParams.signature,
-        success: res,
-        fail: rej
+        // P1-B: 订单号只在「支付成功」回调里落盘——此后 confirm 中断（杀进程/查单未同步）
+        // 才由 onShow 静默恢复（confirm 幂等）。放在拉起支付前会把"用户取消/未付"的单也
+        // 落盘，导致每次进页空打云函数 + loading 闪。
+        success: (r) => {
+          try { wx.setStorageSync(PENDING_KEY, { orderId: r1.orderId, at: Date.now() }); } catch (e) {}
+          res(r);
+        },
+        // 支付失败/取消（含 errMsg 不含 cancel 的机型）：本单未付。仅当落盘记录正是本单时
+        // 才清（本单 success 未触发故通常无记录，这里是兜底），不误删另一张确实已付、待
+        // confirm 的旧单——保证「只有确实付了的单」会被恢复，又不破坏旧单的正常恢复。
+        fail: (err) => {
+          try {
+            const rec = wx.getStorageSync(PENDING_KEY);
+            if (rec && rec.orderId === r1.orderId) wx.removeStorageSync(PENDING_KEY);
+          } catch (e) {}
+          rej(err);
+        }
       });
     });
 
