@@ -12,3 +12,10 @@ miniprogram/env.local.js
 # 原先被 .gitignore 排除，与 AUDIT3_REVIEW / RELEASE_NOTES* 已入库不一致。
 # 2026-05-24 改为统一入库（项目史，便于跨会话追溯，0 敏感数据命中）。
 bench-report.json
+
+# AI session 过程草稿 (planner prompt / salvage .ref / 多轮 survey / 原始 diff)
+# 与上面「根目录 AUDIT_*/REPAIR_* 有意入库」不同：这些是工具会话中间产物，
+# 不属项目史，shipping 仓库不应携带 (2026-06-13 清理)。
+.hermes/
+.review/
+.batch-report.md
