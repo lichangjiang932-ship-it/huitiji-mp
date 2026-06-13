@@ -4,7 +4,7 @@
 # 做的事 (按序):
 #   1. 预检   : env.local.js 存在 / npm test 通过 / sync 已跑
 #   2. 同步   : npm run sync 把 cloudfunctions/common/lib/* 推到 _shared/
-#   3. 部署   : tcb fn deploy 推 19 个云函数 (含新增 setProfile)
+#   3. 部署   : tcb fn deploy 推全部云函数 (数量见 CLOUD_FUNCTIONS 数组, 当前 22 个)
 #   4. 后置清单: 列出仍需到云开发控制台 + 公众平台手动做的 6 件事
 #
 # 用法:
@@ -62,6 +62,7 @@ CLOUD_FUNCTIONS=(
   composeAndSave
   generatePaper
   markRead
+  syncStreak
 
   # 读路径
   listMine
@@ -125,6 +126,24 @@ CF_ENVS=(
 # ============================================================================
 
 step "1/4 预检"
+
+# 1.0 部署清单一致性: CLOUD_FUNCTIONS 数组必须 == cloudfunctions/ 实际目录 (除 common)
+# 防“加了云函数忘了登记部署” (syncStreak 曾漏部署导致打卡 FunctionNotFound)
+ACTUAL_FNS=()
+while IFS= read -r d; do ACTUAL_FNS+=("$d"); done < <(
+  find cloudfunctions -maxdepth 1 -mindepth 1 -type d ! -name common -exec basename {} \; | sort
+)
+DECLARED_FNS=()
+while IFS= read -r d; do DECLARED_FNS+=("$d"); done < <(printf '%s\n' "${CLOUD_FUNCTIONS[@]}" | sort)
+MISSING=$(comm -23 <(printf '%s\n' "${ACTUAL_FNS[@]}") <(printf '%s\n' "${DECLARED_FNS[@]}"))
+EXTRA=$(comm -13 <(printf '%s\n' "${ACTUAL_FNS[@]}") <(printf '%s\n' "${DECLARED_FNS[@]}"))
+if [[ -n "$MISSING" ]]; then
+  die "CLOUD_FUNCTIONS 漏登记云函数 (实际有但数组无): $(echo "$MISSING" | tr '\n' ' ') → 补进 scripts/deploy-all.sh 的数组"
+fi
+if [[ -n "$EXTRA" ]]; then
+  die "CLOUD_FUNCTIONS 多了不存在的云函数 (数组有但目录无): $(echo "$EXTRA" | tr '\n' ' ') → 从数组删除或补目录"
+fi
+ok "部署清单一致 (${#ACTUAL_FNS[@]} 个云函数, 数组与目录完全匹配)"
 
 # 1.1 env.local.js
 if [[ ! -f miniprogram/env.local.js ]]; then
