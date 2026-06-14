@@ -510,26 +510,26 @@ Page({
         const byPriority = r1.tapIndex === 0;
         // 第二步：选数量——固定档（10/20/30）只列小于错题总数的，末尾加「全部」
         const fixed = [10, 20, 30].filter(s => s < pool.length);
+        // 错题不足 10 道：没有可选档位，直接全部，跳过多余的单项弹窗
+        if (!fixed.length) { this._applySmartPick(pool, pool.length, byPriority); return; }
         const sizes = [...fixed, pool.length];
         wx.showActionSheet({
           itemList: sizes.map(s => s === pool.length ? `全部 ${s} 题` : `${s} 题`),
-          success: (r2) => {
-            const n = sizes[r2.tapIndex];
-            const picks = byPriority ? this._pickByPriority(pool, n) : this._pickRandom(pool, n);
-            if (!picks.length) return;
-            const selected = {};
-            picks.forEach(x => { selected[x._id || x.id] = true; });
-            this.setData({ selectMode: true, selected, selectedCount: picks.length }, () => {
-              this.setData({ psVisible: true });
-            });
-            wx.showToast({
-              title: `已${byPriority ? '智能' : '随机'}选 ${picks.length} 道`,
-              icon: 'none'
-            });
-          }
+          success: (r2) => this._applySmartPick(pool, sizes[r2.tapIndex], byPriority)
         });
       }
     });
+  },
+  // 智能/随机选题后进入选择态 + 弹组卷设置（两级 actionSheet 与「不足10道直接全部」共用）
+  _applySmartPick(pool, n, byPriority) {
+    const picks = byPriority ? this._pickByPriority(pool, n) : this._pickRandom(pool, n);
+    if (!picks.length) return;
+    const selected = {};
+    picks.forEach(x => { selected[x._id || x.id] = true; });
+    this.setData({ selectMode: true, selected, selectedCount: picks.length }, () => {
+      this.setData({ psVisible: true });
+    });
+    wx.showToast({ title: `已${byPriority ? '智能' : '随机'}选 ${picks.length} 道`, icon: 'none' });
   },
   // 复习优先级 = 熟练度越低越优先 + 逾期越久越紧急（calculateMastery 已含错因/难度/逾期）
   _pickByPriority(list, n) {
