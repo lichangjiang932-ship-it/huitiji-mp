@@ -15,7 +15,7 @@
       <text class="value">微信会话 / 复制客服微信</text>
     </view>
     <view class="row between item" data-k="rate" bindtap="tap">
-      <text>给汇题辑评分</text>
+      <text>给错题匠评分</text>
       <text class="arrow">›</text>
     </view>
     <view class="row between item" data-k="report" bindtap="tap">
@@ -68,7 +68,7 @@
       <text class="value">{{cache}}</text>
     </view>
     <view class="row between item" data-k="about" bindtap="tap">
-      <text>关于汇题辑</text>
+      <text>关于错题匠</text>
       <text class="arrow">›</text>
     </view>
     <view class="row between item">
@@ -79,7 +79,7 @@
 
   <view class="logout" bindtap="tap" data-k="logout">退出登录</view>
   <view wx:if="{{icp}}" class="icp muted">{{icp}}</view>
-  <view class="icp muted">© 2026 汇题辑 · 仅供错题整理与复习辅助使用</view>
+  <view class="icp muted">© 2026 错题匠 · 仅供错题整理与复习辅助使用</view>
 
   <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
 </view>

@@ -1,4 +1,4 @@
-# 汇题辑 · 微信小程序
+# 错题匠 · 微信小程序
 
 > 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
@@ -92,7 +92,7 @@ node scripts/set-env.js status  # 查看当前环境
 
 ### 工具
 - `erase` 试卷擦除（智能 + 手动笔触）
-- `mini` 汇题辑小布 AI 对话
+- `mini` 错题匠小布 AI 对话
 - `scan` 扫码批改（wx.scanCode）
 - `analysis` 复习分析（canvas 手绘 3 张柱状图，从 wrongs 集合真聚合）
 

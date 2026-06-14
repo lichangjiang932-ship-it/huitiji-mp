@@ -173,7 +173,7 @@ function renderPDF(paper, wrongs) {
         size,
         margins: { top: 50, bottom: 60, left: 40, right: 40 },
         bufferPages: true,
-        info: { Title: title, Author: '汇题辑', Subject: '错题练习卷' }
+        info: { Title: title, Author: '错题匠', Subject: '错题练习卷' }
       });
 
       if (HAS_FONT) {
@@ -201,7 +201,7 @@ function renderPDF(paper, wrongs) {
       setFontBold();
       doc.fontSize(20).fillColor('#1a1a1a').text(title, { align: 'center' });
       setFontReg();
-      doc.fontSize(9).fillColor('#888').text('（汇题辑 · 复习用 · 非原卷）', { align: 'center' });
+      doc.fontSize(9).fillColor('#888').text('（错题匠 · 复习用 · 非原卷）', { align: 'center' });
       doc.moveDown(0.4);
 
       doc.fontSize(10).fillColor('#333')
@@ -361,7 +361,7 @@ function renderPDF(paper, wrongs) {
         const footerY = doc.page.height - 30;
         setFontReg();
         doc.fontSize(9).fillColor('#999')
-           .text('汇题辑 · 复习用 · 非原卷',
+           .text('错题匠 · 复习用 · 非原卷',
                   doc.page.margins.left, footerY,
                   { width: fullWidth, align: 'center' });
         doc.fontSize(8).fillColor('#999')

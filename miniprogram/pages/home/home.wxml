@@ -2,7 +2,7 @@
   <!-- 顶部 -->
   <view class="top">
     <view class="brand" bindtap="openDrawer">
-      <text class="brand-name">汇题辑</text>
+      <text class="brand-name">错题匠</text>
       <text class="brand-caret">⌄</text>
     </view>
     <view class="top-right">
@@ -72,7 +72,7 @@
   <!-- K10: 提示横幅可关 -->
   <view wx:if="{{!hintDismissed}}" class="hint" bindtap="goHint">
     <view class="hint-q">?</view>
-    <view class="hint-text">汇题辑能做什么？</view>
+    <view class="hint-text">错题匠能做什么？</view>
     <view class="hint-close" catchtap="dismissHint" aria-label="关闭提示">×</view>
   </view>
 

@@ -25,7 +25,7 @@ const sample = [
   { subject: '英语', title: '', practiced: 5, lastCorrect: true },
 ];
 const txt = ExportWrongs.buildText(sample);
-assert.ok(/汇题辑错题备份 · 共 2 道/.test(txt), '导出文本应有标题与总数');
+assert.ok(/错题匠错题备份 · 共 2 道/.test(txt), '导出文本应有标题与总数');
 assert.ok(/\[数学\] 二次函数最值/.test(txt), '导出应含学科+标题');
 assert.ok(/错因：概念不清/.test(txt), '错因应 id→中文名（concept→概念不清）');
 assert.ok(/\(无标题\)/.test(txt), '空标题应兜底为(无标题)');

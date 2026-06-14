@@ -26,7 +26,7 @@ function fmtDate(v) {
  */
 function buildText(wrongs) {
   const list = Array.isArray(wrongs) ? wrongs : [];
-  const head = `汇题辑错题备份 · 共 ${list.length} 道 · 导出于 ${fmtDate(Date.now())}`;
+  const head = `错题匠错题备份 · 共 ${list.length} 道 · 导出于 ${fmtDate(Date.now())}`;
   const blocks = list.map((w, i) => {
     const subject = (w && w.subject) || '未分类';
     const title = ((w && w.title) || '').trim() || '(无标题)';

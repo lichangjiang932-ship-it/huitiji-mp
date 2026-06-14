@@ -30,6 +30,6 @@ Page({
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=compose' }); },
   onShareAppMessage() {
-    return { title: '我用汇题辑一键组了一套错题卷', path: '/packageTool/papers/papers' };
+    return { title: '我用错题匠一键组了一套错题卷', path: '/packageTool/papers/papers' };
   },
 });

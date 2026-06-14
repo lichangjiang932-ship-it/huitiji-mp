@@ -229,7 +229,7 @@ exports.main = async (event) => {
         // 上传是异步任务——若 publish 反馈「任务运行中/上传中」，隔 1 分钟再跑一次本 op 即可。
         const items = ['eighteen', 'year', 'season'].map((k) => ({
           id: PLAN_MAP[k].productId,
-          name: '汇题辑' + PLAN_MAP[k].name,
+          name: '错题匠' + PLAN_MAP[k].name,
           price: cfg.prices[k],
           remark: PLAN_MAP[k].name
         }));

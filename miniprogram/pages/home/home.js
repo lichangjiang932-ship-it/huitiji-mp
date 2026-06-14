@@ -463,7 +463,7 @@ Page({
   },
   goNewBook() { wx.navigateTo({ url: R.newbook() }); },
   goCompose() { wx.navigateTo({ url: R.wrongCompose() }); },
-  // 「汇题辑能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
+  // 「错题匠能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
   goHint() { wx.navigateTo({ url: R.tutorial() }); },
   // K10
   dismissHint() {
@@ -544,9 +544,9 @@ Page({
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },
   onShareAppMessage() {
-    return { title: '我在用汇题辑整理错题', path: '/pages/home/home' };
+    return { title: '我在用错题匠整理错题', path: '/pages/home/home' };
   },
   onShareTimeline() {
-    return { title: '汇题辑 · 拍照即入错题本，自动组卷打印' };
+    return { title: '错题匠 · 拍照即入错题本，自动组卷打印' };
   },
 });

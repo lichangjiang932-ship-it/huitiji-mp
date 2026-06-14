@@ -3,7 +3,7 @@ Component({
   properties: { visible: { type: Boolean, value: false } },
   data: {
     items: [
-      { key: 'main',    name: '汇题辑',     desc: '主功能', iconText: '汇', active: true  },
+      { key: 'main',    name: '错题匠',     desc: '主功能', iconText: '错', active: true  },
       { key: 'extract', name: '试题提取', desc: '工具',  icon: 'edit',        active: false },
       { key: 'compose', name: '错题组卷', desc: '工具',  icon: 'paper-stack', active: false }
     ]

@@ -20,7 +20,7 @@
                 bindchooseavatar="onChooseAvatar">
           <view class="login-avatar">
             <image wx:if="{{tempAvatar}}" src="{{tempAvatar}}" class="ai"/>
-            <text wx:else class="login-avatar-fallback">汇</text>
+            <text wx:else class="login-avatar-fallback">错</text>
           </view>
           <view class="login-avatar-tip muted">{{tempAvatar ? '点击重新选择' : '点击选择微信头像'}}</view>
         </button>
@@ -46,7 +46,7 @@
     <view class="header" bindtap="editProfile">
       <view class="avatar">
         <image wx:if="{{user.avatar}}" src="{{user.avatar}}" class="ai"/>
-        <text wx:else>汇</text>
+        <text wx:else>错</text>
       </view>
       <view class="info">
         <view class="nick">{{user.nickname || '微信用户'}}</view>
@@ -58,7 +58,7 @@
 
   <view class="vip-card" bindtap="goVip">
     <view>
-      <view class="vip-title">汇题辑 VIP</view>
+      <view class="vip-title">错题匠 VIP</view>
       <view class="vip-desc">解锁体验版功能</view>
     </view>
     <view class="vip-cta">立即开通</view>

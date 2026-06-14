@@ -14,7 +14,7 @@
   <view class="member-card">
     <view class="mc-row">
       <view class="mc-titles">
-        <view class="mc-title">汇题辑会员</view>
+        <view class="mc-title">错题匠会员</view>
         <view class="mc-sub">错题整理 · AI 讲题 · 一站搞定</view>
       </view>
       <view class="mc-badge"><view class="icon icon-crown"/></view>

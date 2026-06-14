@@ -53,7 +53,7 @@
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#ffffff",
-    "navigationBarTitleText": "汇题辑",
+    "navigationBarTitleText": "错题匠",
     "navigationBarTextStyle": "black"
   },
   "tabBar": {

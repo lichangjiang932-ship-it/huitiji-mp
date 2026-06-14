@@ -48,7 +48,7 @@ Page({
   },
   defaultMessages() {
     return [
-      { id: 'm1', type: '系统', title: '欢迎使用汇题辑', body: '点击拍照按钮，开始你的第一道错题收集吧！', at: '刚刚', read: false },
+      { id: 'm1', type: '系统', title: '欢迎使用错题匠', body: '点击拍照按钮，开始你的第一道错题收集吧！', at: '刚刚', read: false },
       { id: 'm3', type: '互动', title: '复习提醒', body: '该复习了！你已经 3 天没有练习了。', at: '3 天前', read: true }
     ];
   },

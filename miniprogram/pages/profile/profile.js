@@ -7,7 +7,7 @@ const R = require('../../utils/routes.js');
 const FULL_MENU = [
   { key: 'method',   label: '查看专属复习方法' },
   { key: 'service',  label: '联系客服' },
-  { key: 'share',    label: '分享汇题辑给朋友', _minorHide: true },
+  { key: 'share',    label: '分享错题匠给朋友', _minorHide: true },
   { key: 'report',   label: '投诉举报' },
   { key: 'settings', label: '设置' },
   { key: 'tutorial', label: '使用教程' },

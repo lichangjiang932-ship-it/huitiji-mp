@@ -132,7 +132,7 @@ App({
       // openid 还没到时不写死 id 占位；migrate v2 把 region 默认 '河南' 清掉，这里也不要再写回。
       const merged = {
         ...u,
-        nickname: u.nickname || '汇题辑秘密基地',
+        nickname: u.nickname || '错题匠秘密基地',
         id: (this.globalData.openid || '').slice(-6) || u.id || '',
         region: u.region || '',
         vip: u.vip || false,

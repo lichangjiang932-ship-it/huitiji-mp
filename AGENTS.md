@@ -1,4 +1,4 @@
-# AGENTS.md · 汇题辑（huitiji-mp）
+# AGENTS.md · 错题匠（huitiji-mp）
 
 > 改这个项目前必读。生成于 2026-05-24（按 `skills/claw-code-mode/SKILL.md` 阶段 0 模板）。
 
@@ -42,7 +42,7 @@
 - 错误处理：服务端 throw `{ code: 'ERR_CODE', msg: '...' }`；前端走 `utils/err-msg.js`（code-only contract，msg 在前端字典）
 - 日志：用 `utils/log.js` / `cloudfunctions/common/lib/log.js`，**禁 console.\***（`no-console.test.js` 守）
 - 注释：复杂逻辑前一句"为什么"；不写"赋值给变量"这种噪声
-- 中文文案：所有面向用户的字符串走 `brand.js`（cloud）/ `utils/brand.js`（mp），不要硬编码"汇题辑/小布"
+- 中文文案：所有面向用户的字符串走 `brand.js`（cloud）/ `utils/brand.js`（mp），不要硬编码"错题匠/小布"
 - 测试文件命名：`<feature>-<aspect>.test.js`，纯 node `assert`，单文件 self-contained
 
 ## Commit 规范

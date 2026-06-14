@@ -162,29 +162,29 @@ Page({
     });
   },
 
-  // P4-3/D7: 重新打开首页「汇题辑能做什么」引导横幅
+  // P4-3/D7: 重新打开首页「错题匠能做什么」引导横幅
   reopenHint() {
     wx.removeStorageSync('homeHintDismissed');
     C.call('setProfile', { hintDismissed: false }).catch(() => {});
     wx.showToast({ title: '已重新显示，返回首页查看', icon: 'none' });
   },
 
-  // 关于汇题辑：版本与版权信息
+  // 关于错题匠：版本与版权信息
   showAbout() {
     const v = app.globalData.version;
     wx.showModal({
-      title: '关于汇题辑',
-      content: `版本：v${v}\n\n汇题辑是一款服务中小学生的错题收集与复习辅助工具，帮助你拍照建本、AI 讲解、个性化复习。\n\n© 2026 汇题辑`,
+      title: '关于错题匠',
+      content: `版本：v${v}\n\n错题匠是一款服务中小学生的错题收集与复习辅助工具，帮助你拍照建本、AI 讲解、个性化复习。\n\n© 2026 错题匠`,
       showCancel: false,
       confirmText: '我知道了'
     });
   },
 
-  // 给汇题辑评分：引导到微信"投诉"或"反馈"页（小程序无原生评分入口）
+  // 给错题匠评分：引导到微信"投诉"或"反馈"页（小程序无原生评分入口）
   showRate() {
     wx.showModal({
-      title: '给汇题辑一个好评',
-      content: '小程序暂无原生评分入口。喜欢汇题辑，可在微信中点右上角「···」→「转发给朋友」推荐给同学；遇到问题欢迎通过「联系客服」反馈。',
+      title: '给错题匠一个好评',
+      content: '小程序暂无原生评分入口。喜欢错题匠，可在微信中点右上角「···」→「转发给朋友」推荐给同学；遇到问题欢迎通过「联系客服」反馈。',
       confirmText: '联系客服',
       cancelText: '关闭',
       success: (r) => {
