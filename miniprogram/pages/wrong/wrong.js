@@ -10,9 +10,6 @@ const Mastery = require('../../utils/mastery.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const Access = require('../../utils/access.js');
 
-// 智能组卷默认题量
-const SMART_PICK_N = 20;
-
 const REFRESH_TTL = 8000;
 const LC_SCOPE = 'wrong';
 const LC_TTL_MS = 30 * 1000;
@@ -506,22 +503,30 @@ Page({
       ? this._filtered
       : G.filterList(this.data.rawList || [], this.data.grade);
     if (!pool.length) { wx.showToast({ title: '还没有错题哦', icon: 'none' }); return; }
-    const n = Math.min(SMART_PICK_N, pool.length);
+    // 第一步：选策略（优先级 / 随机）
     wx.showActionSheet({
-      itemList: [`按复习优先级选 ${n} 题`, `随机抽 ${n} 题`],
-      success: (res) => {
-        const picks = res.tapIndex === 0
-          ? this._pickByPriority(pool, n)
-          : this._pickRandom(pool, n);
-        if (!picks.length) return;
-        const selected = {};
-        picks.forEach(x => { selected[x._id || x.id] = true; });
-        this.setData({ selectMode: true, selected, selectedCount: picks.length }, () => {
-          this.setData({ psVisible: true });
-        });
-        wx.showToast({
-          title: `已${res.tapIndex === 0 ? '智能' : '随机'}选 ${picks.length} 道`,
-          icon: 'none'
+      itemList: ['按复习优先级选', '随机抽取'],
+      success: (r1) => {
+        const byPriority = r1.tapIndex === 0;
+        // 第二步：选数量——固定档（10/20/30）只列小于错题总数的，末尾加「全部」
+        const fixed = [10, 20, 30].filter(s => s < pool.length);
+        const sizes = [...fixed, pool.length];
+        wx.showActionSheet({
+          itemList: sizes.map(s => s === pool.length ? `全部 ${s} 题` : `${s} 题`),
+          success: (r2) => {
+            const n = sizes[r2.tapIndex];
+            const picks = byPriority ? this._pickByPriority(pool, n) : this._pickRandom(pool, n);
+            if (!picks.length) return;
+            const selected = {};
+            picks.forEach(x => { selected[x._id || x.id] = true; });
+            this.setData({ selectMode: true, selected, selectedCount: picks.length }, () => {
+              this.setData({ psVisible: true });
+            });
+            wx.showToast({
+              title: `已${byPriority ? '智能' : '随机'}选 ${picks.length} 道`,
+              icon: 'none'
+            });
+          }
         });
       }
     });

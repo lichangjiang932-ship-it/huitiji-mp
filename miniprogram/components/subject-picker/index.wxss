@@ -4,12 +4,15 @@
   z-index: 300;
   display: flex; align-items: center; justify-content: center;
 }
+/* 居中弹窗：覆盖 app.wxss 的全局 .sheet 上滑动画，改用缩放淡入（从底部滑到中间会怪异） */
+@keyframes sp-pop-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 .sheet {
   background: #fff; width: 620rpx;
   border-radius: 32rpx;
   padding: 38rpx 28rpx 34rpx;
   max-height: 78vh;
   border: 2rpx solid #111;
+  animation: sp-pop-in 0.2s ease-out;
 }
 .head { position: relative; display: flex; align-items: center; justify-content: center; margin-bottom: 12rpx; }
 .title { font-size: 36rpx; font-weight: 600; }
