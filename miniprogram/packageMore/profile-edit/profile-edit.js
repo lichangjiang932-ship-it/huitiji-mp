@@ -35,6 +35,7 @@ Page({
   },
   onName(e) { this.setData({ 'edit.nickname': e.detail.value }); },
   onRegion(e) { this.setData({ 'edit.region': e.detail.value }); },
+  onSchool(e) { this.setData({ 'edit.school': e.detail.value }); },
   pickGender() {
     wx.showActionSheet({
       itemList: ['男','女','保密'],

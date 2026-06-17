@@ -28,6 +28,10 @@
       <text class="arrow">›</text>
     </view>
     <view class="row">
+      <text class="lab">学校</text>
+      <input class="ipt" value="{{edit.school}}" bindinput="onSchool" placeholder="如：北京市第一七一中学（录题自动带）"/>
+    </view>
+    <view class="row">
       <text class="lab">所在地</text>
       <input class="ipt" value="{{edit.region}}" bindinput="onRegion" placeholder="如：北京"/>
     </view>

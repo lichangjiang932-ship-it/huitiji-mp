@@ -158,20 +158,20 @@ App({
     }
   },
 
-  // 第10条：拉云端 users 资料字段（studentGrade/avatar/nickname/region/gender），
+  // 第10条：拉云端 users 资料字段（studentGrade/avatar/nickname/region/gender/school），
   // 云端有值时覆盖本地，实现换设备资料恢复。studentGrade 还要同步全局年级源。
   async _mergeCloudProfile(localUser) {
     const openid = this.globalData.openid || '';
     if (!openid) return;
     const db = wx.cloud.database();
     const r = await db.collection('users').where({ _openid: openid })
-      .field({ studentGrade: true, avatar: true, nickname: true, region: true, gender: true })
+      .field({ studentGrade: true, avatar: true, nickname: true, region: true, gender: true, school: true })
       .limit(1).get();
     const cu = r && r.data && r.data[0];
     if (!cu) return;
     const merged = { ...(wx.getStorageSync('user') || localUser) };
     let changed = false;
-    ['avatar', 'nickname', 'region', 'gender', 'studentGrade'].forEach(k => {
+    ['avatar', 'nickname', 'region', 'gender', 'studentGrade', 'school'].forEach(k => {
       if (Object.prototype.hasOwnProperty.call(cu, k) && typeof cu[k] === 'string' && merged[k] !== cu[k]) {
         merged[k] = cu[k];
         changed = true;

@@ -597,6 +597,8 @@ Page({
         gradeStr,
         gradeMeta,
         sharedLabel,
+        // 学校从用户档案带入（users.school），录题自动留存，省去每次选
+        school: (wx.getStorageSync('user') || {}).school || '',
         canvasW: this.data.canvasW,
         canvasH: this.data.canvasH
       };

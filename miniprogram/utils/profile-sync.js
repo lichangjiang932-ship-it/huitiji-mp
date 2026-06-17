@@ -2,7 +2,7 @@
 const C = require('./cloud.js');
 
 const PENDING_KEY = '__profile_pending';
-const PROFILE_FIELDS = ['studentGrade', 'nickname', 'region', 'gender'];
+const PROFILE_FIELDS = ['studentGrade', 'nickname', 'region', 'gender', 'school'];
 
 function isCloudFileID(value) {
   return typeof value === 'string' && value.indexOf('cloud://') === 0;

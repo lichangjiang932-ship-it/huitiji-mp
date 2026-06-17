@@ -2,7 +2,7 @@
 //
 // 白名单字段：
 //   ageGroup ∈ {adult, minor}、aiConsent(bool)、policyVersion(num)、hintDismissed(bool)
-//   avatar(cloud:// 私有段 fileID)、studentGrade、nickname、region、gender（string）
+//   avatar(cloud:// 私有段 fileID)、studentGrade、nickname、region、gender、school（string）
 //
 // 用户使用 AI 零打扰：前端已无 AI 授权开关 / 年龄选择，ageGroup/aiConsent 不再受限翻转。
 // 敏感字段（vip / vipExpireAt / openid 等）绝不进白名单，防前端越权。
@@ -13,7 +13,7 @@ const { ensureUser } = require('./_shared/ensure-user');
 
 const ALLOWED_AGE = new Set(['adult', 'minor']);
 // 资料字段长度上限（防止超长写入）
-const MAX_LEN = { studentGrade: 32, nickname: 32, region: 64, gender: 8 };
+const MAX_LEN = { studentGrade: 32, nickname: 32, region: 64, gender: 8, school: 48 };
 
 // avatar 私有段校验：cloud:// 下必须有一段 === openid 且其父目录是 avatar/avatars/images/user。
 // 现网前端 uploadImage(..., 'avatar') 落 avatar/<openid>/...；cover 走 images/user/<openid>/。
@@ -78,7 +78,7 @@ exports.main = async (event) => {
       patch.avatar = event.avatar;
     }
   }
-  ['studentGrade', 'nickname', 'region', 'gender'].forEach(k => {
+  ['studentGrade', 'nickname', 'region', 'gender', 'school'].forEach(k => {
     if (event && typeof event[k] === 'string') {
       patch[k] = event[k].slice(0, MAX_LEN[k]);
     }

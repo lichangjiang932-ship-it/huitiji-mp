@@ -50,7 +50,7 @@ function withRectCropMeta(rect, canvasW, canvasH) {
  * @returns {Promise<{ids:string[], firstFileID:string}>}
  */
 async function saveMultiPages(C, pages, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta, sharedLabel } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, sharedLabel, school } = ctx;
   const ids = [];
   const pairs = [];
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
@@ -66,6 +66,7 @@ async function saveMultiPages(C, pages, ctx) {
       imageFileID: fids[i],
       title,
       source: '跨页',
+      school: school || '',
       rect: { x: 0, y: 0, w: 0, h: 0 }
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i], manualTitle: title }); }
@@ -80,7 +81,7 @@ async function saveMultiPages(C, pages, ctx) {
  * @returns {Promise<{ids:string[], firstFileID:string}>}
  */
 async function saveSingleRects(C, imgSrc, rects, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH, school } = ctx;
   const ids = [];
   const pairs = [];
   const fileID = await C.uploadImage(imgSrc, 'wrong');
@@ -96,6 +97,7 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       imageFileID: fileID,
       title,
       source: '框选',
+      school: school || '',
       rect
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title, rect }); }

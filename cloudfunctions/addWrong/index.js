@@ -81,6 +81,9 @@ exports.main = async (event) => {
   const imageFileID = cleanString(raw.imageFileID, 300);
   const title = TS.sanitize(raw.title, { max: 200 });
   const source = cleanString(raw.source || '框选', 40);
+  // 学校：前端从用户档案带入（users.school），随题留存便于按学校聚合/筛选。
+  // 不敏感、不从 book 继承（book 是科目+年级维度），前端传即可。
+  const school = cleanString(raw.school, 48);
   const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, code: 'missing_param', msg: '缺 imageFileID' };
@@ -128,6 +131,7 @@ exports.main = async (event) => {
       imageFileID,
       title,
       source,
+      school,
       rect,
       practiced: 0,
       // ★ 智能教练：录入即初始化艾宾浩斯复习排期（默认明天第一次复习）。
