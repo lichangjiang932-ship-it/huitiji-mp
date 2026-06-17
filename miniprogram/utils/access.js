@@ -16,9 +16,29 @@ function getAccess(onSynced) {
   return VipCache.getAccessQuick(onSynced);
 }
 
-// 功能入口闸门：放行返回 true；试用结束且非 VIP → 弹窗引导去开通，返回 false。
+// 登录闸门：本 App 的「登录」= 在「我的」页设好头像+昵称（user.loggedIn=true）。
+// 微信静默 openid 始终有，但多设备同步与会员归属都以登录态为准，故功能入口先要求登录。
+// 放行返回 true；未登录 → 弹窗引导去「我的」页登录，返回 false。
+function ensureLoggedIn() {
+  const user = wx.getStorageSync('user') || {};
+  if (user.loggedIn) return true;
+  wx.showModal({
+    title: '请先登录',
+    content: '登录后即可使用录题、AI 讲题、组卷等全部功能，并在多设备间同步。',
+    confirmText: '去登录',
+    cancelText: '再想想',
+    success(res) {
+      // profile 是 tabBar 页 → switchTab；该页 user.loggedIn=false 时展示登录卡片
+      if (res.confirm) wx.switchTab({ url: '/pages/profile/profile' });
+    }
+  });
+  return false;
+}
+
+// 功能入口闸门：先要求登录，再判会员/试用。任一不过返回 false（已弹对应引导）。
 // 用法：if (!Access.ensureAccess()) return;
 function ensureAccess() {
+  if (!ensureLoggedIn()) return false;
   const a = VipCache.getAccessQuick();
   if (a.allowed) return true;
   wx.showModal({
@@ -33,4 +53,4 @@ function ensureAccess() {
   return false;
 }
 
-module.exports = { getAccess, ensureAccess, trialDaysLeft };
+module.exports = { getAccess, ensureAccess, ensureLoggedIn, trialDaysLeft };

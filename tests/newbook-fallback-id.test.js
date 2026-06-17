@@ -16,8 +16,12 @@ global.wx = {
   showToast(o) { toasts.push(o && o.title); },
   showLoading: () => {},
   hideLoading: () => {},
+  showModal: () => {},
+  switchTab: () => {},
   navigateBack: () => {},
 };
+// 功能闸门要求先登录（access.js ensureLoggedIn）；建本场景前提即已登录用户
+storage.user = { loggedIn: true };
 
 const C = require(resolve('miniprogram/utils/cloud.js'));
 C.ready = () => Promise.resolve();

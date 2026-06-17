@@ -134,6 +134,13 @@ function mockDb(userDoc, opts = {}) {
   const access = read('miniprogram/utils/access.js');
   assert.ok(/ensureAccess/.test(access) && /trialDaysLeft/.test(access), 'access.js 应导出 ensureAccess/trialDaysLeft');
   assert.ok(/已保存的错题仍可随时查看/.test(access), '拦截弹窗应说明数据不丢（合规&安抚）');
+  // 必须登录才能使用全部功能：ensureAccess 先过登录闸门，再判会员/试用
+  assert.ok(/ensureLoggedIn/.test(access) && /user\.loggedIn/.test(access), 'access.js 应有登录闸门 ensureLoggedIn');
+  assert.ok(/if \(!ensureLoggedIn\(\)\) return false;/.test(access), 'ensureAccess 应先过登录闸门再判会员/试用');
+  // 开通会员后「我的」页 VIP 卡片显示到期日期+时间
+  const profileJs = read('miniprogram/pages/profile/profile.js');
+  assert.ok(/_buildVipCard/.test(profileJs) && /会员有效期至/.test(profileJs),
+    'profile 应展示会员到期时间（开通后显示日期+时间）');
   const vc = read('miniprogram/utils/vip-cache.js');
   assert.ok(/getAccessQuick/.test(vc) && /primeFromQuickstart/.test(vc), 'vip-cache 应承载访问态');
   assert.ok(/allowed: true, fresh: false/.test(vc), '缓存全无时前端放行（云端硬闸兜底，不误锁新用户）');

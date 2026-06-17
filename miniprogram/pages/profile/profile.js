@@ -4,6 +4,16 @@ const VipCache = require('../../utils/vip-cache.js');
 const Streak = require('../../utils/streak.js');
 const R = require('../../utils/routes.js');
 
+// 会员到期时间格式化：YYYY-MM-DD HH:mm（精确到分，满足「日期与时间」展示）
+function fmtDateTime(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return '';
+  const p = (n) => (n < 10 ? '0' + n : '' + n);
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+         ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
 const FULL_MENU = [
   { key: 'method',   label: '查看专属复习方法' },
   { key: 'service',  label: '联系客服' },
@@ -27,7 +37,8 @@ Page({
     badges: [],          // 已获得的成就
     allBadges: [],       // 全部成就（含未解锁），供浮层展示
     totalBadges: 0,      // 成就总数
-    achVisible: false    // 成就浮层显隐
+    achVisible: false,   // 成就浮层显隐
+    vipCard: { state: 'none', desc: '解锁全部功能', cta: '立即开通' }  // VIP 卡片三态展示
   },
   onShow() {
     // P2-4: minor 过滤 share 菜单
@@ -37,9 +48,9 @@ Page({
     // F4/F5: 立即用本地缓存，VipCache 后台 sync 完二次 setData
     const seq = (this._vipSeq = (this._vipSeq || 0) + 1);
     const user = VipCache.getVipQuick((freshUser) => {
-      if (this._vipSeq === seq) this.setData({ user: freshUser });
+      if (this._vipSeq === seq) this.setData({ user: freshUser, vipCard: this._buildVipCard(freshUser) });
     });
-    this.setData({ user, isMinor, menu });
+    this.setData({ user, isMinor, menu, vipCard: this._buildVipCard(user) });
     // ★ 成就：已获得 + 全部（含未解锁），供成就卡与浮层展示（本地 streak）
     try {
       const allBadges = Streak.getAllBadges();
@@ -145,6 +156,20 @@ Page({
   editProfile() {
     if (!this.data.user.loggedIn) return;
     wx.navigateTo({ url: R.profileEdit() });
+  },
+  // VIP 卡片三态：会员（显到期时间）/ 试用中（剩 N 天）/ 未开通
+  _buildVipCard(user) {
+    const u = user || {};
+    if (u.vip) {
+      const t = fmtDateTime(u.vipExpireAt);
+      return { state: 'vip', desc: t ? ('会员有效期至 ' + t) : '会员已开通', cta: '续费' };
+    }
+    const a = VipCache.getAccessQuick();
+    if (a.trialActive && a.trialEndAt) {
+      const left = Math.max(0, Math.ceil((a.trialEndAt - Date.now()) / 86400000));
+      return { state: 'trial', desc: '试用中 · 剩 ' + left + ' 天', cta: '立即开通' };
+    }
+    return { state: 'none', desc: '解锁全部功能', cta: '立即开通' };
   },
   goVip() { wx.navigateTo({ url: R.vip() }); },
   tapMenu(e) {

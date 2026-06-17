@@ -201,6 +201,13 @@
 }
 .vip-title { font-size: 32rpx; font-weight: 700; margin-bottom: 8rpx; color: #f7c97a; }
 .vip-desc  { font-size: 24rpx; color: #d8c69a; }
+/* 已开通会员：标题旁金色 VIP 角标 + 卡片描边，与未开通区分 */
+.vip-badge {
+  display: inline-block; margin-left: 12rpx; padding: 2rpx 12rpx;
+  border-radius: 16rpx; background: linear-gradient(90deg, #f7c97a, #e2a04a);
+  color: #3a2a14; font-size: 20rpx; font-weight: 700; vertical-align: 3rpx;
+}
+.vip-card--vip { border: 2rpx solid #f7c97a; }
 .vip-cta {
   background: linear-gradient(90deg, #f7c97a, #e2a04a);
   color: #3a2a14;
