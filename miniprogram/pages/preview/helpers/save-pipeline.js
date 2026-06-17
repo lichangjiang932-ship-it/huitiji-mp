@@ -155,8 +155,10 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
 }
 
 /**
- * 试题提取：复用错题收集主流程，入库后只用 AI 补标题。
- * 不写答案/解析/OCR，避免把"提取题目"变成"AI 讲题"。
+ * 试题提取：复用错题收集主流程，入库后补「标题 + 题目原文(ocrText)」。
+ * ocrText 由多模态模型(MiMo)生成，已就地把题中图形/图象/图表/表格用【图：描述】标注——
+ * 这就是"提取时把图也提取出来"：图被读成文字描述随题留存（detail「题目原文」卡展示）。
+ * 仍不写答案/解析/plan，避免把"提取题目"变成"AI 讲题"（那是 detail 页另点 AI 讲题）。
  */
 const { pMap } = require('../../../utils/p-map.js');
 const AI_CONCURRENCY = 2;
@@ -173,16 +175,24 @@ async function fillExtractTitles(C, pairs, ctx) {
   const list = Array.isArray(pairs) ? pairs : [];
   const results = await pMap(list, AI_CONCURRENCY, async (p) => {
     if (!p || !p.fileID || !p.id) return { ok: false };
-    if (p.manualTitle) return { ok: false };
     try {
       const payload = { fileID: p.fileID, userGrade: (ctx && ctx.gradeStr) || '' };
       if (p.rect) payload.rect = p.rect;
       const r = await C.call('aiAnalyzeWrong', payload);
       if (!r || !r.ok) return { ok: false };
-      const title = pickAiTitle(r);
-      if (!title) return { ok: false };
+      const patch = {};
+      // 标题：用户已手动命名则尊重不覆盖；否则用 AI 摘要
+      if (!p.manualTitle) {
+        const title = pickAiTitle(r);
+        if (title) patch.title = title;
+      }
+      // 题目原文（含 MiMo 标注的【图：…】图描述）——"把图也提取出来"的落点。
+      // 即使手动命名了标题，题目内容(含图)仍照常提取留存。
+      const ocrText = (r && typeof r.ocrText === 'string') ? r.ocrText.trim() : '';
+      if (ocrText) patch.ocrText = ocrText;
+      if (!Object.keys(patch).length) return { ok: false };
       try {
-        const up = await C.call('updateWrong', { id: p.id, patch: { title } });
+        const up = await C.call('updateWrong', { id: p.id, patch });
         return up && up.ok !== false ? { ok: true } : { ok: false };
       } catch (_) { return { ok: false }; }
     } catch (_) { return { ok: false }; }

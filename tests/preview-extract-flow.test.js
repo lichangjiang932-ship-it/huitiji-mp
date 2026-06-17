@@ -17,9 +17,9 @@ async function testFillExtractTitlesTitleOnly() {
         return {
           ok: true,
           title: '二次函数最值问题',
-          answer: 'A',
+          answer: 'A',            // 不应写入（提取≠讲题）
           explain: '不应写入',
-          ocrText: '也不应写入'
+          ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】'  // 应写入（含图描述）
         };
       }
       if (fn === 'updateWrong') return { ok: true };
@@ -37,8 +37,9 @@ async function testFillExtractTitlesTitleOnly() {
   assert.strictEqual(ai.length, 1, 'should ask AI once per untitled saved wrong');
   assert.strictEqual(ai[0].args.userGrade, '七年级');
   assert.strictEqual(updates.length, 1, 'should update saved wrong with extracted title');
-  assert.deepStrictEqual(updates[0].args.patch, { title: '二次函数最值问题' },
-    'extract flow should only write title, not answer/explain/ocrText');
+  assert.deepStrictEqual(updates[0].args.patch,
+    { title: '二次函数最值问题', ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】' },
+    'extract flow 应写 title + ocrText(含图描述), 但不写 answer/explain/steps/plan');
 }
 
 async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
@@ -58,10 +59,12 @@ async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
   ], { gradeStr: '高一' });
 
   assert.deepStrictEqual(r, { successCount: 0, total: 3 });
-  assert.strictEqual(calls.filter(c => c.fn === 'aiAnalyzeWrong').length, 1,
-    'should skip manual titles and missing fileIDs');
+  // 有 fileID 的题都调 AI 提取题目原文(含图)——含手动命名的(manual)，只是不覆盖其标题；
+  // 仅缺 fileID 的(empty)跳过。AI 全 throw 故都失败、零写入。
+  assert.strictEqual(calls.filter(c => c.fn === 'aiAnalyzeWrong').length, 2,
+    'manual+fail 都有 fileID 应调 AI 提取原文；empty 无 fileID 跳过');
   assert.strictEqual(calls.filter(c => c.fn === 'updateWrong').length, 0,
-    'failed AI title extraction should not write anything');
+    'failed AI extraction should not write anything');
 }
 
 async function testSaveHelpersKeepManualTitleInPairs() {
