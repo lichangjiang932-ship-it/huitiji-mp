@@ -44,6 +44,18 @@
   color: #1f2328;
 }
 
+/* 业务标签 chip（来源 / 考试类型）：可选，选中描边高亮 */
+.meta-pick { margin-top: 24rpx; }
+.mp-row { display: flex; align-items: flex-start; margin-bottom: 16rpx; }
+.mp-lab { flex-shrink: 0; width: 72rpx; font-size: 26rpx; color: #9aa0aa; line-height: 52rpx; }
+.mp-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 14rpx; }
+.mp-chip {
+  padding: 0 22rpx; height: 52rpx; line-height: 48rpx;
+  border: 2rpx solid #d8dce2; border-radius: 26rpx;
+  font-size: 24rpx; color: #5a606b;
+}
+.mp-chip.on { border-color: #3ec28f; color: #2a9d6f; background: #eafaf2; }
+
 .confirm {
   margin: 28rpx auto 0;
   width: 420rpx;

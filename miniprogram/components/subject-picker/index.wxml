@@ -21,6 +21,26 @@
       </picker-view-column>
     </picker-view>
 
+    <!-- 业务标签（来源 / 考试类型）：仅 showMeta 时显示，可选可不选，整套题统一标 -->
+    <view wx:if="{{showMeta}}" class="meta-pick">
+      <view class="mp-row">
+        <text class="mp-lab">来源</text>
+        <view class="mp-chips">
+          <view wx:for="{{sources}}" wx:key="*this"
+                class="mp-chip {{sourceIdx===index?'on':''}}"
+                data-i="{{index}}" bindtap="pickSource">{{item}}</view>
+        </view>
+      </view>
+      <view class="mp-row">
+        <text class="mp-lab">类型</text>
+        <view class="mp-chips">
+          <view wx:for="{{examTypes}}" wx:key="*this"
+                class="mp-chip {{examIdx===index?'on':''}}"
+                data-i="{{index}}" bindtap="pickExam">{{item}}</view>
+        </view>
+      </view>
+    </view>
+
     <view class="confirm" bindtap="confirm">确定</view>
   </view>
 </view>

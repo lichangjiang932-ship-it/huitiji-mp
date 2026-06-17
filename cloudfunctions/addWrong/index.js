@@ -84,6 +84,11 @@ exports.main = async (event) => {
   // 学校：前端从用户档案带入（users.school），随题留存便于按学校聚合/筛选。
   // 不敏感、不从 book 继承（book 是科目+年级维度），前端传即可。
   const school = cleanString(raw.school, 48);
+  // 业务来源 / 考试类型 / 学年：保存弹窗可选（整套题统一），用于后台标签聚合/筛选。
+  // sourceType 区别于上面的 source（'框选/跨页' 技术录入方式）。
+  const sourceType = cleanString(raw.sourceType, 20);
+  const examType = cleanString(raw.examType, 20);
+  const year = cleanString(raw.year, 16);
   const rect = cleanRect(raw.rect);
 
   if (!imageFileID) return { ok: false, code: 'missing_param', msg: '缺 imageFileID' };
@@ -132,6 +137,9 @@ exports.main = async (event) => {
       title,
       source,
       school,
+      sourceType,
+      examType,
+      year,
       rect,
       practiced: 0,
       // ★ 智能教练：录入即初始化艾宾浩斯复习排期（默认明天第一次复习）。

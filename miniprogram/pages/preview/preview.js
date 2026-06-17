@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const CONST = require('../../utils/constants.js');
 const { normalizeGradeMeta, gradeStem } = require('../../utils/grade.js');
 const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
@@ -578,7 +579,7 @@ Page({
   async onPicked(e) {
     if (this._isSaving) return;
     this._isSaving = true;
-    const { subject, grade, term } = e.detail;
+    const { subject, grade, term, sourceType, examType } = e.detail;
     this.setData({ showPicker: false, pickerSubject: subject, pickerGrade: grade, pickerTerm: term });
     wx.showLoading({ title: '保存中...' });
 
@@ -599,6 +600,10 @@ Page({
         sharedLabel,
         // 学校从用户档案带入（users.school），录题自动留存，省去每次选
         school: (wx.getStorageSync('user') || {}).school || '',
+        // 业务来源/考试类型（保存弹窗可选，整套题统一）+ 学年自动
+        sourceType: sourceType || '',
+        examType: examType || '',
+        year: CONST.currentSchoolYear(),
         canvasW: this.data.canvasW,
         canvasH: this.data.canvasH
       };

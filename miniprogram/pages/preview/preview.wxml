@@ -136,6 +136,7 @@
                   initial-subject="{{pickerSubject}}"
                   initial-grade="{{pickerGrade}}"
                   initial-term="{{pickerTerm}}"
+                  show-meta="{{true}}"
                   bindclose="closePicker"
                   bindpick="onPicked"/>
 

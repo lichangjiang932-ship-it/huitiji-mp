@@ -6,18 +6,24 @@
 // subject-picker: 微信原生 picker-view 三列滚轮(学科 / 年级 / 学期)
 // 中间高亮线对准的那项就是选中,确认时触发 pick { subject, grade, term }
 // SUBJECTS/GRADES/TERMS/NO_TERM_GRADES 统一走 utils/constants.js（4.1b 重构）
-const { SUBJECTS, GRADES, TERMS, NO_TERM_GRADES } = require('../../utils/constants.js');
+const { SUBJECTS, GRADES, TERMS, SOURCES, EXAM_TYPES, NO_TERM_GRADES } = require('../../utils/constants.js');
 
 Component({
   properties: {
     visible: { type: Boolean, value: false },
     initialSubject: { type: String, value: '' },
     initialGrade:   { type: String, value: '' },
-    initialTerm:    { type: String, value: '' }
+    initialTerm:    { type: String, value: '' },
+    // 是否显示来源/考试类型业务标签（仅录题保存场景传 true；通用调用方默认 false 不污染）
+    showMeta:       { type: Boolean, value: false }
   },
   data: {
     subjects: SUBJECTS,
     grades: GRADES,
+    sources: SOURCES,
+    examTypes: EXAM_TYPES,
+    sourceIdx: -1,   // -1 = 未选
+    examIdx: -1,
     needTerm: true,
     // [subjectIndex, gradeIndex, termIndex]
     pvValue: [SUBJECTS.indexOf('语文'), GRADES.indexOf('七年级'), 0]
@@ -52,6 +58,15 @@ Component({
         needTerm: !NO_TERM_GRADES.has(grade)
       });
     },
+    // 来源/考试类型 chip：再点已选项即取消（-1）
+    pickSource(e) {
+      const i = Number(e.currentTarget.dataset.i);
+      this.setData({ sourceIdx: this.data.sourceIdx === i ? -1 : i });
+    },
+    pickExam(e) {
+      const i = Number(e.currentTarget.dataset.i);
+      this.setData({ examIdx: this.data.examIdx === i ? -1 : i });
+    },
     close() { this.triggerEvent('close'); },
     confirm() {
       const [si, gi, ti] = this.data.pvValue;
@@ -63,7 +78,10 @@ Component({
       this.triggerEvent('pick', {
         subject: SUBJECTS[si] || '',
         grade,
-        term
+        term,
+        // 业务标签：未选为空串。通用调用方不读这两个字段即可，向后兼容。
+        sourceType: this.data.sourceIdx >= 0 ? SOURCES[this.data.sourceIdx] : '',
+        examType: this.data.examIdx >= 0 ? EXAM_TYPES[this.data.examIdx] : ''
       });
     }
   }
