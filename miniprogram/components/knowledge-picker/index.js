@@ -93,6 +93,9 @@ Component({
       this.triggerEvent('close')
     },
 
+    // sheet 背景的 catch 占位：拦住点击冒泡到遮罩 onClose（空字符串 catchtap 不生效，必须绑真实方法）
+    noop() {},
+
     onQuickAdd() {
       // 快速添加：搜索框内容直接作为自定义知识点。
       // 键盘确认键（confirm-type=search 的 bindconfirm）与「+ 添加」行共用本入口。

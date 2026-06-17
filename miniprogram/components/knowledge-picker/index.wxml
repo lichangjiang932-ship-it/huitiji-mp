@@ -11,7 +11,7 @@ module.exports = { joinList: joinList };
      纯布局位移对「同层渲染」和「原生回退」两种 input 都生效（原生 input 跟随布局、不跟随 transform）；
      不再强制 always-embed（v2 方案，安卓真机 fixed+scroll-view 下整层不渲染，2026-06-12 视频复现）。 -->
 <view wx:if="{{visible}}" class="mask" style="padding-bottom:{{kbHeight}}px" bindtap="onClose">
-  <view class="sheet" catchtap="">
+  <view class="sheet" catchtap="noop">
     <view class="head">
       <view class="title">选择知识点（{{subject}}）</view>
       <view class="close" bindtap="onClose" aria-label="关闭">×</view>

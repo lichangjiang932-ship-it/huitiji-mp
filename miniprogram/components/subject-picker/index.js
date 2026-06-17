@@ -68,6 +68,8 @@ Component({
       this.setData({ examIdx: this.data.examIdx === i ? -1 : i });
     },
     close() { this.triggerEvent('close'); },
+    // sheet 背景的 catch 占位：拦住点击冒泡到遮罩 close（空字符串 catchtap 不生效，必须绑真实方法）
+    noop() {},
     confirm() {
       const [si, gi, ti] = this.data.pvValue;
       const grade = GRADES[gi] || '';
