@@ -10,6 +10,8 @@ const path = require('path');
 const crypto = require('crypto');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
+// 巨图守门：解码前先 peek 文件头，单边超过 MAX_DECODE_PIXEL 跳过裁剪 → 贴整图，防 jimp 解码 OOM
+const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
 
 // === 题型分组（与远程 HTML 版 contract 一致, 供 tests 取 _groupByType/_TYPE_ORDER）===
 const TYPE_ORDER = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
@@ -117,9 +119,105 @@ function pickOwnedImageFileID(w, openid) {
 
 exports._pickOwnedImageFileID = pickOwnedImageFileID;
 
+// ===== 贴图「去笔记、像真题」：按用户框选 rect 裁剪 + 纯文字题分流 =====
+
+// rect 合法性：必须是对象，nx/ny/nw/nh 均为有限数、nw/nh>0、且四个分量都在 [0,1] 内。
+// addWrong 的 cleanRect 已把存库 rect 夹到该区间，这里再校验一次防老数据 / 脏数据。
+// 任一不满足 → 返回 false → 调用方回退贴整图（绝不抛错）。
+function isUsableRect(rect) {
+  if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return false;
+  const { nx, ny, nw, nh } = rect;
+  if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nw) || !Number.isFinite(nh)) return false;
+  if (!(nw > 0) || !(nh > 0)) return false;
+  // 起点必须在图内 [0,1]，宽高不得 > 1（越界太离谱视为脏数据）。nx+nw 轻微越界由 clamp 收拢，这里不拦。
+  if (nx < 0 || nx > 1 || ny < 0 || ny > 1 || nw > 1 || nh > 1) return false;
+  return true;
+}
+exports._isUsableRect = isUsableRect;
+
+// 纯函数（不依赖 jimp，可单测）：归一化 rect（0~1）→ 像素裁剪框。
+// 四周外扩 pad（默认 3%）留边距防贴边切字；clamp 到图内，保证 w/h≥1 且 x+w≤W、y+h≤H 不越界。
+function cropRectToPixels(W, H, rect, pad = 0.03) {
+  const left = Math.max(0, Math.min(1, rect.nx - pad));
+  const top = Math.max(0, Math.min(1, rect.ny - pad));
+  const right = Math.max(0, Math.min(1, rect.nx + rect.nw + pad));
+  const bottom = Math.max(0, Math.min(1, rect.ny + rect.nh + pad));
+  const x = Math.max(0, Math.min(W - 1, Math.floor(left * W)));
+  const y = Math.max(0, Math.min(H - 1, Math.floor(top * H)));
+  const w = Math.max(1, Math.min(W - x, Math.ceil((right - left) * W)));
+  const h = Math.max(1, Math.min(H - y, Math.ceil((bottom - top) * H)));
+  return { x, y, w, h };
+}
+exports._cropRectToPixels = cropRectToPixels;
+
+// 用 jimp 把整图 buffer 按 rect 裁成「这道题」区域。
+// 【最重要的兜底】全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 读图或 crop 抛异常，
+// 一律回退原始整图 buffer（cropped:false），绝不抛错中断整卷生成。
+async function cropBufferByRect(buf, rect) {
+  if (!Buffer.isBuffer(buf) || !buf.length) return { buffer: buf, cropped: false };
+  if (!isUsableRect(rect)) return { buffer: buf, cropped: false };
+  let Jimp;
+  try { Jimp = require('jimp'); }
+  catch (e) {
+    console.warn('[generatePaper] jimp 缺失，贴整图:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
+  // 巨图守门：只读文件头，不解码全图。单边 > MAX_DECODE_PIXEL 跳过裁剪贴整图，防 jimp 解码 OOM。
+  const dim = peekImageDimensions(buf);
+  if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
+    console.warn('[generatePaper] 图片过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
+    return { buffer: buf, cropped: false };
+  }
+  let img;
+  try { img = await Jimp.read(buf); }
+  catch (e) {
+    console.warn('[generatePaper] Jimp.read 失败，贴整图:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
+  try {
+    const W = img.bitmap && img.bitmap.width;
+    const H = img.bitmap && img.bitmap.height;
+    if (!(W > 1 && H > 1)) return { buffer: buf, cropped: false };
+    const { x, y, w, h } = cropRectToPixels(W, H, rect);
+    // 裁剪框几乎是整图 → 没必要裁，省一次重编码
+    if (w >= W - 1 && h >= H - 1) return { buffer: buf, cropped: false };
+    const out = await img.clone().crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
+    return { buffer: out, cropped: true };
+  } catch (e) {
+    console.warn('[generatePaper] crop 失败，贴整图:', e && e.message);
+    return { buffer: buf, cropped: false };
+  }
+}
+exports._cropBufferByRect = cropBufferByRect;
+
+// 题型「常强依赖图形」集合：计算/应用/解答 常带几何图/函数图象/统计图，一律保图（即便没识别到线索词）。
+const GRAPHIC_DEPENDENT_TYPES = new Set(['计算', '应用', '解答']);
+// 题干引用图的线索词：出现任一即说明这题离不开图，绝不能当纯文字丢图。
+const FIGURE_REF_RE = /如图|图中|图示|看图|见图|右图|左图|下图|上图|图所示|坐标系|数轴|示意图|阴影|几何|三角形|四边形|平行四边形|梯形|扇形|图象|图像|统计图|条形图|柱状图|折线图|网格图|方格图/;
+
+// 判断一道题是否「纯文字题」——可只排印刷体题干、不贴图。
+// 【偏保守】仅当：ocrText 去空白后实质够长（≥10 字）、题型不在强依赖图形集合、且题干无引用图线索时，才判纯文字。
+// 任何拿不准一律返回 false（保留图，走裁剪贴图），宁可多贴一张也绝不把有图形的题误判成纯文字而丢图。
+// 注：调用方只在「该题确有可用题图且 withImage 开启」时才用本判定，故这里只需聚焦文字/题型启发式。
+function isTextOnlyQuestion(w) {
+  if (!w) return false;
+  const txt = w.ocrText ? String(w.ocrText).trim() : '';
+  if (txt.length < 10) return false;                              // 题干太短/缺失 → 不敢判纯文字，保图
+  if (GRAPHIC_DEPENDENT_TYPES.has(w.questionType)) return false;  // 计算/应用/解答 → 保图
+  if (FIGURE_REF_RE.test(txt)) return false;                      // 题干自述「如图/坐标系/…」→ 保图
+  return true;
+}
+exports._isTextOnlyQuestion = isTextOnlyQuestion;
+
+// 贴图时实际用的 buffer：优先裁剪图，回退原始整图（裁剪失败/未裁时）。
+function questionImageBuffer(w) {
+  return (w && (w._croppedBuffer || w._imageBuffer)) || null;
+}
+
 async function attachQuestionImages(wrongs, openid) {
-  // 限流并发下载（原来逐张串行，N 道带图就要 N 个网络往返，是生成 PDF 的大头）
-  const targets = wrongs.filter(w => pickOwnedImageFileID(w, openid));
+  // 限流并发下载（原来逐张串行，N 道带图就要 N 个网络往返，是生成 PDF 的大头）。
+  // 第二档分流：纯文字题（有实质 ocrText、非图形依赖、题干无引用图线索）直接不下载/不贴图，得到干净印刷题。
+  const targets = wrongs.filter(w => pickOwnedImageFileID(w, openid) && !isTextOnlyQuestion(w));
   if (!targets.length) return;
   let idx = 0;
   const CONCURRENCY = 5;
@@ -131,6 +229,14 @@ async function attachQuestionImages(wrongs, openid) {
         const r = await cloud.downloadFile({ fileID });
         if (r && r.fileContent) {
           w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
+          // 第一档：按用户框选 rect 裁出「这道题」，去掉框外的手写笔记/旁题/背景。
+          // cropBufferByRect 全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 抛异常 → cropped:false，贴图处回退整图。
+          try {
+            const c = await cropBufferByRect(w._imageBuffer, w.rect);
+            if (c.cropped) w._croppedBuffer = c.buffer;
+          } catch (ce) {
+            w._cropError = ce && ce.message ? ce.message : 'crop_failed';
+          }
         }
       } catch (e) {
         w._imageError = e && e.message ? e.message : 'download_failed';
@@ -246,7 +352,8 @@ function renderPDF(paper, wrongs) {
 
       function renderOneQ(w, idx) {
         // 预估高度: 标题/元信息 60pt + 图 160pt(可选) + 答题区按题型
-        const reserve = 60 + answerSpacePt(w) + (withImage && w._imageBuffer ? 160 : 0);
+        const imgBuf = questionImageBuffer(w);
+        const reserve = 60 + answerSpacePt(w) + (withImage && imgBuf ? 160 : 0);
         ensureQuestionSpace(reserve);
         const qText = getQuestionText(w);
         const ans = getAnswerText(w);
@@ -257,11 +364,12 @@ function renderPDF(paper, wrongs) {
         setFontReg();
         doc.text(qText, { width: columnWidth });
         // 去掉每题的「学科 · 年级」小标签：真试卷不会逐题标注，显得不正式
-        if (withImage && w._imageBuffer) {
+        if (withImage && imgBuf) {
           ensureQuestionSpace(170);
           try {
             const imageY = doc.y;
-            doc.image(w._imageBuffer, colX(), imageY, { fit: [columnWidth, 150], align: 'center' });
+            // imgBuf：优先用 rect 裁剪后的「这道题」区域，回退原始整图（裁剪失败/纯文字误判时不会到这）
+            doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, 150], align: 'center' });
             doc.y = imageY + 158;
           } catch (_) {
             resetColumnX();
@@ -413,7 +521,7 @@ exports.main = async (event) => {
           ocrText: true, answer: true, aiAnswer: true,
           aiExplain: true, aiSteps: true,
           questionType: true, source: true,
-          imageFileID: true, erasedFileID: true, updatedAt: true
+          imageFileID: true, erasedFileID: true, rect: true, updatedAt: true
         })
         .get();
       wrongs.push(...(r.data || []));
