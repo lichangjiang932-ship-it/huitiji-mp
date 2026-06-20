@@ -5,6 +5,14 @@ const Streak = require('../../utils/streak.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const Access = require('../../utils/access.js');
 
+// 组卷预览只显题干：剔除早期提取被并入 ocrText 的学生手写解答
+// （如「你的解题过程(部分识别)」），与 generatePaper.stripStudentWork 同口径。
+function stripStudentWork(text) {
+  const s = String(text || '');
+  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[（(]\s*部分识别/);
+  return (i > 0 ? s.slice(0, i) : s).trim();
+}
+
 Page({
   data: {
     paperId: '',
@@ -21,7 +29,7 @@ Page({
     answerPos: '题后',
     showAnswer: true,
     withScoreLine: true,
-    withImage: false,
+    withImage: true,   // 默认贴图：去手迹后的干净几何图随题印出（纯文字题由 isTextOnlyQuestion 自动跳过）
     withExplain: false,
     groupByType: true
   },
@@ -83,7 +91,7 @@ Page({
     this.setData({
       paper,
       wrongs,
-      previewQs: wrongs.slice(0, 3),
+      previewQs: wrongs.slice(0, 3).map(w => ({ ...w, qText: stripStudentWork(w.ocrText) || w.title || '' })),
       count: paper ? paper.count : this.data.count,
       copies: paper && paper.settings && paper.settings.copies ? paper.settings.copies : this.data.copies,
       size: s.size || 'A4',
@@ -91,7 +99,8 @@ Page({
       answerPos,
       showAnswer: answerPos !== '不显示',
       withScoreLine: s.withScoreLine !== false,
-      withImage: s.withImage === true,
+      // 默认贴图（去手迹后的干净几何图随题印出）；仅当用户显式关过(存为 false)才不贴。
+      withImage: s.withImage !== false,
       withExplain: s.withExplain === true,
       groupByType: s.groupByType !== false,
       loading: false

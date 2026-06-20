@@ -50,7 +50,7 @@
       <view
         wx:for="{{list}}" wx:key="uid"
         class="item {{selected[item._id||item.id]?'on':''}}"
-        data-id="{{item._id||item.id}}" bindtap="toggleItem"
+        data-id="{{item._id||item.id}}" bindtap="toggleItem" bindlongpress="onItemLongPress"
         aria-role="button" aria-label="错题：{{item.title || item.subject}}{{selectMode ? (selected[item._id||item.id] ? '，已选中' : '，未选中') : ''}}">
         <view wx:if="{{selectMode}}" class="check {{selected[item._id||item.id]?'on':''}}">
           <view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/>

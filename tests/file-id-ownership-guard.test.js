@@ -13,8 +13,10 @@ function readCf(name) {
 const ai = readCf('aiAnalyzeWrong');
 assert.ok(/verifyOwnership\s*\(\s*openid\s*,\s*input\.fileID\s*\)/.test(ai),
   'aiAnalyzeWrong main 应调 verifyOwnership(openid, fileID)');
-assert.ok(/\.where\(\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\}\)/.test(ai),
-  'aiAnalyzeWrong verifyOwnership 应 where {_openid, imageFileID}');
+// 试题提取会先去手迹再把干净图(erasedFileID 字段)喂给 AI，故归属校验须同时认 imageFileID 或
+// erasedFileID——但两支都必须锁 _openid: openid，绝不放宽到他人记录。
+assert.ok(/_\.or\(\[\s*\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\},\s*\{\s*_openid:\s*openid,\s*erasedFileID:\s*fileID\s*\}\s*\]\)/.test(ai),
+  'aiAnalyzeWrong verifyOwnership 应 where _.or([{_openid,imageFileID},{_openid,erasedFileID}])');
 assert.ok(/isOwnedPathStrict\s*\(\s*fileID\s*,\s*openid\s*\)/.test(ai),
   'aiAnalyzeWrong 应二次校验 isOwnedPathStrict');
 

@@ -24,7 +24,7 @@
 
       <view wx:for="{{previewQs}}" wx:key="_id" class="mp-q">
         <view class="mp-q-title">{{index+1}}. <text class="mp-q-score">（    分）</text></view>
-        <view class="mp-q-body">{{item.ocrText || item.title || '（未提取题文，请查看原图）'}}</view>
+        <view class="mp-q-body">{{item.qText || '（未提取题文，请查看原图）'}}</view>
         <view class="mp-q-space"></view>
         <view wx:if="{{showAnswer && answerPos==='题后' && (item.aiAnswer || item.answer)}}" class="mp-ans">
           【答案】{{item.aiAnswer || item.answer}}

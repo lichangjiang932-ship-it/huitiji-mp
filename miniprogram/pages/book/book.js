@@ -21,6 +21,12 @@ Page({
     subjects: SUBJECTS,
     activeSub: '语文',
     rawList: [],
+    // 列表窗口化（虚拟滚动 lite，与 pages/wrong 同款）：_filtered 全集存实例不过桥，list 只渲染前 windowSize 条
+    list: [],
+    windowSize: 30,
+    windowStep: 30,
+    hasMore: false,
+    filteredCount: 0,
     loading: true,
     manageMode: false,
     selected: {},
@@ -69,13 +75,8 @@ Page({
         return { ...x, createdAt: iso, dateStr: label };
       });
       const list = normDate(rawList);
-      // 一次 setData 同时更新 rawList + list + loading,减少一次渲染
-      const sub = this.data.activeSub;
-      this.setData({
-        rawList: list,
-        list: list.filter(x => (x.subject || '') === sub),
-        loading: false
-      });
+      // rawList 落定后由 applyFilter 统一做学科过滤 + 窗口化（与 catch 降级路径同源，避免两套切片逻辑分叉）
+      this.setData({ rawList: list }, () => this.applyFilter());
     } catch (e) {
       const raw = wx.getStorageSync('wrongList') || [];
       const scoped = (this.data.bookId && this.data.bookId !== 'all')
@@ -85,19 +86,34 @@ Page({
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
       });
-      const sub = this.data.activeSub;
-      this.setData({
-        rawList: filtered,
-        list: filtered.filter(x => (x.subject || '') === sub),
-        loading: false
-      });
+      this.setData({ rawList: filtered }, () => this.applyFilter());
     }
   },
   applyFilter() {
     const sub = this.data.activeSub;
-    const list = (this.data.rawList || []).filter(x => (x.subject || '') === sub);
-    this.setData({ list, loading: false });
+    // 全集（当前学科）存实例不过桥；list 只渲染前 windowSize 条，余量上滑续载
+    const full = (this.data.rawList || []).filter(x => (x.subject || '') === sub);
+    this._filtered = full;
+    const win = this.data.windowSize || 30;
+    const sliced = full.slice(0, win);
+    this.setData({
+      list: sliced,
+      hasMore: full.length > sliced.length,
+      filteredCount: full.length,
+      loading: false
+    });
   },
+
+  // 上滑加载下一批（与 pages/wrong 同款窗口化）
+  loadMore() {
+    if (!this.data.hasMore) return;
+    const cur = this.data.list.length;
+    const full = this._filtered || [];
+    const next = Math.min(cur + (this.data.windowStep || 30), full.length);
+    if (next <= cur) return;
+    this.setData({ list: full.slice(0, next), hasMore: next < full.length });
+  },
+  onReachBottom() { this.loadMore(); },
   back() { wx.navigateBack(); },
 
   goChangeCover() {
@@ -141,6 +157,19 @@ Page({
   enterManage() {
     this.setData({ manageMode: true, selected: {}, selCount: 0 });
   },
+  // 长按错题：进入管理(多选)模式并选中当前项。微信里 longpress 触发后不会再触发 tap，与 openItem 不冲突。
+  onItemLongPress(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const sel = { ...this.data.selected };
+    sel[id] = true; // 长按恒为选中，避免长按已选项反而取消
+    this.setData({
+      manageMode: true,
+      selected: sel,
+      selCount: Object.values(sel).filter(Boolean).length
+    });
+    wx.vibrateShort({ type: 'light', fail: () => {} }); // 轻振动反馈，符合长按多选手感
+  },
   exitManage() {
     this.setData({ manageMode: false, selected: {}, selCount: 0 });
   },
@@ -152,9 +181,11 @@ Page({
     this.setData({ selected: sel, selCount });
   },
   selAll() {
+    // 全选作用于当前学科全集（含未渲染的窗口外项），不只是已渲染的 list
+    const full = this._filtered || this.data.list;
     const sel = {};
-    this.data.list.forEach(x => sel[x._id || x.id] = true);
-    this.setData({ selected: sel, selCount: this.data.list.length });
+    full.forEach(x => sel[x._id || x.id] = true);
+    this.setData({ selected: sel, selCount: full.length });
   },
   clearSel() { this.setData({ selected: {}, selCount: 0 }); },
   async batchDel() {

@@ -3,6 +3,7 @@ const G = require('../../utils/grade-state.js');
 const { SUBJECTS } = require('../../utils/constants.js');
 // cover-presets 只被 packageMore 两页使用，故随分包放（主包不背未使用 JS，过体积审计）
 const Covers = require('../cover-presets.js');
+const { defaultCoverIndex } = require('../../utils/cloud-assets.js');
 const Log = require('../../utils/log.js');
 const Access = require('../../utils/access.js');
 
@@ -13,8 +14,8 @@ Page({
     subjectList: SUBJECTS.map(s => ({ name: s, selected: false })),
     // 5 张预设图 + 1 个上传占位 (packageMore/cover-presets.js 统一)
     covers: [...Covers.IMG_COVERS, Covers.UPLOAD_PLACEHOLDER],
-    // 默认选第一张预设图; 预设未配置 (cloud-assets PRESET_BUCKET 空) 时为 '' 不悬空
-    pickedCover: (Covers.IMG_COVERS[0] || {}).id || '',
+    // 默认选中「错题本默认封面」那张（cloud-assets 单源）；找不到/预设未配置时回退第一张或 ''，不悬空
+    pickedCover: (Covers.IMG_COVERS[defaultCoverIndex()] || Covers.IMG_COVERS[0] || {}).id || '',
     pickedCoverImage: '',  // _signCoverImages 跑完才填; 避免初始用 cloud:// 直绑撞 500
     saving: false,
 

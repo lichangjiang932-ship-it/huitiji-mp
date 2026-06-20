@@ -12,8 +12,13 @@ const Streak = require('../../utils/streak.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
 const PaperCache = require('../../utils/paper-cache.js');
-const { presetCoverIds } = require('../../utils/cloud-assets.js');
+const { defaultCoverId } = require('../../utils/cloud-assets.js');
 const Access = require('../../utils/access.js');
+
+// 错题本默认封面：每本优先用自己选的 coverImage，没设过的本子（及虚拟「全科错题本」）回退这张默认图。
+// 用户可在「新建错题本」/「更换封面」里改成别的，自选的会覆盖默认。
+// 单源 cloud-assets（换云环境只改那里）；PRESET_BUCKET 空时为 '' → 回退 CSS 封面。
+const DEFAULT_BOOK_COVER = defaultCoverId();
 
 Page({
   data: {
@@ -260,15 +265,16 @@ Page({
       }
       const coverChar = SUBJECT_CHAR[firstSubject] || COVER_CHAR_DEFAULT[b.cover || 'beige'] || '题';
       const cover = COVER_MIGRATE[b.cover] || b.cover || 'cream';
-      return { ...b, firstSubject, coverChar, cover, displayName: prettyBookName(b.name) };
+      // 错题本默认封面：本子自己设过 coverImage 就用自己的，没设过回退默认图（放 ...b 之后，|| 兜底空值）
+      return { ...b, firstSubject, coverChar, cover, coverImage: b.coverImage || DEFAULT_BOOK_COVER, displayName: prettyBookName(b.name) };
     });
-    // "全科错题本" 永远是第一张 (虚拟本); 封面用第一张预设图 (cloud-assets.js 单源)，
+    // "全科错题本" 永远是第一张 (虚拟本); 虚拟本无自有封面，用默认封面 DEFAULT_BOOK_COVER，
     // 未配置 PRESET_BUCKET 时为 '' → 走 CSS cream 封面
     const allBook = {
       _id: 'all',
       name: '全科错题本',
       cover: 'cream',
-      coverImage: presetCoverIds()[0] || '',
+      coverImage: DEFAULT_BOOK_COVER,
       count: wrongCount,
       virtual: true,
       coverChar: '全'

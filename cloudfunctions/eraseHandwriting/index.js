@@ -1,7 +1,8 @@
 // eraseHandwriting: 试卷擦除 (去手迹)
 // 入参: { fileID }  出参: { ok, erasedFileID, tempURL/erasedURL, pending? }
 //
-// 三档 provider (按 ERASE_PROVIDER 环境变量):
+// 四档 provider (按 ERASE_PROVIDER 环境变量):
+//   - quark:  夸克扫描王 图像去手写 handwriting_remover (推荐, 返回干净整页图; 需 QUARK_API_KEY_ID/QUARK_API_KEY)
 //   - jimp:   纯算法去红蓝墨水 (默认, 零成本, 适合圆珠笔批改)
 //   - baidu:  百度智能云 image-process erasePaper (需 BAIDU_API_KEY/SECRET_KEY)
 //   - openai: OpenAI vision + 文本掩膜 (需 OPENAI_API_KEY)
@@ -80,7 +81,8 @@ exports.main = async (event) => {
 
   let outBuf;
   try {
-    if (PROVIDER === 'baidu')        outBuf = await eraseByBaidu(imgBuf);
+    if (PROVIDER === 'quark')        outBuf = await eraseByQuark(imgBuf);
+    else if (PROVIDER === 'baidu')   outBuf = await eraseByBaidu(imgBuf);
     else if (PROVIDER === 'openai')  outBuf = await eraseByOpenAI(imgBuf);
     else                             outBuf = await eraseByJimp(imgBuf);
   } catch (e) {
@@ -120,6 +122,25 @@ exports.main = async (event) => {
   return { ok: true, erasedFileID, erasedURL, tempURL: erasedURL, provider: PROVIDER };
 };
 
+// ============= Provider 0: 夸克扫描王·图像去手写（推荐） =============
+// serviceOption=scan, function_option=handwriting_remover → 返回去手写后的【干净整页图】(base64)，
+// 含印刷题干 + 几何图，已抹掉学生手写/批改红字。与 quarkRecognize 同账号
+// （QUARK_API_KEY_ID / QUARK_API_KEY）。签名/请求/解析在 quark-erase.js（可单测）。
+async function eraseByQuark(buf) {
+  const QE = require('./quark-erase.js');
+  const r = await QE.removeHandwriting(buf.toString('base64'));
+  if (!r || !r.ok) {
+    const code = (r && r.code) || 'quark_error';
+    throw new Error('夸克去手写失败: ' + code + (r && r.msg ? (' ' + r.msg) : ''));
+  }
+  let b64 = r.imageBase64 || '';
+  const at = b64.indexOf('base64,');
+  if (at >= 0) b64 = b64.slice(at + 7); // 去掉 data:image/...;base64, 前缀（若有）
+  const out = Buffer.from(b64, 'base64');
+  if (!out || !out.length) throw new Error('夸克去手写返回空图');
+  return out;
+}
+
 // ============= Provider 1: jimp 纯算法 =============
 // 思路: 红蓝墨水的 R/B 通道值远高于 G; 把这类像素拉成接近白色
 async function eraseByJimp(buf) {
@@ -147,8 +168,10 @@ async function eraseByJimp(buf) {
   return await img.getBufferAsync(Jimp.MIME_JPEG);
 }
 
-// ============= Provider 2: 百度智能云 =============
-// 文档: https://ai.baidu.com/ai-doc/IMAGEPROCESS/Sk4i6n3ka
+// ============= Provider 2: 百度智能云·文档去手写 =============
+// 接口：ocr/v1/remove_handwriting（擦学生手写，保留印刷题干与几何图形）。
+// 注意：不是 image-process/test_paper_correct——那个产品类目+方法名都不对，
+//       会被百度回 "Unsupported openapi method"。本应用开通的是「文字识别·文档去手写」。
 async function eraseByBaidu(buf) {
   const ak = process.env.BAIDU_API_KEY;
   const sk = process.env.BAIDU_SECRET_KEY;
@@ -162,10 +185,10 @@ async function eraseByBaidu(buf) {
   const tok = await tokRes.json();
   if (!tok.access_token) throw new Error('百度 token 失败: ' + JSON.stringify(tok));
 
-  // 2. 调 image-process - 试卷擦除接口
+  // 2. 调「文档去手写」
   const body = 'image=' + encodeURIComponent(buf.toString('base64'));
   const r = await fetch(
-    `https://aip.baidubce.com/rest/2.0/image-process/v1/test_paper_correct?access_token=${tok.access_token}`,
+    `https://aip.baidubce.com/rest/2.0/ocr/v1/remove_handwriting?access_token=${tok.access_token}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -173,9 +196,12 @@ async function eraseByBaidu(buf) {
     }
   );
   const j = await r.json();
-  if (j.error_code) throw new Error('百度返回错误: ' + j.error_msg);
-  if (!j.image) throw new Error('百度返回空 image');
-  return Buffer.from(j.image, 'base64');
+  if (j.error_code) throw new Error('百度返回错误: ' + j.error_msg + ' (code ' + j.error_code + ')');
+  // 结果图字段名各接口不一（image_processed / image_result / result / image），挨个兜底；
+  // 都取不到时把响应键打出来，便于一次定位真实字段。
+  const b64 = j.image_processed || j.image_result || j.result || j.image || '';
+  if (!b64) throw new Error('百度返回空结果图，响应字段: ' + Object.keys(j).join(','));
+  return Buffer.from(b64, 'base64');
 }
 
 // ============= Provider 3: OpenAI =============

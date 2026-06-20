@@ -117,6 +117,12 @@
       <view class="ocr-body">{{item.ocrText}}</view>
     </view>
 
+    <!-- 夸克识别裁出的几何图 -->
+    <view wx:if="{{figureLocal}}" class="ocr-card">
+      <view class="ac-head"><text>题目图形</text></view>
+      <image src="{{figureLocal}}" mode="widthFix" class="figure-img" lazy-load="{{true}}" bindtap="previewFigure"/>
+    </view>
+
     <!-- AI 出同类型题 · 自测练习：讲解出现后才显示 -->
     <view wx:if="{{item.aiAnswer || item.aiExplain}}" class="practice-card">
       <view class="ac-head"><text>同类题自测</text></view>

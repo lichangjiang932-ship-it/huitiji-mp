@@ -12,7 +12,7 @@
     </view>
     <view class="hero-name">{{bookDisplayName}}</view>
     <view class="hero-motto">Good good study, day day up</view>
-    <view class="hero-meta">共 {{list.length}} 道错题</view>
+    <view class="hero-meta">共 {{filteredCount}} 道错题</view>
   </view>
 
   <!-- 学科 tabs -->
@@ -35,13 +35,15 @@
   </block>
   <block wx:else>
     <view class="list">
-      <view wx:for="{{list}}" wx:key="id" class="item {{manageMode?'mng':''}}" data-id="{{item._id||item.id}}" bindtap="openItem">
+      <view wx:for="{{list}}" wx:key="id" class="item {{manageMode?'mng':''}}" data-id="{{item._id||item.id}}" bindtap="openItem" bindlongpress="onItemLongPress">
         <view wx:if="{{manageMode}}" class="check {{selected[item._id||item.id]?'on':''}}"><view wx:if="{{selected[item._id||item.id]}}" class="icon icon-check"/></view>
         <view class="i-text">
           <view class="item-title">{{item.title || '错题 #' + item.id}}</view>
           <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
+      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
+      <view wx:elif="{{list.length > 0}}" class="list-foot muted">到底了</view>
     </view>
   </block>
 

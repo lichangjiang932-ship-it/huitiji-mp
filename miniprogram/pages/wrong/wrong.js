@@ -456,6 +456,21 @@ Page({
   },
   exitSelect() { this.setData({ selectMode: false, selected: {}, selectedCount: 0 }); },
 
+  // 长按错题：进入多选模式并选中当前项。
+  // 微信里 longpress 触发后不会再触发 tap（二者互斥），故不会与 toggleItem 的点击进详情冲突。
+  onItemLongPress(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const sel = { ...this.data.selected };
+    sel[id] = true; // 长按恒为选中（不做切换），避免长按已选项反而取消的误操作
+    this.setData({
+      selectMode: true,
+      selected: sel,
+      selectedCount: Object.keys(sel).length
+    });
+    wx.vibrateShort({ type: 'light', fail: () => {} }); // 轻振动反馈，符合长按多选手感
+  },
+
   toggleItem(e) {
     const id = e.currentTarget.dataset.id;
     if (!this.data.selectMode) {

@@ -1,6 +1,8 @@
 // tests/preview-extract-flow.test.js
-// 试题提取应复用错题收集主流程：裁剪后进入框选/选科目/保存/成功页。
-// 唯一增强是保存后用 AI 补标题；不自动写答案解析，也不单题直跳详情页。
+// 试题提取两条通道（dispatcher fillExtractTitles 按 EXTRACT_CHANNEL 选，当前默认 quark）：
+//   fillExtractViaQuark：夸克图像去手写，干净整页图作组卷图(erasedFileID)，不调 MiMo、不写 ocrText/讲题。
+//   fillExtractViaMimo ：百度去手迹 → MiMo，写 标题+题目原文(含【图：…】)+完整讲题。
+// 复用错题收集主流程：裁剪→框选→选科目→保存→成功页；仍不单题直跳详情页。
 
 const assert = require('assert');
 const fs = require('fs');
@@ -8,18 +10,25 @@ const path = require('path');
 
 const SP = require(path.join(__dirname, '..', 'miniprogram', 'pages', 'preview', 'helpers', 'save-pipeline.js'));
 
-async function testFillExtractTitlesTitleOnly() {
+async function testFillExtractTitlesWritesAiTeaching() {
   const calls = [];
   const C = {
     call: async (fn, args) => {
       calls.push({ fn, args });
+      // 去手迹成功 → 干净图(erasedFileID)应被喂给 AI，而非原图
+      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-1' };
       if (fn === 'aiAnalyzeWrong') {
         return {
           ok: true,
           title: '二次函数最值问题',
-          answer: 'A',            // 不应写入（提取≠讲题）
-          explain: '不应写入',
-          ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】'  // 应写入（含图描述）
+          answer: 'x=1 时取最小值 -2',
+          explain: '配方法求顶点',
+          steps: ['配方', '读顶点'],
+          plan: ['复习二次函数', '限时练 5 道'],
+          questionCount: 1,
+          questionType: '解答',
+          knowledge: ['二次函数', '最值'],
+          ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】'
         };
       }
       if (fn === 'updateWrong') return { ok: true };
@@ -27,7 +36,7 @@ async function testFillExtractTitlesTitleOnly() {
     }
   };
 
-  const r = await SP.fillExtractTitles(C, [
+  const r = await SP.fillExtractViaMimo(C, [
     { id: 'w1', fileID: 'cloud://fid-1', manualTitle: '' }
   ], { gradeStr: '七年级' });
 
@@ -36,10 +45,25 @@ async function testFillExtractTitlesTitleOnly() {
   const updates = calls.filter(c => c.fn === 'updateWrong');
   assert.strictEqual(ai.length, 1, 'should ask AI once per untitled saved wrong');
   assert.strictEqual(ai[0].args.userGrade, '七年级');
-  assert.strictEqual(updates.length, 1, 'should update saved wrong with extracted title');
-  assert.deepStrictEqual(updates[0].args.patch,
-    { title: '二次函数最值问题', ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】' },
-    'extract flow 应写 title + ocrText(含图描述), 但不写 answer/explain/steps/plan');
+  // 去手迹 → AI：喂给 aiAnalyzeWrong 的应是去手迹后的干净图（保留几何图形）
+  assert.strictEqual(ai[0].args.fileID, 'cloud://erased-1',
+    '应把去手迹后的 erasedFileID 喂给 aiAnalyzeWrong，而非原图');
+  assert.strictEqual(updates.length, 1, 'should update saved wrong with extracted content');
+  // 试题提取 = 去手迹 + AI识别讲题：标题 + 题目原文(含图) + 完整讲题字段都要写库
+  assert.deepStrictEqual(updates[0].args.patch, {
+    title: '二次函数最值问题',
+    ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】',
+    aiAnswer: 'x=1 时取最小值 -2',
+    aiExplain: '配方法求顶点',
+    aiHint: '配方法求顶点',
+    aiSteps: ['配方', '读顶点'],
+    aiPlan: ['复习二次函数', '限时练 5 道'],
+    aiQuestionCount: 1,
+    knowledge: ['二次函数', '最值'],
+    tags: ['二次函数', '最值'],
+    knowledgePoints: ['二次函数', '最值'],
+    questionType: '解答'
+  }, 'extract flow 应写 标题 + 题目原文(含图) + 完整 AI 讲题');
 }
 
 async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
@@ -52,7 +76,7 @@ async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
     }
   };
 
-  const r = await SP.fillExtractTitles(C, [
+  const r = await SP.fillExtractViaMimo(C, [
     { id: 'manual', fileID: 'cloud://manual', manualTitle: '用户已写标题' },
     { id: 'fail', fileID: 'cloud://fail', manualTitle: '' },
     { id: 'empty', fileID: '', manualTitle: '' }
@@ -65,6 +89,66 @@ async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
     'manual+fail 都有 fileID 应调 AI 提取原文；empty 无 fileID 跳过');
   assert.strictEqual(calls.filter(c => c.fn === 'updateWrong').length, 0,
     'failed AI extraction should not write anything');
+}
+
+// 夸克通道：图像去手写一调到位，干净整页图作组卷图(erasedFileID)；不调结构化识别/MiMo，不写 ocrText/讲题。
+async function testFillExtractViaQuark() {
+  const calls = [];
+  const C = {
+    call: async (fn, args) => {
+      calls.push({ fn, args });
+      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-1' };
+      if (fn === 'updateWrong') return { ok: true };
+      return {};
+    }
+  };
+  const r = await SP.fillExtractViaQuark(C, [
+    { id: 'w1', fileID: 'cloud://fid-1', manualTitle: '' }
+  ], { gradeStr: '七年级' });
+
+  assert.deepStrictEqual(r, { successCount: 1, total: 1 });
+  assert.strictEqual(calls.filter(c => c.fn === 'eraseHandwriting').length, 1, '应调一次图像去手写');
+  assert.strictEqual(calls.filter(c => c.fn === 'quarkRecognize').length, 0, '不再调夸克结构化识别');
+  assert.strictEqual(calls.filter(c => c.fn === 'aiAnalyzeWrong').length, 0, '夸克通道不调 MiMo');
+  const updates = calls.filter(c => c.fn === 'updateWrong');
+  assert.strictEqual(updates.length, 1);
+  assert.deepStrictEqual(updates[0].args.patch, { erasedFileID: 'cloud://erased-1' },
+    '夸克通道只把干净整页图存为 erasedFileID（组卷图），不写 ocrText/讲题');
+
+  // 单图多 rect：去手写按 fileID 去重只调一次，两道题各自 updateWrong 写同一张干净图
+  const calls2 = [];
+  const C2 = {
+    call: async (fn, args) => {
+      calls2.push({ fn, args });
+      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-x' };
+      if (fn === 'updateWrong') return { ok: true };
+      return {};
+    }
+  };
+  const r2 = await SP.fillExtractViaQuark(C2, [
+    { id: 'a', fileID: 'cloud://same', manualTitle: '' },
+    { id: 'b', fileID: 'cloud://same', manualTitle: '' }
+  ], {});
+  assert.deepStrictEqual(r2, { successCount: 2, total: 2 });
+  assert.strictEqual(calls2.filter(c => c.fn === 'eraseHandwriting').length, 1, '同图多题去手写只调一次');
+  assert.strictEqual(calls2.filter(c => c.fn === 'updateWrong').length, 2, '两道题各写一次 erasedFileID');
+}
+
+// dispatcher 当前默认通道必须是 quark（图像去手写）
+async function testDispatcherDefaultsToQuark() {
+  const calls = [];
+  const C = {
+    call: async (fn) => {
+      calls.push(fn);
+      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://e' };
+      if (fn === 'updateWrong') return { ok: true };
+      return {};
+    }
+  };
+  await SP.fillExtractTitles(C, [{ id: 'w1', fileID: 'cloud://f', manualTitle: '' }], {});
+  assert.ok(calls.includes('eraseHandwriting'), 'dispatcher 默认应走夸克图像去手写');
+  assert.ok(!calls.includes('quarkRecognize') && !calls.includes('aiAnalyzeWrong'),
+    'dispatcher 默认不应走结构化识别/MiMo');
 }
 
 async function testSaveHelpersKeepManualTitleInPairs() {
@@ -112,7 +196,9 @@ function testPreviewUsesSameCollectionFlow() {
 }
 
 (async () => {
-  await testFillExtractTitlesTitleOnly();
+  await testFillExtractViaQuark();
+  await testDispatcherDefaultsToQuark();
+  await testFillExtractTitlesWritesAiTeaching();
   await testFillExtractTitlesSkipsManualTitlesAndFailures();
   await testSaveHelpersKeepManualTitleInPairs();
   testPreviewUsesSameCollectionFlow();

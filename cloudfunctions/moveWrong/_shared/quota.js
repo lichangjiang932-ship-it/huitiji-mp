@@ -15,6 +15,10 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
   }
   const today = new Date().toISOString().slice(0, 10);
   const quotaKey = `${openid}_${key}_${today}`;
+  // ai_quota 有 UNIQUE 索引 (_openid, date)。若多个配额桶(ai/erase/quark…)同日都写 date=today，
+  // 第二个起会撞唯一索引 → 事务/set 失败 → quota_busy。故按 key 给 date 命名空间：各桶各一条、不相撞，
+  // 且仍保「每桶每日一条」的去重语义。（aiAnalyzeWrong 内置 chargeQuota 走自己的 date=today，互不影响）
+  const dateKey = `${key}_${today}`;
   const _ = db.command;
   // 错误码必须设 quota_exhausted，前端 err-msg.js 才能映射到友好文案。
   const overLimit = () => ({ ok: false, code: 'quota_exhausted', msg: `今日额度已用完 (${limit})` });
@@ -32,7 +36,7 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
           });
         } else {
           await ref.set({
-            data: { _openid: openid, date: today, key, count: 1, updatedAt: db.serverDate() }
+            data: { _openid: openid, date: dateKey, key, count: 1, updatedAt: db.serverDate() }
           });
         }
         return { ok: true, limit, used: used + 1 };
@@ -77,7 +81,7 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
     }
     try {
       await db.collection(collection).doc(quotaKey).set({
-        data: { _openid: openid, date: today, key, count: 1, updatedAt: db.serverDate() }
+        data: { _openid: openid, date: dateKey, key, count: 1, updatedAt: db.serverDate() }
       });
       return { ok: true, limit, used: 1 };
     } catch (setErr) {

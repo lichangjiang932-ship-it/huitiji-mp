@@ -100,6 +100,10 @@
   line-height: 1.6; white-space: pre-wrap;
   margin-top: 12rpx;
 }
+.figure-img {
+  width: 100%; margin-top: 12rpx;
+  border-radius: 8rpx; border: 2rpx solid #f1f3f5;
+}
 
 /* AI 出同类题 · 自测练习 */
 .practice-card {

@@ -49,8 +49,19 @@ const FONT_BOLD_PATH = path.join(__dirname, 'fonts/NotoSansSC-Bold.ttf');
 const HAS_FONT = fs.existsSync(FONT_PATH);
 const HAS_BOLD = fs.existsSync(FONT_BOLD_PATH);
 
+// 老数据兜底：早期提取无禁令，AI 把学生手写解答也并入了 ocrText
+// （如 MiMo 标注的「你的解题过程(部分识别)」）。组卷是给学生重做的，题干里绝不能带答案。
+// 命中明确的「学生作答」起始标记 → 截断其后全部内容；标记很保守
+// （印刷题干几乎不会出现「你的/我的/学生+解题/解答」或「(部分识别)」），避免误删正文。
+function stripStudentWork(text) {
+  const s = String(text || '');
+  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[（(]\s*部分识别/);
+  return (i > 0 ? s.slice(0, i) : s).trim();
+}
+exports._stripStudentWork = stripStudentWork;
+
 function getQuestionText(w) {
-  if (w.ocrText && String(w.ocrText).trim()) return String(w.ocrText).trim();
+  if (w.ocrText && String(w.ocrText).trim()) return stripStudentWork(w.ocrText);
   if (w.title && String(w.title).trim()) return String(w.title).trim();
   return '（此题尚未 AI 解析，请到错题详情页点 "AI 讲题" 提取题干）';
 }
@@ -110,6 +121,9 @@ function answerSpacePt(w) {
 const { isOwnedPath } = require('./_shared/path-guard');
 
 function pickOwnedImageFileID(w, openid) {
+  // 夸克裁出的几何图优先（已是裁好的题图，组卷直接贴）；其次去手迹图、原图。
+  const figure = w && w.figureFileID;
+  if (figure && isOwnedPath(figure, openid)) return figure;
   const erased = w && w.erasedFileID;
   if (erased && isOwnedPath(erased, openid)) return erased;
   const original = w && w.imageFileID;
@@ -156,10 +170,12 @@ exports._cropRectToPixels = cropRectToPixels;
 async function cropBufferByRect(buf, rect) {
   if (!Buffer.isBuffer(buf) || !buf.length) return { buffer: buf, cropped: false };
   if (!isUsableRect(rect)) return { buffer: buf, cropped: false };
+  // jimp 是 optionalDependencies（与 pdfkit 同装太重，曾致云端安装中止、连 pdfkit 都没装上→函数加载即崩）。
+  // 装上了就裁剪；没装上 require 抛错被这里接住 → 贴整图，绝不影响出卷。
   let Jimp;
   try { Jimp = require('jimp'); }
   catch (e) {
-    console.warn('[generatePaper] jimp 缺失，贴整图:', e && e.message);
+    console.warn('[generatePaper] jimp 未安装（optional），贴整图:', e && e.message);
     return { buffer: buf, cropped: false };
   }
   // 巨图守门：只读文件头，不解码全图。单边 > MAX_DECODE_PIXEL 跳过裁剪贴整图，防 jimp 解码 OOM。
@@ -225,17 +241,21 @@ async function attachQuestionImages(wrongs, openid) {
     while (idx < targets.length) {
       const w = targets[idx++];
       const fileID = pickOwnedImageFileID(w, openid);
+      // 夸克裁出的几何图(figureFileID)已是裁好的题图，别再按原图 rect 裁一次（rect 是相对原图的）。
+      const preCropped = !!(w && w.figureFileID && fileID === w.figureFileID);
       try {
         const r = await cloud.downloadFile({ fileID });
         if (r && r.fileContent) {
           w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
           // 第一档：按用户框选 rect 裁出「这道题」，去掉框外的手写笔记/旁题/背景。
           // cropBufferByRect 全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 抛异常 → cropped:false，贴图处回退整图。
-          try {
-            const c = await cropBufferByRect(w._imageBuffer, w.rect);
-            if (c.cropped) w._croppedBuffer = c.buffer;
-          } catch (ce) {
-            w._cropError = ce && ce.message ? ce.message : 'crop_failed';
+          if (!preCropped) {
+            try {
+              const c = await cropBufferByRect(w._imageBuffer, w.rect);
+              if (c.cropped) w._croppedBuffer = c.buffer;
+            } catch (ce) {
+              w._cropError = ce && ce.message ? ce.message : 'crop_failed';
+            }
           }
         }
       } catch (e) {
@@ -521,7 +541,7 @@ exports.main = async (event) => {
           ocrText: true, answer: true, aiAnswer: true,
           aiExplain: true, aiSteps: true,
           questionType: true, source: true,
-          imageFileID: true, erasedFileID: true, rect: true, updatedAt: true
+          imageFileID: true, erasedFileID: true, figureFileID: true, rect: true, updatedAt: true
         })
         .get();
       wrongs.push(...(r.data || []));

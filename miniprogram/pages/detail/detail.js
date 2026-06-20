@@ -161,6 +161,7 @@ Page({
         practiced: item.practiced || 0,
         originalLocal: '',
         erasedLocal: '',
+        figureLocal: '',
         imgMode: hasErased ? 'erased' : 'original',
         questionTypeIdx: Math.max(0, QUESTION_TYPES.indexOf(item.questionType || '')),
         masteryLabel,
@@ -193,15 +194,17 @@ Page({
     if (!item) return;
     const itemId = item._id || item.id || this.data.id;
     const hasErased = !!item.erasedFileID;
-    const [originalLocal, erasedLocal] = await Promise.all([
+    const [originalLocal, erasedLocal, figureLocal] = await Promise.all([
       item.imageFileID ? Img.localOf(item.imageFileID) : Promise.resolve(''),
-      hasErased ? Img.localOf(item.erasedFileID) : Promise.resolve('')
+      hasErased ? Img.localOf(item.erasedFileID) : Promise.resolve(''),
+      item.figureFileID ? Img.localOf(item.figureFileID) : Promise.resolve('')
     ]);
     if (this.data.id !== itemId) return;
     const localImg = erasedLocal || originalLocal || item.imageFileID || item.tempPath || '';
     this.setData({
       originalLocal,
       erasedLocal,
+      figureLocal,
       item: { ...this.data.item, localImg }
     });
   },
@@ -319,6 +322,12 @@ Page({
     const url = next === 'erased' ? this.data.erasedLocal : this.data.originalLocal;
     this.setData({ imgMode: next, 'item.localImg': url });
   },
+  // 点击夸克裁出的几何图 → 全屏预览
+  previewFigure() {
+    const url = this.data.figureLocal;
+    if (!url) return;
+    wx.previewImage({ current: url, urls: [url] });
+  },
   // 点击图片 → 全屏预览(可双指放大、保存到相册)
   previewImage() {
     const it = this.data.item || {};
@@ -360,6 +369,8 @@ Page({
       const r = await C.call('aiAnalyzeWrong', {
         fileID: item.imageFileID,
         hint: item.title || '',
+        // 夸克识别出的干净题干(存在 ocrText)作为权威题目原文，讲题不被原图手写带偏
+        questionText: item.ocrText || '',
         userGrade,
         rect: item.rect || null
       });

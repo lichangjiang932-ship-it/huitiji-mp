@@ -15,7 +15,11 @@ const ALLOWED = [
   'questionType', 'questionTypeUserSet',
   // ★ 智能教练新增字段
   'knowledgePoints', 'errorType', 'difficulty',
-  'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex'
+  'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex',
+  // ★ 夸克题目识别裁出的几何图（cloud fileID）
+  'figureFileID',
+  // ★ 夸克图像去手写后的「干净整页图」（cloud fileID）——组卷按 rect 裁这张图
+  'erasedFileID'
 ];
 
 // 2026-06-12 商业模式：复习状态推进（「会了/还要练」的艾宾浩斯排期 + 掌握度）零 AI 成本、
@@ -66,6 +70,11 @@ function cleanField(k, v) {
   }
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
+  }
+  if (k === 'figureFileID' || k === 'erasedFileID') {
+    // cloud fileID 字符串（cloud://...），仅存引用，限长
+    const s = cleanString(v, 300);
+    return /^cloud:\/\//.test(s) ? s : '';
   }
   return undefined;
 }

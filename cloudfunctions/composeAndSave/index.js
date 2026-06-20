@@ -171,7 +171,7 @@ exports.main = async (event) => {
       } else {
         try {
           await db.collection('ai_quota').doc(composeKey).set({
-            data: { _openid: openid, date: today, kind: 'compose', count: 1, updatedAt: db.serverDate() }
+            data: { _openid: openid, date: `compose_${today}`, kind: 'compose', count: 1, updatedAt: db.serverDate() }
           });
           dailyQuotaCharged = true;
         } catch (_) {
