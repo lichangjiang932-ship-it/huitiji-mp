@@ -1,5 +1,5 @@
-// generatePaper v2.1: PDF 渲染 (pdfkit) + 题型分大题分组 + AI 文本优先
-// 调用: { paperId } → { ok, fileID, count, authDownload: true }
+// generatePaper v2.1: PDF 渲染 (pdfkit) + 题型分大题分�?+ AI 文本优先
+// 调用: { paperId } �?{ ok, fileID, count, authDownload: true }
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -10,16 +10,16 @@ const path = require('path');
 const crypto = require('crypto');
 const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
-// 巨图守门：解码前先 peek 文件头，单边超过 MAX_DECODE_PIXEL 跳过裁剪 → 贴整图，防 jimp 解码 OOM
+// 巨图守门：解码前�?peek 文件头，单边超过 MAX_DECODE_PIXEL 跳过裁剪 �?贴整图，�?jimp 解码 OOM
 const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
 
-// === 题型分组（与远程 HTML 版 contract 一致, 供 tests 取 _groupByType/_TYPE_ORDER）===
-const TYPE_ORDER = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
-const TYPE_LABELS = { '单选':'单选题','多选':'多选题','判断':'判断题','填空':'填空题','计算':'计算题','应用':'应用题','解答':'解答题','阅读':'阅读题','作文':'作文题','其他':'其他题' };
-const CN_NUMS = ['一','二','三','四','五','六','七','八','九','十'];
+// === 题型分组（与远程 HTML �?contract 一�? �?tests �?_groupByType/_TYPE_ORDER�?==
+const TYPE_ORDER = ['单�?,'多�?,'判断','填空','计算','应用','解答','阅读','作文','其他'];
+const TYPE_LABELS = { '单�?:'单选题','多�?:'多选题','判断':'判断�?,'填空':'填空�?,'计算':'计算�?,'应用':'应用�?,'解答':'解答�?,'阅读':'阅读�?,'作文':'作文�?,'其他':'其他�? };
+const CN_NUMS = ['一','�?,'�?,'�?,'�?,'�?,'�?,'�?,'�?,'�?];
 
-// 按 TYPE_ORDER 分组, 组内保持 wrongs 原顺序
-// 返回 [{type, label, items:[{w, idx, origIdx}]}] —— idx 是全卷连续编号
+// �?TYPE_ORDER 分组, 组内保持 wrongs 原顺�?
+// 返回 [{type, label, items:[{w, idx, origIdx}]}] —�?idx 是全卷连续编�?
 function groupByType(wrongs) {
   const buckets = new Map();
   TYPE_ORDER.forEach(t => buckets.set(t, []));
@@ -43,35 +43,35 @@ function groupByType(wrongs) {
 exports._groupByType = groupByType;
 exports._TYPE_ORDER = TYPE_ORDER;
 
-// 中文字体 (用户需放在 fonts/ 下, 见 fonts/README.md)
+// 中文字体 (用户需放在 fonts/ �? �?fonts/README.md)
 const FONT_PATH = path.join(__dirname, 'fonts/NotoSansSC-Regular.ttf');
 const FONT_BOLD_PATH = path.join(__dirname, 'fonts/NotoSansSC-Bold.ttf');
 const HAS_FONT = fs.existsSync(FONT_PATH);
 const HAS_BOLD = fs.existsSync(FONT_BOLD_PATH);
 
-// 老数据兜底：早期提取无禁令，AI 把学生手写解答也并入了 ocrText
-// （如 MiMo 标注的「你的解题过程(部分识别)」）。组卷是给学生重做的，题干里绝不能带答案。
-// 命中明确的「学生作答」起始标记 → 截断其后全部内容；标记很保守
-// （印刷题干几乎不会出现「你的/我的/学生+解题/解答」或「(部分识别)」），避免误删正文。
+// 老数据兜底：早期提取无禁令，AI 把学生手写解答也并入�?ocrText
+// （如 MiMo 标注的「你的解题过�?部分识别)」）。组卷是给学生重做的，题干里绝不能带答案�?
+// 命中明确的「学生作答」起始标�?�?截断其后全部内容；标记很保守
+// （印刷题干几乎不会出现「你�?我的/学生+解题/解答」或�?部分识别)」），避免误删正文�?
 function stripStudentWork(text) {
   const s = String(text || '');
-  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[（(]\s*部分识别/);
+  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[�?]\s*部分识别/);
   return (i > 0 ? s.slice(0, i) : s).trim();
 }
 exports._stripStudentWork = stripStudentWork;
 
-// 题干里 AI 标注的「【图：…】」是把图形转成的文字描述。组卷已经贴了真图时这段就多余，
-// 还会让人误以为「图没出来、只剩一段文字」。故仅在确实贴图时，把它从题干里去掉，只留纯题干文字。
+// 题干�?AI 标注的「【图：…】」是把图形转成的文字描述。组卷已经贴了真图时这段就多余，
+// 还会让人误以为「图没出来、只剩一段文字」。故仅在确实贴图时，把它从题干里去掉，只留纯题干文字�?
 function stripFigureNotes(text) {
   return String(text || '')
-    .replace(/【图[：:][^】]*】/g, '')  // 半/全角冒号都吃
+    .replace(/【图[�?][^】]*�?g, '')  // �?全角冒号都吃
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 exports._stripFigureNotes = stripFigureNotes;
 
-// 「图为主」排版时题号后跟的简短标签：用 title；太长（像把整段 OCR 当标题）就不显示，免得又变文字墙。
+// 「图为主」排版时题号后跟的简短标签：�?title；太长（像把整段 OCR 当标题）就不显示，免得又变文字墙�?
 function shortLabel(w) {
   const s = w && w.title ? String(w.title).trim() : '';
   return (!s || s.length > 30) ? '' : s;
@@ -81,22 +81,22 @@ exports._shortLabel = shortLabel;
 function getQuestionText(w) {
   if (w.ocrText && String(w.ocrText).trim()) return stripStudentWork(w.ocrText);
   if (w.title && String(w.title).trim()) return String(w.title).trim();
-  // 走到这说明这题既没贴成图、也没题干文字。引导用户去补：去手写出题图 或 AI 讲题出题干。
-  return '（此题暂无题图与题干：到详情页点「去手写」生成干净题图，或点「AI 讲题」提取题干）';
+  // 走到这说明这题既没贴成图、也没题干文字。引导用户去补：去手写出题图 �?AI 讲题出题干�?
+  return '';
 }
 
 function getAnswerText(w) {
   return w.aiAnswer || w.answer || '';
 }
 
-// 单道错题的 aiAnswer/aiExplain 可能本身是多小题（一张图多题），
-// 如 "1. 甲 2. 乙 3. 丙"。在 PDF 里挤成一行不好看，这里把子题拆换行。
-// 保守：只有识别到 ≥2 个从 1 递增的子题号才拆；否则原样返回（防 3.14 误判）。
+// 单道错题�?aiAnswer/aiExplain 可能本身是多小题（一张图多题），
+// �?"1. �?2. �?3. �?。在 PDF 里挤成一行不好看，这里把子题拆换行�?
+// 保守：只有识别到 �? 个从 1 递增的子题号才拆；否则原样返回（�?3.14 误判）�?
 function formatMultiAnswer(text) {
   const s = String(text || '').trim();
   if (!s) return s;
-  // 找行首/句末/空白/冒号逗号右括号后的 N[.．、]（点后不跟数字，排除小数）
-  const re = /(?:^|[\n\r。！？!?；;：:，,）)]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
+  // 找行�?句末/空白/冒号逗号右括号后�?N[.．、]（点后不跟数字，排除小数�?
+  const re = /(?:^|[\n\r。！�??�?�?�?�?]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
   const hits = [];
   let m;
   while ((m = re.exec(s)) !== null) {
@@ -122,54 +122,54 @@ function formatMultiAnswer(text) {
 }
 exports._formatMultiAnswer = formatMultiAnswer;
 
-// 按题型给作答留白 (pt, 1pt ≈ 1/72 inch)
-// 真实试卷不画分隔线, 留对应大小空白让学生写
+// 按题型给作答留白 (pt, 1pt �?1/72 inch)
+// 真实试卷不画分隔�? 留对应大小空白让学生�?
 function answerSpacePt(w) {
   const t = w && w.questionType;
   switch (t) {
-    case '单选': case '多选': case '判断': return 14;   // 一行内写字母
-    case '填空':                         return 36;   // 2 行短答
-    case '阅读':                         return 70;   // 5 行
-    case '计算': case '应用': case '解答': return 90;   // 7 行竖式 / 推演
-    case '作文':                         return 220;  // 接近一页
-    default:                             return 50;   // 4 行
+    case '单�?: case '多�?: case '判断': return 14;   // 一行内写字�?
+    case '填空':                         return 36;   // 2 行短�?
+    case '阅读':                         return 70;   // 5 �?
+    case '计算': case '应用': case '解答': return 90;   // 7 行竖�?/ 推演
+    case '作文':                         return 220;  // 接近一�?
+    default:                             return 50;   // 4 �?
   }
 }
 
-// 直接 require, 不允许静默降级 (path-guard 漏部署 → 部署阶段就该崩)
+// 直接 require, 不允许静默降�?(path-guard 漏部�?�?部署阶段就该�?
 const { isOwnedPath } = require('./_shared/path-guard');
 
 function pickOwnedImageFileID(w, openid) {
-  // 夸克裁出的几何图优先（已是裁好的题图，组卷直接贴）；其次去手迹图、原图。
-  const figure = w && w.figureFileID;
-  if (figure && isOwnedPath(figure, openid)) return figure;
+  // 优先用去手写图（干净整页图，已抹手写）；其次夸克裁出的几何图；最后原图。
   const erased = w && w.erasedFileID;
-  if (erased && isOwnedPath(erased, openid)) return erased;
+  if (erased && isOwnedPath(erased, openid)) return { fileID: erased, isErased: true };
+  const figure = w && w.figureFileID;
+  if (figure && isOwnedPath(figure, openid)) return { fileID: figure, isErased: false };
   const original = w && w.imageFileID;
-  if (original && isOwnedPath(original, openid)) return original;
-  return '';
+  if (original && isOwnedPath(original, openid)) return { fileID: original, isErased: false };
+  return null;
 }
 
 exports._pickOwnedImageFileID = pickOwnedImageFileID;
 
-// ===== 贴图「去笔记、像真题」：按用户框选 rect 裁剪 + 纯文字题分流 =====
+// ===== 贴图「去笔记、像真题」：按用户框�?rect 裁剪 + 纯文字题分流 =====
 
-// rect 合法性：必须是对象，nx/ny/nw/nh 均为有限数、nw/nh>0、且四个分量都在 [0,1] 内。
-// addWrong 的 cleanRect 已把存库 rect 夹到该区间，这里再校验一次防老数据 / 脏数据。
-// 任一不满足 → 返回 false → 调用方回退贴整图（绝不抛错）。
+// rect 合法性：必须是对象，nx/ny/nw/nh 均为有限数、nw/nh>0、且四个分量都在 [0,1] 内�?
+// addWrong �?cleanRect 已把存库 rect 夹到该区间，这里再校验一次防老数�?/ 脏数据�?
+// 任一不满�?�?返回 false �?调用方回退贴整图（绝不抛错）�?
 function isUsableRect(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return false;
   const { nx, ny, nw, nh } = rect;
   if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nw) || !Number.isFinite(nh)) return false;
   if (!(nw > 0) || !(nh > 0)) return false;
-  // 起点必须在图内 [0,1]，宽高不得 > 1（越界太离谱视为脏数据）。nx+nw 轻微越界由 clamp 收拢，这里不拦。
+  // 起点必须在图�?[0,1]，宽高不�?> 1（越界太离谱视为脏数据）。nx+nw 轻微越界�?clamp 收拢，这里不拦�?
   if (nx < 0 || nx > 1 || ny < 0 || ny > 1 || nw > 1 || nh > 1) return false;
   return true;
 }
 exports._isUsableRect = isUsableRect;
 
-// 纯函数（不依赖 jimp，可单测）：归一化 rect（0~1）→ 像素裁剪框。
-// 四周外扩 pad（默认 3%）留边距防贴边切字；clamp 到图内，保证 w/h≥1 且 x+w≤W、y+h≤H 不越界。
+// 纯函数（不依�?jimp，可单测）：归一�?rect�?~1）→ 像素裁剪框�?
+// 四周外扩 pad（默�?3%）留边距防贴边切字；clamp 到图内，保证 w/h�? �?x+w≤W、y+h≤H 不越界�?
 function cropRectToPixels(W, H, rect, pad = 0.03) {
   const left = Math.max(0, Math.min(1, rect.nx - pad));
   const top = Math.max(0, Math.min(1, rect.ny - pad));
@@ -183,21 +183,21 @@ function cropRectToPixels(W, H, rect, pad = 0.03) {
 }
 exports._cropRectToPixels = cropRectToPixels;
 
-// 用 jimp 把整图 buffer 按 rect 裁成「这道题」区域。
-// 【最重要的兜底】全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 读图或 crop 抛异常，
-// 一律回退原始整图 buffer（cropped:false），绝不抛错中断整卷生成。
+// �?jimp 把整�?buffer �?rect 裁成「这道题」区域�?
+// 【最重要的兜底】全�?fail-open：rect 非法 / jimp 缺失 / 巨图 / 读图�?crop 抛异常，
+// 一律回退原始整图 buffer（cropped:false），绝不抛错中断整卷生成�?
 async function cropBufferByRect(buf, rect) {
   if (!Buffer.isBuffer(buf) || !buf.length) return { buffer: buf, cropped: false };
   if (!isUsableRect(rect)) return { buffer: buf, cropped: false };
-  // jimp 是 optionalDependencies（与 pdfkit 同装太重，曾致云端安装中止、连 pdfkit 都没装上→函数加载即崩）。
-  // 装上了就裁剪；没装上 require 抛错被这里接住 → 贴整图，绝不影响出卷。
+  // jimp �?optionalDependencies（与 pdfkit 同装太重，曾致云端安装中止、连 pdfkit 都没装上→函数加载即崩）�?
+  // 装上了就裁剪；没装上 require 抛错被这里接�?�?贴整图，绝不影响出卷�?
   let Jimp;
   try { Jimp = require('jimp'); }
   catch (e) {
-    console.warn('[generatePaper] jimp 未安装（optional），贴整图:', e && e.message);
+    console.warn('[generatePaper] jimp 未安装（optional），贴整�?', e && e.message);
     return { buffer: buf, cropped: false };
   }
-  // 巨图守门：只读文件头，不解码全图。单边 > MAX_DECODE_PIXEL 跳过裁剪贴整图，防 jimp 解码 OOM。
+  // 巨图守门：只读文件头，不解码全图。单�?> MAX_DECODE_PIXEL 跳过裁剪贴整图，�?jimp 解码 OOM�?
   const dim = peekImageDimensions(buf);
   if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
     console.warn('[generatePaper] 图片过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
@@ -214,7 +214,7 @@ async function cropBufferByRect(buf, rect) {
     const H = img.bitmap && img.bitmap.height;
     if (!(W > 1 && H > 1)) return { buffer: buf, cropped: false };
     const { x, y, w, h } = cropRectToPixels(W, H, rect);
-    // 裁剪框几乎是整图 → 没必要裁，省一次重编码
+    // 裁剪框几乎是整图 �?没必要裁，省一次重编码
     if (w >= W - 1 && h >= H - 1) return { buffer: buf, cropped: false };
     const out = await img.clone().crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
     return { buffer: out, cropped: true };
@@ -225,58 +225,136 @@ async function cropBufferByRect(buf, rect) {
 }
 exports._cropBufferByRect = cropBufferByRect;
 
-// 题型「常强依赖图形」集合：计算/应用/解答 常带几何图/函数图象/统计图，一律保图（即便没识别到线索词）。
-const GRAPHIC_DEPENDENT_TYPES = new Set(['计算', '应用', '解答']);
-// 题干引用图的线索词：出现任一即说明这题离不开图，绝不能当纯文字丢图。
-const FIGURE_REF_RE = /如图|图中|图示|看图|见图|右图|左图|下图|上图|图所示|坐标系|数轴|示意图|阴影|几何|三角形|四边形|平行四边形|梯形|扇形|图象|图像|统计图|条形图|柱状图|折线图|网格图|方格图/;
+// 自动裁掉图片四周的空白边框（去手写图可能带白边）。
+// 扫描四边找到非白色像素的边界，然后裁剪。全程 fail-open。
+async function cropWhiteSpace(buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) return { buffer: buf, cropped: false };
+  let Jimp;
+  try { Jimp = require('jimp'); }
+  catch (e) { return { buffer: buf, cropped: false }; }
+  let img;
+  try { img = await Jimp.read(buf); }
+  catch (e) { return { buffer: buf, cropped: false }; }
+  const W = img.bitmap.width;
+  const H = img.bitmap.height;
+  if (!(W > 10 && H > 10)) return { buffer: buf, cropped: false };
+  
+  // 扫描找非白色边界（阈值 250，容忍轻微灰度）
+  const THRESHOLD = 250;
+  const d = img.bitmap.data;
+  const isWhite = (x, y) => {
+    const i = (y * W + x) * 4;
+    return d[i] >= THRESHOLD && d[i+1] >= THRESHOLD && d[i+2] >= THRESHOLD;
+  };
+  
+  let top = 0, bottom = H - 1, left = 0, right = W - 1;
+  
+  // 从上往下找
+  for (; top < H; top++) {
+    let hasContent = false;
+    for (let x = 0; x < W; x++) { if (!isWhite(x, top)) { hasContent = true; break; } }
+    if (hasContent) break;
+  }
+  // 从下往上找
+  for (; bottom > top; bottom--) {
+    let hasContent = false;
+    for (let x = 0; x < W; x++) { if (!isWhite(x, bottom)) { hasContent = true; break; } }
+    if (hasContent) break;
+  }
+  // 从左往右找
+  for (; left < W; left++) {
+    let hasContent = false;
+    for (let y = top; y <= bottom; y++) { if (!isWhite(left, y)) { hasContent = true; break; } }
+    if (hasContent) break;
+  }
+  // 从右往左找
+  for (; right > left; right--) {
+    let hasContent = false;
+    for (let y = top; y <= bottom; y++) { if (!isWhite(right, y)) { hasContent = true; break; } }
+    if (hasContent) break;
+  }
+  
+  // 加一点边距（2%）
+  const pad = Math.max(2, Math.round(Math.min(W, H) * 0.02));
+  left = Math.max(0, left - pad);
+  top = Math.max(0, top - pad);
+  right = Math.min(W - 1, right + pad);
+  bottom = Math.min(H - 1, bottom + pad);
+  
+  const cropW = right - left + 1;
+  const cropH = bottom - top + 1;
+  
+  // 裁剪框几乎等于原图 → 不裁
+  if (cropW >= W - 2 && cropH >= H - 2) return { buffer: buf, cropped: false };
+  
+  try {
+    const out = await img.clone().crop(left, top, cropW, cropH).getBufferAsync(Jimp.MIME_JPEG);
+    return { buffer: out, cropped: true };
+  } catch (e) {
+    return { buffer: buf, cropped: false };
+  }
+}
+exports._cropWhiteSpace = cropWhiteSpace;
 
-// 判断一道题是否「纯文字题」——可只排印刷体题干、不贴图。
-// 【偏保守】仅当：ocrText 去空白后实质够长（≥10 字）、题型不在强依赖图形集合、且题干无引用图线索时，才判纯文字。
-// 任何拿不准一律返回 false（保留图，走裁剪贴图），宁可多贴一张也绝不把有图形的题误判成纯文字而丢图。
-// 注：调用方只在「该题确有可用题图且 withImage 开启」时才用本判定，故这里只需聚焦文字/题型启发式。
+
+// 题型「常强依赖图形」集合：计算/应用/解答 常带几何�?函数图象/统计图，一律保图（即便没识别到线索词）�?
+const GRAPHIC_DEPENDENT_TYPES = new Set(['计算', '应用', '解答']);
+// 题干引用图的线索词：出现任一即说明这题离不开图，绝不能当纯文字丢图�?
+const FIGURE_REF_RE = /如图|图中|图示|看图|见图|右图|左图|下图|上图|图所示|坐标系|数轴|示意图|阴影|几何|三角形|四边形|平行四边形|梯形|扇形|图象|图像|统计图|条形图|柱状图|折线图|网格图|方格�?;
+
+// 判断一道题是否「纯文字题」——可只排印刷体题干、不贴图�?
+// 【偏保守】仅当：ocrText 去空白后实质够长（≥10 字）、题型不在强依赖图形集合、且题干无引用图线索时，才判纯文字�?
+// 任何拿不准一律返�?false（保留图，走裁剪贴图），宁可多贴一张也绝不把有图形的题误判成纯文字而丢图�?
+// 注：调用方只在「该题确有可用题图且 withImage 开启」时才用本判定，故这里只需聚焦文字/题型启发式�?
 function isTextOnlyQuestion(w) {
   if (!w) return false;
   const txt = w.ocrText ? String(w.ocrText).trim() : '';
-  if (txt.length < 10) return false;                              // 题干太短/缺失 → 不敢判纯文字，保图
-  if (GRAPHIC_DEPENDENT_TYPES.has(w.questionType)) return false;  // 计算/应用/解答 → 保图
-  if (FIGURE_REF_RE.test(txt)) return false;                      // 题干自述「如图/坐标系/…」→ 保图
+  if (txt.length < 10) return false;                              // 题干太短/缺失 �?不敢判纯文字，保�?
+  if (GRAPHIC_DEPENDENT_TYPES.has(w.questionType)) return false;  // 计算/应用/解答 �?保图
+  if (FIGURE_REF_RE.test(txt)) return false;                      // 题干自述「如�?坐标�?…」→ 保图
   return true;
 }
 exports._isTextOnlyQuestion = isTextOnlyQuestion;
 
-// 贴图时实际用的 buffer：优先裁剪图，回退原始整图（裁剪失败/未裁时）。
+// 贴图时实际用�?buffer：优先裁剪图，回退原始整图（裁剪失�?未裁时）�?
 function questionImageBuffer(w) {
   return (w && (w._croppedBuffer || w._imageBuffer)) || null;
 }
 
 async function attachQuestionImages(wrongs, openid) {
-  // 限流并发下载（原来逐张串行，N 道带图就要 N 个网络往返，是生成 PDF 的大头）。
-  // 第二档分流：纯文字题（有实质 ocrText、非图形依赖、题干无引用图线索）直接不下载/不贴图，得到干净印刷题。
-  const targets = wrongs.filter(w => pickOwnedImageFileID(w, openid) && !isTextOnlyQuestion(w));
+  // 限流并发下载
+  const targets = wrongs.filter(w => {
+    const picked = pickOwnedImageFileID(w, openid);
+    return picked && picked.fileID && !isTextOnlyQuestion(w);
+  });
   if (!targets.length) return;
   let idx = 0;
   const CONCURRENCY = 5;
   async function worker() {
     while (idx < targets.length) {
       const w = targets[idx++];
-      const fileID = pickOwnedImageFileID(w, openid);
-      // 夸克去手写图(erasedFileID)与切出的几何图(figureFileID)都已是「成品图」，整张贴、不再按原图 rect 裁：
-      // 去手写默认带自动矫正/裁切，尺寸朝向已变，按「相对原图的 rect」裁会错位。只有原图(imageFileID)才按 rect 裁。
-      const preCropped = !!(w && fileID && (fileID === w.figureFileID || fileID === w.erasedFileID));
+      const picked = pickOwnedImageFileID(w, openid);
+      if (!picked || !picked.fileID) continue;
+      const fileID = picked.fileID;
+      const isErased = picked.isErased;
       try {
         const r = await cloud.downloadFile({ fileID });
         if (r && r.fileContent) {
           w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
-          // 第一档：按用户框选 rect 裁出「这道题」，去掉框外的手写笔记/旁题/背景。
-          // cropBufferByRect 全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 抛异常 → cropped:false，贴图处回退整图。
-          if (!preCropped) {
+          if (isErased) {
+            // 去手写图：裁掉空白边框
+            try {
+              const c = await cropWhiteSpace(w._imageBuffer);
+              if (c.cropped) w._croppedBuffer = c.buffer;
+            } catch (ce) { w._cropError = ce && ce.message ? ce.message : 'crop_failed'; }
+          } else if (fileID === w.imageFileID) {
+            // 原图：按 rect 裁
             try {
               const c = await cropBufferByRect(w._imageBuffer, w.rect);
               if (c.cropped) w._croppedBuffer = c.buffer;
-            } catch (ce) {
-              w._cropError = ce && ce.message ? ce.message : 'crop_failed';
-            }
+            } catch (ce) { w._cropError = ce && ce.message ? ce.message : 'crop_failed'; }
           }
+          // figureFileID 已是裁好的题图，直接用整图
         }
       } catch (e) {
         w._imageError = e && e.message ? e.message : 'download_failed';
@@ -286,7 +364,7 @@ async function attachQuestionImages(wrongs, openid) {
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker));
 }
 
-// 导出指纹：题目集合 + 设置 + 每题内容版本(updatedAt)。任一变化 → 指纹变 → 重新生成。
+
 function computeExportHash(paper, wrongs) {
   const s = paper.settings || {};
   const sig = {
@@ -307,19 +385,19 @@ function renderPDF(paper, wrongs) {
       const s = paper.settings || {};
       const size = ['A4', 'A5', 'B5'].includes(s.size) ? s.size : 'A4';
       const cols = Math.max(1, Math.min(4, parseInt(s.cols, 10) || 1));
-      const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
+      const answerPos = s.answerPos || (s.withAnswer === false ? '不显�? : '题后');
       const withScoreLine = s.withScoreLine !== false;
       const withImage = s.withImage === true;
       const withExplain = s.withExplain === true;
       // 默认开启按题型分大题（本轮新功能默认体验）
       const groupOn = s.groupByType !== false;
-      const title = paper.title || '错题练习卷';
+      const title = paper.title || '错题练习�?;
 
       const doc = new PDFDocument({
         size,
         margins: { top: 50, bottom: 60, left: 40, right: 40 },
         bufferPages: true,
-        info: { Title: title, Author: '错题匠', Subject: '错题练习卷' }
+        info: { Title: title, Author: '错题�?, Subject: '错题练习�? }
       });
 
       if (HAS_FONT) {
@@ -347,11 +425,11 @@ function renderPDF(paper, wrongs) {
       setFontBold();
       doc.fontSize(20).fillColor('#1a1a1a').text(title, { align: 'center' });
       setFontReg();
-      doc.fontSize(9).fillColor('#888').text('（错题匠 · 复习用 · 非原卷）', { align: 'center' });
+      doc.fontSize(9).fillColor('#888').text('（错题匠 · 复习�?· 非原卷）', { align: 'center' });
       doc.moveDown(0.4);
 
       doc.fontSize(10).fillColor('#333')
-         .text(`姓名：________  班级：______  得分：______  日期：______  共 ${wrongs.length} 题`,
+         .text(`姓名：________  班级：______  得分：______  日期：______  �?${wrongs.length} 题`,
                { align: 'center' });
       doc.moveDown(0.3);
 
@@ -364,7 +442,7 @@ function renderPDF(paper, wrongs) {
         doc.moveDown(0.3);
       }
       doc.fontSize(9).fillColor('#888')
-         .text('注意事项：请认真阅读题目，在题下横线上作答。保持卷面整洁，字迹清楚。');
+         .text('注意事项：请认真阅读题目，在题下横线上作答。保持卷面整洁，字迹清楚�?);
       doc.moveDown(0.6);
 
       const bottomY = doc.page.height - doc.page.margins.bottom;
@@ -396,8 +474,8 @@ function renderPDF(paper, wrongs) {
         const ans = getAnswerText(w);
 
         if (showImage) {
-          // ── 图为主：有干净题图(去手写后的整图/题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
-          // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目。
+          // ── 图为主：有干净题图(去手写后的整�?题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
+          // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目�?
           const maxImgH = Math.max(160, Math.min(560, bottomY - contentTopY - 60));
           ensureQuestionSpace(40 + maxImgH + answerSpacePt(w) + 20);
           setFontBold();
@@ -417,13 +495,13 @@ function renderPDF(paper, wrongs) {
             doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, maxImgH], align: 'center' });
             doc.y = imageY + drawnH + 6;
           } catch (_) {
-            // 贴图失败兜底：退回 OCR 文字题干，至少别空着
+            // 贴图失败兜底：退�?OCR 文字题干，至少别空着
             resetColumnX();
             setFontReg();
             doc.fontSize(11).fillColor('#1a1a1a').text(stripFigureNotes(getQuestionText(w)), { width: columnWidth });
           }
         } else {
-          // ── 纯文字题：渲染 OCR 题干 ──
+          // ── 纯文字题：渲�?OCR 题干 ──
           ensureQuestionSpace(60 + answerSpacePt(w));
           setFontBold();
           doc.fontSize(11).fillColor('#1a1a1a')
@@ -432,18 +510,18 @@ function renderPDF(paper, wrongs) {
           doc.text(getQuestionText(w), { width: columnWidth });
         }
 
-        // 作答区: 按题型留对应大小空白, 不画线 (像真实试卷一样自然)
+        // 作答�? 按题型留对应大小空白, 不画�?(像真实试卷一样自�?
         doc.moveDown(0.3);
         doc.y += answerSpacePt(w);
         if (answerPos === '题后' && ans) {
           resetColumnX();
-          doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${formatMultiAnswer(ans)}`, { width: columnWidth });
+          doc.fontSize(9).fillColor('#2a8d63').text(`【答案�?{formatMultiAnswer(ans)}`, { width: columnWidth });
           doc.fillColor('#000');
         }
         doc.moveDown(0.7);
       }
 
-      // ===== 题目区: 按题型分大题 =====
+      // ===== 题目�? 按题型分大题 =====
       let groups;
       if (groupOn && wrongs.length) {
         groups = groupByType(wrongs);
@@ -452,7 +530,7 @@ function renderPDF(paper, wrongs) {
           ensureQuestionSpace(80);
           setFontBold();
           doc.fontSize(13).fillColor('#1a1a1a')
-             .text(`${cn}、${g.label}（共 ${g.items.length} 题）`, { width: columnWidth });
+             .text(`${cn}�?{g.label}（共 ${g.items.length} 题）`, { width: columnWidth });
           setFontReg();
           doc.moveDown(0.3);
           g.items.forEach(({ w, idx }) => {
@@ -474,19 +552,19 @@ function renderPDF(paper, wrongs) {
         contentTopY = doc.y;
         setFontBold();
         doc.fontSize(16).fillColor('#1a1a1a')
-           .text(withExplain ? '参考答案与解析' : '参考答案', { align: 'center' });
+           .text(withExplain ? '参考答案与解析' : '参考答�?, { align: 'center' });
         setFontReg();
         doc.moveDown(0.5);
 
         function renderAnsLine(w, idx) {
           const ans = getAnswerText(w);
-          doc.fontSize(11).fillColor('#333').text(`${idx}. ${formatMultiAnswer(ans) || '—'}`, { width: fullWidth });
+          doc.fontSize(11).fillColor('#333').text(`${idx}. ${formatMultiAnswer(ans) || '�?}`, { width: fullWidth });
           if (withExplain && w.aiExplain) {
             doc.fontSize(10).fillColor('#666')
-               .text(`   【解析】${formatMultiAnswer(w.aiExplain)}`, { width: fullWidth });
+               .text(`   【解析�?{formatMultiAnswer(w.aiExplain)}`, { width: fullWidth });
           }
           if (withExplain && w.aiSteps && w.aiSteps.length) {
-            doc.fontSize(10).fillColor('#666').text('   【步骤】');
+            doc.fontSize(10).fillColor('#666').text('   【步骤�?);
             w.aiSteps.forEach((st, k) => {
               doc.fontSize(10).text(`     ${k + 1}) ${st}`, { width: fullWidth });
             });
@@ -501,7 +579,7 @@ function renderPDF(paper, wrongs) {
             const cn = CN_NUMS[gi] || String(gi + 1);
             if (doc.y > bottomY - 60) doc.addPage();
             setFontBold();
-            doc.fontSize(12).fillColor('#1a1a1a').text(`${cn}、${g.label}`);
+            doc.fontSize(12).fillColor('#1a1a1a').text(`${cn}�?{g.label}`);
             setFontReg();
             doc.moveDown(0.2);
             g.items.forEach(({ w, idx }) => {
@@ -525,7 +603,7 @@ function renderPDF(paper, wrongs) {
         const footerY = doc.page.height - 30;
         setFontReg();
         doc.fontSize(9).fillColor('#999')
-           .text('错题匠 · 复习用 · 非原卷',
+           .text('错题�?· 复习�?· 非原�?,
                   doc.page.margins.left, footerY,
                   { width: fullWidth, align: 'center' });
         doc.fontSize(8).fillColor('#999')
@@ -545,26 +623,26 @@ exports._renderPDF = renderPDF;
 exports.main = async (event) => {
   const { paperId } = event;
   const openid = cloud.getWXContext().OPENID;
-  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
-  // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登�? };
+  // 2026-06-12 全功�?VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
   const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
   if (vipGate) return vipGate;
-  if (!paperId) return { ok: false, code: 'missing_param', msg: '缺 paperId' };
+  if (!paperId) return { ok: false, code: 'missing_param', msg: '�?paperId' };
 
   try { await assertNotDeleting(db, openid); }
-  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重�? }; }
 
   if (!await RL.allow(db, 'generatePaper:' + openid, 3000, 2)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
   }
 
-  // 1. 拉 paper
+  // 1. �?paper
   const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
   const paper = pr && pr.data;
-  if (!paper) return { ok: false, code: 'not_found', msg: 'paper 不存在' };
-  if (paper._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+  if (!paper) return { ok: false, code: 'not_found', msg: 'paper 不存�? };
+  if (paper._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权�? };
 
-  // 2. 拉错题 (含 ocrText / aiAnswer / aiExplain / aiSteps / questionType)
+  // 2. 拉错�?(�?ocrText / aiAnswer / aiExplain / aiSteps / questionType)
   const wrongIds = paper.wrongIds || [];
   let wrongs = [];
   if (wrongIds.length) {
@@ -589,18 +667,18 @@ exports.main = async (event) => {
     );
   }
 
-  // 字体未配置时早返, 避免生成 "中文全方框" 的坏 PDF
-  // (微信 wx.openDocument 会把这种 PDF 当文件损坏)
+  // 字体未配置时早返, 避免生成 "中文全方�? 的坏 PDF
+  // (微信 wx.openDocument 会把这种 PDF 当文件损�?
   if (!HAS_FONT) {
     return {
       ok: false,
       code: 'font_missing',
-      msg: 'PDF 中文字体未配置，无法生成可读试卷。请在 cloudfunctions/generatePaper/fonts/ 放 NotoSansSC-Regular.ttf 后重新部署 generatePaper。详见 fonts/README.md。'
+      msg: 'PDF 中文字体未配置，无法生成可读试卷。请�?cloudfunctions/generatePaper/fonts/ �?NotoSansSC-Regular.ttf 后重新部�?generatePaper。详�?fonts/README.md�?
     };
   }
 
-  // ★ 命中缓存：题目与设置都没变 → 直接复用上次的 PDF，省掉下载图片/渲染/上传/下载
-  // （预览→下载→分享 常是同一份，重复生成是"预览 PDF 卡顿"的主因）
+  // �?命中缓存：题目与设置都没�?�?直接复用上次�?PDF，省掉下载图�?渲染/上传/下载
+  // （预览→下载→分�?常是同一份，重复生成�?预览 PDF 卡顿"的主因）
   const exportHash = computeExportHash(paper, wrongs);
   if (paper.exportFileID && paper.exportHash === exportHash) {
     return {
@@ -626,7 +704,7 @@ exports.main = async (event) => {
     return { ok: false, code: 'pdf_render_failed', msg: 'PDF 生成失败: ' + (e && e.message || e) };
   }
 
-  // 5. 上传云存储
+  // 5. 上传云存�?
   const ts = Date.now();
   const cloudPath = `papers/${openid}/${paperId}-${ts}.pdf`;
   let up;
@@ -641,7 +719,7 @@ exports.main = async (event) => {
     await db.collection('papers').doc(paperId).update({
       data: { exportFileID: up.fileID, exportHash, exportAt: db.serverDate(), exportFormat: 'pdf' }
     });
-  } catch (e) { /* 回写失败不阻断 */ }
+  } catch (e) { /* 回写失败不阻�?*/ }
 
   return {
     ok: true,
