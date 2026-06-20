@@ -35,8 +35,9 @@ function randomHex(n = 32) {
 }
 
 // 构造 POST body。imgBase64 为「裸 base64」（无 data: 前缀，文档示例如此）。
-// auto_crop / auto_rotate 关掉：保持输出与输入【同尺寸同朝向】——组卷是按「相对原图的 rect」裁这张
-// 干净图的，若夸克自动裁切/旋转会让坐标对不上，裁出错位。
+// 不传 auto_crop / auto_rotate —— 用夸克默认值(true)，与官方 demo 一致：输出是【去手写 + 自动矫正 + 自动裁切】
+// 后的干净整图（演示里 识别后/图片结果 那种效果）。组卷直接整张贴这张干净图，不再按原图 rect 裁，
+// 故无需为对齐坐标而关掉矫正/裁切。
 function buildRequestParam({
   imgBase64,
   clientId,
@@ -52,11 +53,7 @@ function buildRequestParam({
     dataBase64: imgBase64,
     dataType: 'image',
     serviceOption: 'scan',
-    inputConfigs: JSON.stringify({
-      function_option: 'handwriting_remover',
-      auto_crop: 'false',
-      auto_rotate: 'false',
-    }),
+    inputConfigs: JSON.stringify({ function_option: 'handwriting_remover' }),
     outputConfigs: JSON.stringify({ need_return_image: 'True' }),
     reqId,
     clientId,

@@ -70,7 +70,10 @@
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap">图片加载失败 · 点击重试</view>
       <view wx:elif="{{!item.localImg && !item.imageFileID && !item.tempPath}}" class="no-img muted">无图片</view>
-      <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
+      <view class="img-actions">
+        <view wx:if="{{item.imageFileID}}" class="img-toggle {{erasing ? 'busy' : ''}}" bindtap="doErase">{{erasing ? '去手写中…' : (erasedLocal ? '重新去手写' : '去手写')}}</view>
+        <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
+      </view>
     </view>
     <view class="stat">
       <view class="s">

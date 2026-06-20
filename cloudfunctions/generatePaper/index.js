@@ -60,10 +60,29 @@ function stripStudentWork(text) {
 }
 exports._stripStudentWork = stripStudentWork;
 
+// 题干里 AI 标注的「【图：…】」是把图形转成的文字描述。组卷已经贴了真图时这段就多余，
+// 还会让人误以为「图没出来、只剩一段文字」。故仅在确实贴图时，把它从题干里去掉，只留纯题干文字。
+function stripFigureNotes(text) {
+  return String(text || '')
+    .replace(/【图[：:][^】]*】/g, '')  // 半/全角冒号都吃
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+exports._stripFigureNotes = stripFigureNotes;
+
+// 「图为主」排版时题号后跟的简短标签：用 title；太长（像把整段 OCR 当标题）就不显示，免得又变文字墙。
+function shortLabel(w) {
+  const s = w && w.title ? String(w.title).trim() : '';
+  return (!s || s.length > 30) ? '' : s;
+}
+exports._shortLabel = shortLabel;
+
 function getQuestionText(w) {
   if (w.ocrText && String(w.ocrText).trim()) return stripStudentWork(w.ocrText);
   if (w.title && String(w.title).trim()) return String(w.title).trim();
-  return '（此题尚未 AI 解析，请到错题详情页点 "AI 讲题" 提取题干）';
+  // 走到这说明这题既没贴成图、也没题干文字。引导用户去补：去手写出题图 或 AI 讲题出题干。
+  return '（此题暂无题图与题干：到详情页点「去手写」生成干净题图，或点「AI 讲题」提取题干）';
 }
 
 function getAnswerText(w) {
@@ -241,8 +260,9 @@ async function attachQuestionImages(wrongs, openid) {
     while (idx < targets.length) {
       const w = targets[idx++];
       const fileID = pickOwnedImageFileID(w, openid);
-      // 夸克裁出的几何图(figureFileID)已是裁好的题图，别再按原图 rect 裁一次（rect 是相对原图的）。
-      const preCropped = !!(w && w.figureFileID && fileID === w.figureFileID);
+      // 夸克去手写图(erasedFileID)与切出的几何图(figureFileID)都已是「成品图」，整张贴、不再按原图 rect 裁：
+      // 去手写默认带自动矫正/裁切，尺寸朝向已变，按「相对原图的 rect」裁会错位。只有原图(imageFileID)才按 rect 裁。
+      const preCropped = !!(w && fileID && (fileID === w.figureFileID || fileID === w.erasedFileID));
       try {
         const r = await cloud.downloadFile({ fileID });
         if (r && r.fileContent) {
@@ -371,31 +391,47 @@ function renderPDF(paper, wrongs) {
       }
 
       function renderOneQ(w, idx) {
-        // 预估高度: 标题/元信息 60pt + 图 160pt(可选) + 答题区按题型
         const imgBuf = questionImageBuffer(w);
-        const reserve = 60 + answerSpacePt(w) + (withImage && imgBuf ? 160 : 0);
-        ensureQuestionSpace(reserve);
-        const qText = getQuestionText(w);
+        const showImage = withImage && !!imgBuf;
         const ans = getAnswerText(w);
 
-        setFontBold();
-        doc.fontSize(11).fillColor('#1a1a1a')
-           .text(`${idx}. `, colX(), doc.y, { continued: true, width: columnWidth });
-        setFontReg();
-        doc.text(qText, { width: columnWidth });
-        // 去掉每题的「学科 · 年级」小标签：真试卷不会逐题标注，显得不正式
-        if (withImage && imgBuf) {
-          ensureQuestionSpace(170);
+        if (showImage) {
+          // ── 图为主：有干净题图(去手写后的整图/题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
+          // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目。
+          const maxImgH = Math.max(160, Math.min(560, bottomY - contentTopY - 60));
+          ensureQuestionSpace(40 + maxImgH + answerSpacePt(w) + 20);
+          setFontBold();
+          const label = shortLabel(w);
+          doc.fontSize(11).fillColor('#1a1a1a')
+             .text(label ? `${idx}. ${label}` : `${idx}.`, colX(), doc.y, { width: columnWidth });
+          setFontReg();
           try {
-            const imageY = doc.y;
-            // imgBuf：优先用 rect 裁剪后的「这道题」区域，回退原始整图（裁剪失败/纯文字误判时不会到这）
-            doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, 150], align: 'center' });
-            doc.y = imageY + 158;
+            const imageY = doc.y + 2;
+            // 按真实宽高算贴图后高度，避免一律按 maxImgH 预留导致大片空白
+            let drawnH = maxImgH;
+            const dim = peekImageDimensions(imgBuf);
+            if (dim && dim.w > 0 && dim.h > 0) {
+              const scale = Math.min(columnWidth / dim.w, maxImgH / dim.h);
+              drawnH = Math.max(1, Math.round(dim.h * scale));
+            }
+            doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, maxImgH], align: 'center' });
+            doc.y = imageY + drawnH + 6;
           } catch (_) {
+            // 贴图失败兜底：退回 OCR 文字题干，至少别空着
             resetColumnX();
-            doc.fontSize(8).fillColor('#999').text('（原图暂无法嵌入 PDF）', { width: columnWidth });
+            setFontReg();
+            doc.fontSize(11).fillColor('#1a1a1a').text(stripFigureNotes(getQuestionText(w)), { width: columnWidth });
           }
+        } else {
+          // ── 纯文字题：渲染 OCR 题干 ──
+          ensureQuestionSpace(60 + answerSpacePt(w));
+          setFontBold();
+          doc.fontSize(11).fillColor('#1a1a1a')
+             .text(`${idx}. `, colX(), doc.y, { continued: true, width: columnWidth });
+          setFontReg();
+          doc.text(getQuestionText(w), { width: columnWidth });
         }
+
         // 作答区: 按题型留对应大小空白, 不画线 (像真实试卷一样自然)
         doc.moveDown(0.3);
         doc.y += answerSpacePt(w);

@@ -51,6 +51,7 @@ Page({
     imgMode: 'erased',
     originalLocal: '',
     erasedLocal: '',
+    erasing: false, // 去手写进行中（按钮显「去手写中…」、防重复点）
     // K1: 上一道 / 下一道
     siblings: [],     // 全部 id
     curIdx: -1,
@@ -321,6 +322,43 @@ Page({
     const next = this.data.imgMode === 'erased' ? 'original' : 'erased';
     const url = next === 'erased' ? this.data.erasedLocal : this.data.originalLocal;
     this.setData({ imgMode: next, 'item.localImg': url });
+  },
+  // 去手写：对原图调夸克去手写，结果(erasedFileID)存到这条错题并切到去手写图。
+  // 已有擦除图时按钮显「重新去手写」——老错题(切夸克前擦的)可在这里重擦一遍拿干净图。
+  async doErase() {
+    if (this.data.erasing) return;
+    const item = this.data.item || {};
+    const fileID = item.imageFileID;
+    if (!fileID) { wx.showToast({ title: '这道题没有可去手写的原图', icon: 'none' }); return; }
+    this.setData({ erasing: true });
+    wx.showLoading({ title: '去手写中…', mask: true });
+    try {
+      const r = await C.call('eraseHandwriting', { fileID, wrongId: this.data.id });
+      wx.hideLoading();
+      if (!r || !r.ok || !r.erasedFileID) {
+        this.setData({ erasing: false });
+        if (r && r.code === 'feature_disabled') {
+          wx.showModal({ title: '功能未开启', content: '去手写暂未开放，请稍后再试', showCancel: false });
+        } else {
+          wx.showToast({ title: friendly(r) || '去手写失败，请重试', icon: 'none' });
+        }
+        return;
+      }
+      // 拿到干净图：下载到本地、切到去手写视图，并把 erasedFileID 落到 item（组卷/再次进入都用它）
+      const erasedLocal = await Img.localOf(r.erasedFileID);
+      this.setData({
+        erasing: false,
+        erasedLocal,
+        imgMode: 'erased',
+        'item.erasedFileID': r.erasedFileID,
+        'item.localImg': erasedLocal || r.erasedFileID
+      });
+      wx.showToast({ title: '去手写完成' });
+    } catch (e) {
+      wx.hideLoading();
+      this.setData({ erasing: false });
+      wx.showToast({ title: friendly(e) || '去手写失败，请重试', icon: 'none' });
+    }
   },
   // 点击夸克裁出的几何图 → 全屏预览
   previewFigure() {

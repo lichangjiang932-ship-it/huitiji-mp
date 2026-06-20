@@ -579,6 +579,32 @@ Page({
   async onPsConfirm(e) {
     const settings = e.detail;
     const ids = Object.entries(this.data.selected).filter(([, v]) => v).map(([id]) => id);
+    // 选了「带答案」但部分题还没做过「AI 讲题」(无答案) → 先指引，别让用户拿到一份缺答案的卷子才发现。
+    // 题图(去手写图)由组卷按设置直接贴，不依赖 AI 讲题；这里只针对「答案」缺失给提示。
+    if (settings && settings.withAnswer) {
+      const byId = {};
+      (this.data.rawList || []).forEach(w => { byId[w._id || w.id] = w; });
+      const noAns = ids.filter(id => {
+        const w = byId[id];
+        return !(w && ((w.aiAnswer && String(w.aiAnswer).trim()) || (w.answer && String(w.answer).trim())));
+      });
+      if (noAns.length) {
+        const r = await new Promise(res => wx.showModal({
+          title: '部分题还没答案',
+          content: `选中的 ${ids.length} 道里有 ${noAns.length} 道还没做过「AI 讲题」，卷子里不会有它们的答案（题目图照常显示）。\n可先去逐题点「AI 讲题」，或继续组卷（这些题先不带答案）。`,
+          confirmText: '继续组卷',
+          cancelText: '先去讲题',
+          success: res,
+          fail: () => res({ confirm: false })
+        }));
+        if (!r.confirm) {
+          // 指引：跳到第一道没答案的题详情页，用户在那点「AI 讲题」即可补答案
+          this.setData({ psVisible: false });
+          wx.navigateTo({ url: '/pages/detail/detail?id=' + noAns[0] });
+          return;
+        }
+      }
+    }
     wx.showLoading({ title: '生成中...' });
     let paperId = '';
     try {

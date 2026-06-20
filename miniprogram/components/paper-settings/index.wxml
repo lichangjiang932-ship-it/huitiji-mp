@@ -35,6 +35,11 @@
     </view>
 
     <view class="ps-row">
+      <view class="ps-label">题目配图</view>
+      <switch class="ps-switch" checked="{{withImage}}" color="#3ec28f" bindchange="toggleImage"/>
+    </view>
+
+    <view class="ps-row">
       <view class="ps-label">打印份数</view>
       <view class="ps-stepper">
         <view class="step-btn" bindtap="copiesMinus">−</view>

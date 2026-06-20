@@ -37,8 +37,10 @@ const param = QE.buildRequestParam({
 assert.strictEqual(param.serviceOption, 'scan', 'serviceOption=scan');
 const inCfg = JSON.parse(param.inputConfigs);
 assert.strictEqual(inCfg.function_option, 'handwriting_remover', '子服务=图像去手写');
-assert.strictEqual(inCfg.auto_crop, 'false', '关 auto_crop：输出与输入同尺寸，组卷 rect 才对得上');
-assert.strictEqual(inCfg.auto_rotate, 'false', '关 auto_rotate：输出与输入同朝向');
+// 不传 auto_crop / auto_rotate → 用夸克默认(去手写+自动矫正+裁切)，与官方 demo 一致
+assert.strictEqual(inCfg.auto_crop, undefined, '不应再强制 auto_crop（用默认对齐 demo）');
+assert.strictEqual(inCfg.auto_rotate, undefined, '不应再强制 auto_rotate（用默认对齐 demo）');
+assert.strictEqual(param.inputConfigs, '{"function_option":"handwriting_remover"}', 'inputConfigs 应与文档示例完全一致');
 assert.strictEqual(param.outputConfigs, '{"need_return_image":"True"}', 'outputConfigs 要返回图');
 assert.strictEqual(param.dataType, 'image');
 assert.strictEqual(param.dataBase64, '/9j/AAA');
