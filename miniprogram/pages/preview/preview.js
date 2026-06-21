@@ -314,7 +314,7 @@ Page({
     }
     this.setData(patch, () => { this._saveMultiDraft(); this._measureTouchLayer(); });
     // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
-    if (this.data.mode === 'crop' && !this.data.firstCropDone && !this._editorOpened) {
+    if (!this.data.firstCropDone && !this._editorOpened) {
       this._editorOpened = true;
       this.openNativeCrop({ returnMode: 'select' });
     }
