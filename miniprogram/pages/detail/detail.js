@@ -52,6 +52,7 @@ Page({
     originalLocal: '',
     erasedLocal: '',
     erasing: false, // 去手写进行中（按钮显「去手写中…」、防重复点）
+    answerImgLocal: '', // 用户拍的「真实答案」图（本地临时路径，渲染用）
     // K1: 上一道 / 下一道
     siblings: [],     // 全部 id
     curIdx: -1,
@@ -195,10 +196,11 @@ Page({
     if (!item) return;
     const itemId = item._id || item.id || this.data.id;
     const hasErased = !!item.erasedFileID;
-    const [originalLocal, erasedLocal, figureLocal] = await Promise.all([
+    const [originalLocal, erasedLocal, figureLocal, answerImgLocal] = await Promise.all([
       item.imageFileID ? Img.localOf(item.imageFileID) : Promise.resolve(''),
       hasErased ? Img.localOf(item.erasedFileID) : Promise.resolve(''),
-      item.figureFileID ? Img.localOf(item.figureFileID) : Promise.resolve('')
+      item.figureFileID ? Img.localOf(item.figureFileID) : Promise.resolve(''),
+      item.answerImageFileID ? Img.localOf(item.answerImageFileID) : Promise.resolve('')
     ]);
     if (this.data.id !== itemId) return;
     const localImg = erasedLocal || originalLocal || item.imageFileID || item.tempPath || '';
@@ -206,6 +208,7 @@ Page({
       originalLocal,
       erasedLocal,
       figureLocal,
+      answerImgLocal,
       item: { ...this.data.item, localImg }
     }, () => this._maybeAutoErase());
   },
@@ -373,6 +376,39 @@ Page({
     if (this._autoErasedFor === id) return;
     this._autoErasedFor = id;
     this.doErase({ silent: true });
+  },
+
+  // 拍答案：拍/选一张「真实答案」图，存到这条错题（answerImageFileID）。
+  // AI 讲题不一定准，拍下标准答案作权威参考；详情页与组卷答案处都能用。
+  async shootAnswer() {
+    if (!Access.ensureAccess()) return;
+    let chosen;
+    try {
+      chosen = await new Promise((res, rej) => wx.chooseMedia({
+        count: 1, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['compressed'],
+        success: res, fail: rej
+      }));
+    } catch (_) { return; } // 用户取消选图，静默
+    const tmp = chosen && chosen.tempFiles && chosen.tempFiles[0] && chosen.tempFiles[0].tempFilePath;
+    if (!tmp) return;
+    wx.showLoading({ title: '上传中…', mask: true });
+    try {
+      const fileID = await C.uploadImage(tmp, 'answer');
+      const up = await C.call('updateWrong', { id: this.data.id, patch: { answerImageFileID: fileID } });
+      if (!up || up.ok === false) throw new Error((up && up.msg) || '保存失败');
+      const local = await Img.localOf(fileID);
+      wx.hideLoading();
+      this.setData({ 'item.answerImageFileID': fileID, answerImgLocal: local || fileID });
+      wx.showToast({ title: '答案已保存' });
+    } catch (e) {
+      wx.hideLoading();
+      wx.showToast({ title: friendly(e) || '保存失败，请重试', icon: 'none' });
+    }
+  },
+  // 全屏预览拍的答案图
+  previewAnswerImg() {
+    const url = this.data.answerImgLocal || (this.data.item && this.data.item.answerImageFileID);
+    if (url) wx.previewImage({ urls: [url] });
   },
   // 点击夸克裁出的几何图 → 全屏预览
   previewFigure() {

@@ -121,6 +121,18 @@
       </view>
     </view>
 
+    <!-- 拍答案：拍下真实标准答案作权威参考（AI 答案仅辅助、不一定准） -->
+    <view class="ans-card">
+      <view class="ac-head">
+        <text>我的答案（拍照）</text>
+        <text class="copy-btn" catchtap="shootAnswer">{{item.answerImageFileID ? '重拍' : '＋ 拍答案'}}</text>
+      </view>
+      <view class="ac-body">
+        <image wx:if="{{answerImgLocal}}" src="{{answerImgLocal}}" mode="widthFix" class="answer-photo" bindtap="previewAnswerImg" lazy-load="{{true}}"/>
+        <view wx:else class="answer-empty muted" bindtap="shootAnswer">AI 答案仅辅助参考，拍下标准答案/参考答案更可靠 · 点此拍答案</view>
+      </view>
+    </view>
+
     <view wx:if="{{item.ocrText}}" class="ocr-card">
       <view class="ac-head"><text>题目原文</text></view>
       <view class="ocr-body">{{item.ocrText}}</view>

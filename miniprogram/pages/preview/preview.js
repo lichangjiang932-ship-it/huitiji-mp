@@ -221,6 +221,11 @@ Page({
       cropReturnMode: ''
     });
   },
+  // 框选模式下重开微信原生裁剪（解决「在框选页找不到裁剪键」）；裁完仍回到框选
+  reCrop() {
+    this._editorOpened = true;
+    this.openNativeCrop({ returnMode: 'select' });
+  },
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
   async rotate() {
     if (this.data.rects.length > 0 || this.data.annotations.length > 0) {
