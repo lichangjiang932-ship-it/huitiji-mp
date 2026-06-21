@@ -178,6 +178,32 @@ async function testSaveHelpersKeepManualTitleInPairs() {
   assert.ok(m.pairs[0].manualTitle, 'multi-page pair should expose the title already saved');
 }
 
+// 框选=真裁剪：每个裁好的框各上传一张图、各存一道错题，整张即该题(不再传裁剪框)。
+async function testSaveCroppedRects() {
+  const calls = [];
+  const C = {
+    uploadImage: async (p) => 'cloud://crop-' + p,
+    call: async (fn, args) => {
+      calls.push({ fn, args });
+      if (fn === 'addWrong') return { id: 'w-' + args.imageFileID };
+      return {};
+    }
+  };
+  const ctx = { bookId: '', subject: '数学', gradeStr: '七年级', gradeMeta: { grade: '七年级', gradeBase: '初中', term: '' } };
+  const r = await SP.saveCroppedRects(C, [
+    { tempFilePath: 't1', label: '题314' },
+    { tempFilePath: 't2', label: '' }
+  ], ctx);
+  assert.strictEqual(r.ids.length, 2, '两个框各存一道错题');
+  const adds = calls.filter(c => c.fn === 'addWrong');
+  assert.strictEqual(adds.length, 2);
+  assert.strictEqual(adds[0].args.imageFileID, 'cloud://crop-t1', '每道题用自己裁好的图');
+  assert.strictEqual(adds[0].args.title, '题314');
+  assert.strictEqual(adds[0].args.source, '框选');
+  assert.deepStrictEqual(adds[0].args.rect, { x: 0, y: 0, w: 0, h: 0 }, '已裁好，整张即该题，不再传裁剪框');
+  assert.strictEqual(r.pairs[0].fileID, 'cloud://crop-t1');
+}
+
 function testPreviewUsesSameCollectionFlow() {
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'miniprogram', 'pages', 'preview', 'preview.js'),
@@ -201,6 +227,7 @@ function testPreviewUsesSameCollectionFlow() {
   await testFillExtractTitlesWritesAiTeaching();
   await testFillExtractTitlesSkipsManualTitlesAndFailures();
   await testSaveHelpersKeepManualTitleInPairs();
+  await testSaveCroppedRects();
   testPreviewUsesSameCollectionFlow();
   console.log('preview extract flow ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -114,6 +114,47 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
 }
 
 /**
+ * 框选=真裁剪：每个框已在前端裁成单独的临时图（整张就是这道题）。
+ * 这里每张各自上传 + addWrong，不再存 rect（无需组卷时再裁）→ 框选所见即所得，
+ * 去手写/组卷都只针对这道题，不会被整页去手写图盖过。
+ * @param {object} C
+ * @param {{tempFilePath:string,label?:string}[]} crops
+ * @param {object} ctx - 同 saveSingleRects 的 ctx
+ * @returns {Promise<{ids:string[], firstFileID:string, pairs:object[]}>}
+ */
+async function saveCroppedRects(C, crops, ctx) {
+  const { bookId, subject, gradeStr, gradeMeta, school, sourceType, examType, year } = ctx;
+  const ids = [];
+  const pairs = [];
+  let firstFileID = '';
+  for (const c of (crops || [])) {
+    if (!c || !c.tempFilePath) continue;
+    const fileID = await C.uploadImage(c.tempFilePath, 'wrong');
+    if (!firstFileID) firstFileID = fileID;
+    const title = c.label || '';
+    const rsp = await C.call('addWrong', {
+      bookId,
+      subject,
+      grade: gradeStr,
+      gradeBase: gradeMeta.gradeBase,
+      term: gradeMeta.term,
+      imageFileID: fileID,
+      title,
+      source: '框选',
+      school: school || '',
+      sourceType: sourceType || '',
+      examType: examType || '',
+      year: year || '',
+      // 已裁好，整张图就是这道题 → 不传裁剪框（组卷直接整张贴）
+      rect: { x: 0, y: 0, w: 0, h: 0 }
+    });
+    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
+  }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
+  return { ids, firstFileID, pairs };
+}
+
+/**
  * 若 bookId 为空，按默认命名 ensure 一本，再把刚存入的 wrongs move 进去
  * @returns {Promise<string>} 最终 bookId（成功 ensure 时返回新 id；失败返回 ''）
  */
@@ -289,6 +330,6 @@ async function fillExtractTitles(C, pairs, ctx) {
 }
 
 module.exports = {
-  saveMultiPages, saveSingleRects, ensureDefaultBook, routeAfterSave,
+  saveMultiPages, saveSingleRects, saveCroppedRects, ensureDefaultBook, routeAfterSave,
   fillExtractTitles, fillExtractViaQuark, fillExtractViaMimo,
 };

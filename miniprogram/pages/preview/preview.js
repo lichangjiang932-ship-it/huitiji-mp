@@ -295,6 +295,35 @@ Page({
     });
   },
 
+  // 框选=真裁剪：把每个框按源图裁成单独的临时图（整张就是这道题），复用 #export-canvas。
+  // 整图框（没真框选/铺满）或裁剪失败 → 用原图兜底，绝不丢题。
+  async _cropRectsToFiles(rects) {
+    const list = Array.isArray(rects) ? rects : [];
+    const cw = this.data.canvasW, ch = this.data.canvasH;
+    const out = [];
+    // 先把离屏画布渲染出来再裁
+    await new Promise((res) => this.setData({ showExportCanvas: true }, res));
+    try {
+      for (const r of list) {
+        const label = (r && r.label) || '';
+        const isFull = !r || (r.x <= 2 && r.y <= 2 && r.w >= cw - 2 && r.h >= ch - 2);
+        if (isFull) { out.push({ tempFilePath: this.data.imgSrc, label }); continue; }
+        const src = H.cropRectToImageSpace(r, cw, ch, this.data.imgW, this.data.imgH);
+        if (!src) { out.push({ tempFilePath: this.data.imgSrc, label }); continue; }
+        const dest = H.computeOutputSize(src.sw, src.sh);
+        try {
+          const cr = await CC.cropToTempFile({ page: this, selector: '#export-canvas', imgSrc: this.data.imgSrc, src, dest });
+          out.push({ tempFilePath: (cr && cr.tempFilePath) || this.data.imgSrc, label });
+        } catch (_) {
+          out.push({ tempFilePath: this.data.imgSrc, label }); // 裁剪失败兜底原图
+        }
+      }
+    } finally {
+      this.setData({ showExportCanvas: false });
+    }
+    return out;
+  },
+
   onImgLoad(e) {
     wx.hideLoading();
     const { width, height } = e.detail;
@@ -613,9 +642,19 @@ Page({
         canvasH: this.data.canvasH
       };
 
-      const { ids, pairs } = pages
-        ? await SP.saveMultiPages(C, pages, ctx)
-        : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
+      let saveResult;
+      if (pages) {
+        saveResult = await SP.saveMultiPages(C, pages, ctx);
+      } else {
+        // 框选=真裁剪：每个框裁成单独的图各存一道错题（所见即所得）；
+        // 裁剪整体失败 → 兜底回原 rect 存法，绝不丢题。
+        let crops = null;
+        try { crops = await this._cropRectsToFiles(this.data.rects); } catch (_) { crops = null; }
+        saveResult = (crops && crops.length)
+          ? await SP.saveCroppedRects(C, crops, ctx)
+          : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
+      }
+      const { ids, pairs } = saveResult;
 
       // 同步 books.count（后台跳个云函数，不阻塞）
       if (bookId) {
