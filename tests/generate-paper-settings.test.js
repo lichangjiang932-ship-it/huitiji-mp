@@ -69,6 +69,10 @@ function mediaBox(buf) {
   );
   assert.strictEqual(imgPrimary.slice(0, 4).toString(), '%PDF', '图为主也应正常出 PDF');
 
+  // cropWhiteSpace：去手写图裁四周空白，非 buffer / 空 buffer 一律 fail-open 不裁
+  assert.strictEqual((await gp._cropWhiteSpace(null)).cropped, false, '非 buffer 不裁');
+  assert.strictEqual((await gp._cropWhiteSpace(Buffer.from(''))).cropped, false, '空 buffer 不裁');
+
   // paper-settings 组件必须把 withImage 暴露成可切换设置并随 confirm 上报，
   // 否则 generatePaper 永远收不到 withImage=true、题目配图永远不贴（本次 bug 根因）。
   const ps = fs.readFileSync(path.join(__dirname, '..', 'miniprogram', 'components', 'paper-settings', 'index.js'), 'utf8');

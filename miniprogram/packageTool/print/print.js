@@ -13,6 +13,11 @@ function stripStudentWork(text) {
   return (i > 0 ? s.slice(0, i) : s).trim();
 }
 
+// 预览题图优先级：去手写图 > 夸克几何图 > 原图（与组卷 PDF pickOwnedImageFileID 同口径）
+function previewImageFileID(w) {
+  return (w && (w.erasedFileID || w.figureFileID || w.imageFileID)) || '';
+}
+
 Page({
   data: {
     paperId: '',
@@ -85,13 +90,30 @@ Page({
       }
     }
 
+    // 预览前 3 道：题图(去手写图优先)签临时 URL，预览也「图为主」(和导出的 PDF 一致)，
+    // 不再只显文字、不再出现「未提取题文，请查看原图」。
+    const previewSrc = wrongs.slice(0, 3).map(w => ({
+      ...w,
+      qText: stripStudentWork(w.ocrText) || w.title || '',
+      _imgFileID: previewImageFileID(w)
+    }));
+    const fileIDs = [...new Set(previewSrc.map(p => p._imgFileID).filter(Boolean))];
+    const urlMap = {};
+    if (fileIDs.length) {
+      try {
+        const tr = await new Promise((res, rej) => wx.cloud.getTempFileURL({ fileList: fileIDs, success: res, fail: rej }));
+        (tr.fileList || []).forEach(it => { if (it && it.fileID && it.tempFileURL) urlMap[it.fileID] = it.tempFileURL; });
+      } catch (_) { /* 签名失败：预览自动回退文字 */ }
+    }
+    const previewQs = previewSrc.map(p => ({ ...p, imgUrl: urlMap[p._imgFileID] || '' }));
+
     // 3. 合并设置（来自 paper.settings, 没设置则用默认）
     const s = (paper && paper.settings) || {};
     const answerPos = s.answerPos || (s.withAnswer === false ? '不显示' : '题后');
     this.setData({
       paper,
       wrongs,
-      previewQs: wrongs.slice(0, 3).map(w => ({ ...w, qText: stripStudentWork(w.ocrText) || w.title || '' })),
+      previewQs,
       count: paper ? paper.count : this.data.count,
       copies: paper && paper.settings && paper.settings.copies ? paper.settings.copies : this.data.copies,
       size: s.size || 'A4',
