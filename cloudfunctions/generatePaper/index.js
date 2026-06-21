@@ -249,8 +249,8 @@ function questionImageBuffer(w) {
   return (w && (w._croppedBuffer || w._imageBuffer)) || null;
 }
 
-// 自动裁掉图片四周的空白边框（去手写图常带纸面留白）。扫描四边找非白像素边界后裁剪。
-// 全程 fail-open：jimp 缺失 / 巨图 / 读图或裁剪异常 → 不裁，返回原图。
+// 去手写图「印前处理」：裁掉四周大片空白（纸面留白）+ 轻锐化/提对比让模糊文字更清楚。
+// 布局不变（同一张去手写图，只是更紧凑、更清晰）。全程 fail-open：jimp 缺失/巨图/异常 → 退原图。
 async function cropWhiteSpace(buf) {
   if (!Buffer.isBuffer(buf) || !buf.length) return { buffer: buf, cropped: false };
   let Jimp;
@@ -287,11 +287,19 @@ async function cropWhiteSpace(buf) {
   bottom = Math.min(H - 1, bottom + pad);
   const cropW = right - left + 1;
   const cropH = bottom - top + 1;
-  // 裁剪框几乎等于整图 → 没必要裁
-  if (cropW >= W - 2 && cropH >= H - 2) return { buffer: buf, cropped: false };
-  if (!(cropW > 4 && cropH > 4)) return { buffer: buf, cropped: false };
+  // 决定裁剪框：有大片空白就裁掉，否则用整图（仍做增清晰度）
+  let cx = left, cy = top, cwBox = cropW, chBox = cropH;
+  if ((cropW >= W - 2 && cropH >= H - 2) || !(cropW > 4 && cropH > 4)) {
+    cx = 0; cy = 0; cwBox = W; chBox = H;
+  }
+  // 增清晰度：轻锐化（卷积核，权重和≈1 不改亮度）+ 轻提对比 + 高 JPEG 质量，让模糊文字边缘更利落。
   try {
-    const out = await img.clone().crop(left, top, cropW, cropH).getBufferAsync(Jimp.MIME_JPEG);
+    const out = await img.clone()
+      .crop(cx, cy, cwBox, chBox)
+      .convolute([[0, -0.3, 0], [-0.3, 2.2, -0.3], [0, -0.3, 0]])
+      .contrast(0.1)
+      .quality(95)
+      .getBufferAsync(Jimp.MIME_JPEG);
     return { buffer: out, cropped: true };
   } catch (e) {
     return { buffer: buf, cropped: false };
@@ -457,7 +465,17 @@ function renderPDF(paper, wrongs) {
           // ── 图为主：有干净题图(去手写后的整图/题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
           // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目。
           const maxImgH = Math.max(160, Math.min(560, bottomY - contentTopY - 60));
-          ensureQuestionSpace(40 + maxImgH + answerSpacePt(w) + 20);
+          // 先按真实宽高估算贴图后高度，再按它预留空间——避免一律按 maxImgH(整列高)预留，
+          // 让短图也独占一页、页底大片空白甚至多出空白页（这就是「很多空白页」的根因）。
+          let drawnH = maxImgH;
+          const dim = peekImageDimensions(imgBuf);
+          if (dim && dim.w > 0 && dim.h > 0) {
+            const scale = Math.min(columnWidth / dim.w, maxImgH / dim.h);
+            drawnH = Math.max(40, Math.round(dim.h * scale));
+          }
+          // 图为主：去手写图里已含原题的作答空白（横线/选项），不再额外加大段作答区，只留小间距，
+          // 这样图贴得更紧、页底不留大片空白（减少空白页）。
+          ensureQuestionSpace(40 + drawnH + 24 + 20);
           setFontBold();
           const label = shortLabel(w);
           doc.fontSize(11).fillColor('#1a1a1a')
@@ -465,13 +483,6 @@ function renderPDF(paper, wrongs) {
           setFontReg();
           try {
             const imageY = doc.y + 2;
-            // 按真实宽高算贴图后高度，避免一律按 maxImgH 预留导致大片空白
-            let drawnH = maxImgH;
-            const dim = peekImageDimensions(imgBuf);
-            if (dim && dim.w > 0 && dim.h > 0) {
-              const scale = Math.min(columnWidth / dim.w, maxImgH / dim.h);
-              drawnH = Math.max(1, Math.round(dim.h * scale));
-            }
             doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, maxImgH], align: 'center' });
             doc.y = imageY + drawnH + 6;
           } catch (_) {
@@ -490,9 +501,9 @@ function renderPDF(paper, wrongs) {
           doc.text(getQuestionText(w), { width: columnWidth });
         }
 
-        // 作答区: 按题型留对应大小空白, 不画线 (像真实试卷一样自然)
+        // 作答区: 纯文字题按题型留空白；图为主题去手写图里已含作答空白，只留小间距，避免页底大片空白
         doc.moveDown(0.3);
-        doc.y += answerSpacePt(w);
+        doc.y += showImage ? 24 : answerSpacePt(w);
         if (answerPos === '题后' && ans) {
           resetColumnX();
           doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${formatMultiAnswer(ans)}`, { width: columnWidth });

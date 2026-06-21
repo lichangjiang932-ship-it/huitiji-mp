@@ -207,7 +207,7 @@ Page({
       erasedLocal,
       figureLocal,
       item: { ...this.data.item, localImg }
-    });
+    }, () => this._maybeAutoErase());
   },
   async _loadSiblings(bookId) {
     const seq = (this._sibSeq = (this._sibSeq || 0) + 1);
@@ -325,18 +325,21 @@ Page({
   },
   // 去手写：对原图调夸克去手写，结果(erasedFileID)存到这条错题并切到去手写图。
   // 已有擦除图时按钮显「重新去手写」——老错题(切夸克前擦的)可在这里重擦一遍拿干净图。
-  async doErase() {
+  // opts.silent=true：后台自动去手写时用——不弹 loading/toast，失败也不打扰（留手动按钮兜底）。
+  async doErase(opts) {
+    const silent = opts === true || (opts && opts.silent === true);
     if (this.data.erasing) return;
     const item = this.data.item || {};
     const fileID = item.imageFileID;
-    if (!fileID) { wx.showToast({ title: '这道题没有可去手写的原图', icon: 'none' }); return; }
+    if (!fileID) { if (!silent) wx.showToast({ title: '这道题没有可去手写的原图', icon: 'none' }); return; }
     this.setData({ erasing: true });
-    wx.showLoading({ title: '去手写中…', mask: true });
+    if (!silent) wx.showLoading({ title: '去手写中…', mask: true });
     try {
       const r = await C.call('eraseHandwriting', { fileID, wrongId: this.data.id });
-      wx.hideLoading();
+      if (!silent) wx.hideLoading();
       if (!r || !r.ok || !r.erasedFileID) {
         this.setData({ erasing: false });
+        if (silent) return; // 自动去手写失败：静默，保留手动按钮 + 提示条
         if (r && r.code === 'feature_disabled') {
           wx.showModal({ title: '功能未开启', content: '去手写暂未开放，请稍后再试', showCancel: false });
         } else {
@@ -353,12 +356,23 @@ Page({
         'item.erasedFileID': r.erasedFileID,
         'item.localImg': erasedLocal || r.erasedFileID
       });
-      wx.showToast({ title: '去手写完成' });
+      if (!silent) wx.showToast({ title: '去手写完成' });
     } catch (e) {
-      wx.hideLoading();
+      if (!silent) wx.hideLoading();
       this.setData({ erasing: false });
-      wx.showToast({ title: friendly(e) || '去手写失败，请重试', icon: 'none' });
+      if (!silent) wx.showToast({ title: friendly(e) || '去手写失败，请重试', icon: 'none' });
     }
+  },
+
+  // 自动去手写：这道题有原图但还没去手写 → 后台静默去手写一次，不用手动点。
+  // 每条只自动试一次（失败不反复刷接口/额度）；成功后 erasedFileID 落库，再进来直接用。
+  _maybeAutoErase() {
+    const item = this.data.item || {};
+    const id = item._id || item.id || this.data.id;
+    if (!item.imageFileID || item.erasedFileID || this.data.erasing) return;
+    if (this._autoErasedFor === id) return;
+    this._autoErasedFor = id;
+    this.doErase({ silent: true });
   },
   // 点击夸克裁出的几何图 → 全屏预览
   previewFigure() {

@@ -21,6 +21,10 @@
 .img-toggle { padding: 8rpx 18rpx; font-size: 22rpx; color: #fff; background: rgba(0,0,0,0.55); border-radius: 28rpx; }
 .img-toggle.busy { opacity: 0.6; }
 .no-img { padding: 120rpx 0; text-align: center; }
+.erase-hint { display: flex; align-items: center; gap: 10rpx; background: #eef7f1; border: 2rpx solid #cfeadd; color: #2a8d63; border-radius: 14rpx; padding: 18rpx 20rpx; margin-bottom: 20rpx; font-size: 24rpx; }
+.erase-hint .eh-icon { font-size: 26rpx; }
+.erase-hint .eh-text { flex: 1; line-height: 1.5; }
+.erase-hint .eh-arrow { color: #2a8d63; font-size: 30rpx; }
 
 .stat { display: flex; background: #fff; border-radius: 16rpx; padding: 24rpx; margin-bottom: 20rpx; }
 .s { flex: 1; text-align: center; border-right: 2rpx solid #f1f3f5; }

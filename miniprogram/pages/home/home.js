@@ -389,6 +389,7 @@ Page({
     });
   },
   goShoot(e) {
+    if (!Access.ensureLoggedIn()) return; // 未登录先提醒登录，别直接进功能页报错/退出
     const mode = e.currentTarget.dataset.mode || 'wrong';
     wx.navigateTo({ url: R.shoot(mode) });
   },
@@ -402,6 +403,7 @@ Page({
     }, 800);
   },
   goWrong(e) {
+    if (!Access.ensureLoggedIn()) return;
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
     const { id, name, subject } = ds;
     if (id && id !== 'all') {
@@ -467,8 +469,8 @@ Page({
     if (u.vip) { wx.navigateTo({ url: R.vipPrivilege() }); return; }
     wx.navigateTo({ url: R.vip() });
   },
-  goNewBook() { wx.navigateTo({ url: R.newbook() }); },
-  goCompose() { wx.navigateTo({ url: R.wrongCompose() }); },
+  goNewBook() { if (!Access.ensureLoggedIn()) return; wx.navigateTo({ url: R.newbook() }); },
+  goCompose() { if (!Access.ensureLoggedIn()) return; wx.navigateTo({ url: R.wrongCompose() }); },
   // 「错题匠能做什么」→ 合并到使用教程页（原 hint 静态介绍页已下线，避免与 tutorial 重复）
   goHint() { wx.navigateTo({ url: R.tutorial() }); },
   // K10
@@ -503,6 +505,7 @@ Page({
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
+    if (!Access.ensureLoggedIn()) return;
     wx.navigateTo({ url: R.scan() });
   },
   goExtract() {
@@ -510,11 +513,13 @@ Page({
       wx.showToast({ title: BRAND.FEAT_SOON_TITLE + '，' + BRAND.FEAT_SOON_TEXT, icon: 'none', duration: 2500 });
       return;
     }
+    if (!Access.ensureLoggedIn()) return;
     wx.navigateTo({ url: R.shootExtract() });
   },
   // 向后兼容：老分享链路可能调 goErase，转发到 goExtract
   goErase() { this.goExtract(); },
   goAllWrong() {
+    if (!Access.ensureLoggedIn()) return;
     // 复习横幅 → 错题列表并直接定位「待复习（逾期）」
     wx.navigateTo({ url: R.wrongReviewOverdue() })
   },
@@ -545,7 +550,7 @@ Page({
       }
     })
   },
-  goSearch() { wx.navigateTo({ url: R.search() }); },
+  goSearch() { if (!Access.ensureLoggedIn()) return; wx.navigateTo({ url: R.search() }); },
   goMessages() { wx.navigateTo({ url: R.messages() }); },
   openDrawer() { this.setData({ drawerVisible: true }); },
   closeDrawer() { this.setData({ drawerVisible: false }); },

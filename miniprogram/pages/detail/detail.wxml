@@ -75,6 +75,12 @@
         <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
       </view>
     </view>
+    <!-- 未去手写提示：引导生成干净题图（组卷会更清晰）。点提示即去手写。 -->
+    <view wx:if="{{item.imageFileID && !erasedLocal && !erasing}}" class="erase-hint" bindtap="doErase">
+      <text class="eh-icon">✨</text>
+      <text class="eh-text">这道题还没去手写，点这里抹掉手写、生成干净题图，组卷打印更清晰</text>
+      <text class="eh-arrow">›</text>
+    </view>
     <view class="stat">
       <view class="s">
         <view class="s-num">{{practiced}}</view>

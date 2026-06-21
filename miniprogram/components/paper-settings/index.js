@@ -9,7 +9,7 @@ Component({
     count:   { type: Number,  value: 0 }
   },
   data: {
-    cols: 2,
+    cols: 1, // 默认单列（图为主的卷子单列更清楚、空白更少）
     size: 'A4',
     answerPos: '题后',
     withScoreLine: true,
