@@ -460,7 +460,10 @@ Page({
         // 夸克识别出的干净题干(存在 ocrText)作为权威题目原文，讲题不被原图手写带偏
         questionText: item.ocrText || '',
         userGrade,
-        rect: item.rect || null
+        rect: item.rect || null,
+        // ★ 若用户拍过「真实答案」图：随题让 AI 比对，一致则服务端把本题打 verified 并入共享题库
+        answerFileID: item.answerImageFileID || '',
+        id: this.data.id
       });
       wx.hideLoading();
       if (!r || !r.ok) {
@@ -501,6 +504,10 @@ Page({
       if (r.title && !item.title) {
         patch.title = r.title;
       }
+      // AI 尽力而为判定的错因：仅在用户没手设过错因时补（喂学情分析的错因分布），绝不覆盖用户判断
+      if (r.errorType && !(item && item.errorType)) {
+        patch.errorType = r.errorType;
+      }
       try {
         await C.call('updateWrong', {
           id: this.data.id,
@@ -518,7 +525,9 @@ Page({
             ...(patch.subject ? { subject: patch.subject } : {}),
             ...(patch.title ? { title: patch.title } : {}),
             // 用户手动设过的 questionType 不被 AI 覆盖
-            ...(r.questionType && !(item && item.questionTypeUserSet) ? { questionType: r.questionType } : {})
+            ...(r.questionType && !(item && item.questionTypeUserSet) ? { questionType: r.questionType } : {}),
+            // AI 错因仅在用户未手设时补（verified/answerMatch 由 aiAnalyzeWrong 服务端权威写库，前端不写）
+            ...(patch.errorType ? { errorType: patch.errorType } : {})
           }
         });
       } catch (e) {
@@ -550,6 +559,9 @@ Page({
       patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
       patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
       const ab = this._buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount);
+      // ★ 答案比对结果即时反映到 UI 徽章（verified 已由服务端写库，这里同步本地副本）
+      patchSet['item.verified'] = !!r.verified;
+      patchSet['item.answerMatch'] = r.answerMatch || '';
       this.setData({
         ...patchSet,
         aiBlocks: ab.blocks,
@@ -559,7 +571,10 @@ Page({
         showAnswer: true,
         analyzing: false
       });
-      wx.showToast({ title: '解析完成' });
+      // 比对反馈：一致→已入题库；不一致→提示人工确认
+      if (r.answerMatch === 'match') wx.showToast({ title: '答案核对一致，已存入题库' });
+      else if (r.answerMatch === 'mismatch') wx.showToast({ title: '解析完成（AI 答案与上传答案不一致，请人工确认）', icon: 'none', duration: 2600 });
+      else wx.showToast({ title: '解析完成' });
     } catch (e) {
       wx.hideLoading();
       Log.error('AI 调用失败', e);

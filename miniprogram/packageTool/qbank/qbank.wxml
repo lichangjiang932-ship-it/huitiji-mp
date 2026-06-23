@@ -1,0 +1,44 @@
+<view class="page">
+  <view class="topbar">
+    <view class="back" bindtap="back" aria-label="返回">‹</view>
+    <view class="title">共享题库</view>
+    <view class="top-spacer"></view>
+  </view>
+  <view class="sub muted">大家拍过、AI 核对过标准答案的好题，搜来即用</view>
+
+  <view class="search-bar">
+    <input class="search-input" placeholder="搜题目 / 知识点" value="{{keyword}}"
+           confirm-type="search" bindinput="onSearchInput" bindconfirm="onConfirm"/>
+    <text wx:if="{{keyword}}" class="clear" catchtap="clear">×</text>
+  </view>
+
+  <scroll-view scroll-x class="subject-bar" enhanced show-scrollbar="{{false}}">
+    <view wx:for="{{subjects}}" wx:key="*this" class="sub-chip {{subject===item?'on':''}}"
+          data-s="{{item}}" bindtap="pickSubject">{{item}}</view>
+  </scroll-view>
+
+  <view wx:if="{{loaded && !list.length}}" class="empty muted">
+    {{keyword ? '没有匹配的题目，换个关键词试试' : '题库还在积累中：在错题详情拍下标准答案再点「AI 讲题」，核对一致的题会自动进入这里'}}
+  </view>
+
+  <view class="list">
+    <view wx:for="{{list}}" wx:key="_id" class="card" data-id="{{item._id}}" bindtap="toggle">
+      <view class="card-top">
+        <text class="badge-sub">{{item.subject || '其他'}}</text>
+        <text class="vcount muted">{{item.verifiedCount}} 人验证</text>
+      </view>
+      <view class="q-text">{{item.questionText}}</view>
+      <view wx:if="{{item.knowledgePoints.length}}" class="kp-row">
+        <text wx:for="{{item.knowledgePoints}}" wx:for-item="kp" wx:key="*this" class="kp">{{kp}}</text>
+      </view>
+      <block wx:if="{{expanded[item._id]}}">
+        <view wx:if="{{item.answer}}" class="ans"><text class="k">答案：</text>{{item.answer}}</view>
+        <view wx:if="{{item.aiExplain}}" class="ans"><text class="k">解析：</text>{{item.aiExplain}}</view>
+      </block>
+      <view class="toggle muted">{{expanded[item._id] ? '收起 ▲' : '查看答案 / 解析 ▼'}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="foot muted">加载中…</view>
+  <view wx:elif="{{!hasMore && list.length}}" class="foot muted">没有更多了</view>
+</view>

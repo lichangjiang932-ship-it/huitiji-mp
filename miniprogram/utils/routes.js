@@ -46,6 +46,7 @@ const papers = () => '/packageTool/papers/papers';
 const printPaper = (paperId) => '/packageTool/print/print' + _q({ paperId });
 const subjectList = (type, subject) => '/packageTool/subject-list/subject-list' + _q({ type, subject });
 const scan = () => '/packageTool/scan/scan';
+const qbank = () => '/packageTool/qbank/qbank';
 
 // ===== 子包: packageMore =====
 const vip = () => '/packageMore/vip/vip';
@@ -67,7 +68,7 @@ module.exports = {
   // 详情/拍照
   detail, book, shoot, shootWrong, shootExtract, shootCompose,
   // 工具
-  reviewPlan, method, analysis, search, mywrong, papers, printPaper, subjectList, scan,
+  reviewPlan, method, analysis, search, mywrong, papers, printPaper, subjectList, scan, qbank,
   // VIP/账号
   vip, vipPrivilege, messages, newbook, profileEdit, changeCover,
   // 帮助
