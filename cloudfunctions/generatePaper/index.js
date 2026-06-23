@@ -464,14 +464,18 @@ function renderPDF(paper, wrongs) {
         if (showImage) {
           // ── 图为主：有干净题图(去手写后的整图/题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
           // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目。
-          const maxImgH = Math.max(160, Math.min(560, bottomY - contentTopY - 60));
+          // 单图最高占 ~400pt（约半页）：不再让单题图撑满整列、页底留大片空白。
+          const maxImgH = Math.max(160, Math.min(400, bottomY - contentTopY - 60));
           // 先按真实宽高估算贴图后高度，再按它预留空间——避免一律按 maxImgH(整列高)预留，
           // 让短图也独占一页、页底大片空白甚至多出空白页（这就是「很多空白页」的根因）。
-          let drawnH = maxImgH;
           const dim = peekImageDimensions(imgBuf);
+          let drawnH;
           if (dim && dim.w > 0 && dim.h > 0) {
             const scale = Math.min(columnWidth / dim.w, maxImgH / dim.h);
             drawnH = Math.max(40, Math.round(dim.h * scale));
+          } else {
+            // 拿不到尺寸时别按整列高兜底（会让"未知尺寸图"独占一页），取保守中等值。
+            drawnH = Math.min(maxImgH, Math.round(columnWidth * 0.75));
           }
           // 图为主：去手写图里已含原题的作答空白（横线/选项），不再额外加大段作答区，只留小间距，
           // 这样图贴得更紧、页底不留大片空白（减少空白页）。
@@ -536,7 +540,9 @@ function renderPDF(paper, wrongs) {
       }
 
       // ===== 卷末答案 / 解析 (同样分组) =====
-      if (answerPos === '卷末' || withExplain) {
+      // 仅在确有答案/解析可印时才另起一页，避免末尾凭空多一页空白「参考答案」。
+      const hasAnyAnswer = wrongs.some(w => getAnswerText(w) || (withExplain && w.aiExplain));
+      if ((answerPos === '卷末' || withExplain) && hasAnyAnswer) {
         doc.addPage();
         currentColumn = 0;
         doc.x = doc.page.margins.left;
