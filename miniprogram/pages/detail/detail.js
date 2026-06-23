@@ -562,6 +562,8 @@ Page({
       // ★ 答案比对结果即时反映到 UI 徽章（verified 已由服务端写库，这里同步本地副本）
       patchSet['item.verified'] = !!r.verified;
       patchSet['item.answerMatch'] = r.answerMatch || '';
+      // AI 补了错因时，同步算出中文名，否则错因行会显示英文 id（errorTypeName 只在 _loadItem 算过一次）
+      if (patch.errorType) patchSet['item.errorTypeName'] = errorNameOf(patch.errorType);
       this.setData({
         ...patchSet,
         aiBlocks: ab.blocks,

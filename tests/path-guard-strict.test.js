@@ -22,6 +22,12 @@ assert.strictEqual(
 );
 
 assert.strictEqual(
+  isOwnedPathStrict(`cloud://e.bucket/answer/${OPENID}/x.jpg`, OPENID),
+  true,
+  'answer/{openid}/... should be allowed (shootAnswer 上传前缀，AI 答案比对要读它)'
+);
+
+assert.strictEqual(
   isOwnedPathStrict(`cloud://e.bucket/random/${OPENID}/x.jpg`, OPENID),
   false,
   'unknown parent directories must be rejected in strict mode'

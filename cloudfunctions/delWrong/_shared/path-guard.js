@@ -56,7 +56,9 @@ const ALLOWED_PARENT_DIRS = new Set([
   // eraseHandwriting 自身回写 erased/<openid>/...）。
   'erase', 'erased',
   // report.js uploadImage(..., 'report') 用户反馈截图
-  'report', 'reports'
+  'report', 'reports',
+  // detail.js shootAnswer uploadImage(..., 'answer') 用户拍的「真实答案」图（Phase 2 AI 答案比对要读它）
+  'answer', 'answers'
 ]);
 function isOwnedPathStrict(filePath, openid) {
   if (!filePath || !openid) return false;
