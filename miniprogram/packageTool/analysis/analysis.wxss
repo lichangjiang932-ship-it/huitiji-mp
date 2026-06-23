@@ -70,3 +70,44 @@
   border-bottom: 2rpx solid #f1f3f5;
 }
 .subj-item:last-child { border-bottom: none; }
+
+/* ===== Phase 3 学情分析增强 ===== */
+/* 会员闸门卡 */
+.vip-gate { margin: 60rpx 32rpx; padding: 56rpx 40rpx; background: #fff; border-radius: 24rpx; text-align: center; box-shadow: 0 6rpx 20rpx rgba(0,0,0,0.05); }
+.vg-emoji { font-size: 72rpx; line-height: 1; }
+.vg-title { margin-top: 20rpx; font-size: 34rpx; font-weight: 700; color: #1a1a2e; }
+.vg-desc { margin-top: 16rpx; font-size: 26rpx; line-height: 1.7; color: #6b7280; }
+.vg-btn { margin-top: 36rpx; height: 88rpx; line-height: 88rpx; border-radius: 48rpx; background: #3ec28f; color: #fff; font-size: 30rpx; font-weight: 600; }
+.vg-btn:active { opacity: 0.9; }
+
+/* 学习状态总览 */
+.ov-grid { display: flex; flex-wrap: wrap; margin: 16rpx 24rpx 0; background: #fff; border-radius: 18rpx; padding: 12rpx 0; box-shadow: 0 4rpx 14rpx rgba(0,0,0,0.04); }
+.ov-item { width: 33.33%; box-sizing: border-box; padding: 22rpx 8rpx; text-align: center; }
+.ov-num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
+.ov-num.ok { color: #1f9d63; }
+.ov-num.warn { color: #e3504e; }
+.ov-lab { margin-top: 6rpx; font-size: 22rpx; color: #8a8f99; }
+
+/* AI 学情小结 */
+.vip-tag { padding: 4rpx 14rpx; border-radius: 16rpx; background: #fef3c7; color: #b76e00; font-size: 20rpx; font-weight: 600; flex: none; }
+.sub-inline { font-size: 22rpx; flex: none; }
+.report-empty { text-align: center; padding: 12rpx 0 4rpx; }
+.re-text { font-size: 25rpx; line-height: 1.7; }
+.re-btn { margin-top: 24rpx; height: 84rpx; line-height: 84rpx; border-radius: 44rpx; background: #3ec28f; color: #fff; font-size: 29rpx; font-weight: 600; text-align: center; }
+.re-btn.ghost { background: #f0f2f5; color: #5a606b; margin-top: 28rpx; }
+.re-btn.busy { opacity: 0.6; }
+.report { font-size: 27rpx; color: #2c3038; }
+.rp-summary { line-height: 1.8; color: #1a1a2e; background: #f6faf8; border-radius: 14rpx; padding: 20rpx; }
+.rp-sec { margin-top: 22rpx; }
+.rp-h { font-size: 26rpx; font-weight: 700; color: #1f9d63; margin-bottom: 10rpx; }
+.rp-li { font-size: 26rpx; line-height: 1.7; color: #3a3f47; margin-bottom: 6rpx; }
+.rp-p { font-size: 26rpx; line-height: 1.7; color: #3a3f47; }
+.rp-enc { margin-top: 22rpx; font-size: 26rpx; color: #b76e00; background: #fffbeb; border-radius: 14rpx; padding: 18rpx; line-height: 1.7; }
+
+/* 薄弱知识点 / 错因分布 条形 */
+.kp-row, .err-row { display: flex; align-items: center; gap: 16rpx; margin-top: 18rpx; }
+.kp-name, .err-name { width: 180rpx; font-size: 25rpx; color: #2c3038; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: none; }
+.kp-bar, .err-bar { flex: 1; height: 16rpx; background: #eef0f3; border-radius: 8rpx; overflow: hidden; }
+.kp-fill { height: 100%; background: linear-gradient(90deg, #e3504e, #f59e0b); border-radius: 8rpx; }
+.err-fill { height: 100%; background: #5ba8f5; border-radius: 8rpx; }
+.kp-meta, .err-meta { width: 150rpx; text-align: right; font-size: 22rpx; flex: none; }
