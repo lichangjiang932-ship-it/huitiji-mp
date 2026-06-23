@@ -17,6 +17,8 @@ const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
 const { inferImageMime } = require('./_shared/image-mime');
+// 共享题库：AI 答案与用户上传答案比对一致后，服务端写入（防客户端伪造）
+const QB = require('./_shared/question-bank');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -86,7 +88,9 @@ JSON 结构:
   "explain": "解题思路(贴合学生年级)；多题时逐题分段写",
   "steps": ["分步讲解,每条一步,不要自己写步骤序号(前端会按顺序编号)；只有多道题时才在每条最前面标题号「第1题：…」「第2题：…」,单题不要写题号"],
   "plan": ["先复习什么(指明章节/题型)", "再练哪类题", "下次检查什么"],
-  "ocrText": "只提取【题目本身】的印刷体原文（题干、选项），保留换行和公式符号，供复习重做与搜索。务必排除图中学生的手写解答/答案/解题过程/草稿，以及老师的批改红字/对错勾叉/分数/评语——这些一律不得写入 ocrText（否则组卷复习会把答案直接印给学生）。题目本身印刷的图形/图象/图表/表格不能漏，就地用【图：描述】标注其关键信息"
+  "ocrText": "只提取【题目本身】的印刷体原文（题干、选项），保留换行和公式符号，供复习重做与搜索。务必排除图中学生的手写解答/答案/解题过程/草稿，以及老师的批改红字/对错勾叉/分数/评语——这些一律不得写入 ocrText（否则组卷复习会把答案直接印给学生）。题目本身印刷的图形/图象/图表/表格不能漏，就地用【图：描述】标注其关键信息",
+  "errorType": "（可选）若图中能看出学生的作答与错误，判断主要错误原因，只能填这些英文枚举之一：careless(粗心)/concept(概念不清)/method(方法不当)/read(审题有误)/forget(知识遗忘)/noid(完全没思路)；看不出就填空字符串",
+  "answerMatch": "（可选）仅当随题额外提供了【用户上传的标准答案图】时，把你算出的 answer 与那张答案图里的答案比对：完全一致填 match，明显不同填 mismatch，看不清或无法判断填 unsure；没有提供答案图就留空"
 }`;
 }
 
@@ -145,6 +149,20 @@ function normalizeQuestionType(v) {
   return '其他';
 }
 exports._normalizeQuestionType = normalizeQuestionType;
+
+// 错因枚举（与前端 utils/knowledge-data.js 的 ERROR_TYPES.id 对齐）。AI 尽力而为，拿不准留空。
+const ERROR_TYPE_IDS = ['careless', 'concept', 'method', 'read', 'forget', 'noid'];
+function normalizeErrorType(v) {
+  const s = cleanString(v, 20).trim().toLowerCase();
+  return ERROR_TYPE_IDS.includes(s) ? s : '';
+}
+// 答案比对结论：仅 match/mismatch/unsure 三选一，其余归空
+function normalizeAnswerMatch(v) {
+  const s = cleanString(v, 12).trim().toLowerCase();
+  return (s === 'match' || s === 'mismatch' || s === 'unsure') ? s : '';
+}
+exports._normalizeErrorType = normalizeErrorType;
+exports._normalizeAnswerMatch = normalizeAnswerMatch;
 
 function cleanString(v, max = 12000) {
   if (v == null || typeof v === 'object') return '';
@@ -628,6 +646,10 @@ exports.main = async (event) => {
 function parseInput(event) {
   return {
     fileID: cleanString(event && event.fileID, 300),
+    // 用户上传的「真实答案」图（answer/<openid>/...）；存在则随题做答案比对
+    answerFileID: cleanString(event && event.answerFileID, 300),
+    // 本题在 wrongs 的 _id；比对一致后服务端据此给本题打 verified
+    id: cleanString(event && event.id, 64),
     hint: sanitizeHint(event && event.hint),
     userGrade: sanitizeHint(event && event.userGrade).slice(0, 20),
     rect: cleanRectInput(event && event.rect),
@@ -873,6 +895,21 @@ async function callAIAndShape(imgBuf, input, openid) {
   userParts.push({ type: 'text', text: '请识别图片中的错题并做题，严格输出指定 JSON。plan 要具体到下一步复习/练习安排，并贴合上述学生年级。' });
   userParts.push({ type: 'image_url', image_url: { url: dataUri } });
 
+  // 用户上传了「真实答案」图 → 作为第二张图随题比对，结论写入 answerMatch。
+  // 仅接受属于本人的答案图路径（answer/<openid>/...），下载失败/越权则静默跳过比对，不影响讲题。
+  let hasAnswerImg = false;
+  if (input.answerFileID && isOwnedPathStrict(input.answerFileID, openid)) {
+    try {
+      const ansDl = await cloud.downloadFile({ fileID: input.answerFileID });
+      const ansExt = (input.answerFileID.match(/\.(\w+)$/) || [, 'jpeg'])[1].toLowerCase();
+      const ansMime = ansExt === 'png' ? 'image/png' : 'image/jpeg';
+      const ansUri = `data:${ansMime};base64,${ansDl.fileContent.toString('base64')}`;
+      userParts.push({ type: 'text', text: '【第二张图 = 用户上传的本题标准答案】请把你算出的 answer 与这张答案图里的答案做比对，把结论写进 JSON 的 answerMatch（match/mismatch/unsure）。这张图只用于核对答案，绝不要把它当成新题目去做。' });
+      userParts.push({ type: 'image_url', image_url: { url: ansUri } });
+      hasAnswerImg = true;
+    } catch (_) { /* 答案图下载失败 → 跳过比对 */ }
+  }
+
   let resp;
   const payload = {
     model: MODEL,
@@ -950,6 +987,16 @@ async function callAIAndShape(imgBuf, input, openid) {
   const blockedRes = await runAIOutputSecCheck(openid, parsed);
   if (blockedRes) return blockedRes;
 
+  const errorType = normalizeErrorType(parsed.errorType);
+  // 没传答案图时不信模型可能瞎填的 answerMatch
+  const answerMatch = hasAnswerImg ? normalizeAnswerMatch(parsed.answerMatch) : '';
+
+  // 比对一致 → 服务端权威落库：给本人这道错题打 verified + 写入共享题库（防客户端伪造 match）。
+  let verified = false;
+  if (answerMatch === 'match' && input.id) {
+    verified = await markVerifiedAndBank(openid, input, parsed).catch(() => false);
+  }
+
   return {
     ok: true,
     provider: PROVIDER,
@@ -964,9 +1011,35 @@ async function callAIAndShape(imgBuf, input, openid) {
     steps: cleanStringArray(parsed.steps, 12, 500),
     plan: cleanStringArray(parsed.plan, 8, 300),
     ocrText: cleanString(parsed.ocrText, 3000),
+    // ★ 答案比对 + 错因（喂前端徽章 / 学情分析错因分布）
+    errorType,
+    answerMatch,
+    verified,
     usage: j.usage,
     truncated  // 截断修复时为 true, 前端可提示用户"内容可能不完整"
   };
+}
+
+// 比对一致后的权威落库：① 给本人这道错题打 verified（_openid 条件确保只动自己的题）；
+// ② 写入共享题库（dedup + msgSecCheck 在 addToBank 内）。两步都吞错——入库/打标失败不能影响讲题返回。
+async function markVerifiedAndBank(openid, input, parsed) {
+  const subject = normalizeSubject(parsed.subject);
+  const questionText = cleanString(parsed.ocrText, 4000) || cleanString(input.questionText, 4000);
+  const answer = cleanString(parsed.answer, 4000);
+  try {
+    await db.collection('wrongs')
+      .where({ _id: input.id, _openid: openid })
+      .update({ data: { verified: true, verifiedAt: db.serverDate(), answerMatch: 'match' } });
+  } catch (_) { /* 打标失败：下次讲题命中 dedup 仍可补 */ }
+  try {
+    await QB.addToBank(db, cloud, {
+      openid, subject, questionText, answer,
+      aiExplain: cleanString(parsed.explain, 8000),
+      grade: input.userGrade || '',
+      knowledgePoints: cleanStringArray(parsed.knowledge, 5, 40)
+    });
+  } catch (_) { /* 入库失败不影响讲题 */ }
+  return true;
 }
 
 async function runAIOutputSecCheck(openid, parsed) {
