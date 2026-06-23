@@ -14,7 +14,9 @@ const COLLECTIONS = [
   'papers_quota',
   'vipOrders',
   'ai_quota',
-  'consent_tombstones'
+  'consent_tombstones',
+  // 共享题库（AI 答案比对验证通过的 Q&A，全员可搜/复用；只存文本）
+  'question_bank'
 ];
 
 const INDEXES = [
@@ -37,7 +39,11 @@ const INDEXES = [
   ['error_log',    'idx_openid_time',         [{ name: '_openid', direction: '1' }, { name: 'at', direction: '-1' }]],
   ['error_log',    'idx_type_time',           [{ name: 'type', direction: '1' }, { name: 'at', direction: '-1' }]],
   ['papers_quota', 'idx_openid_unique',       [{ name: '_openid', direction: '1' }], true],
-  ['consent_tombstones', 'idx_openid_unique', [{ name: '_openid', direction: '1' }], true]
+  ['consent_tombstones', 'idx_openid_unique', [{ name: '_openid', direction: '1' }], true],
+  // 共享题库：hash 唯一（DB 层去重兜底）+ 列表/搜索排序（学科 → 验证数 → 时间）
+  ['question_bank', 'idx_hash_unique',        [{ name: 'hash', direction: '1' }], true],
+  ['question_bank', 'idx_subject_rank',       [{ name: 'subject', direction: '1' }, { name: 'verifiedCount', direction: '-1' }, { name: 'createdAt', direction: '-1' }]],
+  ['question_bank', 'idx_rank',               [{ name: 'verifiedCount', direction: '-1' }, { name: 'createdAt', direction: '-1' }]]
 ];
 
 module.exports = { COLLECTIONS, INDEXES };
