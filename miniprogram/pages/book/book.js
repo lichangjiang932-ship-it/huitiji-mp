@@ -20,7 +20,7 @@ Page({
     cover: 'beige',
     subjects: SUBJECTS,
     activeSub: '语文',
-    rawList: [],
+    // rawList（过滤前全集）挂 this._rawList，不进 data：避免大数组每次 setData 过 IPC。
     // 列表窗口化（虚拟滚动 lite，与 pages/wrong 同款）：_filtered 全集存实例不过桥，list 只渲染前 windowSize 条
     list: [],
     windowSize: 30,
@@ -76,7 +76,7 @@ Page({
       });
       const list = normDate(rawList);
       // rawList 落定后由 applyFilter 统一做学科过滤 + 窗口化（与 catch 降级路径同源，避免两套切片逻辑分叉）
-      this.setData({ rawList: list }, () => this.applyFilter());
+      this._rawList = list; this.applyFilter();
     } catch (e) {
       const raw = wx.getStorageSync('wrongList') || [];
       const scoped = (this.data.bookId && this.data.bookId !== 'all')
@@ -86,13 +86,13 @@ Page({
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
       });
-      this.setData({ rawList: filtered }, () => this.applyFilter());
+      this._rawList = filtered; this.applyFilter();
     }
   },
   applyFilter() {
     const sub = this.data.activeSub;
     // 全集（当前学科）存实例不过桥；list 只渲染前 windowSize 条，余量上滑续载
-    const full = (this.data.rawList || []).filter(x => (x.subject || '') === sub);
+    const full = (this._rawList || []).filter(x => (x.subject || '') === sub);
     this._filtered = full;
     const win = this.data.windowSize || 30;
     const sliced = full.slice(0, win);

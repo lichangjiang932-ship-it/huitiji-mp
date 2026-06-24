@@ -81,10 +81,11 @@ function makePage() {
   // 等旧请求的延迟也过去，确认它晚到也不会覆盖
   await new Promise(r => setTimeout(r, 50));
 
-  assert.strictEqual(page.data.rawList.length, 1,
-    '最终 rawList 必须是第二次（数学）的 1 条，旧请求 3 条晚到不得覆盖');
-  assert.strictEqual(page.data.rawList[0]._id, 'b1',
-    '最终 rawList 内容应为新请求结果 b1');
+  // rawList 现挂在实例 this._rawList（不再进 data，避免大数组过 IPC）
+  assert.strictEqual(page._rawList.length, 1,
+    '最终 _rawList 必须是第二次（数学）的 1 条，旧请求 3 条晚到不得覆盖');
+  assert.strictEqual(page._rawList[0]._id, 'b1',
+    '最终 _rawList 内容应为新请求结果 b1');
 
   console.log('wrong refresh race ok');
 })().catch(e => { console.error(e); process.exit(1); });

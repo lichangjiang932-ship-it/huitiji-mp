@@ -59,7 +59,8 @@ Page({
     timeLabel: '收集时间',
     practiceLabel: '练习次数',
 
-    rawList: [],
+    // rawList（过滤前全集，含 aiAnswer/aiExplain 大字段）挂在 this._rawList，不进 data —
+    // 否则每次 setData 把最多 500 条带大文本的数组过 IPC，错题多时明显卡。渲染只走窗口化的 list。
     list: [],
     // 虚拟滚动 lite：全集 filtered 仅切前 windowSize 条渲染，下滑加 step
     _filtered: [], // 只读：过滤后的全集（不走 setData）
@@ -138,7 +139,7 @@ Page({
     // D2: storage 二级缓存 — 命中先渲染, 后台静默 refresh
     const cached = LC.get(LC_SCOPE, refreshKey);
     if (cached && Array.isArray(cached)) {
-      this.setData({ rawList: cached }, () => this.applyFilter());
+      this._rawList = cached; this.applyFilter();
       // 不 return: 继续发网请拼拿最新
     } else {
       this.setData({ loading: true });
@@ -179,11 +180,11 @@ Page({
     }
     if (seq !== this._refreshSeq) return; // 最终落库前再校验一次
     this._refreshState = { key: refreshKey, at: Date.now(), hasData: true };
-    this.setData({ rawList: list }, () => this.applyFilter());
+    this._rawList = list; this.applyFilter();
   },
 
   applyFilter() {
-    let list = [...(this.data.rawList || [])];
+    let list = [...(this._rawList || [])];
     const { grade, source, time, timeOrder, practice, knowledgePoint } = this.data;
 
     // 年级:走 grade-state 统一过滤
@@ -441,8 +442,8 @@ Page({
           wx.setStorageSync('wrongList', list);
         }
         wx.hideLoading();
-        const raw = (this.data.rawList || []).filter(x => !ids.includes(x._id || x.id));
-        this.setData({ rawList: raw, selectMode: false, selected: {}, selectedCount: 0 });
+        this._rawList = (this._rawList || []).filter(x => !ids.includes(x._id || x.id));
+        this.setData({ selectMode: false, selected: {}, selectedCount: 0 });
         this.applyFilter();
         wx.showToast({ title: cloudOk ? `已删除 ${ids.length} 道` : `已从本地删除 ${ids.length} 道，联网后同步`, icon: 'none' });
       }
@@ -516,7 +517,7 @@ Page({
   _doSmartCompose() {
     const pool = (this._filtered && this._filtered.length)
       ? this._filtered
-      : G.filterList(this.data.rawList || [], this.data.grade);
+      : G.filterList(this._rawList || [], this.data.grade);
     if (!pool.length) { wx.showToast({ title: '还没有错题哦', icon: 'none' }); return; }
     // 第一步：选策略（优先级 / 随机）
     wx.showActionSheet({
@@ -583,7 +584,7 @@ Page({
     // 题图(去手写图)由组卷按设置直接贴，不依赖 AI 讲题；这里只针对「答案」缺失给提示。
     if (settings && settings.withAnswer) {
       const byId = {};
-      (this.data.rawList || []).forEach(w => { byId[w._id || w.id] = w; });
+      (this._rawList || []).forEach(w => { byId[w._id || w.id] = w; });
       const noAns = ids.filter(id => {
         const w = byId[id];
         return !(w && ((w.aiAnswer && String(w.aiAnswer).trim()) || (w.answer && String(w.answer).trim())));

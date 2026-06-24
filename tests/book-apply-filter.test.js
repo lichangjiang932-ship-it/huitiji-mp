@@ -5,7 +5,8 @@ const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/book/book.js'), 'utf8');
 const constants = fs.readFileSync(path.join(__dirname, '../miniprogram/utils/constants.js'), 'utf8');
 
-assert.ok(/rawList:\s*\[\]/.test(src), 'book.js should declare rawList');
+// rawList 现挂实例 this._rawList（不进 data，避免大数组过 IPC），applyFilter 从它过滤
+assert.ok(/this\._rawList\b/.test(src), 'book.js should keep full list on this._rawList');
 assert.ok(/applyFilter\(\)/.test(src), 'book.js should declare applyFilter');
 assert.ok(/this\.applyFilter\(\)/.test(src), 'pickSub should re-apply filter');
 // 4.1b 后 book.js 从 constants.js 拉 SUBJECTS，检查源头常量完整度
