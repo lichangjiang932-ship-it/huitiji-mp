@@ -37,8 +37,8 @@ const R = require('../miniprogram/utils/routes.js');
 assert.strictEqual(R.reviewPlan(), '/packageTool/review-plan/review-plan',
   'routes.reviewPlan() 应返回 /packageTool/review-plan/review-plan');
 
-// —— 云端 verifyReviewVip：默认放行，仅 env=1 才强制 VIP ——
-const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
+// —— 云端 verifyReviewVip：默认放行，仅 env=1 才强制 VIP ——（拆分后在 text-ops.js）
+const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js') + '\n' + read('cloudfunctions/aiAnalyzeWrong/text-ops.js');
 assert.ok(/process\.env\.REVIEW_PLAN_REQUIRE_VIP !== '1'\) return null/.test(cloud),
   'verifyReviewVip 默认放行，仅 REVIEW_PLAN_REQUIRE_VIP=1 才强制 VIP');
 // 闸门本体仍在（可恢复）

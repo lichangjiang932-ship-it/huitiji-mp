@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
 
-// —— AI 复习方案更详细（2026-06-02 升级 stages/goal/risks）——
-const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
+// —— AI 复习方案更详细（2026-06-02 升级 stages/goal/risks）——（拆分后在 text-ops.js）
+const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js') + '\n' + read('cloudfunctions/aiAnalyzeWrong/text-ops.js');
 assert.ok(/stages 是核心交付物/.test(cloud),
   '复习方案 prompt 应把 stages 列为核心交付物（阶段化可执行）');
 assert.ok(/priorities 3-5 条/.test(cloud) && /stages 3-5 个阶段/.test(cloud),

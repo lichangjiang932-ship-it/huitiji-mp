@@ -13,11 +13,12 @@ const Module = require('module');
 function read(p) { return fs.readFileSync(path.join(__dirname, '..', p), 'utf8'); }
 
 // ============ 一、后端源码静态守卫 ============
-const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
+// handle* 文本 op 已拆到 text-ops.js（同目录，依赖注入）；静态守卫读两份源码拼接。
+const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js') + '\n' + read('cloudfunctions/aiAnalyzeWrong/text-ops.js');
 
-// dispatch：op:'practice' 分流到 handlePractice
-assert.ok(/event\.op === 'practice'\) return handlePractice/.test(cloud),
-  "main 应按 op:'practice' 分流到 handlePractice");
+// dispatch：op:'practice' 分流到 handlePractice（拆分后经 textOps）
+assert.ok(/event\.op === 'practice'\) return textOps\.handlePractice/.test(cloud),
+  "main 应按 op:'practice' 分流到 textOps.handlePractice");
 
 // 独立 practice 配额桶（key='practice'），不复用 ai / review 桶
 assert.ok(/chargeDailyQuota\(db, \{ openid, key: 'practice', limit: PRACTICE_DAILY_LIMIT \}\)/.test(cloud),
