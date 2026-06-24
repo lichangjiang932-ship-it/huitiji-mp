@@ -54,8 +54,8 @@ assert.ok(/bindtap="goReviewPlan"/.test(methodWxml),
 assert.ok(!/ai-overview|ai-sec|onGenAI/.test(methodWxml),
   'method.wxml 不应再有内嵌 AI 展示区/生成按钮（已搬到 review-plan）');
 
-// ⑥ 后端：新字段（goal/stages/risks）输出 + sanitizeStages
-const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
+// ⑥ 后端：新字段（goal/stages/risks）输出 + sanitizeStages（拆分后在 text-ops.js）
+const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js') + '\n' + read('cloudfunctions/aiAnalyzeWrong/text-ops.js');
 assert.ok(/goal: cleanString\(parsed\.goal/.test(cloud),
   'handleReviewPlan 应返回 goal');
 assert.ok(/stages,/.test(cloud) && /function sanitizeStages/.test(cloud),
