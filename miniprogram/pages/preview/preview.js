@@ -83,7 +83,8 @@ Page({
       if ((!q.flow) && draft && draft.flow) this.setData({ flow: draft.flow });
     } else if (q && q.src) {
       const s = decodeURIComponent(q.src);
-      this.setData({ imgSrc: s, originalSrc: s });
+      // 单张录题：直接进框选模式（避免初始 'crop' 态闪一下提示），裁剪框由 onImgLoad 居中预置
+      this.setData({ imgSrc: s, originalSrc: s, mode: 'select' });
     }
     if (q && q.bookId) this.setData({ bookId: q.bookId });
     if (q && q.flow) this.setData({ flow: q.flow });
@@ -341,9 +342,22 @@ Page({
       patch.pendingIsFull = true;
       this._autoFullRect = false;
     }
+    const firstLoad = !this.data.firstCropDone && !this._editorOpened;
+    const isExtractFlow = this.data.flow === 'extract' || this.data.flow === 'erase';
+    // 单张录题：首次加载直接进框选，并在图中央预置一个可拖动/拉伸的裁剪框，
+    // 用户拖框住这道题即可（item 2/9）—— 省掉原来强弹的微信原生编辑器。
+    // 多页拍摄 / 试题提取维持逐张原生编辑器流程（见下方）。
+    const useCenteredBox = firstLoad && !this.data.isMulti && !isExtractFlow && !patch.pendingRect;
+    if (useCenteredBox) {
+      patch.mode = 'select';
+      patch.firstCropDone = true;
+      patch.pendingRect = this._centeredRect(cw, ch);
+      patch.pendingIsFull = false;
+      patch.labelText = '';
+    }
     this.setData(patch, () => { this._saveMultiDraft(); this._measureTouchLayer(); });
-    // 首次进入裁剪模式 → 直接弹微信原生图片编辑器(crop / 旋转)
-    if (!this.data.firstCropDone && !this._editorOpened) {
+    // 多页 / 试题提取：首次仍逐张走微信原生图片编辑器(crop / 旋转)
+    if (firstLoad && !useCenteredBox) {
       this._editorOpened = true;
       this.openNativeCrop({ returnMode: 'select' });
     }
@@ -458,7 +472,17 @@ Page({
       return;
     }
     if (this.data.mode !== 'crop' && this.data.mode !== 'select') return;
-    // crop 和 select 统一逻辑:手指落点 → 开始画矩形,松开生效
+    // select 模式：已有待定框时优先「调整」（拖角拉伸 / 框内整体平移），而不是重画一个新框。
+    if (this.data.mode === 'select' && this.data.pendingRect) {
+      const hit = this._hitRect(this.data.pendingRect, t);
+      if (hit) {
+        this._rectDrag = { kind: hit.kind, corner: hit.corner, startX: t.x, startY: t.y, orig: { ...this.data.pendingRect } };
+        this.setData({ drawing: true });
+        return;
+      }
+    }
+    // 否则：手指落点 → 开始画新矩形，松开生效
+    this._rectDrag = null;
     this._pendingRect = { x: t.x, y: t.y, w: 0, h: 0 };
     this.setData({
       drawing: true,
@@ -478,6 +502,16 @@ Page({
       if (now - (this._lastMoveTs || 0) < 33) return;
       this._lastMoveTs = now;
       this.setData({ curStroke: { ...this.data.curStroke, points: this._curStrokePoints.slice() } });
+      return;
+    }
+    // select 模式调整已有框：拖角拉伸 / 框内整体平移
+    if (this._rectDrag) {
+      const r = this._resizeOrMove(this._rectDrag, t);
+      this._pendingRect = r;
+      if (now - (this._lastMoveTs || 0) < 33) return;
+      this._lastMoveTs = now;
+      const label = (this.data.pendingRect && this.data.pendingRect.label) || '';
+      this.setData({ pendingRect: { ...r, label }, pendingIsFull: false });
       return;
     }
     // rect 模式：始终记录最新 rect 供 tEnd 收尾，渲染节流
@@ -505,6 +539,15 @@ Page({
       }
       return;
     }
+    // select 调整已有框收尾：保留标签、落定最终框（move 保持尺寸，resize 允许变形）
+    if (this._rectDrag) {
+      const finalR = this._clampRect(this._pendingRect || this.data.pendingRect, this._rectDrag.kind === 'move');
+      const label = (this.data.pendingRect && this.data.pendingRect.label) || '';
+      this._rectDrag = null;
+      this._pendingRect = null;
+      this.setData({ drawing: false, pendingRect: { ...finalR, label }, pendingIsFull: false });
+      return;
+    }
     // M5: 用累积的 _pendingRect 收尾，保证最后一帧（被节流跳过的）也生效
     const r = this._pendingRect || this.data.curRect;
     this._pendingRect = null;
@@ -516,6 +559,64 @@ Page({
       // 用户手动框选了一个真实区域 → 取消"整图作为单题"标志
       this.setData({ pendingRect: { ...r, label: '' }, labelText: '', pendingIsFull: false });
     }
+  },
+
+  // ===== 居中裁剪框：命中测试 + 拖角拉伸 / 框内平移 + 边界约束 =====
+  // 角句柄热区半径(px)；最小框边长(px)
+  _hitRect(rect, t) {
+    if (!rect) return null;
+    const HD = 28;
+    const corners = {
+      tl: { x: rect.x, y: rect.y },
+      tr: { x: rect.x + rect.w, y: rect.y },
+      bl: { x: rect.x, y: rect.y + rect.h },
+      br: { x: rect.x + rect.w, y: rect.y + rect.h }
+    };
+    for (const c of ['tl', 'tr', 'bl', 'br']) {
+      if (Math.abs(t.x - corners[c].x) <= HD && Math.abs(t.y - corners[c].y) <= HD) {
+        return { kind: 'resize', corner: c };
+      }
+    }
+    if (t.x >= rect.x && t.x <= rect.x + rect.w && t.y >= rect.y && t.y <= rect.y + rect.h) {
+      return { kind: 'move' };
+    }
+    return null;
+  },
+  _resizeOrMove(drag, t) {
+    const o = drag.orig;
+    if (drag.kind === 'move') {
+      return this._clampRect({ x: o.x + (t.x - drag.startX), y: o.y + (t.y - drag.startY), w: o.w, h: o.h }, true);
+    }
+    // resize：被拖的角动，其对角固定
+    let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+    if (drag.corner === 'tl') { x1 = t.x; y1 = t.y; }
+    else if (drag.corner === 'tr') { x2 = t.x; y1 = t.y; }
+    else if (drag.corner === 'bl') { x1 = t.x; y2 = t.y; }
+    else { x2 = t.x; y2 = t.y; }
+    return this._clampRect({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }, false);
+  },
+  // keepSize=true（平移）：整体夹进画布、不改尺寸；false（拉伸）：限最小边长再夹进画布
+  _clampRect(rect, keepSize) {
+    const cw = this.data.canvasW, ch = this.data.canvasH;
+    const MIN = 40;
+    let { x, y, w, h } = rect;
+    if (keepSize) {
+      w = Math.min(w, cw); h = Math.min(h, ch);
+      x = Math.max(0, Math.min(x, cw - w));
+      y = Math.max(0, Math.min(y, ch - h));
+    } else {
+      w = Math.max(MIN, Math.min(w, cw));
+      h = Math.max(MIN, Math.min(h, ch));
+      x = Math.max(0, Math.min(x, cw - MIN));
+      y = Math.max(0, Math.min(y, ch - MIN));
+      if (x + w > cw) w = cw - x;
+      if (y + h > ch) h = ch - y;
+    }
+    return { x, y, w, h };
+  },
+  // 居中预置框：约占图的 84% 宽 / 72% 高，留白便于拖角
+  _centeredRect(cw, ch) {
+    return { x: Math.round(cw * 0.08), y: Math.round(ch * 0.10), w: Math.round(cw * 0.84), h: Math.round(ch * 0.72), label: '' };
   },
 
   delRect(e) {

@@ -10,7 +10,7 @@
   <!-- 框选错题：醒目引导（拖动框选每道题，可框多道） -->
   <view wx:if="{{mode === 'select'}}" class="select-tip">
     <text class="st-hand">✋</text>
-    <text>拖动框选每道错题 · 可框多道</text>
+    <text>拖动方框/四角框住这道题 · 点「下一步」保存</text>
   </view>
 
   <view class="canvas-stage {{mode}}">
@@ -28,7 +28,10 @@
           <view class="selected-del" catchtap="delRect" data-i="{{index}}">×</view>
         </view>
         <view wx:if="{{pendingRect && !pendingIsFull}}" class="pending-rect"
-              style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px"/>
+              style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px">
+          <view class="rect-handle tl"/><view class="rect-handle tr"/>
+          <view class="rect-handle bl"/><view class="rect-handle br"/>
+        </view>
       </block>
 
       <view wx:if="{{mode === 'crop' && crop}}" class="crop-rect"

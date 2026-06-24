@@ -90,6 +90,25 @@
 .drawing-rect {
   pointer-events: none;
 }
+/* 居中裁剪框：自身不吃触摸（透传给 touch-layer，由 JS 按坐标判定拖角/平移/画新框），
+   四角句柄仅作视觉提示。 */
+.pending-rect {
+  pointer-events: none;
+  background: rgba(75, 157, 240, 0.10);
+}
+.rect-handle {
+  position: absolute;
+  width: 30rpx; height: 30rpx;
+  background: #fff;
+  border: 4rpx solid #4b9df0;
+  border-radius: 6rpx;
+  box-shadow: 0 1rpx 4rpx rgba(0,0,0,0.28);
+  pointer-events: none;
+}
+.rect-handle.tl { left: -16rpx; top: -16rpx; }
+.rect-handle.tr { right: -16rpx; top: -16rpx; }
+.rect-handle.bl { left: -16rpx; bottom: -16rpx; }
+.rect-handle.br { right: -16rpx; bottom: -16rpx; }
 .selected-rect {
   border: none;
   background: rgba(123, 155, 193, 0.34);
