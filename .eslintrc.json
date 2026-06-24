@@ -29,7 +29,8 @@
     "no-constant-condition": ["warn", { "checkLoops": false }],
     "no-useless-escape": "warn",
     "no-prototype-builtins": "off",
-    "no-async-promise-executor": "warn"
+    "no-async-promise-executor": "warn",
+    "eqeqeq": ["error", "smart"]
   },
   "overrides": [
     {
