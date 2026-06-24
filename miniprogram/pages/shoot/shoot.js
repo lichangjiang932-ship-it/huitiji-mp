@@ -2,6 +2,7 @@ const Auth = require('../../utils/auth.js');
 const Log = require('../../utils/log.js');
 const Draft = require('../preview/helpers/draft.js');
 const Access = require('../../utils/access.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -13,12 +14,20 @@ Page({
     uploading: false,
     multiPages: [],   // 跨页模式下收集的所有页
     lastPage: '',
-    showModeTip: true  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
+    showModeTip: true,  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
+    // 闸门未过时的占位态：'login'=未登录 / 'vip'=试用过期。非空即遮罩展示提示，不初始化相机。
+    blocked: false,
+    blockReason: ''
   },
   onLoad(q) {
-    // 全功能 VIP 门禁：拍题/提取所有路径都汇聚到本页，试用结束在此统一拦（云端 addWrong 仍有硬闸）
+    // 全功能闸门：拍题/提取所有路径都汇聚到本页，未登录 / 试用结束在此统一拦（云端 addWrong 仍有硬闸）。
+    // 历史坑：原来失败后用 setTimeout + navigateBack 盲跳，会与闸门弹窗的 switchTab/navigateTo 竞态；
+    // 冷启动直接进本页时 navigateBack 还会失败，把用户留在没初始化的相机页 —— 表现为「卡顿闪退」。
+    // 现在改为：不初始化相机，置 blocked 展示「请完成登录才能使用相关功能」占位，由弹窗或占位按钮驱动跳转。
     if (!Access.ensureAccess()) {
-      setTimeout(() => wx.navigateBack({ fail: () => {} }), 300);
+      let user = {};
+      try { user = wx.getStorageSync('user') || {}; } catch (e) { user = {}; }
+      this.setData({ blocked: true, blockReason: user.loggedIn ? 'vip' : 'login' });
       return;
     }
     if (q && q.mode) {
@@ -52,7 +61,19 @@ Page({
     }
   },
   camError(e) { Log.warn('cam err', e.detail); },
-  back() { wx.navigateBack(); },
+  noop() {},  // 遮罩兜底吞点击，防止穿透到下方相机/快门
+  // navigateBack 在「本页是冷启动入口」时会失败 → 兜底切回首页 tab，避免卡在死页。
+  back() {
+    wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home', fail: () => {} }) });
+  },
+  // 占位遮罩的主按钮：未登录→「我的」页登录；试用过期→开通页。
+  gateAction() {
+    if (this.data.blockReason === 'vip') {
+      wx.navigateTo({ url: R.vip(), fail: () => {} });
+    } else {
+      wx.switchTab({ url: '/pages/profile/profile', fail: () => {} });
+    }
+  },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
     if (p === this.data.pageMode) return;

@@ -166,6 +166,56 @@
 }
 .queue-pending { opacity: 0.7; }
 
+/* 闸门占位遮罩：盖住相机，明确提示「请完成登录才能使用相关功能」，替代原来的卡顿闪退 */
+.gate-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #101010;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 64rpx;
+}
+.gate-card {
+  width: 100%;
+  max-width: 560rpx;
+  background: #1c1c1e;
+  border-radius: 24rpx;
+  padding: 56rpx 40rpx 40rpx;
+  text-align: center;
+  box-shadow: 0 8rpx 28rpx rgba(0,0,0,0.4);
+}
+.gate-icon { font-size: 72rpx; line-height: 1; }
+.gate-title {
+  margin-top: 24rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #fff;
+}
+.gate-desc {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #b8bdc6;
+}
+.gate-btn {
+  margin-top: 40rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 48rpx;
+  background: #3ec28f;
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.gate-btn:active { opacity: 0.88; }
+.gate-back {
+  margin-top: 24rpx;
+  font-size: 26rpx;
+  color: #8a8f99;
+}
+
 /* U1: 跨页模式顶部进度条 */
 .multipage-banner {
   background: #fff3cd;

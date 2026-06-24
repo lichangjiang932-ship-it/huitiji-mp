@@ -51,7 +51,6 @@ const CODE_MAP = {
   pay_cancelled:       '已取消支付',
   no_valid_field:      '没有可更新的字段',
   no_wrongs:           '还没有错题，先去收集几道再来',
-  ai_consent_required: '小于 14 岁需监护人勾选第三方 AI 授权才能使用',
 
   // 输入校验
   missing_param:       '参数缺失，请重新操作',

@@ -39,4 +39,15 @@
       <view wx:elif="{{pageMode==='跨页拍摄' && multiPages.length === 1}}" class="queue-hint">还差 1 张</view>
     </view>
   </view>
+
+  <!-- 闸门占位：未登录 / 试用过期时盖住相机，明确提示而非卡顿闪退 -->
+  <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
+    <view class="gate-card">
+      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
+      <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用录题、AI 讲题、组卷等全部功能' : '请完成登录才能使用相关功能'}}</view>
+      <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
+      <view class="gate-back" bindtap="back">返回</view>
+    </view>
+  </view>
 </view>

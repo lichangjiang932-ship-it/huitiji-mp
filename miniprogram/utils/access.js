@@ -20,16 +20,19 @@ function getAccess(onSynced) {
 // 微信静默 openid 始终有，但多设备同步与会员归属都以登录态为准，故功能入口先要求登录。
 // 放行返回 true；未登录 → 弹窗引导去「我的」页登录，返回 false。
 function ensureLoggedIn() {
-  const user = wx.getStorageSync('user') || {};
+  // storage 读异常也按未登录处理（绝不抛错——闸门在 tap 回调里同步执行，抛出会变成未捕获异常）。
+  let user = {};
+  try { user = wx.getStorageSync('user') || {}; } catch (e) { user = {}; }
   if (user.loggedIn) return true;
   wx.showModal({
     title: '请先登录',
-    content: '登录后即可使用录题、AI 讲题、组卷等全部功能，并在多设备间同步。',
+    content: '请完成登录才能使用录题、AI 讲题、组卷等相关功能，登录后还可在多设备间同步。',
     confirmText: '去登录',
     cancelText: '再想想',
     success(res) {
-      // profile 是 tabBar 页 → switchTab；该页 user.loggedIn=false 时展示登录卡片
-      if (res.confirm) wx.switchTab({ url: '/pages/profile/profile' });
+      // profile 是 tabBar 页 → switchTab；该页 user.loggedIn=false 时展示登录卡片。
+      // 带 fail 兜底：switchTab 在极端情况下失败也不能让闸门静默卡住。
+      if (res.confirm) wx.switchTab({ url: '/pages/profile/profile', fail() {} });
     }
   });
   return false;
