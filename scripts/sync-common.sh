@@ -19,7 +19,7 @@ if [ ! -d "$SRC" ]; then
 fi
 
 # 需要同步的云函数列表（按需扩展）
-TARGETS="addWrong listMine searchWrongs bookOps updateWrong updateWrongMany aiAnalyzeWrong eraseHandwriting quarkRecognize moveWrong delWrong delPaper migrateGrade composeAndSave generatePaper markRead vipOrder setProfile cleanupExpiredExports deleteAccount quickstart secCheck syncStreak"
+TARGETS="addWrong listMine searchWrongs bookOps updateWrong updateWrongMany aiAnalyzeWrong eraseHandwriting quarkRecognize moveWrong delWrong delPaper migrateGrade composeAndSave generatePaper markRead vipOrder setProfile cleanupExpiredExports deleteAccount quickstart secCheck syncStreak questionBank"
 
 count=0
 for fn in $TARGETS; do

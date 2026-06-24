@@ -4,39 +4,105 @@
     <view class="title">复习分析</view>
   </view>
 
-  <!-- 统计周期 -->
-  <view class="period-bar" bindtap="openPicker">
-    <view class="pb-label">统计周期</view>
-    <view class="pb-range">
-      <text>{{rangeLabel}}</text>
-      <text class="pb-arrow">▾</text>
-    </view>
+  <!-- 未开通：学情分析为 VIP/试用专属 -->
+  <view wx:if="{{needVip}}" class="vip-gate">
+    <view class="vg-emoji">📊</view>
+    <view class="vg-title">学情分析 · 会员专属</view>
+    <view class="vg-desc">看清孩子薄弱在哪、为什么错、怎么提分 —— AI 学情小结 + 知识点/错因诊断，帮孩子把每分都补在刀刃上。</view>
+    <view class="vg-btn" bindtap="goVip">开通会员 · 解锁学情报告</view>
   </view>
 
-  <view class="card">
-    <view class="card-title">
-      <text>错题掌握情况</text>
-      <view class="filter" data-for="mastery" catchtap="openSubjectSheet">{{activeSubject}} ▾</view>
+  <block wx:else>
+    <!-- 学习状态总览 -->
+    <view class="ov-grid">
+      <view class="ov-item"><view class="ov-num">{{overview.total}}</view><view class="ov-lab">错题总数</view></view>
+      <view class="ov-item"><view class="ov-num ok">{{overview.masteredPct}}%</view><view class="ov-lab">已掌握</view></view>
+      <view class="ov-item"><view class="ov-num warn">{{overview.weak}}</view><view class="ov-lab">薄弱题</view></view>
+      <view class="ov-item"><view class="ov-num warn">{{overview.overdue}}</view><view class="ov-lab">逾期待复习</view></view>
+      <view class="ov-item"><view class="ov-num">{{overview.never}}</view><view class="ov-lab">从未复习</view></view>
+      <view class="ov-item"><view class="ov-num">{{overview.streak}}</view><view class="ov-lab">连续打卡(天)</view></view>
     </view>
-    <view class="sub muted">总错题 {{totalWrong}} 道</view>
-    <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-mastery" class="chart"/>
-  </view>
 
-  <view class="card">
-    <view class="card-title">
-      <text>组卷次数</text>
-      <view class="filter" data-for="compose" catchtap="openSubjectSheet">{{composeSubject}} ▾</view>
+    <!-- AI 学情小结 -->
+    <view class="card">
+      <view class="card-title"><text>AI 学情小结</text><text class="vip-tag">会员</text></view>
+      <view wx:if="{{!report}}" class="report-empty">
+        <view class="re-text muted">让 AI 读懂孩子的错题，给一份「卡在哪、为什么、怎么帮」的诊断与提分建议。</view>
+        <view class="re-btn {{reportLoading?'busy':''}}" bindtap="genReport">{{reportLoading ? 'AI 分析中…' : '生成学情小结'}}</view>
+      </view>
+      <view wx:else class="report">
+        <view class="rp-summary">{{report.summary}}</view>
+        <view wx:if="{{report.weakAreas.length}}" class="rp-sec">
+          <view class="rp-h">薄弱点</view>
+          <view wx:for="{{report.weakAreas}}" wx:key="*this" class="rp-li">· {{item}}</view>
+        </view>
+        <view wx:if="{{report.whyWrong}}" class="rp-sec">
+          <view class="rp-h">错因分析</view>
+          <view class="rp-p">{{report.whyWrong}}</view>
+        </view>
+        <view wx:if="{{report.nextSteps.length}}" class="rp-sec">
+          <view class="rp-h">下一步怎么做</view>
+          <view wx:for="{{report.nextSteps}}" wx:key="*this" class="rp-li">· {{item}}</view>
+        </view>
+        <view wx:if="{{report.encouragement}}" class="rp-enc">{{report.encouragement}}</view>
+        <view class="re-btn ghost {{reportLoading?'busy':''}}" bindtap="genReport">{{reportLoading ? 'AI 分析中…' : '重新生成'}}</view>
+      </view>
     </view>
-    <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-compose" class="chart"/>
-  </view>
 
-  <view class="card">
-    <view class="card-title">
-      <text>练习正确率</text>
-      <view class="filter" data-for="accuracy" catchtap="openSubjectSheet">{{accuracySubject}} ▾</view>
+    <!-- 薄弱知识点 Top -->
+    <view wx:if="{{weakKps.length}}" class="card">
+      <view class="card-title"><text>薄弱知识点</text><text class="muted sub-inline">掌握度低 → 高</text></view>
+      <view wx:for="{{weakKps}}" wx:key="name" class="kp-row">
+        <view class="kp-name">{{item.name}}</view>
+        <view class="kp-bar"><view class="kp-fill" style="width:{{item.avg}}%"></view></view>
+        <view class="kp-meta muted">{{item.avg}}% · {{item.count}}题</view>
+      </view>
     </view>
-    <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-accuracy" class="chart"/>
-  </view>
+
+    <!-- 错因分布 -->
+    <view wx:if="{{errorDist.length}}" class="card">
+      <view class="card-title"><text>错因分布</text></view>
+      <view wx:for="{{errorDist}}" wx:key="id" class="err-row">
+        <view class="err-name">{{item.name}}</view>
+        <view class="err-bar"><view class="err-fill" style="width:{{item.pct}}%"></view></view>
+        <view class="err-meta muted">{{item.count}}题 · {{item.pct}}%</view>
+      </view>
+    </view>
+
+    <!-- 统计周期 -->
+    <view class="period-bar" bindtap="openPicker">
+      <view class="pb-label">统计周期</view>
+      <view class="pb-range">
+        <text>{{rangeLabel}}</text>
+        <text class="pb-arrow">▾</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">
+        <text>错题掌握情况</text>
+        <view class="filter" data-for="mastery" catchtap="openSubjectSheet">{{activeSubject}} ▾</view>
+      </view>
+      <view class="sub muted">总错题 {{totalWrong}} 道</view>
+      <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-mastery" class="chart"/>
+    </view>
+
+    <view class="card">
+      <view class="card-title">
+        <text>组卷次数</text>
+        <view class="filter" data-for="compose" catchtap="openSubjectSheet">{{composeSubject}} ▾</view>
+      </view>
+      <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-compose" class="chart"/>
+    </view>
+
+    <view class="card">
+      <view class="card-title">
+        <text>练习正确率</text>
+        <view class="filter" data-for="accuracy" catchtap="openSubjectSheet">{{accuracySubject}} ▾</view>
+      </view>
+      <canvas wx:if="{{chartsReady && !sheetsOpen}}" type="2d" id="c-accuracy" class="chart"/>
+    </view>
+  </block>
 
   <!-- 日期 picker 弹层 -->
   <view wx:if="{{pickerVisible}}" class="mask" catchtap="closePicker">

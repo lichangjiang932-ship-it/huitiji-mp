@@ -235,3 +235,19 @@
 .diff-item.on { background: linear-gradient(135deg, #fef3c7, #fffbeb); }
 .d-label { font-size: 32rpx; font-weight: 700; color: #1a1a2e; flex: 1; }
 .d-desc { font-size: 22rpx; color: #aaa; flex-shrink: 0; }
+
+/* ★ 答案比对 / 题库验证状态 */
+.verified-chip {
+  display: inline-block;
+  margin-bottom: 16rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  background: #e7f7ef;
+  color: #1f9d63;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.ac-status { margin: 8rpx 0 4rpx; font-size: 24rpx; line-height: 1.5; }
+.ac-status.ok { color: #1f9d63; }
+.ac-status.warn { color: #e3504e; }
+.ac-status.muted { color: #8a8f99; }

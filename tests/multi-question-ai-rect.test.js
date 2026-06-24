@@ -41,7 +41,7 @@ async function savePipelineStoresNormalizedRect() {
 
 (function detailPassesRectToAiAnalyzeWrong() {
   const src = fs.readFileSync(path.join(ROOT, 'miniprogram', 'pages', 'detail', 'detail.js'), 'utf8');
-  const match = src.match(/C\.call\('aiAnalyzeWrong'[\s\S]{0,300}\}\);/);
+  const match = src.match(/C\.call\('aiAnalyzeWrong'[\s\S]{0,600}\}\);/);
   assert.ok(match, 'detail should call aiAnalyzeWrong');
   assert.ok(/rect:\s*item\.rect/.test(match[0]), 'detail aiAnalyze should pass current wrong rect');
 })();

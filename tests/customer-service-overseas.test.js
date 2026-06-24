@@ -30,7 +30,8 @@ assert.ok(/ai_quota/.test(schema) && /imgSecCheck/.test(schema) && /ADMIN_OPENID
 // J12 imgSecCheck 复用 buffer
 const ai = read('cloudfunctions/aiAnalyzeWrong/index.js');
 const downloadCount = (ai.match(/cloud\.downloadFile/g) || []).length;
-assert.strictEqual(downloadCount, 1, 'aiAnalyzeWrong should only download file once (was 2)');
+// 题图只下载一次（复用 buffer，J12 原意）；+ 可选「用户上传答案图」下载用于 AI 答案比对（Phase 2）。
+assert.ok(downloadCount <= 2, 'aiAnalyzeWrong 题图仅下载一次（+ 可选答案图比对），不得重复下载题图');
 
 // J14 logout warning
 const set = read('miniprogram/pages/settings/settings.js');

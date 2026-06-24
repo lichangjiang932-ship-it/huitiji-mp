@@ -17,6 +17,8 @@ const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
 const { inferImageMime } = require('./_shared/image-mime');
+// 共享题库：AI 答案与用户上传答案比对一致后，服务端写入（防客户端伪造）
+const QB = require('./_shared/question-bank');
 
 const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
 const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -86,7 +88,9 @@ JSON 结构:
   "explain": "解题思路(贴合学生年级)；多题时逐题分段写",
   "steps": ["分步讲解,每条一步,不要自己写步骤序号(前端会按顺序编号)；只有多道题时才在每条最前面标题号「第1题：…」「第2题：…」,单题不要写题号"],
   "plan": ["先复习什么(指明章节/题型)", "再练哪类题", "下次检查什么"],
-  "ocrText": "只提取【题目本身】的印刷体原文（题干、选项），保留换行和公式符号，供复习重做与搜索。务必排除图中学生的手写解答/答案/解题过程/草稿，以及老师的批改红字/对错勾叉/分数/评语——这些一律不得写入 ocrText（否则组卷复习会把答案直接印给学生）。题目本身印刷的图形/图象/图表/表格不能漏，就地用【图：描述】标注其关键信息"
+  "ocrText": "只提取【题目本身】的印刷体原文（题干、选项），保留换行和公式符号，供复习重做与搜索。务必排除图中学生的手写解答/答案/解题过程/草稿，以及老师的批改红字/对错勾叉/分数/评语——这些一律不得写入 ocrText（否则组卷复习会把答案直接印给学生）。题目本身印刷的图形/图象/图表/表格不能漏，就地用【图：描述】标注其关键信息",
+  "errorType": "（可选）若图中能看出学生的作答与错误，判断主要错误原因，只能填这些英文枚举之一：careless(粗心)/concept(概念不清)/method(方法不当)/read(审题有误)/forget(知识遗忘)/noid(完全没思路)；看不出就填空字符串",
+  "answerMatch": "（可选）仅当随题额外提供了【用户上传的标准答案图】时，把你算出的 answer 与那张答案图里的答案比对：完全一致填 match，明显不同填 mismatch，看不清或无法判断填 unsure；没有提供答案图就留空"
 }`;
 }
 
@@ -145,6 +149,20 @@ function normalizeQuestionType(v) {
   return '其他';
 }
 exports._normalizeQuestionType = normalizeQuestionType;
+
+// 错因枚举（与前端 utils/knowledge-data.js 的 ERROR_TYPES.id 对齐）。AI 尽力而为，拿不准留空。
+const ERROR_TYPE_IDS = ['careless', 'concept', 'method', 'read', 'forget', 'noid'];
+function normalizeErrorType(v) {
+  const s = cleanString(v, 20).trim().toLowerCase();
+  return ERROR_TYPE_IDS.includes(s) ? s : '';
+}
+// 答案比对结论：仅 match/mismatch/unsure 三选一，其余归空
+function normalizeAnswerMatch(v) {
+  const s = cleanString(v, 12).trim().toLowerCase();
+  return (s === 'match' || s === 'mismatch' || s === 'unsure') ? s : '';
+}
+exports._normalizeErrorType = normalizeErrorType;
+exports._normalizeAnswerMatch = normalizeAnswerMatch;
 
 function cleanString(v, max = 12000) {
   if (v == null || typeof v === 'object') return '';
@@ -592,6 +610,8 @@ exports.main = async (event) => {
   if (event && event.op === 'reviewPlan') return handleReviewPlan(event, openid);
   // op='practice'：基于一道错题的知识点/题型，AI 出一道同类型新题供自测（纯文本，独立配额桶）。
   if (event && event.op === 'practice') return handlePractice(event, openid);
+  // op='learningReport'：VIP 学情报告 —— 云端聚合本人错题（薄弱点/错因/掌握度/复习坚持）→ AI 家长向诊断+提分建议。
+  if (event && event.op === 'learningReport') return handleLearningReport(event, openid);
 
   const input = parseInput(event);
   const earlyFail = validatePrerequisites(openid, input);
@@ -628,6 +648,10 @@ exports.main = async (event) => {
 function parseInput(event) {
   return {
     fileID: cleanString(event && event.fileID, 300),
+    // 用户上传的「真实答案」图（answer/<openid>/...）；存在则随题做答案比对
+    answerFileID: cleanString(event && event.answerFileID, 300),
+    // 本题在 wrongs 的 _id；比对一致后服务端据此给本题打 verified
+    id: cleanString(event && event.id, 64),
     hint: sanitizeHint(event && event.hint),
     userGrade: sanitizeHint(event && event.userGrade).slice(0, 20),
     rect: cleanRectInput(event && event.rect),
@@ -873,6 +897,21 @@ async function callAIAndShape(imgBuf, input, openid) {
   userParts.push({ type: 'text', text: '请识别图片中的错题并做题，严格输出指定 JSON。plan 要具体到下一步复习/练习安排，并贴合上述学生年级。' });
   userParts.push({ type: 'image_url', image_url: { url: dataUri } });
 
+  // 用户上传了「真实答案」图 → 作为第二张图随题比对，结论写入 answerMatch。
+  // 仅接受属于本人的答案图路径（answer/<openid>/...），下载失败/越权则静默跳过比对，不影响讲题。
+  let hasAnswerImg = false;
+  if (input.answerFileID && isOwnedPathStrict(input.answerFileID, openid)) {
+    try {
+      const ansDl = await cloud.downloadFile({ fileID: input.answerFileID });
+      const ansExt = (input.answerFileID.match(/\.(\w+)$/) || [, 'jpeg'])[1].toLowerCase();
+      const ansMime = ansExt === 'png' ? 'image/png' : 'image/jpeg';
+      const ansUri = `data:${ansMime};base64,${ansDl.fileContent.toString('base64')}`;
+      userParts.push({ type: 'text', text: '【第二张图 = 用户上传的本题标准答案】请把你算出的 answer 与这张答案图里的答案做比对，把结论写进 JSON 的 answerMatch（match/mismatch/unsure）。这张图只用于核对答案，绝不要把它当成新题目去做。' });
+      userParts.push({ type: 'image_url', image_url: { url: ansUri } });
+      hasAnswerImg = true;
+    } catch (_) { /* 答案图下载失败 → 跳过比对 */ }
+  }
+
   let resp;
   const payload = {
     model: MODEL,
@@ -950,6 +989,16 @@ async function callAIAndShape(imgBuf, input, openid) {
   const blockedRes = await runAIOutputSecCheck(openid, parsed);
   if (blockedRes) return blockedRes;
 
+  const errorType = normalizeErrorType(parsed.errorType);
+  // 没传答案图时不信模型可能瞎填的 answerMatch
+  const answerMatch = hasAnswerImg ? normalizeAnswerMatch(parsed.answerMatch) : '';
+
+  // 比对一致 → 服务端权威落库：给本人这道错题打 verified + 写入共享题库（防客户端伪造 match）。
+  let verified = false;
+  if (answerMatch === 'match' && input.id) {
+    verified = await markVerifiedAndBank(openid, input, parsed).catch(() => false);
+  }
+
   return {
     ok: true,
     provider: PROVIDER,
@@ -964,9 +1013,35 @@ async function callAIAndShape(imgBuf, input, openid) {
     steps: cleanStringArray(parsed.steps, 12, 500),
     plan: cleanStringArray(parsed.plan, 8, 300),
     ocrText: cleanString(parsed.ocrText, 3000),
+    // ★ 答案比对 + 错因（喂前端徽章 / 学情分析错因分布）
+    errorType,
+    answerMatch,
+    verified,
     usage: j.usage,
     truncated  // 截断修复时为 true, 前端可提示用户"内容可能不完整"
   };
+}
+
+// 比对一致后的权威落库：① 给本人这道错题打 verified（_openid 条件确保只动自己的题）；
+// ② 写入共享题库（dedup + msgSecCheck 在 addToBank 内）。两步都吞错——入库/打标失败不能影响讲题返回。
+async function markVerifiedAndBank(openid, input, parsed) {
+  const subject = normalizeSubject(parsed.subject);
+  const questionText = cleanString(parsed.ocrText, 4000) || cleanString(input.questionText, 4000);
+  const answer = cleanString(parsed.answer, 4000);
+  try {
+    await db.collection('wrongs')
+      .where({ _id: input.id, _openid: openid })
+      .update({ data: { verified: true, verifiedAt: db.serverDate(), answerMatch: 'match' } });
+  } catch (_) { /* 打标失败：下次讲题命中 dedup 仍可补 */ }
+  try {
+    await QB.addToBank(db, cloud, {
+      openid, subject, questionText, answer,
+      aiExplain: cleanString(parsed.explain, 8000),
+      grade: input.userGrade || '',
+      knowledgePoints: cleanStringArray(parsed.knowledge, 5, 40)
+    });
+  } catch (_) { /* 入库失败不影响讲题 */ }
+  return true;
 }
 
 async function runAIOutputSecCheck(openid, parsed) {
@@ -1499,4 +1574,210 @@ async function handlePractice(event, openid) {
     questionType: normalizeQuestionType(parsed.questionType || questionType),
     usage: j.usage
   };
+}
+
+// ===== 学情报告 · AI 版（op='learningReport'）=====
+// VIP/试用专属（主入口 requireVipOrTrial 已统一拦）。云端聚合本人错题统计 → 家长向诊断 + 提分建议。
+// 独立配额桶 key='report'，不占用讲题/复习/出题额度。
+const REPORT_DAILY_LIMIT = Number(process.env.AI_REPORT_DAILY_LIMIT) || 3;
+// 错因 id → 中文（与前端 utils/knowledge-data.js / 本文件 ERROR_TYPE_IDS 对齐）
+const ERROR_TYPE_CN = { careless: '粗心', concept: '概念不清', method: '方法不当', read: '审题有误', forget: '知识遗忘', noid: '没思路' };
+
+function buildReportSystemPrompt(userGrade) {
+  const gradeLine = userGrade
+    ? `孩子当前年级：${userGrade}。诊断与建议要贴合该年级，用家长能听懂、能上手的话。`
+    : '孩子年级未知，请按错题内容判断学段，用家长能听懂的话。';
+  return `你是一位贴心、专业的中小学学习诊断老师，正在给【家长】写一份孩子的学情报告。
+${gradeLine}
+要求：
+1. 紧扣给到的数据（学科分布、薄弱知识点、错因构成、掌握度、复习坚持情况），点名到具体学科/知识点/错因，不要空话套话。
+2. 站在"帮孩子进步、让家长放心"的角度：先讲清现状与根因（如「粗心占比偏高=习惯问题，可限时训练」「概念不清偏多=需回看课本例题」），再给可执行的下一步。
+3. 语气温和、肯定为主，但要诚实指出问题；让家长读完知道"孩子卡在哪、为什么、接下来怎么帮"。
+4. 公式用手机可读纯文本，不要 LaTeX。
+严格输出 JSON，不要 markdown 围栏，不要 JSON 以外的任何文字。
+重要：字符串值内部如需引用词语用中文引号「」，严禁英文双引号。
+JSON 结构:
+{
+  "summary": "给家长的总体诊断，3-4 句：孩子整体情况 + 最该关注的 1-2 个点",
+  "weakAreas": ["薄弱点：点名学科+知识点 + 一句为什么弱/怎么补", "..."],
+  "whyWrong": "错因分析 2-3 句：主要错在哪类原因 + 各自意味着什么 + 对应改善方向",
+  "nextSteps": ["可执行的下一步：做什么、做多少、怎么做（家长可监督）", "..."],
+  "encouragement": "给孩子/家长的一句鼓励，真诚不浮夸"
+}`;
+}
+
+// 云端聚合本人错题学情摘要（口径可信、防前端篡改）
+async function buildReportDigest(openid) {
+  const r = await db.collection('wrongs')
+    .where({ _openid: openid })
+    .field({ subject: true, practiced: true, lastCorrect: true, nextReviewAt: true, mastery: true, errorType: true, knowledge: true, knowledgePoints: true })
+    .orderBy('createdAt', 'desc')
+    .limit(500)
+    .get()
+    .catch(() => ({ data: [] }));
+  const list = r.data || [];
+  const total = list.length;
+  if (!total) return { total: 0, text: '' };
+
+  const now = Date.now();
+  const bySub = {};
+  list.forEach(w => { const s = w.subject || '其他'; bySub[s] = (bySub[s] || 0) + 1; });
+  const subLine = Object.entries(bySub).sort((a, b) => b[1] - a[1]).map(([s, c]) => `${s} ${c} 道`).join('、');
+
+  let mastered = 0, weak = 0, never = 0, overdue = 0;
+  list.forEach(w => {
+    const p = w.practiced || 0;
+    if (p === 0) never++;
+    if (p >= 5 || (p >= 1 && w.lastCorrect === true && (w.mastery || 0) >= 80)) mastered++;
+    if (p <= 1 || (p >= 2 && w.lastCorrect === false)) weak++;
+    if (w.nextReviewAt && new Date(w.nextReviewAt).getTime() < now) overdue++;
+  });
+
+  const errCnt = {};
+  list.forEach(w => { if (w.errorType && ERROR_TYPE_CN[w.errorType]) errCnt[w.errorType] = (errCnt[w.errorType] || 0) + 1; });
+  const errLine = Object.entries(errCnt).sort((a, b) => b[1] - a[1])
+    .map(([k, c]) => `${ERROR_TYPE_CN[k]} ${c} 道`).join('、') || '（错因多数未标注）';
+
+  const kw = {};
+  list.forEach(w => {
+    const ks = (Array.isArray(w.knowledgePoints) && w.knowledgePoints.length) ? w.knowledgePoints : (Array.isArray(w.knowledge) ? w.knowledge : []);
+    ks.forEach(k => { const kk = cleanString(k, 30).trim(); if (kk) kw[kk] = (kw[kk] || 0) + 1; });
+  });
+  const topKw = Object.entries(kw).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, c]) => `${k}(${c})`).join('、');
+
+  const text = [
+    `错题总数：${total} 道`,
+    `学科分布：${subLine}`,
+    `掌握情况：较好掌握约 ${mastered} 道；薄弱（练习≤1 次或最近仍做错）${weak} 道；从未复习 ${never} 道`,
+    `复习坚持：逾期未复习 ${overdue} 道`,
+    `错因构成：${errLine}`,
+    topKw ? `高频/薄弱知识点：${topKw}` : ''
+  ].filter(Boolean).join('\n');
+
+  return { total, text };
+}
+
+async function refundReportQuota(openid) {
+  if (!openid) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const _ = db.command;
+    await db.collection('ai_quota').doc(`${openid}_report_${today}`)
+      .where({ count: _.gt(0) })
+      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
+      .catch(() => {});
+  } catch (_) { /* 退配额失败忽略 */ }
+}
+
+async function reportOutputSecCheck(openid, parsed) {
+  const text = [
+    parsed.summary,
+    Array.isArray(parsed.weakAreas) ? parsed.weakAreas.join('\n') : '',
+    parsed.whyWrong,
+    Array.isArray(parsed.nextSteps) ? parsed.nextSteps.join('\n') : '',
+    parsed.encouragement
+  ].filter(Boolean).join('\n').slice(0, 3000);
+  if (!text) return null;
+  try {
+    if (cloud.openapi && cloud.openapi.security && typeof cloud.openapi.security.msgSecCheck === 'function') {
+      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
+      return null;
+    }
+    if (process.env.STRICT_SEC === '1') { await refundReportQuota(openid); return { ok: false, code: 'content_blocked', msg: 'content_blocked' }; }
+    return null;
+  } catch (secErr) {
+    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
+    if (/87014|risky|content/i.test(errStr)) { await refundReportQuota(openid); return { ok: false, code: 'content_blocked', msg: 'content_blocked' }; }
+    return null; // SDK 异常 fail-open（教育类无 UGC）
+  }
+}
+
+async function handleLearningReport(event, openid) {
+  if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  if (!API_KEY) return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置' };
+  if (!isAllowedBaseUrl(BASE_URL)) return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
+
+  try { await assertNotDeleting(db, openid); }
+  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+
+  if (!await RL.allow(db, 'aiLearningReport:' + openid, 3000, 1)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后再试' };
+  }
+
+  const digest = await buildReportDigest(openid);
+  if (!digest.total) return { ok: false, code: 'no_wrongs', msg: '还没有错题，先收集几道再来看学情报告' };
+
+  const quota = await chargeDailyQuota(db, { openid, key: 'report', limit: REPORT_DAILY_LIMIT });
+  if (!quota || !quota.ok) return quota || { ok: false, code: 'quota_exhausted', msg: '今日学情报告额度已用完' };
+
+  const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
+  const payload = {
+    model: MODEL,
+    messages: [
+      { role: 'system', content: buildReportSystemPrompt(userGrade) },
+      { role: 'user', content: '【孩子错题统计摘要】\n' + digest.text + '\n\n请据此输出 JSON 学情报告。' }
+    ],
+    response_format: { type: 'json_object' },
+    temperature: 0.5,
+    max_tokens: 2400
+  };
+
+  let resp;
+  try {
+    resp = await callChatCompletions(payload);
+    if (resp.status === 400 || resp.status === 422) {
+      const txt = await resp.text();
+      if (/response_format|json_object|unsupported|不支持/i.test(txt)) {
+        const retry = { ...payload };
+        delete retry.response_format;
+        resp = await callChatCompletions(retry);
+      } else {
+        await refundReportQuota(openid);
+        return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
+      }
+    }
+  } catch (e) {
+    await refundReportQuota(openid);
+    if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
+      return { ok: false, code: 'ai_timeout', msg: 'AI 生成超时，已退回今天的额度' };
+    }
+    return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
+  }
+
+  if (!resp.ok) {
+    const t = await resp.text();
+    await refundReportQuota(openid);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
+  }
+
+  const j = await resp.json();
+  const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!content) { await refundReportQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+
+  let parsed;
+  {
+    const pr = tryParseAIJson(content);
+    if (!pr.ok) { await refundReportQuota(openid); return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: pr.raw.slice(0, 300) }; }
+    parsed = pr.parsed;
+  }
+
+  const blocked = await reportOutputSecCheck(openid, parsed);
+  if (blocked) return blocked;
+
+  return {
+    ok: true,
+    provider: PROVIDER,
+    model: MODEL,
+    summary: cleanString(parsed.summary, 400),
+    weakAreas: cleanStringArray(parsed.weakAreas, 8, 200),
+    whyWrong: cleanString(parsed.whyWrong, 400),
+    nextSteps: cleanStringArray(parsed.nextSteps, 8, 240),
+    encouragement: cleanString(parsed.encouragement, 200),
+    usage: j.usage
+  };
+}
+// 测试钩子：学情报告 digest / prompt（非生产暴露）
+if (process.env.NODE_ENV !== 'production') {
+  exports._buildReportDigest = buildReportDigest;
+  exports._buildReportSystemPrompt = buildReportSystemPrompt;
 }
