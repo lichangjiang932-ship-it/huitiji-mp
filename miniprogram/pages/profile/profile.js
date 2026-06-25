@@ -15,6 +15,7 @@ function fmtDateTime(v) {
 }
 
 const FULL_MENU = [
+  { key: 'paperAnalysis', label: '单次试卷分析' },
   { key: 'method',   label: '查看专属复习方法' },
   { key: 'service',  label: '联系客服' },
   { key: 'share',    label: '分享错题匠给朋友', _minorHide: true },
@@ -185,6 +186,7 @@ Page({
     if (k === 'tutorial') { wx.navigateTo({ url: R.tutorial() }); return; }
     if (k === 'faq')      { wx.navigateTo({ url: R.faq() }); return; }
     if (k === 'method')   { wx.navigateTo({ url: R.method() }); return; }
+    if (k === 'paperAnalysis') { wx.navigateTo({ url: R.paperAnalysis() }); return; }
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

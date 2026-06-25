@@ -600,6 +600,8 @@ exports.main = async (event) => {
   // 任何节点返 ok:false 立即短路返回。quota refund 由各节点内部负责。
 
   const openid = cloud.getWXContext().OPENID;
+  // op='paperDiagnose'：单次试卷分析（按次付费）。额度即权益，不走 VIP/试用闸 —— 须在 vip-gate 之前分流。
+  if (event && event.op === 'paperDiagnose') return paperDiag.handlePaperDiagnose(event, openid);
   // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：在 op 分发前统一拦，
   // 覆盖讲题 / reviewPlan / practice 全部路径。openid 为空时交由各分支原有鉴权处理。
   if (openid) {
@@ -1108,6 +1110,13 @@ const textOps = require('./text-ops')({
   callChatCompletions, tryParseAIJson,
   cleanString, cleanStringArray, sanitizeHint, normalizeSubject, normalizeQuestionType,
   chargeDailyQuota, assertNotDeleting, RL, isAllowedBaseUrl, verifyConsent
+});
+
+// op='paperDiagnose'：单次试卷分析（按次付费）。依赖注入复用本文件底层工具，逻辑在 ./paper-diagnose.js。
+const paperDiag = require('./paper-diagnose')({
+  db, cloud, API_KEY, BASE_URL, MODEL, PROVIDER,
+  callChatCompletions, tryParseAIJson, cleanString, cleanStringArray,
+  isAllowedBaseUrl, inferImageMime, isOwnedPathStrict, assertNotDeleting, RL
 });
 if (process.env.NODE_ENV !== 'production') {
   exports._buildReportDigest = textOps._buildReportDigest;

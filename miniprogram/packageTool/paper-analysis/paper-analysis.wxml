@@ -1,0 +1,74 @@
+<view class="pa">
+  <!-- 说明 -->
+  <view class="hero">
+    <view class="hero-title">单次试卷分析</view>
+    <view class="hero-sub">拍一整张或一整份试卷，AI 逐题批改：判对错、找错因（细节失误 / 知识点没掌握 / 算错…）、点知识点，给详细诊断报告。</view>
+  </view>
+
+  <!-- 次数 + 购买 -->
+  <view class="credit-bar">
+    <view class="credit-left">
+      <text class="credit-num">{{credits}}</text>
+      <text class="credit-label">次可用</text>
+    </view>
+    <button class="btn-buy" bindtap="buy" loading="{{buying}}" disabled="{{buying}}">购买 1 次 · {{priceText}}</button>
+  </view>
+  <view class="mock-tip" wx:if="{{!loading && !configured}}">体验模式：当前未接真实支付，购买为免费体验（后台配好道具后自动转真实付费）。</view>
+
+  <!-- 上传试卷 -->
+  <view class="sec-title">试卷图片<text class="sec-hint"> · 最多 6 张，按顺序</text></view>
+  <view class="img-grid">
+    <view class="img-cell" wx:for="{{images}}" wx:key="*this">
+      <image src="{{item}}" mode="aspectFill" class="img-thumb" bindtap="previewImage" data-i="{{index}}" />
+      <view class="img-del" catchtap="removeImage" data-i="{{index}}">×</view>
+    </view>
+    <view class="img-add" bindtap="chooseImages" wx:if="{{images.length < 6}}">
+      <text class="img-add-plus">＋</text>
+      <text class="img-add-txt">拍/选试卷</text>
+    </view>
+  </view>
+
+  <button class="btn-analyze" bindtap="analyze" loading="{{analyzing}}" disabled="{{analyzing || images.length === 0}}">开始分析（消耗 1 次）</button>
+
+  <!-- 报告 -->
+  <block wx:if="{{report}}">
+    <view class="report">
+      <view class="rep-overview">
+        <text class="ov-num">{{report.total}}</text><text class="ov-l">题</text>
+        <text class="ov-dot">·</text>
+        <text class="ov-ok">对 {{report.correct}}</text>
+        <text class="ov-dot">·</text>
+        <text class="ov-bad">错 {{report.wrong}}</text>
+      </view>
+
+      <view class="rep-summary" wx:if="{{report.summary}}">{{report.summary}}</view>
+
+      <view class="rep-sec" wx:if="{{report.weakKnowledge.length}}">
+        <view class="rep-sec-t">薄弱知识点</view>
+        <view class="chips">
+          <text class="chip" wx:for="{{report.weakKnowledge}}" wx:key="*this">{{item}}</text>
+        </view>
+      </view>
+
+      <view class="rep-sec">
+        <view class="rep-sec-t">逐题诊断</view>
+        <view class="q-item {{item.verdict === '对' ? 'ok' : 'bad'}}" wx:for="{{report.questions}}" wx:key="no">
+          <view class="q-head">
+            <text class="q-no">第 {{item.no}} 题</text>
+            <text class="q-verdict {{item.verdict === '对' ? 'v-ok' : 'v-bad'}}">{{item.verdict}}</text>
+            <text class="q-errtype" wx:if="{{item.errorType && item.errorType !== '无'}}">{{item.errorType}}</text>
+          </view>
+          <view class="q-problem" wx:if="{{item.problem}}">{{item.problem}}</view>
+          <view class="q-kn" wx:if="{{item.knowledge}}">知识点：{{item.knowledge}}</view>
+        </view>
+      </view>
+
+      <view class="rep-sec" wx:if="{{report.suggestions.length}}">
+        <view class="rep-sec-t">提分建议</view>
+        <view class="sug" wx:for="{{report.suggestions}}" wx:key="*this">· {{item}}</view>
+      </view>
+
+      <button class="btn-again" bindtap="reset">再分析一份</button>
+    </view>
+  </block>
+</view>

@@ -33,7 +33,9 @@ function getConfig() {
   const prices = {
     eighteen: parseInt(process.env.XPAY_PRICE_EIGHTEEN, 10) || 0,
     year:     parseInt(process.env.XPAY_PRICE_YEAR, 10) || 0,
-    season:   parseInt(process.env.XPAY_PRICE_SEASON, 10) || 0
+    season:   parseInt(process.env.XPAY_PRICE_SEASON, 10) || 0,
+    // 单次试卷分析（按次付费，独立于 VIP 套餐）。须与虚拟支付后台道具 paper_analysis_once 价格一致（-15013）。
+    paperAnalysis: parseInt(process.env.XPAY_PRICE_PAPER_ANALYSIS, 10) || 0
   };
   const cfg = {
     env,
@@ -44,6 +46,9 @@ function getConfig() {
   };
   cfg.configured = !!(cfg.offerId && cfg.appKey && cfg.appSecret
     && prices.eighteen > 0 && prices.year > 0 && prices.season > 0);
+  // 真支付基础设施就绪（offerId+appKey+appSecret）。单次试卷分析按次付费只依赖这套基础设施
+  // + 自己的道具价格，不要求 VIP 三档价齐配（与 configured 解耦）。
+  cfg.payInfraReady = !!(cfg.offerId && cfg.appKey && cfg.appSecret);
   // 诊断：缺了哪些环境变量（只回变量名，不回值，安全）。排查「页面一直体验版」用。
   cfg.missing = [];
   if (!cfg.offerId) cfg.missing.push('XPAY_OFFER_ID');
