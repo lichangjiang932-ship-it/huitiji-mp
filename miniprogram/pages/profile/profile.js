@@ -15,7 +15,6 @@ function fmtDateTime(v) {
 }
 
 const FULL_MENU = [
-  { key: 'qbank',    label: '共享题库' },
   { key: 'method',   label: '查看专属复习方法' },
   { key: 'service',  label: '联系客服' },
   { key: 'share',    label: '分享错题匠给朋友', _minorHide: true },
@@ -186,7 +185,6 @@ Page({
     if (k === 'tutorial') { wx.navigateTo({ url: R.tutorial() }); return; }
     if (k === 'faq')      { wx.navigateTo({ url: R.faq() }); return; }
     if (k === 'method')   { wx.navigateTo({ url: R.method() }); return; }
-    if (k === 'qbank')    { wx.navigateTo({ url: R.qbank() }); return; }
   },
   closeShare() { this.setData({ shareVisible: false }); },
   closeService() { this.setData({ serviceVisible: false }); }

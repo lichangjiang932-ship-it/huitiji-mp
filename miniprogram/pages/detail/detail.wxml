@@ -22,7 +22,7 @@
       <text class="time muted">{{item.dateStr}}</text>
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
-    <view wx:if="{{item.verified}}" class="verified-chip">✓ 已验证 · 已入题库</view>
+    <view wx:if="{{item.verified}}" class="verified-chip">✓ 已验证</view>
 
     <!-- ★ 智能教练：掌握度进度条 -->
     <view class="mastery-bar">
@@ -128,8 +128,8 @@
         <text>我的答案（拍照）</text>
         <text class="copy-btn" catchtap="shootAnswer">{{item.answerImageFileID ? '重拍' : '＋ 拍答案'}}</text>
       </view>
-      <!-- AI 答案比对状态：一致→已入题库；不一致→请人工确认；有答案图未比对→引导讲题核对 -->
-      <view wx:if="{{item.verified}}" class="ac-status ok">✓ AI 已核对：与标准答案一致 · 已存入共享题库</view>
+      <!-- AI 答案比对状态：一致→显示已核对（入库后台静默，不暴露给用户）；不一致→请人工确认；有答案图未比对→引导讲题核对 -->
+      <view wx:if="{{item.verified}}" class="ac-status ok">✓ AI 已核对：与标准答案一致</view>
       <view wx:elif="{{item.answerMatch === 'mismatch'}}" class="ac-status warn">⚠ AI 答案与你上传的答案不一致，请人工确认后再采信</view>
       <view wx:elif="{{item.answerImageFileID}}" class="ac-status muted">点下方「AI 讲题」可自动核对 AI 答案与这张答案是否一致</view>
       <view class="ac-body">

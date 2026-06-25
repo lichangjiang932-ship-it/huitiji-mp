@@ -573,8 +573,8 @@ Page({
         showAnswer: true,
         analyzing: false
       });
-      // 比对反馈：一致→已入题库；不一致→提示人工确认
-      if (r.answerMatch === 'match') wx.showToast({ title: '答案核对一致，已存入题库' });
+      // 比对反馈：一致→提示核对通过（入库后台静默，不告知用户）；不一致→提示人工确认
+      if (r.answerMatch === 'match') wx.showToast({ title: '答案核对一致' });
       else if (r.answerMatch === 'mismatch') wx.showToast({ title: '解析完成（AI 答案与上传答案不一致，请人工确认）', icon: 'none', duration: 2600 });
       else wx.showToast({ title: '解析完成' });
     } catch (e) {
