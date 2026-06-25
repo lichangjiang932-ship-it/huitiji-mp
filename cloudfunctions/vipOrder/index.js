@@ -251,7 +251,7 @@ async function handleDeliverNotify(event) {
     }
 
     const cfg = XPay.getConfig();
-    if (!cfg.configured) return { ErrCode: 1, ErrMsg: 'xpay not configured yet' };
+    if (!cfg.payInfraReady) return { ErrCode: 1, ErrMsg: 'xpay not configured yet' };
 
     // 不直接信推送内容，服务端查单验证已支付
     const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
@@ -488,7 +488,9 @@ exports.main = async (event) => {
     const cfg = XPay.getConfig();
 
     // —— 真支付：服务端查单验证（前端 success 回调不可信），已支付才发权益 ——
-    if (cfg.configured && or.data.outTradeNo) {
+    // 用 payInfraReady（offerId+appKey+appSecret）而非 configured：单次试卷分析订单不依赖
+    // VIP 三档价配齐，只要订单有 outTradeNo（建单时即真支付）就按真支付查单核验。
+    if (cfg.payInfraReady && or.data.outTradeNo) {
       let odr;
       try {
         const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
