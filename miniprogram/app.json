@@ -35,7 +35,8 @@
         "mywrong/mywrong",
         "subject-list/subject-list",
         "scan/scan",
-        "erase/erase"
+        "erase/erase",
+        "paper-analysis/paper-analysis"
       ]
     },
     {

@@ -16,7 +16,9 @@ const COLLECTIONS = [
   'ai_quota',
   'consent_tombstones',
   // 共享题库（AI 答案比对验证通过的 Q&A，全员可搜/复用；只存文本）
-  'question_bank'
+  'question_bank',
+  // 单次试卷分析报告留档（按次付费，每份一条；用户可回看历史）
+  'paperAnalyses'
 ];
 
 const INDEXES = [
@@ -43,7 +45,9 @@ const INDEXES = [
   // 共享题库：hash 唯一（DB 层去重兜底）+ 列表/搜索排序（学科 → 验证数 → 时间）
   ['question_bank', 'idx_hash_unique',        [{ name: 'hash', direction: '1' }], true],
   ['question_bank', 'idx_subject_rank',       [{ name: 'subject', direction: '1' }, { name: 'verifiedCount', direction: '-1' }, { name: 'createdAt', direction: '-1' }]],
-  ['question_bank', 'idx_rank',               [{ name: 'verifiedCount', direction: '-1' }, { name: 'createdAt', direction: '-1' }]]
+  ['question_bank', 'idx_rank',               [{ name: 'verifiedCount', direction: '-1' }, { name: 'createdAt', direction: '-1' }]],
+  // 单次试卷分析：按用户 + 时间倒序列出历史
+  ['paperAnalyses', 'idx_openid_time',        [{ name: '_openid', direction: '1' }, { name: 'createdAt', direction: '-1' }]]
 ];
 
 module.exports = { COLLECTIONS, INDEXES };

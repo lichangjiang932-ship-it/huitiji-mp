@@ -28,6 +28,11 @@ const PLAN_MAP = {
   half:     { months: 18, name: '1年半会员', productId: 'vip_eighteen' }
 };
 
+// 单次试卷分析（按次付费消耗品）：一次购买 = users.paperAnalysisCredits +1，与 VIP 套餐相互独立。
+// productId 必须与虚拟支付后台「道具管理」已发布道具一致（错误码 -15010）。
+// defaultPriceFen 仅用于展示/mock；真支付以环境变量 XPAY_PRICE_PAPER_ANALYSIS 为准（须与道具价格一致）。
+const PAPER_ANALYSIS = { productId: 'paper_analysis_once', name: '单次试卷分析', defaultPriceFen: 2000 };
+
 // 价格分 → '¥12.8' / '¥128' 展示串（单源在服务端，保证展示价 === 下单价）
 function fmtYuan(fen) {
   if (!fen) return '';
@@ -91,6 +96,85 @@ async function grantVipForOrder(order, openid, source) {
   }).catch(() => { /* 权益已发，重试无双发风险 */ });
 
   return expire;
+}
+
+// 单次试卷分析发货：原子幂等给 users.paperAnalysisCredits +1。
+// 幂等锚点 = 订单 status：用事务保证「加次数 + 标 paid」要么都成、要么都不成，
+// 杜绝「重复 confirm 双发次数」与「标 paid 失败导致付了没到账」。已 paid 直接幂等返回。
+async function grantPaperCreditForOrder(order, openid) {
+  const user = await ensureUserDoc(openid);
+  const _ = db.command;
+  let granted = false;
+  await db.runTransaction(async (tx) => {
+    const o = await tx.collection('vipOrders').doc(order._id).get();
+    if (!o.data) throw { code: 'not_found', msg: '订单不存在' };
+    if (o.data.status === 'paid') return; // 已发货 → 幂等，不重复加次数
+    await tx.collection('users').doc(user._id).update({
+      data: { paperAnalysisCredits: _.inc(1), updatedAt: db.serverDate() }
+    });
+    await tx.collection('vipOrders').doc(order._id).update({
+      data: { status: 'paid', paidAt: db.serverDate(), creditGranted: true }
+    });
+    granted = true;
+  });
+  return granted;
+}
+
+// 创建「单次试卷分析」订单（mock / 真支付分流，与 VIP create 同结构）。
+async function createPaperAnalysisOrder(event, openid, cfg) {
+  const realPay = cfg.payInfraReady && cfg.prices.paperAnalysis > 0;
+
+  // —— 体验版：仅建 pending 单，confirm 走 mock ——
+  if (!realPay) {
+    const r = await db.collection('vipOrders').add({
+      data: {
+        _openid: openid,
+        orderType: 'paperAnalysis',
+        productId: PAPER_ANALYSIS.productId,
+        planName: PAPER_ANALYSIS.name,
+        status: 'pending',
+        createdAt: db.serverDate()
+      }
+    });
+    return { ok: true, orderId: r._id, mock: true };
+  }
+
+  // —— 真支付：code 换 session_key → 建单 → 返回 wx.requestVirtualPayment 参数 ——
+  if (!event.loginCode) {
+    return { ok: false, code: 'login_failed', msg: '缺少 loginCode（支付前需 wx.login）' };
+  }
+  let sess;
+  try {
+    sess = await XPay.code2Session(resolveAppid(), cfg.appSecret, event.loginCode);
+  } catch (e) {
+    return { ok: false, code: 'login_failed', msg: (e && e.message) || 'code2Session 失败' };
+  }
+  if (sess.openid && sess.openid !== openid) {
+    return { ok: false, code: 'login_failed', msg: '登录态不匹配，请重试' };
+  }
+  const priceFen = cfg.prices.paperAnalysis;
+  const outTradeNo = XPay.buildOutTradeNo();
+  const r = await db.collection('vipOrders').add({
+    data: {
+      _openid: openid,
+      orderType: 'paperAnalysis',
+      productId: PAPER_ANALYSIS.productId,
+      planName: PAPER_ANALYSIS.name,
+      status: 'pending',
+      createdAt: db.serverDate(),
+      outTradeNo,
+      priceFen,
+      env: cfg.env
+    }
+  });
+  const payParams = XPay.buildClientPayParams(cfg, {
+    productId: PAPER_ANALYSIS.productId,
+    priceFen,
+    outTradeNo,
+    attach: outTradeNo,
+    sessionKey: sess.sessionKey
+  });
+  return { ok: true, orderId: r._id, payParams, priceFen, priceText: fmtYuan(priceFen) };
 }
 
 // 管理端退款（op:'refund'，已过 XPAY_GOODS_ADMINS 白名单）。
@@ -167,14 +251,15 @@ async function handleDeliverNotify(event) {
     }
 
     const cfg = XPay.getConfig();
-    if (!cfg.configured) return { ErrCode: 1, ErrMsg: 'xpay not configured yet' };
+    if (!cfg.payInfraReady) return { ErrCode: 1, ErrMsg: 'xpay not configured yet' };
 
     // 不直接信推送内容，服务端查单验证已支付
     const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
     const odr = await XPay.queryOrder(cfg, token, order._openid, outTradeNo);
     if (!odr.paid) return { ErrCode: 1, ErrMsg: 'order not paid yet, status=' + odr.status };
 
-    await grantVipForOrder(order, order._openid, 'xpay');
+    if (order.orderType === 'paperAnalysis') await grantPaperCreditForOrder(order, order._openid);
+    else await grantVipForOrder(order, order._openid, 'xpay');
     // 应答 ErrCode:0 即完成发货确认；notify_provide_goods 仅作兜底，失败不影响应答
     try { await XPay.notifyProvideGoods(cfg, token, outTradeNo); } catch (e) { /* 推送应答已覆盖 */ }
     return { ErrCode: 0, ErrMsg: 'ok' };
@@ -233,6 +318,13 @@ exports.main = async (event) => {
           price: cfg.prices[k],
           remark: PLAN_MAP[k].name
         }));
+        // 单次试卷分析道具一并上传/发布（按次付费消耗品）
+        items.push({
+          id: PAPER_ANALYSIS.productId,
+          name: '错题匠' + PAPER_ANALYSIS.name,
+          price: cfg.prices.paperAnalysis || PAPER_ANALYSIS.defaultPriceFen,
+          remark: PAPER_ANALYSIS.name
+        });
         out.upload = await XPay.callXpay('/xpay/start_upload_goods',
           { env: cfg.env, upload_item: items }, cfg.appKey, token)
           .catch((e) => ({ error: (e && e.message) || String(e) }));
@@ -291,8 +383,29 @@ exports.main = async (event) => {
     };
   }
 
+  // 单次试卷分析：价格 + 是否真支付 + 当前剩余次数（前端据此显示「购买 ¥20 / 我有 N 次」）
+  if (op === 'paperAnalysisInfo') {
+    const cfg = XPay.getConfig();
+    const realPay = cfg.payInfraReady && cfg.prices.paperAnalysis > 0;
+    const priceFen = cfg.prices.paperAnalysis || PAPER_ANALYSIS.defaultPriceFen;
+    const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
+    const u = ur.data && ur.data[0];
+    return {
+      ok: true,
+      configured: realPay,
+      name: PAPER_ANALYSIS.name,
+      priceFen,
+      priceText: fmtYuan(priceFen),
+      credits: (u && u.paperAnalysisCredits) || 0
+    };
+  }
+
   // 创建订单
   if (op === 'create') {
+    // 单次试卷分析（按次付费）：独立于 VIP 套餐，先分流
+    if (event.productKind === 'paperAnalysis') {
+      return createPaperAnalysisOrder(event, openid, XPay.getConfig());
+    }
     const plan = PLAN_MAP[planId];
     if (!plan) return { ok: false, code: 'invalid_param', msg: '非法套餐' };
     const cfg = XPay.getConfig();
@@ -362,6 +475,9 @@ exports.main = async (event) => {
 
     // P0-C 幂等：已 paid 直接返回，防重复回调 / 重复点击触发二次发放
     if (or.data.status === 'paid') {
+      if (or.data.orderType === 'paperAnalysis') {
+        return { ok: true, alreadyPaid: true, productKind: 'paperAnalysis' };
+      }
       return {
         ok: true,
         alreadyPaid: true,
@@ -372,13 +488,20 @@ exports.main = async (event) => {
     const cfg = XPay.getConfig();
 
     // —— 真支付：服务端查单验证（前端 success 回调不可信），已支付才发权益 ——
-    if (cfg.configured && or.data.outTradeNo) {
+    // 用 payInfraReady（offerId+appKey+appSecret）而非 configured：单次试卷分析订单不依赖
+    // VIP 三档价配齐，只要订单有 outTradeNo（建单时即真支付）就按真支付查单核验。
+    if (cfg.payInfraReady && or.data.outTradeNo) {
       let odr;
       try {
         const token = await XPay.getStableToken(resolveAppid(), cfg.appSecret);
         odr = await XPay.queryOrder(cfg, token, openid, or.data.outTradeNo);
         if (!odr.paid) {
           return { ok: false, code: 'not_paid', msg: '尚未查到支付成功，稍后自动到账', status: odr.status };
+        }
+        if (or.data.orderType === 'paperAnalysis') {
+          await grantPaperCreditForOrder(or.data, openid);
+          try { await XPay.notifyProvideGoods(cfg, token, or.data.outTradeNo); } catch (e) { /* 推送/重查兜底 */ }
+          return { ok: true, productKind: 'paperAnalysis', granted: true };
         }
         const expire = await grantVipForOrder(or.data, openid, 'xpay');
         try { await XPay.notifyProvideGoods(cfg, token, or.data.outTradeNo); } catch (e) { /* 推送/重查兜底 */ }
@@ -404,6 +527,10 @@ exports.main = async (event) => {
       return { ok: false, code: 'invalid_param', msg: '订单已超时' };
     }
 
+    if (or.data.orderType === 'paperAnalysis') {
+      await grantPaperCreditForOrder(or.data, openid);
+      return { ok: true, mockConfirm: true, productKind: 'paperAnalysis', granted: true };
+    }
     const expire = await grantVipForOrder(or.data, openid, 'mock_trial');
     return { ok: true, mockConfirm: true, expireAt: expire.toISOString().slice(0, 10) };
   }
