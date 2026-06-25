@@ -1,0 +1,13 @@
+# 行尾策略 / Line-ending policy
+#
+# 背景：仓库开启了 core.autocrlf=true（Windows 检出）。共享云函数模块
+# (common/lib/*.js) 与各云函数的 _shared/*.js 副本在检出时被 autocrlf
+# 转成了【不一致】的行尾（部分 CRLF、部分 LF、部分 mixed），导致
+# scripts/check-sync.sh 里的 `diff -q` 把字节差异误报成 DRIFT，`npm test`
+# 第一步 check-sync 就失败。
+#
+# 这些共享模块由 scripts/sync-common.sh 复制下发，必须与 common/lib 字节一致；
+# 它们提交进库的 blob 本来就是 LF，所以在此钉死 eol=lf —— 检出时强制 LF，
+# autocrlf 不能再把它们改成 CRLF，check-sync 的字节比较永远成立（且零 index 改动）。
+cloudfunctions/common/lib/*.js   text eol=lf
+cloudfunctions/*/_shared/*.js    text eol=lf

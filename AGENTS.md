@@ -56,6 +56,7 @@
 ## 已知坑 / 历史教训（写代码前默念）
 
 - **云函数不能跨目录 require** → 共享代码必须 sync 到 `_shared/`，改完跑 `npm run sync`
+- **行尾别让 autocrlf 弄乱 `_shared`** → check-sync 用 `diff -q` 逐字节比 `common/lib` vs `_shared`；`core.autocrlf=true` 会把两边检出成不同行尾（CRLF/LF/mixed），误报 DRIFT、`npm test` 第一步就挂（内容其实一模一样）。已加根 `.gitattributes` 钉死 `common/lib/*.js` 与 `*/_shared/*.js` 为 `eol=lf`（提交 blob 本就 LF，零 index 改动），新增云函数的 `_shared` 自动适用，**不要删 `.gitattributes`**；真遇到 DRIFT 先 `npm run sync` 再看 `git diff --ignore-cr-at-eol` 确认是否纯行尾差异
 - **子代理跑长任务结果可能丢** → 让子代理写报告文件再回报 "DONE: 路径"（MEMORY §1.1）
 - **VIP 是 mock confirm**（产品决策）— 不要"修正"，加 `INTENTIONAL MOCK` 注释保留
 - **rate-limit 必须走 `rate_limit` 集合**（多实例可靠），不要用 in-memory Map
