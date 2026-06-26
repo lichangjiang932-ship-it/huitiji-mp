@@ -52,12 +52,12 @@
     </view>
   </view>
 
-  <!-- 支付方式（真支付启用后才展示；小程序内仅微信支付） -->
+  <!-- 支付方式（真支付启用后才展示；走小程序虚拟支付，iOS 经苹果 IAP，故标「虚拟支付」不写「微信支付」） -->
   <view wx:if="{{configured}}" class="pay-section">
     <view class="ps-title">支付方式</view>
     <view class="pay-row">
       <view class="pay-icon wx"><view class="icon icon-wechat"/></view>
-      <view class="pay-name">微信支付</view>
+      <view class="pay-name">虚拟支付</view>
       <view class="radio on">●</view>
     </view>
   </view>
