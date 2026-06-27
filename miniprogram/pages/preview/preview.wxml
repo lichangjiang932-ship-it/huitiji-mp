@@ -2,7 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">{{mode === 'select' ? '框选错题' : ''}}</view>
-    <view wx:if="{{mode === 'select'}}" class="save" bindtap="reCrop">裁剪</view>
+    <view wx:if="{{mode === 'select'}}" class="top-spacer"></view>
     <view wx:elif="{{mode === 'crop'}}" class="top-spacer"></view>
     <view wx:else class="save" bindtap="openExport">保存</view>
   </view>

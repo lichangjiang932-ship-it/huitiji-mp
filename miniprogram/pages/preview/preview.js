@@ -222,11 +222,6 @@ Page({
       cropReturnMode: ''
     });
   },
-  // 框选模式下重开微信原生裁剪（解决「在框选页找不到裁剪键」）；裁完仍回到框选
-  reCrop() {
-    this._editorOpened = true;
-    this.openNativeCrop({ returnMode: 'select' });
-  },
   // 旋转：用离屏 Canvas 真正旋转图片数据，避免 CSS rotate 导致后续裁剪坐标系错乱
   async rotate() {
     if (this.data.rects.length > 0 || this.data.annotations.length > 0) {
@@ -347,10 +342,9 @@ Page({
     // 单张录题：首次加载直接进框选，并在图中央预置一个可拖动/拉伸的裁剪框，
     // 用户拖框住这道题即可（item 2/9）—— 省掉原来强弹的微信原生编辑器。
     const useCenteredBox = firstLoad && !this.data.isMulti && !isExtractFlow && !patch.pendingRect;
-    // 多页拍摄：默认跳过裁剪——每张「未定型」(firstCropDone=false)的页加载即铺满框当一道错题。
-    // 切到新页时 restorePageState 会把 firstCropDone 复位，故每页都命中本分支；用户想裁某页
-    // 再手动点「裁剪」(reCrop→openNativeCrop 只裁当前页)。不依赖 firstLoad：手动裁过一页后
-    // _editorOpened 会变 true，但后续新页仍需默认铺满框。
+    // 多页拍摄：默认跳过裁剪——每张「未定型」(firstCropDone=false)的页加载即铺满框,整页当一道错题。
+    // 切到新页时 restorePageState 会把 firstCropDone 复位,故每页都命中本分支。
+    // 用 !firstCropDone(而非 firstLoad)更稳,不受 _editorOpened 状态影响。
     const useMultiSkipCrop = this.data.isMulti && !this.data.firstCropDone && !patch.pendingRect;
     if (useCenteredBox) {
       patch.mode = 'select';
