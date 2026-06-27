@@ -12,8 +12,8 @@ const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
 assert.ok(/"questionCount"/.test(cloud), 'prompt JSON 结构应含 questionCount 字段');
 assert.ok(/小问/.test(cloud) && /拆成多道/.test(cloud),
   'prompt 应说明小问/证明步骤算同一道题、不要拆成多道(修 #1)');
-assert.ok(/只给答案不给过程不合格|必须写出解题过程/.test(cloud),
-  'prompt 应要求每题给出解题过程(修 #3)');
+assert.ok(/都算不合格|详细分步|解题过程拆成多步/.test(cloud),
+  'prompt 应要求每题给出详细解题过程(修 #3)');
 assert.ok(/questionCount:\s*Math\.max\(0,\s*Math\.min\(20,\s*parseInt\(parsed\.questionCount/.test(cloud),
   'callAIAndShape 应返回 clamp(0..20) 后的 questionCount');
 

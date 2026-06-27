@@ -59,6 +59,6 @@ console.log('ai-answer-consistency 函数 ok');
 // 静态接线
 const idx = fs.readFileSync(path.join(__dirname, '../cloudfunctions/aiAnalyzeWrong/index.js'), 'utf8');
 assert.ok(/reconcileChoiceAnswer/.test(idx), 'index 应调用 reconcileChoiceAnswer');
-assert.ok(/answer 必须与 explain\/steps|与思路选出的选项矛盾/.test(idx), 'prompt 应要求 answer 与思路结论一致');
+assert.ok(/答案自洽|answer 必须等于 steps/.test(idx), 'prompt 应要求 answer 与解析结论一致');
 
 console.log('ai-answer-consistency 接线 ok');
