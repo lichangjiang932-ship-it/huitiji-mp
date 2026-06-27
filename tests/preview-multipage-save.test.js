@@ -20,4 +20,8 @@ assert.ok(/if\s*\(!ids\s*\|\|\s*!ids\.length\)\s*throw/.test(src),
 assert.ok(/ids\.length\s*<\s*pages\.length/.test(src) && /部分页未保存|未保存/.test(src),
   '多页部分失败应弹窗告知');
 
+// ④ 多页默认跳过裁剪（用户可手动点「裁剪」单独裁某页），不再进页就逐页弹系统编辑器
+assert.ok(/useMultiSkipCrop/.test(src), '多页应有默认跳过裁剪分支 useMultiSkipCrop');
+assert.ok(!/this\._editMultiPages\(/.test(src), 'openNativeCrop 不应再逐页弹原生编辑器');
+
 console.log('preview-multipage-save 回归 ok');

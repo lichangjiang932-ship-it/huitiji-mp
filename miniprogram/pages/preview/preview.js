@@ -346,18 +346,28 @@ Page({
     const isExtractFlow = this.data.flow === 'extract' || this.data.flow === 'erase';
     // 单张录题：首次加载直接进框选，并在图中央预置一个可拖动/拉伸的裁剪框，
     // 用户拖框住这道题即可（item 2/9）—— 省掉原来强弹的微信原生编辑器。
-    // 多页拍摄 / 试题提取维持逐张原生编辑器流程（见下方）。
     const useCenteredBox = firstLoad && !this.data.isMulti && !isExtractFlow && !patch.pendingRect;
+    // 多页拍摄：默认跳过裁剪——每张「未定型」(firstCropDone=false)的页加载即铺满框当一道错题。
+    // 切到新页时 restorePageState 会把 firstCropDone 复位，故每页都命中本分支；用户想裁某页
+    // 再手动点「裁剪」(reCrop→openNativeCrop 只裁当前页)。不依赖 firstLoad：手动裁过一页后
+    // _editorOpened 会变 true，但后续新页仍需默认铺满框。
+    const useMultiSkipCrop = this.data.isMulti && !this.data.firstCropDone && !patch.pendingRect;
     if (useCenteredBox) {
       patch.mode = 'select';
       patch.firstCropDone = true;
       patch.pendingRect = this._centeredRect(cw, ch);
       patch.pendingIsFull = false;
       patch.labelText = '';
+    } else if (useMultiSkipCrop) {
+      patch.mode = 'select';
+      patch.firstCropDone = true;
+      patch.pendingRect = { x: 0, y: 0, w: cw, h: ch, label: '' };
+      patch.pendingIsFull = true;
+      patch.labelText = '';
     }
     this.setData(patch, () => { this._saveMultiDraft(); this._measureTouchLayer(); });
-    // 多页 / 试题提取：首次仍逐张走微信原生图片编辑器(crop / 旋转)
-    if (firstLoad && !useCenteredBox) {
+    // 仅【非多页】的试题提取首张仍走原生编辑器；多页已默认跳过(上面铺满框)。
+    if (firstLoad && !useCenteredBox && !useMultiSkipCrop) {
       this._editorOpened = true;
       this.openNativeCrop({ returnMode: 'select' });
     }
@@ -399,43 +409,13 @@ Page({
       advance();
       return;
     }
-    // 跨页模式:逐张走微信原生编辑器
-    if (this.data.isMulti && this.data.multiPages && this.data.multiPages.length > 1) {
-      this._editMultiPages(returnMode);
-      return;
-    }
+    // 多页也只裁【当前页】(this.data.imgSrc 即当前页)：advance 更新当前页图，
+    // _saveMultiDraft 随后把裁好的图写回 multiPages[currentPageIdx]，不再一次性弹所有页。
     wx.editImage({
       src: this.data.imgSrc,
       success: (res) => advance(res && res.tempFilePath),
       fail: () => advance()   // 用户点取消 / 系统不支持 → 用原图继续
     });
-  },
-
-  // 多页:对 multiPages 中每一张都弹一次微信原生图片编辑器,完成后整体进入下一步
-  async _editMultiPages(returnMode) {
-    const edited = await FL.editMultiPagesSequential(this.data.multiPages.slice());
-    const firstSrc = edited[0];
-    const firstChanged = firstSrc && firstSrc !== this.data.imgSrc;
-    const patch = {
-      multiPages: edited,
-      imgSrc: firstSrc,
-      originalSrc: firstSrc,
-      currentPageIdx: 0,
-      firstCropDone: true,
-      cropReturnMode: '',
-      erasedSrc: ''
-    };
-    if (returnMode) patch.mode = returnMode;
-    if (returnMode === 'select') {
-      if (firstChanged || !this.data.canvasW || !this.data.canvasH) {
-        this._autoFullRect = true;
-      } else {
-        patch.pendingRect = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: '' };
-        patch.pendingIsFull = true;
-        this._autoFullRect = false;
-      }
-    }
-    this.setData(patch, () => this._saveMultiDraft());
   },
 
   // 触摸层是普通 <view>，touch 事件只有 clientX/Y（视口坐标），没有 canvas 的 x/y。

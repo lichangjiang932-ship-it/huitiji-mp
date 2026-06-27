@@ -60,12 +60,13 @@ function makePage(data) {
     isMulti: true
   });
 
-  await multi._editMultiPages('select');
+  // 多页改为「手动裁当前页」：openNativeCrop 不再逐页弹编辑器，只裁当前页，同样补满图框
+  multi.openNativeCrop({ returnMode: 'select' });
 
   assert.deepStrictEqual(multi.data.pendingRect, { x: 0, y: 0, w: 320, h: 240, label: '' },
-    'multi-page same-path edit completion should also create a full-image pending rect');
+    'multi-page manual crop (current page) should also create a full-image pending rect');
   assert.strictEqual(multi._autoFullRect, false,
-    'multi-page same-path edit completion should not wait for an image reload');
+    'multi-page manual crop should not wait for an image reload');
 
   console.log('preview native crop ok');
 })().catch(e => { console.error(e); process.exit(1); });
