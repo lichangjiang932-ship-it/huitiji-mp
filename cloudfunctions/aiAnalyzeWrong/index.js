@@ -26,8 +26,10 @@ const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_UR
 const MODEL = process.env.XIAOMI_MIMO_MODEL || process.env.OPENAI_MODEL || 'mimo-v2.5';
 const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
 
-// AbortController 超时（必须 < 云函数 config.json timeout 180s，留足时间让 refundQuota 跑完）
-const AI_FETCH_TIMEOUT_MS = 90_000;
+// AbortController 超时（必须 < 云函数 config.json timeout 180s，留足时间让 refundQuota 跑完）。
+// 讲题 max_tokens 8000，多题/大题长解答的生成可能 >90s，原来 90s 会过早 abort 成「AI 解题超时」，
+// 而云函数本身有 180s 预算白白浪费。提到 150s 充分利用预算、大幅减少超时（仍留 30s 给收尾/退额度）。
+const AI_FETCH_TIMEOUT_MS = 150_000;
 
 // BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
 // 只允许 https + 指定国内域名。修改请同步更新 third 协议。
