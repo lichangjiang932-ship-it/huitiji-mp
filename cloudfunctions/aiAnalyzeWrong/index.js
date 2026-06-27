@@ -17,6 +17,7 @@ const RL = require('./_shared/rate-limit');
 const { assertNotDeleting } = require('./_shared/account-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
 const { inferImageMime } = require('./_shared/image-mime');
+const { reconcileChoiceAnswer } = require('./answer-consistency');
 // 共享题库：AI 答案与用户上传答案比对一致后，服务端写入（防客户端伪造）
 const QB = require('./_shared/question-bank');
 
@@ -63,7 +64,7 @@ function buildSystemPrompt(userGrade) {
    你是多模态模型,题目里的图也要"读"出来,不能只读文字：几何图形、函数图象/坐标系、统计图表、数据表格、物理/化学装置图、情境插图等都属于题目的一部分。在 ocrText 里对应位置用【图：…】就地标注并描述图的关键信息——几何图写图形类型+已知边角与标注的量(如「直角三角形ABC,∠C=90°,AB=5,BC=3」);函数/统计图象写开口方向、顶点、对称轴、与坐标轴交点等关键特征;表格转成纯文字表(行换行、列用 | 分隔);装置图/情境插图一句话概括。绝不能因为是图就跳过,否则提取出的题目不完整、无法复习
 2. 判断学科 / 知识点
 3. 给出每道题的标准答案
-4. 用孩子能懂的语言逐题一步步讲解;每道题除最终答案外必须写出解题过程/思路(explain 逐题写清),steps 给关键步骤,只给答案不给过程不合格
+4. 用孩子能懂的语言逐题一步步讲解;每道题除最终答案外必须写出解题过程/思路(explain 逐题写清),steps 给关键步骤,只给答案不给过程不合格。⚠️答案自洽:answer 必须与 explain/steps 的最终结论一致——选择题尤其注意,思路推到最后选出哪个选项,answer 就填同一个,二者矛盾视为错误
 5. 制定下一步复习计划, 让学生知道接下来怎么练
 6. 多道题时,answer / explain / steps 都要按题号分段写全(如「1. …」「2. …」),务必覆盖图中每一道题;只有一道题时照常写即可
    排版：多道题之间用换行符\\n分隔(answer、explain 里每道题各自换行成段),让手机上一眼能分清是第几题,不要全挤成一坨
@@ -84,7 +85,7 @@ JSON 结构:
   "title": "题目简短摘要 (≤20 字, 作为错题标题；多题概括如「对称图形等2题」)",
   "subject": "语文/数学/英语/物理/化学/生物/政治/历史/地理/其他",
   "knowledge": ["知识点1", "知识点2"],
-  "answer": "标准答案；多题逐题写「1. … 2. …」,覆盖图中所有题",
+  "answer": "标准答案；多题逐题写「1. … 2. …」,覆盖图中所有题。选择题填最终选项(如「D」),必须与 explain/steps 推理结论一致,先推理再据结论填,严禁与思路选出的选项矛盾",
   "explain": "解题思路(贴合学生年级)；多题时逐题分段写",
   "steps": ["分步讲解,每条一步,不要自己写步骤序号(前端会按顺序编号)；只有多道题时才在每条最前面标题号「第1题：…」「第2题：…」,单题不要写题号"],
   "plan": ["先复习什么(指明章节/题型)", "再练哪类题", "下次检查什么"],
@@ -990,6 +991,10 @@ async function callAIAndShape(imgBuf, input, openid) {
   // AI 输出文本过 msgSecCheck（fail-closed）
   const blockedRes = await runAIOutputSecCheck(openid, parsed);
   if (blockedRes) return blockedRes;
+
+  // 选择题答案自洽：修正 answer 与思路结论矛盾（如 answer=B 但思路「所以选 D」），以思路结论为准
+  const _rec = reconcileChoiceAnswer(parsed);
+  if (_rec.changed) console.warn('[answer-consistency] answer', _rec.from, '→', _rec.to, '(对齐思路结论)');
 
   const errorType = normalizeErrorType(parsed.errorType);
   // 没传答案图时不信模型可能瞎填的 answerMatch
