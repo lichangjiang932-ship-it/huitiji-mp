@@ -756,6 +756,9 @@ Page({
           : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
       }
       const { ids, pairs } = saveResult;
+      // 一道也没存成功 = 失败：抛出去走「保存失败」（多页草稿因此保留、可重试）。
+      // 否则会假装成功、清草稿、跳成功页显示 0 道 —— 多页全丢用户还以为存好了。
+      if (!ids || !ids.length) throw new Error('一道也没保存成功，请重试');
 
       // 同步 books.count（后台跳个云函数，不阻塞）
       if (bookId) {
@@ -773,10 +776,21 @@ Page({
       }
       wx.hideLoading();
 
+      // 多页部分失败：明确告知，别假装全存了（草稿随后照常清，让用户重拍补录失败页）
+      if (pages && ids.length < pages.length) {
+        await new Promise((resolve) => wx.showModal({
+          title: '部分页未保存',
+          content: `共 ${pages.length} 页，成功 ${ids.length} 页，其余 ${pages.length - ids.length} 页未保存，请重新拍摄补录。`,
+          showCancel: false,
+          complete: resolve
+        }));
+      }
+
       // F: 多页保存成功 → 清掉草稿
       if (this.data.isMulti) this._clearMultiDraft();
 
-      SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: this.data.rects.length });
+      // 成功道数用实际入库的 ids.length（多页时=页数；原来错用当前页 rects.length 恒显 1）
+      SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: ids.length });
     } catch (err) {
       wx.hideLoading();
       wx.showModal({ title: '保存失败', content: '错题需云端保存才算成功。' + friendly(err), showCancel: false });
