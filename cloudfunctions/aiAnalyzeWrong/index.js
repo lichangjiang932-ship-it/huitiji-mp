@@ -55,6 +55,8 @@ const BASE_URL_WHITELIST = [
   /^https:\/\/([a-z0-9-]+\.)*xiaomimimo\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*miopenai\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*deepseek\.com(?::\d+)?\//i,
+  // 腾讯云 MaaS（tokenhub.tencentmaas.com，国内，托管 DeepSeek 等模型，OpenAI 兼容 /v1）
+  /^https:\/\/([a-z0-9-]+\.)*tencentmaas\.com(?::\d+)?\//i,
 ];
 function isAllowedBaseUrl(u) {
   // dev 紧急绕过仅限非生产环境：即使运维误配 ALLOW_ANY_AI_DOMAIN=1，
