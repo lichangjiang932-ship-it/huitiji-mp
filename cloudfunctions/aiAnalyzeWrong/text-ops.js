@@ -175,7 +175,7 @@ async function verifyReviewVip(openid) {
 async function handleReviewPlan(event, openid) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!API_KEY) {
-    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {
     return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
@@ -364,7 +364,7 @@ async function practiceOutputSecCheck(openid, parsed) {
 async function handlePractice(event, openid) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!API_KEY) {
-    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {
     return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
@@ -602,7 +602,7 @@ async function reportOutputSecCheck(openid, parsed) {
 
 async function handleLearningReport(event, openid) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
-  if (!API_KEY) return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置' };
+  if (!API_KEY) return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY' };
   if (!isAllowedBaseUrl(BASE_URL)) return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
 
   try { await assertNotDeleting(db, openid); }

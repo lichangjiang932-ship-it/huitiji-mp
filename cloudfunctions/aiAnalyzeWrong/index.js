@@ -1,5 +1,5 @@
 // aiAnalyzeWrong: OpenAI-compatible vision 解析错题
-// 支持 OpenAI / 小米 MiMo 等兼容 /v1/chat/completions 的多模态模型
+// 支持 DeepSeek（默认）/ OpenAI / 小米 MiMo 等 OpenAI 兼容 chat/completions 接口（讲题需视觉模型）
 // 入参: { fileID, hint? }
 // 出参: { ok, title, subject, knowledge[], answer, explain, steps[], plan[] }
 const cloud = require('wx-server-sdk');
@@ -683,7 +683,7 @@ function validatePrerequisites(openid, input) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!input.fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
   if (!API_KEY) {
-    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 XIAOMI_MIMO_API_KEY 或 OPENAI_API_KEY' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {
     return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
