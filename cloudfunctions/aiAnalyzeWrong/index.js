@@ -21,10 +21,14 @@ const { reconcileChoiceAnswer } = require('./answer-consistency');
 // 共享题库：AI 答案与用户上传答案比对一致后，服务端写入（防客户端伪造）
 const QB = require('./_shared/question-bank');
 
-const API_KEY = process.env.XIAOMI_MIMO_API_KEY || process.env.OPENAI_API_KEY || '';
-const BASE_URL = (process.env.XIAOMI_MIMO_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const MODEL = process.env.XIAOMI_MIMO_MODEL || process.env.OPENAI_MODEL || 'mimo-v2.5';
-const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
+// AI 接入：默认 DeepSeek（深度求索，国内服务，解题正确率高；走 OpenAI 兼容协议）。
+// 取值优先级 DEEPSEEK_* > OPENAI_* > XIAOMI_MIMO_*。切到 DeepSeek 只需在云函数配：
+//   DEEPSEEK_API_KEY=<key> / DEEPSEEK_BASE_URL=https://api.deepseek.com / DEEPSEEK_MODEL=deepseek-v4-pro
+// 仍兼容老的小米 MiMo / OpenAI 变量；切换时建议把不用的那套删掉，免得三套混在一起串味。
+const API_KEY = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || process.env.XIAOMI_MIMO_API_KEY || '';
+const BASE_URL = (process.env.DEEPSEEK_BASE_URL || process.env.OPENAI_BASE_URL || process.env.XIAOMI_MIMO_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
+const MODEL = process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || process.env.XIAOMI_MIMO_MODEL || 'deepseek-v4-pro';
+const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('deepseek') ? 'deepseek' : BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
 
 // AbortController 超时。⚠️ 实测：从小程序端同步调用本云函数约 60s 就被判超时
 // (-504003 FUNCTIONS_TIME_LIMIT_EXCEEDED)，config.json timeout:180 对这种「客户端同步等待」
@@ -42,12 +46,15 @@ const AI_FETCH_TIMEOUT_MS = 50_000;
 //   官方平台域名, XIAOMI_MIMO_SETUP.md 明确要求 BASE_URL=https://api.xiaomimimo.com/v1
 //   现在恢复, 因为这是官方文档要求的接入地址.
 // - 同时加入 miopenai.com (新版 Xiaomi MiOpen 平台域名).
+// - 2026: 接入 DeepSeek（深度求索，国内服务，解题正确率高），加入 deepseek.com
+//   （属国内厂商，不违反「数据不出境」初衷）。
 // - dev 紧急绕过: 环境变量 ALLOW_ANY_AI_DOMAIN=1 时跳过校验 (生产严禁开)
 const BASE_URL_WHITELIST = [
   /^https:\/\/([a-z0-9-]+\.)*xiaomi\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*mi\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*xiaomimimo\.com(?::\d+)?\//i,
   /^https:\/\/([a-z0-9-]+\.)*miopenai\.com(?::\d+)?\//i,
+  /^https:\/\/([a-z0-9-]+\.)*deepseek\.com(?::\d+)?\//i,
 ];
 function isAllowedBaseUrl(u) {
   // dev 紧急绕过仅限非生产环境：即使运维误配 ALLOW_ANY_AI_DOMAIN=1，
