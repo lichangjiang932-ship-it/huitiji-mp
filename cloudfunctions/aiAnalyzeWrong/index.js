@@ -21,14 +21,84 @@ const { reconcileChoiceAnswer } = require('./answer-consistency');
 // 共享题库：AI 答案与用户上传答案比对一致后，服务端写入（防客户端伪造）
 const QB = require('./_shared/question-bank');
 
-// AI 接入：默认 DeepSeek（深度求索，国内服务，解题正确率高；走 OpenAI 兼容协议）。
-// 取值优先级 DEEPSEEK_* > OPENAI_* > XIAOMI_MIMO_*。切到 DeepSeek 只需在云函数配：
-//   DEEPSEEK_API_KEY=<key> / DEEPSEEK_BASE_URL=https://api.deepseek.com / DEEPSEEK_MODEL=deepseek-v4-pro
-// 仍兼容老的小米 MiMo / OpenAI 变量；切换时建议把不用的那套删掉，免得三套混在一起串味。
-const API_KEY = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || process.env.XIAOMI_MIMO_API_KEY || '';
-const BASE_URL = (process.env.DEEPSEEK_BASE_URL || process.env.OPENAI_BASE_URL || process.env.XIAOMI_MIMO_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
-const MODEL = process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || process.env.XIAOMI_MIMO_MODEL || 'deepseek-v4-pro';
-const PROVIDER = (process.env.AI_PROVIDER || (BASE_URL.includes('deepseek') ? 'deepseek' : BASE_URL.includes('xiaomimimo') ? 'xiaomi-mimo' : 'openai-compatible')).toLowerCase();
+// AI 接入：默认腾讯云 MaaS TokenHub 的 DeepSeek V4-Pro（图片理解 / OpenAI 兼容协议）。
+// 变量按 provider 成套选择，避免 DEEPSEEK_API_KEY 搭配旧 OPENAI_BASE_URL 串味。
+const DEFAULT_DEEPSEEK_BASE_URL = 'https://tokenhub.tencentmaas.com/v1';
+const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4-pro';
+
+function normalizeBaseUrl(u) {
+  return String(u || '').replace(/\/+$/, '');
+}
+
+function inferProvider(baseUrl, explicit) {
+  if (explicit) return String(explicit).toLowerCase();
+  const b = String(baseUrl || '').toLowerCase();
+  if (b.includes('tencentmaas')) return 'cloudbase-ai';
+  if (b.includes('deepseek')) return 'deepseek';
+  if (b.includes('xiaomimimo') || b.includes('miopenai')) return 'xiaomi-mimo';
+  return 'openai-compatible';
+}
+
+function pickAIConfig(env) {
+  const hasDeepSeek = !!(env.DEEPSEEK_API_KEY || env.DEEPSEEK_BASE_URL || env.DEEPSEEK_MODEL);
+  const hasOpenAI = !!(env.OPENAI_API_KEY || env.OPENAI_BASE_URL || env.OPENAI_MODEL);
+  const hasXiaomi = !!(env.XIAOMI_MIMO_API_KEY || env.XIAOMI_MIMO_BASE_URL || env.XIAOMI_MIMO_MODEL);
+
+  if (hasDeepSeek || (!hasOpenAI && !hasXiaomi)) {
+    const BASE_URL = normalizeBaseUrl(env.DEEPSEEK_BASE_URL || DEFAULT_DEEPSEEK_BASE_URL);
+    return {
+      API_KEY: env.DEEPSEEK_API_KEY || '',
+      BASE_URL,
+      MODEL: env.DEEPSEEK_MODEL || DEFAULT_DEEPSEEK_MODEL,
+      PROVIDER: inferProvider(BASE_URL, env.AI_PROVIDER)
+    };
+  }
+
+  if (hasOpenAI) {
+    const BASE_URL = normalizeBaseUrl(env.OPENAI_BASE_URL || 'https://api.openai.com/v1');
+    return {
+      API_KEY: env.OPENAI_API_KEY || '',
+      BASE_URL,
+      MODEL: env.OPENAI_MODEL || 'gpt-4o-mini',
+      PROVIDER: inferProvider(BASE_URL, env.AI_PROVIDER)
+    };
+  }
+
+  const BASE_URL = normalizeBaseUrl(env.XIAOMI_MIMO_BASE_URL || 'https://api.xiaomimimo.com/v1');
+  return {
+    API_KEY: env.XIAOMI_MIMO_API_KEY || '',
+    BASE_URL,
+    MODEL: env.XIAOMI_MIMO_MODEL || 'mimo-v2.5',
+    PROVIDER: inferProvider(BASE_URL, env.AI_PROVIDER)
+  };
+}
+
+const AI_CONFIG = pickAIConfig(process.env);
+const { API_KEY, BASE_URL, MODEL, PROVIDER } = AI_CONFIG;
+exports._pickAIConfig = pickAIConfig;
+exports._AI_CONFIG = AI_CONFIG;
+
+// 诊断：打印 AI 配置来源，方便排查环境变量是否生效
+console.log('[aiAnalyzeWrong] AI_CONFIG', JSON.stringify({
+  HAS_API_KEY: !!API_KEY,
+  BASE_URL,
+  MODEL,
+  PROVIDER,
+  has_env_DEEPSEEK_API_KEY: !!process.env.DEEPSEEK_API_KEY,
+  has_env_OPENAI_API_KEY: !!process.env.OPENAI_API_KEY,
+  has_env_XIAOMI_MIMO_API_KEY: !!process.env.XIAOMI_MIMO_API_KEY
+}));
+let _cloudbaseAIModel;
+
+function isAIAuthConfigured() {
+  // 有 API_KEY → 直接可用（HTTP OpenAI-compatible 路径）
+  if (API_KEY) return true;
+  // CloudBase SDK AI 路径：SDK 内部用环境凭证，不需要显式 API_KEY
+  if (PROVIDER === 'cloudbase-ai') return true;
+  // 其他 provider 必须有 API_KEY
+  return false;
+}
+exports._isAIAuthConfigured = isAIAuthConfigured;
 
 // AbortController 超时。⚠️ 实测：从小程序端同步调用本云函数约 60s 就被判超时
 // (-504003 FUNCTIONS_TIME_LIMIT_EXCEEDED)，config.json timeout:180 对这种「客户端同步等待」
@@ -441,6 +511,10 @@ function isImageInputUnsupported(text) {
 }
 
 async function callChatCompletions(payload) {
+  // CloudBase SDK AI 路径：仅在没有 API_KEY 时使用（SDK 内部用环境凭证）
+  // 有 API_KEY 时走下面的 HTTP OpenAI-compatible 路径（用户显式配了密钥）
+  if (PROVIDER === 'cloudbase-ai' && !API_KEY) return callCloudBaseGenerateText(payload);
+
   const headers = {
     'Content-Type': 'application/json',
     // OpenAI/多数兼容方
@@ -461,6 +535,65 @@ async function callChatCompletions(payload) {
   } finally {
     clearTimeout(timer);
   }
+}
+exports._callChatCompletions = callChatCompletions;
+
+function responseFromJson(status, body) {
+  const textBody = JSON.stringify(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(textBody)
+  };
+}
+
+function getCloudBaseAIModel() {
+  if (_cloudbaseAIModel) return _cloudbaseAIModel;
+  let tcb;
+  try {
+    tcb = require('@cloudbase/node-sdk');
+  } catch (e) {
+    e.message = 'cloudbase_ai_sdk_missing: please add @cloudbase/node-sdk >= 3.16.0 to aiAnalyzeWrong/package.json';
+    throw e;
+  }
+  let ctxEnv = '';
+  try {
+    const ctx = cloud.getWXContext && cloud.getWXContext();
+    ctxEnv = (ctx && ctx.ENV) || '';
+  } catch (_) {}
+  const env = process.env.CLOUDBASE_ENV || process.env.CB_ENV_ID || ctxEnv || undefined;
+  const app = tcb.init({
+    env,
+    timeout: Math.max(60_000, AI_FETCH_TIMEOUT_MS + 10_000)
+  });
+  _cloudbaseAIModel = app.ai().createModel('cloudbase');
+  return _cloudbaseAIModel;
+}
+
+async function callCloudBaseGenerateText(payload) {
+  const model = getCloudBaseAIModel();
+  const sdkPayload = {
+    model: payload.model,
+    messages: payload.messages
+  };
+  if (payload.temperature !== undefined) sdkPayload.temperature = payload.temperature;
+  if (payload.max_tokens !== undefined) sdkPayload.max_tokens = payload.max_tokens;
+  // response_format 透传：DeepSeek V4-Pro 支持 json_object 模式，确保 JSON 输出
+  if (payload.response_format) sdkPayload.response_format = payload.response_format;
+  const result = await model.generateText(sdkPayload);
+  if (result && result.error) {
+    return responseFromJson(400, { error: result.error });
+  }
+  const content = result && (
+    result.text ||
+    (result.choices && result.choices[0] && result.choices[0].message && result.choices[0].message.content) ||
+    ''
+  );
+  return responseFromJson(200, {
+    choices: [{ message: { content } }],
+    usage: result && result.usage
+  });
 }
 
 const { tierFor } = require('./_shared/quota-tier');
@@ -684,7 +817,7 @@ function parseInput(event) {
 function validatePrerequisites(openid, input) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (!input.fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
-  if (!API_KEY) {
+  if (!isAIAuthConfigured()) {
     return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 讲题未配置，请先在云函数环境变量配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {

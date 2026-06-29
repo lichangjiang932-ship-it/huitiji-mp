@@ -80,9 +80,13 @@ const restore = patchRequire({
 });
 delete require.cache[require.resolve('../cloudfunctions/aiAnalyzeWrong/index.js')];
 
-// 清掉 API_KEY 环境变量，触发 ai_not_configured 分支
+// 触发 ai_not_configured 分支：显式指到「OpenAI 兼容、且不给 key」的 provider。
+// （默认 provider 已是 cloudbase-ai —— SDK 用环境凭证、无需 key，不会判未配置；
+//  所以要测未配置分支，得指一个非 cloudbase 且没 key 的 provider。）
+delete process.env.DEEPSEEK_API_KEY;
 delete process.env.XIAOMI_MIMO_API_KEY;
 delete process.env.OPENAI_API_KEY;
+process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1';
 
 const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
 
