@@ -581,7 +581,20 @@ async function callCloudBaseGenerateText(payload) {
   if (payload.max_tokens !== undefined) sdkPayload.max_tokens = payload.max_tokens;
   // response_format 透传：DeepSeek V4-Pro 支持 json_object 模式，确保 JSON 输出
   if (payload.response_format) sdkPayload.response_format = payload.response_format;
-  const result = await model.generateText(sdkPayload);
+  let result;
+  try {
+    result = await model.generateText(sdkPayload);
+  } catch (e) {
+    // 上游 5xx（如 502 upstream service error）多为瞬时，退避 800ms 重试一次
+    const m = String((e && e.message) || '');
+    const st = (e && e.response && e.response.status) || 0;
+    if (st >= 500 || /status code 5\d\d/.test(m)) {
+      await new Promise((r) => setTimeout(r, 800));
+      result = await model.generateText(sdkPayload);
+    } else {
+      throw e;
+    }
+  }
   if (result && result.error) {
     return responseFromJson(400, { error: result.error });
   }
@@ -1024,6 +1037,36 @@ async function cropImageBufferForRect(buf, rect) {
   return { buffer: out, cropped: true };
 }
 
+// 压到视觉模型够用的尺寸 + JPEG 质量，base64 体积控制在 ~1MB 内。
+// CloudBase / DeepSeek 上游对大图会直接 502（文档建议单图 ≤4MB、最好压到 1MB 内）。
+// fail-open：jimp 缺失 / 巨图(防 OOM) / 解码失败 → 用原图（小图本就没问题，巨图极少）。
+const AI_IMG_MAX_SIDE = 1800;
+const AI_IMG_QUALITY = 80;
+async function compressImageForAI(buf) {
+  let Jimp;
+  try { Jimp = require('jimp'); } catch (_) { return { buffer: buf, jpeg: false }; }
+  try {
+    const dim = peekImageDimensions(buf);
+    if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) return { buffer: buf, jpeg: false };
+  } catch (_) {}
+  try {
+    const img = await Jimp.read(buf);
+    const W = img.bitmap && img.bitmap.width;
+    const H = img.bitmap && img.bitmap.height;
+    if (!(W > 1 && H > 1)) return { buffer: buf, jpeg: false };
+    const longest = Math.max(W, H);
+    if (longest > AI_IMG_MAX_SIDE) {
+      const scale = AI_IMG_MAX_SIDE / longest;
+      img.resize(Math.round(W * scale), Math.round(H * scale));
+    }
+    img.quality(AI_IMG_QUALITY);
+    return { buffer: await img.getBufferAsync(Jimp.MIME_JPEG), jpeg: true };
+  } catch (e) {
+    console.warn('[aiAnalyzeWrong] 图片压缩失败，用原图:', e && e.message);
+    return { buffer: buf, jpeg: false };
+  }
+}
+
 async function callAIAndShape(imgBuf, input, openid) {
   const { fileID, userGrade, hint, questionText } = input;
 
@@ -1032,10 +1075,12 @@ async function callAIAndShape(imgBuf, input, openid) {
   let croppedForCurrentWrong = false;
   try {
     const cropped = await cropImageBufferForRect(imgBuf.fileContent, input.rect);
-    const imageBuffer = cropped.buffer;
     croppedForCurrentWrong = !!cropped.cropped;
+    // 压缩：大图把 base64 撑爆会让 CloudBase/DeepSeek 上游 502
+    const comp = await compressImageForAI(cropped.buffer);
+    const imageBuffer = comp.buffer;
     const ext = (fileID.match(/\.(\w+)$/) || [, 'jpeg'])[1].toLowerCase();
-    const mime = croppedForCurrentWrong ? 'image/jpeg' : (ext === 'png' ? 'image/png' : 'image/jpeg');
+    const mime = (comp.jpeg || croppedForCurrentWrong) ? 'image/jpeg' : (ext === 'png' ? 'image/png' : 'image/jpeg');
     dataUri = `data:${mime};base64,${imageBuffer.toString('base64')}`;
   } catch (e) {
     await refundQuota(openid);
