@@ -20,6 +20,8 @@ Page({
     cover: 'beige',
     subjects: SUBJECTS,
     activeSub: '语文',
+    // 是否「全科错题本」：只有它需要学科切换 tabs；单科本子（哪一科就只有那一科）不显示
+    isAllBook: true,
     // rawList（过滤前全集）挂 this._rawList，不进 data：避免大数组每次 setData 过 IPC。
     // 列表窗口化（虚拟滚动 lite，与 pages/wrong 同款）：_filtered 全集存实例不过桥，list 只渲染前 windowSize 条
     list: [],
@@ -38,6 +40,9 @@ Page({
     gradeLabel: '年级'
   },
   onLoad(q) {
+    // 单科本子（有真实 id 且非 'all'）不显示学科 tabs；'all' 或无 id 才是全科本
+    const isAllBook = !(q && q.id) || q.id === 'all';
+    this.setData({ isAllBook });
     if (q && q.id) this.setData({ bookId: q.id });
     if (q && q.name) this.setData({ bookName: decodeURIComponent(q.name) });
     if (q && q.cover) this.setData({ cover: q.cover });
@@ -91,8 +96,11 @@ Page({
   },
   applyFilter() {
     const sub = this.data.activeSub;
-    // 全集（当前学科）存实例不过桥；list 只渲染前 windowSize 条，余量上滑续载
-    const full = (this._rawList || []).filter(x => (x.subject || '') === sub);
+    // 单科本子：本子里就一个学科，直接全展示，不按学科过滤；
+    // 全科本：按当前 tab 学科过滤。全集存实例不过桥；list 只渲染前 windowSize 条，余量上滑续载
+    const full = this.data.isAllBook
+      ? (this._rawList || []).filter(x => (x.subject || '') === sub)
+      : (this._rawList || []);
     this._filtered = full;
     const win = this.data.windowSize || 30;
     const sliced = full.slice(0, win);

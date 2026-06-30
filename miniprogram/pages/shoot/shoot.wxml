@@ -1,7 +1,6 @@
 <view class="page">
   <view class="top topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
-    <view class="top-title">{{mode === 'extract' ? '试题提取' : '错题收集'}}</view>
     <view class="top-spacer"></view>
   </view>
 
@@ -13,12 +12,15 @@
   <view class="viewfinder">
     <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" frame-size="medium" binderror="camError"></camera>
     <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
-    <view class="page-modes">
+    <!-- 错题收集才有整页/跨页切换；试题提取是便捷连拍，不需要 -->
+    <view wx:if="{{mode !== 'extract'}}" class="page-modes">
       <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
       <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
     </view>
+    <!-- 试题提取常驻提示 -->
+    <view wx:if="{{mode === 'extract'}}" class="extract-tip">拍照自动存入「试题提取」，可稍后编辑科目年级</view>
     <!-- P5 polish: 模式提示 2.4s 后自隐，不挡取景 -->
-    <view wx:if="{{showModeTip}}" class="mode-tip">
+    <view wx:if="{{showModeTip && mode !== 'extract'}}" class="mode-tip">
       <text wx:if="{{pageMode==='整页拍摄'}}">单错题 / 单题，拍完自动下一步</text>
       <text wx:else>试卷多页，拍 ≥ 2 页后点右下《›》提交</text>
     </view>
@@ -30,7 +32,16 @@
       <view class="album-label">相册</view>
     </view>
     <view class="shutter" bindtap="shoot"></view>
-    <view class="queue-slot {{pageMode==='跨页拍摄' && multiPages.length < 2 ? 'queue-pending' : ''}}" bindtap="finishMulti">
+    <!-- 试题提取：右下角显示已拍张数，点进入「试题提取」本 -->
+    <view wx:if="{{mode === 'extract'}}" class="queue-slot" bindtap="goExtractBook">
+      <view wx:if="{{extractCount}}" class="queue-card">
+        <image src="{{lastExtract}}" mode="aspectFill" class="queue-img"/>
+        <view class="queue-count">{{extractCount}}</view>
+      </view>
+      <view wx:if="{{extractCount}}" class="queue-arrow">›</view>
+    </view>
+    <!-- 错题收集：跨页拍摄队列 -->
+    <view wx:else class="queue-slot {{pageMode==='跨页拍摄' && multiPages.length < 2 ? 'queue-pending' : ''}}" bindtap="finishMulti">
       <view wx:if="{{multiPages.length}}" class="queue-card">
         <image src="{{lastPage}}" mode="aspectFill" class="queue-img"/>
         <view class="queue-count">{{multiPages.length}}</view>

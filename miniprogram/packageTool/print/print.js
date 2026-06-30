@@ -18,6 +18,23 @@ function previewImageFileID(w) {
   return (w && (w.erasedFileID || w.figureFileID || w.imageFileID)) || '';
 }
 
+// 与 generatePaper.isTextOnlyQuestion 同口径：有实质题干 + 非图形依赖题型 + 题干无引用图线索 → 纯文字题，
+// 组卷只印 AI 识别的题干文字，不贴图。任何拿不准都返回 false（保留贴图）。
+const GRAPHIC_DEPENDENT_TYPES = new Set(['计算', '应用', '解答']);
+const FIGURE_REF_RE = /如图|图中|图示|看图|见图|右图|左图|下图|上图|图所示|坐标系|数轴|示意图|阴影|几何|三角形|四边形|平行四边形|梯形|扇形|图象|图像|统计图|条形图|柱状图|折线图|网格图|方格图/;
+function isTextOnlyQuestion(w) {
+  if (!w) return false;
+  const txt = w && w.ocrText ? String(w.ocrText).trim() : '';
+  if (txt.length < 10) return false;
+  if (GRAPHIC_DEPENDENT_TYPES.has(w.questionType)) return false;
+  if (FIGURE_REF_RE.test(txt)) return false;
+  return true;
+}
+// 一道题是否已有 AI 识别的题干
+function hasOcr(w) {
+  return !!(w && w.ocrText && String(w.ocrText).trim());
+}
+
 Page({
   data: {
     paperId: '',
@@ -36,7 +53,12 @@ Page({
     withScoreLine: true,
     withImage: true,   // 默认贴图：去手迹后的干净几何图随题印出（纯文字题由 isTextOnlyQuestion 自动跳过）
     withExplain: false,
-    groupByType: true
+    groupByType: true,
+    // AI 识别题干：还没识别的题数；识别进行中的进度
+    aiPending: 0,
+    aiRecognizing: false,
+    aiDone: 0,
+    aiTotal: 0
   },
 
   onLoad(q) {
@@ -95,6 +117,8 @@ Page({
     const previewSrc = wrongs.slice(0, 3).map(w => ({
       ...w,
       qText: stripStudentWork(w.ocrText) || w.title || '',
+      // 纯文字题（有 AI 题干、无图形）→ 预览也以文字为主，和 PDF 一致
+      textOnly: isTextOnlyQuestion(w),
       _imgFileID: previewImageFileID(w)
     }));
     const fileIDs = [...new Set(previewSrc.map(p => p._imgFileID).filter(Boolean))];
@@ -106,6 +130,9 @@ Page({
       } catch (_) { /* 签名失败：预览自动回退文字 */ }
     }
     const previewQs = previewSrc.map(p => ({ ...p, imgUrl: urlMap[p._imgFileID] || '' }));
+
+    // 还没 AI 识别题干、但有图可识别的题数（驱动「AI 识别题干」按钮）
+    const aiPending = wrongs.filter(w => !hasOcr(w) && previewImageFileID(w)).length;
 
     // 3. 合并设置（来自 paper.settings, 没设置则用默认）
     const s = (paper && paper.settings) || {};
@@ -125,11 +152,83 @@ Page({
       withImage: s.withImage !== false,
       withExplain: s.withExplain === true,
       groupByType: s.groupByType !== false,
+      aiPending,
       loading: false
     }, () => { this._persistedSig = this._settingsSig(); });
   },
 
   back() { wx.navigateBack(); },
+
+  // 批量 AI 识别题干：对还没 ocrText 的题逐道调 aiAnalyzeWrong（MiMo 视觉），
+  // 提取印刷题干(ocrText) + 题型(questionType) + 答案/解析，写回 wrongs。
+  // 之后组卷 PDF 会以清晰文字为主、有图形的题才贴去手写图（generatePaper 已是此口径）。
+  async aiRecognize() {
+    if (this.data.aiRecognizing) return;
+    if (!Access.ensureAccess()) return;
+    const targets = (this.data.wrongs || []).filter(w => !hasOcr(w) && previewImageFileID(w));
+    if (!targets.length) { wx.showToast({ title: '题干都已识别', icon: 'none' }); return; }
+
+    const ok = await new Promise(res => wx.showModal({
+      title: 'AI 识别题干',
+      content: `将对 ${targets.length} 道还没识别的题用 AI 提取印刷题干（每题消耗 1 次 AI 额度）。识别后组卷会用清晰文字，有图形的题才贴图。`,
+      confirmText: '开始识别',
+      success: r => res(r.confirm), fail: () => res(false)
+    }));
+    if (!ok) return;
+
+    this.setData({ aiRecognizing: true, aiDone: 0, aiTotal: targets.length });
+    let done = 0, failed = 0, lastErr = '', aborted = false;
+    let idx = 0;
+    const worker = async () => {
+      while (idx < targets.length && !aborted) {
+        const w = targets[idx++];
+        try {
+          const fileID = previewImageFileID(w);
+          const r = await C.call('aiAnalyzeWrong', { fileID, userGrade: w.grade || '' });
+          if (r && r.ok) {
+            const patch = {};
+            const ocr = (r.ocrText && String(r.ocrText).trim()) || '';
+            if (ocr) patch.ocrText = ocr;
+            if (r.questionType) patch.questionType = r.questionType;
+            if (r.answer) patch.aiAnswer = r.answer;
+            if (r.explain) { patch.aiExplain = r.explain; patch.aiHint = r.explain; }
+            if (Array.isArray(r.steps) && r.steps.length) patch.aiSteps = r.steps;
+            if (Array.isArray(r.knowledge) && r.knowledge.length) {
+              patch.knowledge = r.knowledge; patch.knowledgePoints = r.knowledge.slice(0, 5);
+            }
+            if (Object.keys(patch).length) {
+              try { await C.call('updateWrong', { id: w._id, patch }); } catch (_) {}
+            }
+            if (!ocr) failed++;
+          } else {
+            failed++;
+            lastErr = friendly(r);
+            // 额度/会员类错误：继续也会全失败，直接收尾
+            if (r && (r.code === 'quota_exhausted' || r.code === 'vip_required')) aborted = true;
+          }
+        } catch (e) {
+          failed++;
+          lastErr = friendly(e);
+          if (/额度|配额|quota/i.test(lastErr)) aborted = true;
+        }
+        done++;
+        this.setData({ aiDone: done });
+      }
+    };
+    const pool = Math.min(2, targets.length);
+    await Promise.all(Array.from({ length: pool }, worker));
+
+    this.setData({ aiRecognizing: false });
+    // 先存当前设置，再重新拉取 wrongs（已写入 ocrText）→ 预览与 aiPending 刷新，且不丢用户已调的设置
+    try { await this.persistSettings(); } catch (_) {}
+    await this.loadPaper();
+    if (aborted && failed >= done) {
+      wx.showModal({ title: '识别未完成', content: lastErr || 'AI 额度可能已用完，请稍后再试', showCancel: false });
+    } else {
+      const okN = done - failed;
+      wx.showToast({ title: failed ? `识别 ${okN} 道，${failed} 道未成功` : '识别完成', icon: 'none' });
+    }
+  },
 
   // 设置指纹：用于「没变就不写云端」，省掉每次导出前的冗余往返
   _settingsSig() {

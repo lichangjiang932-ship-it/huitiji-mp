@@ -3,6 +3,9 @@ const Log = require('../../utils/log.js');
 const Draft = require('../preview/helpers/draft.js');
 const Access = require('../../utils/access.js');
 const R = require('../../utils/routes.js');
+const C = require('../../utils/cloud.js');
+const G = require('../../utils/grade-state.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 Page({
   data: {
@@ -14,6 +17,9 @@ Page({
     uploading: false,
     multiPages: [],   // 跨页模式下收集的所有页
     lastPage: '',
+    // 试题提取：本次会话已拍存张数 + 最近一张缩略图（右下角入口用）
+    extractCount: 0,
+    lastExtract: '',
     showModeTip: true,  // P5 polish: 首次/切换模式时浮一行说明，2.4s 后自隐
     // 闸门未过时的占位态：'login'=未登录 / 'vip'=试用过期。非空即遮罩展示提示，不初始化相机。
     blocked: false,
@@ -52,6 +58,8 @@ Page({
   },
   onUnload() {
     if (this._modeTipTimer) clearTimeout(this._modeTipTimer);
+    // 离开页面后后台队列继续把已拍的存完，但不再 setData/toast（避免对已销毁页面操作）
+    this._unloaded = true;
   },
   async requestCam() {
     const ok = await Auth.request('scope.camera');
@@ -73,6 +81,75 @@ Page({
     } else {
       wx.switchTab({ url: '/pages/profile/profile', fail: () => {} });
     }
+  },
+
+  // 当前年级（'不限年级'/空 → ''，代表不绑定年级，保存的题不被年级筛选隐藏）。
+  // 绑定当前年级是为了让「试题提取」本及其题目在用户当前年级视图（首页本子列表 + 本子详情都按年级过滤）里可见。
+  _extractGrade() {
+    try {
+      const g = G.getGrade();
+      return (g && !['', '不限年级', '全部'].includes(g)) ? g : '';
+    } catch (_) { return ''; }
+  },
+  // 「试题提取」本幂等创建：bookOps add 按 (name,subject,grade) 三元去重，同年级重复调只复用同一本。
+  // 共享在途 Promise：连拍时多张并发入队，只发一次 bookOps，避免重复建本调用。
+  // 题目入库后从本子继承 grade，使其在当前年级筛选下可见。
+  _ensureExtractBook() {
+    const grade = this._extractGrade();
+    if (this._extractBookId && this._extractBookGrade === grade) return Promise.resolve(this._extractBookId);
+    if (this._ensureBookPromise && this._ensureBookGrade === grade) return this._ensureBookPromise;
+    this._ensureBookGrade = grade;
+    this._ensureBookPromise = C.call('bookOps', { op: 'add', name: '试题提取', subject: '', grade })
+      .then((r) => {
+        const id = r && (r._id || r.id);
+        if (id) { this._extractBookId = id; this._extractBookGrade = grade; }
+        this._ensureBookPromise = null;
+        return id;
+      })
+      .catch((e) => { this._ensureBookPromise = null; throw e; });
+    return this._ensureBookPromise;
+  },
+  // 入队：立即换缩略图、不阻塞快门，真正的上传入库交给后台队列串行处理。
+  _enqueueExtract(tempPath) {
+    this.setData({ lastExtract: tempPath });
+    this._extractQueue = this._extractQueue || [];
+    this._extractQueue.push(tempPath);
+    this._drainExtractQueue();
+  },
+  // 后台队列：逐张上传 + 存入「试题提取」本（整张图当一题，无裁剪/无科目年级）。
+  // 串行处理（不并发轰炸网络），全程不弹 loading、不占快门——用户可一直拍。
+  async _drainExtractQueue() {
+    if (this._extractDraining) return;
+    this._extractDraining = true;
+    try {
+      while (this._extractQueue && this._extractQueue.length) {
+        const tempPath = this._extractQueue.shift();
+        try {
+          const bookId = await this._ensureExtractBook();
+          if (!bookId) throw new Error('试题提取本创建失败，请重试');
+          const fileID = await C.uploadImage(tempPath, 'wrong');
+          const rsp = await C.call('addWrong', {
+            bookId, imageFileID: fileID, source: '试题提取', rect: { x: 0, y: 0, w: 0, h: 0 }
+          });
+          if (!rsp || !rsp.id) throw new Error('保存失败');
+          C.call('bookOps', { op: 'syncCount', id: bookId }).catch(() => {});
+          const n = (this.data.extractCount || 0) + 1;
+          if (!this._unloaded) {
+            this.setData({ extractCount: n });
+            wx.showToast({ title: `已存 ${n} 张`, icon: 'none', duration: 600 });
+          }
+        } catch (e) {
+          if (!this._unloaded) wx.showToast({ title: friendly(e) || '有一张没存上，请重拍', icon: 'none' });
+        }
+      }
+    } finally {
+      this._extractDraining = false;
+    }
+  },
+  // 进入「试题提取」本：在那里编辑科目年级 / AI 讲题（都可选）
+  goExtractBook() {
+    if (!this._extractBookId) { wx.showToast({ title: '还没拍照', icon: 'none' }); return; }
+    wx.navigateTo({ url: R.book(this._extractBookId, { name: '试题提取' }) });
   },
   setPageMode(e) {
     const p = e.currentTarget.dataset.p;
@@ -113,8 +190,13 @@ Page({
     });
   },
   async handleImage(tempPath) {
-    if (this.data.uploading) return;
     if (!tempPath) { wx.showToast({ title: '图片路径无效', icon: 'none' }); return; }
+    // 试题提取：入队后台静默上传入库，立即返回——不阻塞快门，可连续快速拍。
+    if (this.data.mode === 'extract') {
+      this._enqueueExtract(tempPath);
+      return;
+    }
+    if (this.data.uploading) return;
     if (this.data.pageMode === '跨页拍摄') {
       // 跨页模式：这里收集，不跳预览
       const pages = [...this.data.multiPages, tempPath];

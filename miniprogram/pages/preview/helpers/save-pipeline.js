@@ -51,11 +51,13 @@ function withRectCropMeta(rect, canvasW, canvasH) {
  * @returns {Promise<{ids:string[], firstFileID:string}>}
  */
 async function saveMultiPages(C, pages, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta, sharedLabel, school, sourceType, examType, year } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, sharedLabel, school, sourceType, examType, year, onStage } = ctx;
   const ids = [];
   const pairs = [];
+  if (onStage) onStage(2); // 上传云端
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
   const firstFileID = fids[0] || '';
+  if (onStage) onStage(3); // 识别入库
   for (let i = 0; i < fids.length; i++) {
     const title = GT.pagedTitle(sharedLabel, i, pages.length);
     const rsp = await C.call('addWrong', {
@@ -85,10 +87,12 @@ async function saveMultiPages(C, pages, ctx) {
  * @returns {Promise<{ids:string[], firstFileID:string}>}
  */
 async function saveSingleRects(C, imgSrc, rects, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH, school, sourceType, examType, year } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH, school, sourceType, examType, year, onStage } = ctx;
   const ids = [];
   const pairs = [];
+  if (onStage) onStage(2); // 上传云端
   const fileID = await C.uploadImage(imgSrc, 'wrong');
+  if (onStage) onStage(3); // 识别入库
   for (const r of rects) {
     const title = r.label || '';
     const rect = withRectCropMeta(r, canvasW, canvasH);
@@ -123,14 +127,17 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
  * @returns {Promise<{ids:string[], firstFileID:string, pairs:object[]}>}
  */
 async function saveCroppedRects(C, crops, ctx) {
-  const { bookId, subject, gradeStr, gradeMeta, school, sourceType, examType, year } = ctx;
+  const { bookId, subject, gradeStr, gradeMeta, school, sourceType, examType, year, onStage } = ctx;
   const ids = [];
   const pairs = [];
   let firstFileID = '';
+  let stagedSave = false;
+  if (onStage) onStage(2); // 上传云端
   for (const c of (crops || [])) {
     if (!c || !c.tempFilePath) continue;
     const fileID = await C.uploadImage(c.tempFilePath, 'wrong');
     if (!firstFileID) firstFileID = fileID;
+    if (onStage && !stagedSave) { onStage(3); stagedSave = true; } // 首张上传完 → 识别入库
     const title = c.label || '';
     const rsp = await C.call('addWrong', {
       bookId,

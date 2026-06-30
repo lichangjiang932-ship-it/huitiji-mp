@@ -1,14 +1,14 @@
 <view class="page">
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
-    <view class="title">{{mode === 'select' ? '框选错题' : ''}}</view>
+    <view class="title">{{mode === 'select' && !skipFraming ? '框选错题' : ''}}</view>
     <view wx:if="{{mode === 'select'}}" class="top-spacer"></view>
     <view wx:elif="{{mode === 'crop'}}" class="top-spacer"></view>
     <view wx:else class="save" bindtap="openExport">保存</view>
   </view>
 
-  <!-- 框选错题：醒目引导（拖动框选每道题，可框多道） -->
-  <view wx:if="{{mode === 'select'}}" class="select-tip">
+  <!-- 框选错题：醒目引导（拖动框选每道题，可框多道）。原生裁剪后直接保存时不显示 -->
+  <view wx:if="{{mode === 'select' && !skipFraming}}" class="select-tip">
     <text class="st-hand">✋</text>
     <text>拖动方框/四角框住这道题 · 点「下一步」保存</text>
   </view>
@@ -18,7 +18,14 @@
       <image src="{{imgSrc}}" mode="aspectFit" class="bg-img"
              bindload="onImgLoad" binderror="onImgError"/>
 
-      <block wx:if="{{mode === 'select'}}">
+      <!-- 横拍检测：图片为横向时提示一键转正 -->
+      <view wx:if="{{landscapeHint}}" class="orient-hint">
+        <text class="oh-text">检测到横向拍摄，转正后题目更清晰</text>
+        <view class="oh-btn" catchtap="fixOrientation">一键转正</view>
+        <text class="oh-close" catchtap="dismissLandscapeHint" aria-label="关闭">×</text>
+      </view>
+
+      <block wx:if="{{mode === 'select' && !skipFraming}}">
         <view wx:for="{{rects}}" wx:key="index" class="selected-rect"
               style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px">
           <view class="selected-check"><view class="icon icon-check"/></view>
@@ -27,15 +34,30 @@
           </view>
           <view class="selected-del" catchtap="delRect" data-i="{{index}}">×</view>
         </view>
-        <view wx:if="{{pendingRect && !pendingIsFull}}" class="pending-rect"
-              style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px">
-          <view class="rect-handle tl"/><view class="rect-handle tr"/>
-          <view class="rect-handle bl"/><view class="rect-handle br"/>
-        </view>
+        <block wx:if="{{pendingRect && !pendingIsFull}}">
+          <!-- 选区外四块压暗：精确盖住图片区域，突出选中的题 -->
+          <view class="crop-dim" style="left:0;top:0;width:{{canvasW}}px;height:{{pendingRect.y}}px"/>
+          <view class="crop-dim" style="left:0;top:{{pendingRect.y + pendingRect.h}}px;width:{{canvasW}}px;height:{{canvasH - pendingRect.y - pendingRect.h}}px"/>
+          <view class="crop-dim" style="left:0;top:{{pendingRect.y}}px;width:{{pendingRect.x}}px;height:{{pendingRect.h}}px"/>
+          <view class="crop-dim" style="left:{{pendingRect.x + pendingRect.w}}px;top:{{pendingRect.y}}px;width:{{canvasW - pendingRect.x - pendingRect.w}}px;height:{{pendingRect.h}}px"/>
+          <view class="pending-rect"
+                style="left:{{pendingRect.x}}px;top:{{pendingRect.y}}px;width:{{pendingRect.w}}px;height:{{pendingRect.h}}px">
+            <view class="rect-handle tl"/><view class="rect-handle tr"/>
+            <view class="rect-handle bl"/><view class="rect-handle br"/>
+            <view class="edge-handle t"/><view class="edge-handle b"/>
+            <view class="edge-handle l"/><view class="edge-handle r"/>
+          </view>
+        </block>
       </block>
 
-      <view wx:if="{{mode === 'crop' && crop}}" class="crop-rect"
-            style="left:{{crop.x}}px;top:{{crop.y}}px;width:{{crop.w}}px;height:{{crop.h}}px"/>
+      <block wx:if="{{mode === 'crop' && crop}}">
+        <view class="crop-dim" style="left:0;top:0;width:{{canvasW}}px;height:{{crop.y}}px"/>
+        <view class="crop-dim" style="left:0;top:{{crop.y + crop.h}}px;width:{{canvasW}}px;height:{{canvasH - crop.y - crop.h}}px"/>
+        <view class="crop-dim" style="left:0;top:{{crop.y}}px;width:{{crop.x}}px;height:{{crop.h}}px"/>
+        <view class="crop-dim" style="left:{{crop.x + crop.w}}px;top:{{crop.y}}px;width:{{canvasW - crop.x - crop.w}}px;height:{{crop.h}}px"/>
+        <view class="crop-rect"
+              style="left:{{crop.x}}px;top:{{crop.y}}px;width:{{crop.w}}px;height:{{crop.h}}px"/>
+      </block>
 
       <!-- 裁剪模式还没画框时的提示 -->
       <view wx:if="{{mode === 'crop' && !crop && !curRect}}" class="crop-hint">手指拖动画一个框</view>
@@ -58,7 +80,7 @@
             bindtouchstart="tStart" bindtouchmove="tMove" bindtouchend="tEnd"/>
 
       <view wx:if="{{mode === 'select' && !pendingRect && rects.length === 0 && showHintToast}}" class="hint-toast">未框选错题</view>
-      <view wx:if="{{mode !== 'crop'}}" class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
+      <view wx:if="{{mode !== 'crop' && !skipFraming}}" class="page-no">{{isMulti ? (currentPageIdx + 1) + '/' + multiPages.length : '1/1'}}</view>
     </view>
   </view>
 
@@ -96,7 +118,7 @@
     </view>
   </view>
 
-  <view wx:if="{{mode === 'select' && pendingRect}}" class="label-dock">
+  <view wx:if="{{mode === 'select' && pendingRect && !skipFraming}}" class="label-dock">
     <view class="label-input-wrap">
       <view class="plus">＋</view>
       <input class="label-input" placeholder="错题标签（选填）" value="{{labelText}}" bindinput="onLabel"/>
@@ -105,7 +127,7 @@
   </view>
 
   <!-- 已经有积累的框但当前没在框选 → 露一个浮动保存按钮,避免锁死无入口 -->
-  <view wx:if="{{mode === 'select' && !pendingRect && rects.length > 0}}" class="floating-save" bindtap="next">
+  <view wx:if="{{mode === 'select' && !pendingRect && rects.length > 0 && !skipFraming}}" class="floating-save" bindtap="next">
     保存({{rects.length}})
   </view>
 
@@ -151,4 +173,36 @@
                   bindpick="onPicked"/>
 
   <canvas wx:if="{{showExportCanvas}}" type="2d" id="export-canvas" class="export-canvas"/>
+
+  <!-- 保存分阶段进度：扫描 → 上传 → 识别 -->
+  <view wx:if="{{saving}}" class="save-mask" catchtouchmove="noop">
+    <view class="save-panel">
+      <view class="save-title">正在保存错题</view>
+      <view class="save-row {{saveStep > 1 ? 'done' : (saveStep === 1 ? 'active' : 'pending')}}">
+        <view class="sr-dot">
+          <view wx:if="{{saveStep > 1}}" class="icon icon-check"/>
+          <view wx:elif="{{saveStep === 1}}" class="sr-spin"/>
+          <text wx:else>1</text>
+        </view>
+        <text class="sr-label">扫描图片</text>
+      </view>
+      <view class="save-row {{saveStep > 2 ? 'done' : (saveStep === 2 ? 'active' : 'pending')}}">
+        <view class="sr-dot">
+          <view wx:if="{{saveStep > 2}}" class="icon icon-check"/>
+          <view wx:elif="{{saveStep === 2}}" class="sr-spin"/>
+          <text wx:else>2</text>
+        </view>
+        <text class="sr-label">上传云端</text>
+      </view>
+      <view class="save-row {{saveStep > 3 ? 'done' : (saveStep === 3 ? 'active' : 'pending')}}">
+        <view class="sr-dot">
+          <view wx:if="{{saveStep > 3}}" class="icon icon-check"/>
+          <view wx:elif="{{saveStep === 3}}" class="sr-spin"/>
+          <text wx:else>3</text>
+        </view>
+        <text class="sr-label">识别入库</text>
+      </view>
+      <text wx:if="{{saveStepNote}}" class="save-note">{{saveStepNote}}</text>
+    </view>
+  </view>
 </view>

@@ -15,8 +15,8 @@
     <view class="hero-meta">共 {{filteredCount}} 道错题</view>
   </view>
 
-  <!-- 学科 tabs -->
-  <scroll-view scroll-x class="subs">
+  <!-- 学科 tabs：仅「全科错题本」需要按学科切换；单科本子只有一个学科，不显示 -->
+  <scroll-view wx:if="{{isAllBook}}" scroll-x class="subs">
     <view wx:for="{{subjects}}" wx:key="*this"
           class="sub {{activeSub===item?'on':''}}"
           data-s="{{item}}" bindtap="pickSub">{{item}}</view>

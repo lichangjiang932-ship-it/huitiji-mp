@@ -210,7 +210,8 @@ Page({
       figureLocal,
       answerImgLocal,
       item: { ...this.data.item, localImg }
-    }, () => this._maybeAutoErase());
+    });
+    // 去手写不再自动进行：用户在详情页手动点「去手写」按钮触发（见 doErase / erase-hint 提示条）。
   },
   async _loadSiblings(bookId) {
     const seq = (this._sibSeq = (this._sibSeq || 0) + 1);
@@ -327,8 +328,9 @@ Page({
     this.setData({ imgMode: next, 'item.localImg': url });
   },
   // 去手写：对原图调夸克去手写，结果(erasedFileID)存到这条错题并切到去手写图。
+  // 用户手动点「去手写」按钮触发（组卷需要带图形的干净题图时再用）；不再自动去手写。
   // 已有擦除图时按钮显「重新去手写」——老错题(切夸克前擦的)可在这里重擦一遍拿干净图。
-  // opts.silent=true：后台自动去手写时用——不弹 loading/toast，失败也不打扰（留手动按钮兜底）。
+  // opts.silent 保留兼容静默调用（当前无自动调用方）。
   async doErase(opts) {
     const silent = opts === true || (opts && opts.silent === true);
     if (this.data.erasing) return;
@@ -365,17 +367,6 @@ Page({
       this.setData({ erasing: false });
       if (!silent) wx.showToast({ title: friendly(e) || '去手写失败，请重试', icon: 'none' });
     }
-  },
-
-  // 自动去手写：这道题有原图但还没去手写 → 后台静默去手写一次，不用手动点。
-  // 每条只自动试一次（失败不反复刷接口/额度）；成功后 erasedFileID 落库，再进来直接用。
-  _maybeAutoErase() {
-    const item = this.data.item || {};
-    const id = item._id || item.id || this.data.id;
-    if (!item.imageFileID || item.erasedFileID || this.data.erasing) return;
-    if (this._autoErasedFor === id) return;
-    this._autoErasedFor = id;
-    this.doErase({ silent: true });
   },
 
   // 拍答案：拍/选一张「真实答案」图，存到这条错题（answerImageFileID）。

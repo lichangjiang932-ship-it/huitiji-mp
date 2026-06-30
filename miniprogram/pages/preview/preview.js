@@ -43,7 +43,15 @@ Page({
     isMulti: false,
     multiPageRects: {},
     firstCropDone: false,
-    cropReturnMode: ''
+    cropReturnMode: '',
+    // 原生裁剪后直接进保存时，隐藏应用内「框选错题」标题/绿条/标签行
+    skipFraming: false,
+    // 横拍检测：图片为横向时提示一键转正
+    landscapeHint: false,
+    // 保存分阶段进度：0=未保存 1=扫描 2=上传 3=识别
+    saving: false,
+    saveStep: 0,
+    saveStepNote: ''
   },
 
   onLoad(q) {
@@ -338,34 +346,58 @@ Page({
       this._autoFullRect = false;
     }
     const firstLoad = !this.data.firstCropDone && !this._editorOpened;
-    const isExtractFlow = this.data.flow === 'extract' || this.data.flow === 'erase';
-    // 单张录题：首次加载直接进框选，并在图中央预置一个可拖动/拉伸的裁剪框，
-    // 用户拖框住这道题即可（item 2/9）—— 省掉原来强弹的微信原生编辑器。
-    const useCenteredBox = firstLoad && !this.data.isMulti && !isExtractFlow && !patch.pendingRect;
+    // 用户要求：录题裁剪改回「微信自带裁剪框」→ 单张/提取首张都直接弹 wx.editImage 原生编辑器，
+    // 不再用应用内居中裁剪框。原生裁剪完成后整张图当一道错题（_autoFullRect 铺满框），仍可再拖边/补框。
     // 多页拍摄：默认跳过裁剪——每张「未定型」(firstCropDone=false)的页加载即铺满框,整页当一道错题。
     // 切到新页时 restorePageState 会把 firstCropDone 复位,故每页都命中本分支。
-    // 用 !firstCropDone(而非 firstLoad)更稳,不受 _editorOpened 状态影响。
     const useMultiSkipCrop = this.data.isMulti && !this.data.firstCropDone && !patch.pendingRect;
-    if (useCenteredBox) {
-      patch.mode = 'select';
-      patch.firstCropDone = true;
-      patch.pendingRect = this._centeredRect(cw, ch);
-      patch.pendingIsFull = false;
-      patch.labelText = '';
-    } else if (useMultiSkipCrop) {
+    if (useMultiSkipCrop) {
       patch.mode = 'select';
       patch.firstCropDone = true;
       patch.pendingRect = { x: 0, y: 0, w: cw, h: ch, label: '' };
       patch.pendingIsFull = true;
       patch.labelText = '';
+    } else if (this._reCenterAfterRotate) {
+      // 「一键转正」旋转后 rects/pendingRect 被清空 → 用旋转后真实尺寸铺满框（整图一题），可再拖边调整。
+      patch.mode = 'select';
+      patch.firstCropDone = true;
+      patch.pendingRect = { x: 0, y: 0, w: cw, h: ch, label: '' };
+      patch.pendingIsFull = true;
+      patch.labelText = '';
+      this._reCenterAfterRotate = false;
     }
-    this.setData(patch, () => { this._saveMultiDraft(); this._measureTouchLayer(); });
-    // 仅【非多页】的试题提取首张仍走原生编辑器；多页已默认跳过(上面铺满框)。
-    if (firstLoad && !useCenteredBox && !useMultiSkipCrop) {
+    // 首张（非多页、未自动铺满）走微信原生裁剪编辑器。
+    const openingNative = firstLoad && !useMultiSkipCrop && !patch.pendingRect;
+    // 横拍检测：宽明显大于高 = 横向拍摄。开原生裁剪时它自带旋转，不额外提示；关过一次后也不再弹。
+    const isLandscape = width > height * 1.15;
+    patch.landscapeHint = isLandscape && !openingNative && !this._landscapeDismissed;
+    // 原生裁剪换源重载回来：补好铺满框后直接进保存，跳过「框选错题」步骤。
+    const autoSaveNow = this._autoSaveAfterCrop && !!patch.pendingRect && !this.data.isMulti;
+    if (autoSaveNow) this._autoSaveAfterCrop = false;
+    this.setData(patch, () => {
+      this._saveMultiDraft();
+      this._measureTouchLayer();
+      if (autoSaveNow) this._goSaveWholeImage();
+    });
+    if (openingNative) {
       this._editorOpened = true;
       this.openNativeCrop({ returnMode: 'select' });
     }
   },
+
+  // 横拍提示「一键转正」：旋转 90° 转为竖向，并在 onImgLoad 重新居中裁剪框
+  fixOrientation() {
+    this._landscapeDismissed = true;
+    this._reCenterAfterRotate = true;
+    this.setData({ landscapeHint: false });
+    this.rotate();
+  },
+  dismissLandscapeHint() {
+    this._landscapeDismissed = true;
+    this.setData({ landscapeHint: false });
+  },
+  // 保存浮层吞触摸滚动，防穿透
+  noop() {},
 
   onImgError() {
     // 必须 hideLoading：否则 onLoad 的「正在打开...」mask 一直挂着 → 整页点不了
@@ -380,22 +412,38 @@ Page({
       const patch = { firstCropDone: true, cropReturnMode: '' };
       if (changedSrc) { patch.imgSrc = newSrc; patch.originalSrc = newSrc; patch.erasedSrc = ''; }
       if (returnMode) patch.mode = returnMode;
-      // 错题流程下,剪裁完成 → 整张图当一个错题,跳过框选,直接进入"标签+下一步"
+      // 录题流程:微信原生裁剪已经把这道错题框出来了。
+      //   · 单图(录题/提取)：整张裁好的图当一道错题,跳过应用内「框选错题」步骤,直接进保存(科目选择器)。
+      //   · 多页：仍铺满框进框选（多页要逐页收集，不能裁完一页就保存）。
+      let goSaveNow = false;
       if (returnMode === 'select') {
-        if (changedSrc) {
-          // 图片换源会重载 → 交给 onImgLoad 用真实尺寸补一个铺满的 pendingRect
+        if (this.data.isMulti) {
+          if (changedSrc) {
+            this._autoFullRect = true;
+          } else if (this.data.canvasW && this.data.canvasH) {
+            patch.pendingRect = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: '' };
+            patch.pendingIsFull = true;
+            this._autoFullRect = false;
+          } else {
+            this._autoFullRect = true;
+          }
+        } else if (changedSrc) {
+          // 图片换源会重载 → 交给 onImgLoad 用真实尺寸补铺满框后再进保存
           this._autoFullRect = true;
+          this._autoSaveAfterCrop = true;
         } else if (this.data.canvasW && this.data.canvasH) {
-          // 取消裁剪 = 用原图继续:src 不变不会再触发 onImgLoad，必须在这里直接补铺满框，
-          // 否则 pendingRect 一直为空 → label-dock/「下一步」卡死、点了没反应。
-          patch.pendingRect = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: '' };
-          patch.pendingIsFull = true;
+          // 取消裁剪 / 确认未改:src 不变不会再触发 onImgLoad，尺寸已知 → 当场进保存
           this._autoFullRect = false;
+          goSaveNow = true;
         } else {
           this._autoFullRect = true; // 尺寸未知，兜底等 onImgLoad
+          this._autoSaveAfterCrop = true;
         }
       }
-      this.setData(patch, () => this._saveMultiDraft());
+      this.setData(patch, () => {
+        this._saveMultiDraft();
+        if (goSaveNow) this._goSaveWholeImage();
+      });
     };
     if (typeof wx.editImage !== 'function') {
       // 老版本基础库兜底:不弹编辑器,直接进入下一步
@@ -409,6 +457,16 @@ Page({
       src: this.data.imgSrc,
       success: (res) => advance(res && res.tempFilePath),
       fail: () => advance()   // 用户点取消 / 系统不支持 → 用原图继续
+    });
+  },
+
+  // 原生裁剪后:整张图当一道错题,直接弹科目选择器保存(skipFraming 隐藏「框选错题」标题/绿条/标签行)。
+  _goSaveWholeImage() {
+    const cw = this.data.canvasW, ch = this.data.canvasH;
+    if (!cw || !ch) return;
+    const full = { x: 0, y: 0, w: cw, h: ch, label: '' };
+    this.setData({ rects: [full], pendingRect: null, pendingIsFull: false, skipFraming: true }, () => {
+      this.setData({ showPicker: true });
     });
   },
 
@@ -551,6 +609,14 @@ Page({
         return { kind: 'resize', corner: c };
       }
     }
+    // 四条边（取中段，避开已被角句柄占用的两端）：拖边只改单方向尺寸。
+    const left = rect.x, right = rect.x + rect.w, top = rect.y, bottom = rect.y + rect.h;
+    const inX = t.x > left + HD && t.x < right - HD;
+    const inY = t.y > top + HD && t.y < bottom - HD;
+    if (Math.abs(t.y - top) <= HD && inX) return { kind: 'resize', corner: 't' };
+    if (Math.abs(t.y - bottom) <= HD && inX) return { kind: 'resize', corner: 'b' };
+    if (Math.abs(t.x - left) <= HD && inY) return { kind: 'resize', corner: 'l' };
+    if (Math.abs(t.x - right) <= HD && inY) return { kind: 'resize', corner: 'r' };
     if (t.x >= rect.x && t.x <= rect.x + rect.w && t.y >= rect.y && t.y <= rect.y + rect.h) {
       return { kind: 'move' };
     }
@@ -561,12 +627,19 @@ Page({
     if (drag.kind === 'move') {
       return this._clampRect({ x: o.x + (t.x - drag.startX), y: o.y + (t.y - drag.startY), w: o.w, h: o.h }, true);
     }
-    // resize：被拖的角动，其对角固定
+    // resize：被拖的角/边动，其对角(边)固定
     let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
-    if (drag.corner === 'tl') { x1 = t.x; y1 = t.y; }
-    else if (drag.corner === 'tr') { x2 = t.x; y1 = t.y; }
-    else if (drag.corner === 'bl') { x1 = t.x; y2 = t.y; }
-    else { x2 = t.x; y2 = t.y; }
+    switch (drag.corner) {
+      case 'tl': x1 = t.x; y1 = t.y; break;
+      case 'tr': x2 = t.x; y1 = t.y; break;
+      case 'bl': x1 = t.x; y2 = t.y; break;
+      case 'br': x2 = t.x; y2 = t.y; break;
+      case 't': y1 = t.y; break;    // 上边
+      case 'b': y2 = t.y; break;    // 下边
+      case 'l': x1 = t.x; break;    // 左边
+      case 'r': x2 = t.x; break;    // 右边
+      default: x2 = t.x; y2 = t.y;
+    }
     return this._clampRect({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) }, false);
   },
   // keepSize=true（平移）：整体夹进画布、不改尺寸；false（拉伸）：限最小边长再夹进画布
@@ -587,10 +660,6 @@ Page({
       if (y + h > ch) h = ch - y;
     }
     return { x, y, w, h };
-  },
-  // 居中预置框：约占图的 84% 宽 / 72% 高，留白便于拖角
-  _centeredRect(cw, ch) {
-    return { x: Math.round(cw * 0.08), y: Math.round(ch * 0.10), w: Math.round(cw * 0.84), h: Math.round(ch * 0.72), label: '' };
   },
 
   delRect(e) {
@@ -673,7 +742,8 @@ Page({
     this.setData({ showLabelInput: false, showPicker: true });
   },
 
-  closePicker() { this.setData({ showPicker: false }); },
+  // 取消保存：恢复「框选错题」兜底界面（rects 仍在，floating-save 可重新进保存）
+  closePicker() { this.setData({ showPicker: false, skipFraming: false }); },
 
   // 拉 book 默认值注入 picker 初值；无 bookId 或查询失败时走全局年级兑底
   async initPickerDefaults(bookId) {
@@ -690,7 +760,8 @@ Page({
     this._isSaving = true;
     const { subject, grade, term, sourceType, examType } = e.detail;
     this.setData({ showPicker: false, pickerSubject: subject, pickerGrade: grade, pickerTerm: term });
-    wx.showLoading({ title: '保存中...' });
+    // 分阶段进度浮层：1=扫描(本地裁剪) → 2=上传云端 → 3=识别入库
+    this.setData({ saving: true, saveStep: 1, saveStepNote: '' });
 
     try {
       const gradeMeta = normalizeGradeMeta(grade, term);
@@ -714,7 +785,9 @@ Page({
         examType: examType || '',
         year: CONST.currentSchoolYear(),
         canvasW: this.data.canvasW,
-        canvasH: this.data.canvasH
+        canvasH: this.data.canvasH,
+        // 进度回调：save-pipeline 在上传/入库阶段点亮对应步骤
+        onStage: (step) => { if (this.data.saving) this.setData({ saveStep: step }); }
       };
 
       let saveResult;
@@ -729,7 +802,7 @@ Page({
           ? await SP.saveCroppedRects(C, crops, ctx)
           : await SP.saveSingleRects(C, this.data.imgSrc, this.data.rects, ctx);
       }
-      const { ids, pairs } = saveResult;
+      const { ids } = saveResult;
       // 一道也没存成功 = 失败：抛出去走「保存失败」（多页草稿因此保留、可重试）。
       // 否则会假装成功、清草稿、跳成功页显示 0 道 —— 多页全丢用户还以为存好了。
       if (!ids || !ids.length) throw new Error('一道也没保存成功，请重试');
@@ -742,13 +815,8 @@ Page({
         bookId = await SP.ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids });
       }
 
-      // 提取流：复用错题收集，只补 AI 题目标题；失败不拦保存/归档。
-      const isExtract = (this.data.flow === 'extract' || this.data.flow === 'erase');
-      if (isExtract && pairs && pairs.length) {
-        wx.showLoading({ title: 'AI 生成题目中…', mask: true });
-        try { await SP.fillExtractTitles(C, pairs, { gradeStr }); } catch (_) { /* 静默 */ }
-      }
-      wx.hideLoading();
+      // 试题提取：现在只拍照 + 保存图片，最简单。不再自动去手写/AI 识别。
+      // 去手写改为用户在详情页手动点「去手写」(组卷需要带图形干净图时再用)。
 
       // 多页部分失败：明确告知，别假装全存了（草稿随后照常清，让用户重拍补录失败页）
       if (pages && ids.length < pages.length) {
@@ -766,10 +834,10 @@ Page({
       // 成功道数用实际入库的 ids.length（多页时=页数；原来错用当前页 rects.length 恒显 1）
       SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: ids.length });
     } catch (err) {
-      wx.hideLoading();
       wx.showModal({ title: '保存失败', content: '错题需云端保存才算成功。' + friendly(err), showCancel: false });
     } finally {
       this._isSaving = false;
+      this.setData({ saving: false, saveStep: 0, saveStepNote: '' });
     }
   },
 

@@ -15,7 +15,7 @@
 - `cloudfunctions/<fn>/_shared/` — 由 sync 脚本从 common/lib 复制，**禁手改**（git untrack，CI 校验 diff）
 - `tests/` — 154 个 node-style test 文件 + `run-node-tests.js`（无 jest runtime）
 - `scripts/` — sync / check / deploy / init-db / set-env / smoke-cloud
-- `docs/` — ARCHITECTURE / DATA_FLOW / DEPLOY_CHECKLIST / DEPS_UPGRADE / SCHEMA / SMOKE_TEST / STORAGE_KEYS / superpowers/
+- `docs/` — ARCHITECTURE / DATA_FLOW / DEPLOY_CHECKLIST / DEPS_UPGRADE / SCHEMA / SMOKE_TEST / STORAGE_KEYS
 - 根 `RELEASE_NOTES*` — 发版说明；历次审查/修复报告已清理（见 git 历史），新报告不长期留仓库
 
 ## 测试 / lint / build

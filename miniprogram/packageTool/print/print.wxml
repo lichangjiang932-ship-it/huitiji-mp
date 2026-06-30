@@ -8,6 +8,18 @@
   <view wx:if="{{loading}}" class="empty muted">加载中...</view>
 
   <block wx:else>
+    <!-- AI 识别题干入口：把整张去手写图换成清晰文字（有图形的题才贴图）-->
+    <view wx:if="{{aiPending > 0 || aiRecognizing}}" class="ai-reco">
+      <view class="ai-reco-body">
+        <view class="ai-reco-title">{{aiRecognizing ? 'AI 识别题干中…' : 'AI 识别题干'}}</view>
+        <view class="ai-reco-sub">
+          {{aiRecognizing ? (aiDone + '/' + aiTotal + ' 道') : ('有 ' + aiPending + ' 道还在贴整张图，识别后用清晰文字、有图形才贴图')}}
+        </view>
+      </view>
+      <view wx:if="{{!aiRecognizing}}" class="ai-reco-btn" bindtap="aiRecognize">识别</view>
+      <view wx:else class="ai-reco-btn busy">…</view>
+    </view>
+
     <!-- 试卷预览（前 3 道真实题目） -->
     <view class="mock-paper">
       <view class="mp-title">{{paper.title || '错题练习卷'}}</view>
@@ -24,10 +36,11 @@
 
       <view wx:for="{{previewQs}}" wx:key="_id" class="mp-q">
         <view class="mp-q-title">{{index+1}}. <text class="mp-q-score">（    分）</text></view>
-        <!-- 图为主：有题图(去手写图)就贴图，没有再退文字，都没有才给补全指引 -->
-        <image wx:if="{{withImage && item.imgUrl}}" src="{{item.imgUrl}}" mode="aspectFit" class="mp-q-img" lazy-load="{{true}}"/>
+        <!-- 文字为主：纯文字题用 AI 题干文字；有图形的题贴去手写图；都没有给补全指引 -->
+        <view wx:if="{{item.textOnly && item.qText}}" class="mp-q-body">{{item.qText}}</view>
+        <image wx:elif="{{withImage && item.imgUrl}}" src="{{item.imgUrl}}" mode="aspectFit" class="mp-q-img" lazy-load="{{true}}"/>
         <view wx:elif="{{item.qText}}" class="mp-q-body">{{item.qText}}</view>
-        <view wx:else class="mp-q-body muted">（此题暂无题图与题干：到详情页点「去手写」生成题图，或点「AI 讲题」提取题干）</view>
+        <view wx:else class="mp-q-body muted">（此题暂无题干：点上方「AI 识别题干」生成清晰文字）</view>
         <view class="mp-q-space"></view>
         <view wx:if="{{showAnswer && answerPos==='题后' && (item.aiAnswer || item.answer)}}" class="mp-ans">
           【答案】{{item.aiAnswer || item.answer}}

@@ -209,8 +209,8 @@ function testPreviewUsesSameCollectionFlow() {
     path.join(__dirname, '..', 'miniprogram', 'pages', 'preview', 'preview.js'),
     'utf8'
   );
-  assert.ok(/SP\.fillExtractTitles\s*\(/.test(src),
-    'preview.js should call fillExtractTitles for extract flow');
+  assert.ok(!/SP\.fillExtractTitles\s*\(/.test(src),
+    '试题提取改为只拍照+保存图片：preview.js 不再自动调 fillExtractTitles（去手写改为详情页手动）');
   assert.ok(!/SP\.runExtractAi\s*\(/.test(src),
     'preview.js should not run full AI answer extraction in extract flow');
   assert.ok(!/\/pages\/detail\/detail\?id=/.test(src),

@@ -64,3 +64,33 @@
 }
 .bb { flex: 1; height: 88rpx; line-height: 88rpx; text-align: center; border-radius: 48rpx; font-size: 28rpx; }
 .bb.out { background: #fff; color: #3ec28f; border: 2rpx solid #3ec28f; }
+
+/* AI 识别题干入口 */
+.ai-reco {
+  display: flex;
+  align-items: center;
+  margin: 24rpx 24rpx 0;
+  padding: 24rpx 28rpx;
+  background: #eafaf3;
+  border: 2rpx solid #bfe9d6;
+  border-radius: 16rpx;
+}
+.ai-reco-body { flex: 1; min-width: 0; }
+.ai-reco-title { font-size: 28rpx; font-weight: 600; color: #1f8a5b; }
+.ai-reco-sub { margin-top: 6rpx; font-size: 22rpx; color: #5a8a74; line-height: 1.4; }
+.ai-reco-btn {
+  flex: 0 0 auto;
+  margin-left: 20rpx;
+  min-width: 96rpx;
+  height: 64rpx;
+  padding: 0 28rpx;
+  border-radius: 32rpx;
+  background: #3ec28f;
+  color: #fff;
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ai-reco-btn.busy { background: #9bd7bf; }
+.ai-reco-btn:active { opacity: 0.88; }
