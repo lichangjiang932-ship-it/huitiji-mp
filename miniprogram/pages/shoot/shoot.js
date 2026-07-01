@@ -126,7 +126,7 @@ Page({
         const tempPath = this._extractQueue.shift();
         try {
           const bookId = await this._ensureExtractBook();
-          if (!bookId) throw new Error('试题提取本创建失败，请重试');
+          if (!bookId) throw new Error('快速记录本创建失败，请重试');
           const fileID = await C.uploadImage(tempPath, 'wrong');
           const rsp = await C.call('addWrong', {
             bookId, imageFileID: fileID, source: '试题提取', rect: { x: 0, y: 0, w: 0, h: 0 }

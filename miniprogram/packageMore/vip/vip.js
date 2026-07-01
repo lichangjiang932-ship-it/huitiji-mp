@@ -43,7 +43,7 @@ Page({
       { icon: 'camera',      name: '拍照收题' },
       { icon: 'flash',       name: 'AI 讲题' },
       { icon: 'crown',       name: 'AI 复习计划' },
-      { icon: 'edit',        name: '试题提取' },
+      { icon: 'edit',        name: '快速记录' },
       { icon: 'paper-stack', name: '组卷导出' },
       { icon: 'chart',       name: '复习分析' }
     ]

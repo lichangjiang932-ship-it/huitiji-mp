@@ -152,6 +152,32 @@ function pickOwnedImageFileID(w, openid) {
 
 exports._pickOwnedImageFileID = pickOwnedImageFileID;
 
+// 「图形源」：组卷新口径——文字题干为正文，只把【图形】裁出来贴在文字下方。决定图形从哪取、要不要裁：
+//   1. figureFileID（夸克已切好的几何图，整张即图形）→ { fileID, crop:null }，贴图前只裁白边；
+//   2. figureSource==='erased' + erasedFileID + 可用 figureRect → 裁【去手写图】。
+//      这是推荐路径：AI 讲题看的就是去手写图、figureRect 是相对它的坐标，裁同一张图坐标自洽，
+//      且贴出来是无手写的干净几何图（详情页「先去手写、再 AI 讲题」产出）。
+//   3. 否则 imageFileID（原图）+ 可用 figureRect → 裁【原图】（figureSource 缺省/为 'original' 的老数据，不回归）；
+//   4. 取不到 → null（这道题没有可贴的图形，组卷只印文字题干）。
+// 关键：figureRect 是「相对 AI 所看那张图」的归一化坐标，故【AI 看哪张、就裁哪张】。
+// figureSource 字段标明相对哪张图，避免把 erased 坐标误裁到原图（尺寸/朝向不同 → 错位）。
+function pickFigureSource(w, openid) {
+  const figure = w && w.figureFileID;
+  if (figure && isOwnedPath(figure, openid)) return { fileID: figure, crop: null };
+  // 去手写图坐标：AI 看的是去手写图，裁去手写图坐标自洽、图形干净。
+  const erased = w && w.erasedFileID;
+  if (w && w.figureSource === 'erased' && erased && isOwnedPath(erased, openid) && isUsableRect(w.figureRect)) {
+    return { fileID: erased, crop: w.figureRect };
+  }
+  // 原图坐标（老数据 / 没去手写就直接讲题）：figureSource 非 'erased' 时按原图裁。
+  const original = w && w.imageFileID;
+  if (original && isOwnedPath(original, openid) && w && w.figureSource !== 'erased' && isUsableRect(w.figureRect)) {
+    return { fileID: original, crop: w.figureRect };
+  }
+  return null;
+}
+exports._pickFigureSource = pickFigureSource;
+
 // ===== 贴图「去笔记、像真题」：按用户框选 rect 裁剪 + 纯文字题分流 =====
 
 // rect 合法性：必须是对象，nx/ny/nw/nh 均为有限数、nw/nh>0、且四个分量都在 [0,1] 内。
@@ -244,10 +270,216 @@ function isTextOnlyQuestion(w) {
 }
 exports._isTextOnlyQuestion = isTextOnlyQuestion;
 
+// ===== 一张多题照片：组卷渲染时按题号拆成多道「子题」 =====
+//
+// 背景：一张照片存成一条 wrongs 记录，多道题的题干全拼进同一个 ocrText
+//（用印刷编号「【337】…【338】…」或「1. …2. …」分隔），aiAnswer/aiExplain 同理。
+// 若整条当「第 1 题」渲染，PDF 里多题挤成一坨、无间距、无逐题作答区，贴图也贴错位置。
+// 这里在渲染层把一条记录拆成子题数组，让每道题各自编号、留作答区、图形贴到对应题下。
+// 【偏保守】拿不准一律返回单元素数组（等价现状、零回归）。
+
+// 题干里的「题号标记」：① 方括号【N】(N 为 1-4 位，试卷印刷题号常见形态，如【337】)；
+// ② 行首/换行后的 N. / N、(裸数字题号)。返回 [{ idx, no }]，按出现位置升序。
+function scanQuestionMarkers(text) {
+  const s = String(text || '');
+  const marks = [];
+  // ① 方括号编号【337】【338】——试卷原题号，可任意起点、不必连续
+  const reBracket = /【\s*(\d{1,4})\s*】/g;
+  let m;
+  while ((m = reBracket.exec(s)) !== null) {
+    marks.push({ idx: m.index, end: m.index + m[0].length, no: parseInt(m[1], 10), kind: 'bracket' });
+  }
+  // ② 裸数字题号：行首或换行后的 N[.．、]，点后不跟数字(排除小数 3.14)
+  const reNum = /(?:^|\n)\s*(\d{1,3})\s*[.．、](?!\d)/g;
+  while ((m = reNum.exec(s)) !== null) {
+    const numStart = m.index + m[0].indexOf(m[1]);
+    marks.push({ idx: numStart, end: numStart + (m[0].length - (numStart - m.index)), no: parseInt(m[1], 10), kind: 'num' });
+  }
+  marks.sort((a, b) => a.idx - b.idx);
+  return marks;
+}
+exports._scanQuestionMarkers = scanQuestionMarkers;
+
+// 把一段带题号标记的长文本按标记切成 [{no, text}]。切不动(标记<2)返回单段 no=''。
+function sliceByMarkers(text, marks) {
+  const s = String(text || '');
+  if (!marks || marks.length < 2) return [{ no: '', text: s.trim() }];
+  const out = [];
+  for (let i = 0; i < marks.length; i++) {
+    const cur = marks[i];
+    const next = marks[i + 1];
+    const seg = s.slice(cur.end, next ? next.idx : s.length).trim();
+    out.push({ no: String(cur.no), text: seg });
+  }
+  return out;
+}
+
+// 答案/解析拆段：AI 的答案常写成【行内】「1. D 2. C 3. B」，不像题干那样换行分段，
+// 故这里用「从 1 递增的连续数字链」切（与 utils/format-math.splitQuestions 同口径）。
+// 不足 2 个连续标记 → 整串当一段返回 [str]。返回纯文本数组（调用方按序 zip）。
+function splitInlineNumbered(text) {
+  const s = String(text || '').trim();
+  if (!s) return [];
+  // 行首/句末标点/空白 后的 N[.．、]，点后不跟数字(排除小数 3.14)
+  const re = /(?:^|[\n\r。！？!?；;：:，,）)]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
+  const hits = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    hits.push({ idx: m.index + m[0].indexOf(m[1]), end: m.index + m[0].length, no: parseInt(m[1], 10) });
+  }
+  // 只留从 1 起、逐 +1 的连续链
+  const chain = [];
+  for (const h of hits) {
+    if (chain.length === 0) { if (h.no === 1) chain.push(h); }
+    else if (h.no === chain[chain.length - 1].no + 1) chain.push(h);
+  }
+  if (chain.length < 2) return [s];
+  const out = [];
+  for (let i = 0; i < chain.length; i++) {
+    const cur = chain[i];
+    const next = chain[i + 1];
+    out.push(s.slice(cur.end, next ? next.idx : s.length).trim());
+  }
+  return out;
+}
+exports._splitInlineNumbered = splitInlineNumbered;
+
+// 一条记录拆成多道子题。返回 [{ qText, answer, explain }]（长度 ≥1）。
+// 拆分闸门（保守，防把一道题的 (1)(2) 小问拆散）：
+//   · aiQuestionCount === 1 → 强制单题；
+//   · aiQuestionCount > 1  → 拆；
+//   · aiQuestionCount 缺失 → 仅当 ocrText 含 ≥2 个【N】方括号标记才拆（裸数字不足以判定）。
+// 题干按 ocrText 的题号标记切；答案/解析按【行内数字链】切后【按顺序 zip】——
+// 因为 ocrText 用试卷源编号(337-341)、aiAnswer 用 AI 自己的编号(1-5)，编号对不上，只能按序配对。
+function splitRecordIntoQuestions(w) {
+  if (!w) return [{ qText: '', answer: '', explain: '' }];
+  const single = () => [{
+    qText: getQuestionText(w),
+    answer: getAnswerText(w),
+    explain: (w && w.aiExplain) || ''
+  }];
+
+  const rawOcr = w.ocrText && String(w.ocrText).trim() ? stripStudentWork(w.ocrText) : '';
+  const count = Math.max(0, parseInt(w.aiQuestionCount, 10) || 0);
+  if (count === 1) return single();               // 权威计数明确单题 → 不拆
+  if (!rawOcr) return single();                   // 没题干可拆
+
+  const ocrMarks = scanQuestionMarkers(rawOcr);
+  const bracketCount = ocrMarks.filter(mk => mk.kind === 'bracket').length;
+  // 是否拆：有权威计数>1 就拆；否则要求 ≥2 个方括号题号（裸数字太容易误判小问）
+  const shouldSplit = count > 1 ? ocrMarks.length >= 2 : bracketCount >= 2;
+  if (!shouldSplit) return single();
+
+  const qSegs = sliceByMarkers(rawOcr, ocrMarks);
+  if (qSegs.length < 2) return single();
+
+  // 答案 / 解析按行内数字链切段，不齐则多余子题留空
+  const ansSegs = splitInlineNumbered(getAnswerText(w) || '');
+  const expSegs = splitInlineNumbered((w.aiExplain) || '');
+  const ansMulti = ansSegs.length >= qSegs.length;
+  const expMulti = expSegs.length >= qSegs.length;
+
+  return qSegs.map((seg, i) => ({
+    qText: seg.text,
+    // 答案/解析按序 zip；段数不足则首段全给第一题、其余留空（避免把整坨答案重复贴每题）
+    answer: ansMulti ? (ansSegs[i] != null ? ansSegs[i] : '') : (i === 0 ? getAnswerText(w) : ''),
+    explain: expMulti ? (expSegs[i] != null ? expSegs[i] : '') : (i === 0 ? ((w.aiExplain) || '') : '')
+  }));
+}
+exports._splitRecordIntoQuestions = splitRecordIntoQuestions;
+
+// 多子题时，一条记录只有一个 figureRect / 一张图形，决定这张图贴给哪道子题（绝不铺给多题）。
+// 返回子题下标 [0, n)；无可判定信息时给 0（第一题）。
+// figureRect.ny/nh 是相对「整张多题图」的归一化坐标；多题在图中大致按题号顺序从上到下排列，
+// 故图形纵向中心 center=ny+nh/2 落在 [0,1) 的哪一段 → 对应第几道子题（iPos=floor(center*n)）。
+// 关键修正：题干含图形关键词(如图/坐标系/图象…)的子题为「候选」。
+//   · 恰好 1 个候选 → 直接它；
+//   · 多个候选（如第1题「如图」+第2题「图象」都命中）→ 在候选里选【离 iPos 最近】的那个，
+//     不再无脑用 iPos（避免图被判给纵向估算命中、但其实不依赖图的邻题）；
+//   · 没有候选 → 用 iPos（纯几何估算）。
+function figureUnitIndex(subQs, figureRect) {
+  const n = Array.isArray(subQs) ? subQs.length : 0;
+  if (n <= 1) return 0;
+  const candidates = [];
+  for (let i = 0; i < n; i++) {
+    if (FIGURE_REF_RE.test(String(subQs[i].qText || ''))) candidates.push(i);
+  }
+  if (candidates.length === 1) return candidates[0];
+
+  // 纵向位置估算 iPos（figureRect 有效时）。
+  // 用框【顶部 ny】而非中心：图形总紧跟所属题干下方，框顶最贴近那道题的位置；
+  // 用中心会被过大的框高(nh)抬低，把图误判给下一道题（实测 nh=0.38 的框中心落到第3段的坑）。
+  const r = figureRect;
+  let iPos = null;
+  if (r && Number.isFinite(r.ny)) {
+    iPos = Math.max(0, Math.min(n - 1, Math.floor(r.ny * n)));
+  }
+
+  if (candidates.length > 1) {
+    // 多候选：选离 iPos 最近的候选；没有 iPos 就取第一个候选（最靠前那道）
+    if (iPos === null) return candidates[0];
+    let best = candidates[0];
+    let bestDist = Math.abs(candidates[0] - iPos);
+    for (const c of candidates) {
+      const d = Math.abs(c - iPos);
+      if (d < bestDist) { best = c; bestDist = d; }
+    }
+    return best;
+  }
+
+  // 无候选：用纯几何估算；连 figureRect 也没有 → 第一题兜底
+  return iPos !== null ? iPos : 0;
+}
+exports._figureUnitIndex = figureUnitIndex;
+
+// 把「记录列表」展开成「渲染单元(units)列表」：一条多题记录 → 多个 unit，单题记录 → 1 个 unit。
+// 每个 unit 是原记录的浅拷贝，只覆盖 ocrText/aiAnswer/aiExplain 为对应子题的片段，
+// 并把该记录已下载裁好的图形 buffer(_figureBuffer) 只挂到「图形归属」判定的那一个子题上——
+// 其余子题不带图(文字化)。这样下游 groupByType / renderOneQ / getAnswerText / answerSpacePt
+// 全部零改动即可复用。单题记录直接原样返回(===同一对象)，绝对零回归。
+function buildRenderUnits(wrongs) {
+  const units = [];
+  (wrongs || []).forEach((w) => {
+    const subs = splitRecordIntoQuestions(w);
+    if (!subs || subs.length <= 1) {
+      units.push(w); // 单题：原样透传，行为与旧版完全一致
+      return;
+    }
+    // 多题：这条记录的图形(若有)只贴给其中一道子题
+    const figIdx = w._figureBuffer ? figureUnitIndex(subs, w.figureRect) : -1;
+    subs.forEach((sub, i) => {
+      units.push({
+        ...w,
+        // 覆盖为子题片段；ocrText 作为该 unit 的题干正文（getQuestionText 会读它）
+        ocrText: sub.qText,
+        aiAnswer: sub.answer,
+        answer: sub.answer ? '' : w.answer, // 有拆出的答案就用它，否则回退原 answer(仅首题保留)
+        aiExplain: sub.explain,
+        aiSteps: i === 0 ? w.aiSteps : null, // 步骤无法可靠按题拆，只挂第一题，避免每题重复整串
+        // 图形 buffer 只给归属到的那道子题；其余子题清空 → 不贴图(文字化)
+        _figureBuffer: i === figIdx ? w._figureBuffer : null,
+        // 多题子题绝不走 legacy 整图回退(那会贴整张多题照片)——显式清空
+        _imageBuffer: null,
+        _croppedBuffer: null,
+        _isSubQuestion: true
+      });
+    });
+  });
+  return units;
+}
+exports._buildRenderUnits = buildRenderUnits;
+
 // 贴图时实际用的 buffer：优先裁剪图，回退原始整图（裁剪失败/未裁时）。
+// 仅用于「未识别老题」的图为主回退分支（无 ocrText）。
 function questionImageBuffer(w) {
   return (w && (w._croppedBuffer || w._imageBuffer)) || null;
 }
+
+// 这道题是否已被 AI 识别出题干（有 ocrText）。有 → 文字为主；无 → 走整图回退。
+function hasOcrText(w) {
+  return !!(w && w.ocrText && String(w.ocrText).trim());
+}
+exports._hasOcrText = hasOcrText;
 
 // 去手写图「印前处理」：裁掉四周大片空白（纸面留白）+ 轻锐化/提对比让模糊文字更清楚。
 // 布局不变（同一张去手写图，只是更紧凑、更清晰）。全程 fail-open：jimp 缺失/巨图/异常 → 退原图。
@@ -308,25 +540,82 @@ async function cropWhiteSpace(buf) {
 exports._cropWhiteSpace = cropWhiteSpace;
 
 async function attachQuestionImages(wrongs, openid) {
-  // 限流并发下载（原来逐张串行，N 道带图就要 N 个网络往返，是生成 PDF 的大头）。
-  // 第二档分流：纯文字题（有实质 ocrText、非图形依赖、题干无引用图线索）直接不下载/不贴图，得到干净印刷题。
-  const targets = wrongs.filter(w => pickOwnedImageFileID(w, openid) && !isTextOnlyQuestion(w));
+  // 新口径分两类下载目标：
+  //   A. 图形题：pickFigureSource 命中（夸克切图 figureFileID 或 原图+AI figureRect）→ 下载后裁出【图形】存 _figureBuffer，
+  //      组卷时文字题干为正文、图形贴文字下方靠右。
+  //   B. 未识别老题：没有图形源、又没 AI 题干(ocrText)、但有可贴的图 → 保留旧「图为主」回退，整图/按 rect 裁存 _croppedBuffer。
+  //      （有 ocrText 的纯文字题不在此列：直接印文字、不下载。）
+  const figureTargets = [];
+  const legacyTargets = [];
+  wrongs.forEach((w) => {
+    const figSrc = pickFigureSource(w, openid);
+    if (figSrc) { w._figSrc = figSrc; figureTargets.push(w); return; }
+    // 没有图形源：仅「未识别(无 ocrText)且有可用图」才走整图回退；其余（已识别纯文字题）不下载。
+    // ★ 一张多题照片(拆出 >1 子题)绝不走整图回退——那会把带手写的整页多题照片贴进去。
+    const isMulti = splitRecordIntoQuestions(w).length > 1;
+    if (!isMulti && !hasOcrText(w) && pickOwnedImageFileID(w, openid) && !isTextOnlyQuestion(w)) {
+      legacyTargets.push(w);
+    }
+  });
+  const targets = [...figureTargets, ...legacyTargets];
   if (!targets.length) return;
   let idx = 0;
   const CONCURRENCY = 5;
   async function worker() {
     while (idx < targets.length) {
       const w = targets[idx++];
+      if (w._figSrc) {
+        // A. 图形题：下载图形源 → 裁出图形（原图按 figureRect 裁；夸克切图只裁白边）→ _figureBuffer。
+        const { fileID, crop } = w._figSrc;
+        // 这条记录是不是「一张多题照片」：多题时绝不能在裁剪失败时贴整张原图
+        //（那是带手写、含多道题的整页照片，正是用户抱怨的「贴的是错题图不是图形」）。
+        const isMulti = splitRecordIntoQuestions(w).length > 1;
+        try {
+          const r = await cloud.downloadFile({ fileID });
+          if (r && r.fileContent) {
+            const buf = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
+            try {
+              const c = crop ? await cropBufferByRect(buf, crop) : await cropWhiteSpace(buf);
+              if (c.cropped) {
+                w._figureBuffer = c.buffer;                 // 真裁出图形 → 贴
+              } else if (isMulti && crop) {
+                w._cropError = 'multi_figure_crop_noop';    // 多题 + 原图没裁出 → 文字化，不贴整张照片
+              } else {
+                w._figureBuffer = buf;                      // 单题老行为 / 夸克预切图整张即图形 → 退整图
+              }
+            } catch (ce) {
+              if (isMulti && crop) {
+                w._cropError = ce && ce.message ? ce.message : 'multi_figure_crop_failed';
+              } else {
+                w._figureBuffer = buf;
+                w._cropError = ce && ce.message ? ce.message : 'figure_crop_failed';
+              }
+            }
+          }
+        } catch (e) {
+          w._imageError = e && e.message ? e.message : 'download_failed';
+        }
+        // ★ 诊断（组卷贴不出图时看这行）：图形源 / 是否多题 / 有没有裁出图 / 有没有报错。
+        //   hasFigureBuffer:false + cropError 含 crop → jimp 没裁出来（多半是云端没装 jimp 可选依赖）。
+        console.log('[generatePaper] figure diag', JSON.stringify({
+          wid: w._id,
+          figSrcFileID: (w._figSrc && w._figSrc.fileID) || '',
+          crop: (w._figSrc && w._figSrc.crop) || null,
+          isMulti: splitRecordIntoQuestions(w).length > 1,
+          hasFigureBuffer: !!w._figureBuffer,
+          cropError: w._cropError || '',
+          imageError: w._imageError || ''
+        }));
+        continue;
+      }
+      // B. 未识别老题：保留旧「图为主」回退。
       const fileID = pickOwnedImageFileID(w, openid);
-      // 夸克去手写图(erasedFileID)与切出的几何图(figureFileID)都已是「成品图」，整张贴、不再按原图 rect 裁：
-      // 去手写默认带自动矫正/裁切，尺寸朝向已变，按「相对原图的 rect」裁会错位。只有原图(imageFileID)才按 rect 裁。
+      // 去手写图(erasedFileID)与切出的几何图(figureFileID)都已是「成品图」，整张贴、不再按原图 rect 裁。
       const preCropped = !!(w && fileID && (fileID === w.figureFileID || fileID === w.erasedFileID));
       try {
         const r = await cloud.downloadFile({ fileID });
         if (r && r.fileContent) {
           w._imageBuffer = Buffer.isBuffer(r.fileContent) ? r.fileContent : Buffer.from(r.fileContent);
-          // 第一档：按用户框选 rect 裁出「这道题」，去掉框外的手写笔记/旁题/背景。
-          // cropBufferByRect 全程 fail-open：rect 非法 / jimp 缺失 / 巨图 / 抛异常 → cropped:false，贴图处回退整图。
           if (!preCropped) {
             try {
               const c = await cropBufferByRect(w._imageBuffer, w.rect);
@@ -335,7 +624,6 @@ async function attachQuestionImages(wrongs, openid) {
               w._cropError = ce && ce.message ? ce.message : 'crop_failed';
             }
           } else {
-            // 去手写图/几何图：裁掉四周大片空白（纸面留白），组卷贴得更紧凑。fail-open。
             try {
               const c = await cropWhiteSpace(w._imageBuffer);
               if (c.cropped) w._croppedBuffer = c.buffer;
@@ -353,9 +641,17 @@ async function attachQuestionImages(wrongs, openid) {
 }
 
 // 导出指纹：题目集合 + 设置 + 每题内容版本(updatedAt)。任一变化 → 指纹变 → 重新生成。
+// RENDER_VERSION：渲染逻辑版本号。改了排版/拆题/贴图逻辑必须 +1，否则老 paper 的 exportHash
+// 不变会命中缓存(paper.exportFileID)直接返回旧 PDF，用户看不到修复效果。
+// v2 = 一张多题照片按题号拆成多道子题 + 图形只贴对应子题（2026-07 修复）。
+// v3 = 放开去手写图作图形源（figureSource==='erased' 裁去手写图，贴出干净几何图）（2026-07）。
+// v4 = 图形归属改用框顶 ny + 多候选选最近，修「图贴到邻题下面」（2026-07）。
+const RENDER_VERSION = 4;
+exports._RENDER_VERSION = RENDER_VERSION;
 function computeExportHash(paper, wrongs) {
   const s = paper.settings || {};
   const sig = {
+    v: RENDER_VERSION,
     wrongIds: paper.wrongIds || [],
     settings: {
       size: s.size, cols: s.cols, answerPos: s.answerPos, withAnswer: s.withAnswer,
@@ -380,6 +676,11 @@ function renderPDF(paper, wrongs) {
       // 默认开启按题型分大题（本轮新功能默认体验）
       const groupOn = s.groupByType !== false;
       const title = paper.title || '错题练习卷';
+
+      // ★ 一张多题照片：把每条记录展开成「渲染单元」。单题记录原样透传(零回归)，
+      // 多题记录拆成多道子题各自编号/留作答区，图形只贴到归属的那道子题。
+      // 下面所有渲染/计数/分组一律基于 units，而非原始 wrongs。
+      const units = buildRenderUnits(wrongs);
 
       const doc = new PDFDocument({
         size,
@@ -417,7 +718,7 @@ function renderPDF(paper, wrongs) {
       doc.moveDown(0.4);
 
       doc.fontSize(10).fillColor('#333')
-         .text(`姓名：________  班级：______  得分：______  日期：______  共 ${wrongs.length} 题`,
+         .text(`姓名：________  班级：______  得分：______  日期：______  共 ${units.length} 题`,
                { align: 'center' });
       doc.moveDown(0.3);
 
@@ -456,29 +757,50 @@ function renderPDF(paper, wrongs) {
         resetColumnX();
       }
 
+      // 文字题干为正文时，把图形贴在文字下方、靠右——左侧留白给学生写答案。
+      // figBuf 真实宽高估算缩放：宽 ≤ 列宽的 60%，高 ≤ 200pt，避免图占满整列。
+      // 返回贴图实际占用高度（含上下小间距），供调用方累加 doc.y。fail-open：贴图抛错返回 0（不挪 y）。
+      function drawFigureBelowText(figBuf) {
+        const maxFigW = Math.max(80, Math.round(columnWidth * 0.6));
+        const maxFigH = 200;
+        const dim = peekImageDimensions(figBuf);
+        let figW, figH;
+        if (dim && dim.w > 0 && dim.h > 0) {
+          const scale = Math.min(maxFigW / dim.w, maxFigH / dim.h, 1);
+          figW = Math.max(40, Math.round(dim.w * scale));
+          figH = Math.max(30, Math.round(dim.h * scale));
+        } else {
+          figW = Math.min(maxFigW, Math.round(columnWidth * 0.5));
+          figH = Math.round(figW * 0.75);
+        }
+        try {
+          const figX = colX() + (columnWidth - figW); // 靠右
+          const figY = doc.y + 2;
+          doc.image(figBuf, figX, figY, { fit: [figW, figH], align: 'right' });
+          doc.y = figY + figH + 6;
+          return figH + 8;
+        } catch (_) {
+          return 0; // 贴图失败：当作没图，后面照常留作答区
+        }
+      }
+
       function renderOneQ(w, idx) {
-        const imgBuf = questionImageBuffer(w);
-        const showImage = withImage && !!imgBuf;
+        const figBuf = withImage ? (w && w._figureBuffer) : null;
+        const legacyImgBuf = questionImageBuffer(w); // 仅未识别老题会有
+        const showLegacyImage = withImage && !figBuf && !!legacyImgBuf;
         const ans = getAnswerText(w);
 
-        if (showImage) {
-          // ── 图为主：有干净题图(去手写后的整图/题图)时，整张大图作题目本体，不再渲染 OCR 文字题干 ──
-          // 贴合「用去手写图作组卷图」：题干里的【图：…】等文字描述一律不印，图即题目。
-          // 单图最高占 ~400pt（约半页）：不再让单题图撑满整列、页底留大片空白。
+        if (showLegacyImage) {
+          // ── 未识别老题「图为主」回退：无 AI 题干(ocrText)时，整张图作题目本体（保持旧行为，不破坏旧卷）──
           const maxImgH = Math.max(160, Math.min(400, bottomY - contentTopY - 60));
-          // 先按真实宽高估算贴图后高度，再按它预留空间——避免一律按 maxImgH(整列高)预留，
-          // 让短图也独占一页、页底大片空白甚至多出空白页（这就是「很多空白页」的根因）。
-          const dim = peekImageDimensions(imgBuf);
+          const dim = peekImageDimensions(legacyImgBuf);
           let drawnH;
           if (dim && dim.w > 0 && dim.h > 0) {
             const scale = Math.min(columnWidth / dim.w, maxImgH / dim.h);
             drawnH = Math.max(40, Math.round(dim.h * scale));
           } else {
-            // 拿不到尺寸时别按整列高兜底（会让"未知尺寸图"独占一页），取保守中等值。
             drawnH = Math.min(maxImgH, Math.round(columnWidth * 0.75));
           }
-          // 图为主：去手写图里已含原题的作答空白（横线/选项），不再额外加大段作答区，只留小间距，
-          // 这样图贴得更紧、页底不留大片空白（减少空白页）。
           ensureQuestionSpace(40 + drawnH + 24 + 20);
           setFontBold();
           const label = shortLabel(w);
@@ -487,7 +809,7 @@ function renderPDF(paper, wrongs) {
           setFontReg();
           try {
             const imageY = doc.y + 2;
-            doc.image(imgBuf, colX(), imageY, { fit: [columnWidth, maxImgH], align: 'center' });
+            doc.image(legacyImgBuf, colX(), imageY, { fit: [columnWidth, maxImgH], align: 'center' });
             doc.y = imageY + drawnH + 6;
           } catch (_) {
             // 贴图失败兜底：退回 OCR 文字题干，至少别空着
@@ -495,19 +817,32 @@ function renderPDF(paper, wrongs) {
             setFontReg();
             doc.fontSize(11).fillColor('#1a1a1a').text(stripFigureNotes(getQuestionText(w)), { width: columnWidth });
           }
+          // 图为主：图里已含原题作答空白，只留小间距
+          doc.moveDown(0.3);
+          doc.y += 24;
         } else {
-          // ── 纯文字题：渲染 OCR 题干 ──
-          ensureQuestionSpace(60 + answerSpacePt(w));
+          // ── 文字为主：题干文字作正文 ──
+          // 预估高度：题干 + 图(若有) + 作答区，避免跨列/跨页切断。
+          const figReserve = figBuf ? 200 : 0;
+          ensureQuestionSpace(60 + figReserve + answerSpacePt(w));
           setFontBold();
           doc.fontSize(11).fillColor('#1a1a1a')
              .text(`${idx}. `, colX(), doc.y, { continued: true, width: columnWidth });
           setFontReg();
-          doc.text(getQuestionText(w), { width: columnWidth });
+          // 贴图时才去掉【图：…】文字描述(图形会单独贴出)；不贴图则保留描述，
+          // 至少让学生知道图长什么样，不丢图形信息(直接服务「要图形」的诉求兜底)。
+          const qText = getQuestionText(w);
+          doc.text(figBuf ? stripFigureNotes(qText) : qText, { width: columnWidth });
+          // 图形紧跟题干文字下方、靠右
+          if (figBuf) {
+            resetColumnX();
+            drawFigureBelowText(figBuf);
+          }
+          // 作答区: 按题型留空白（图在右、答案写左侧天然空出）
+          doc.moveDown(0.3);
+          doc.y += answerSpacePt(w);
         }
 
-        // 作答区: 纯文字题按题型留空白；图为主题去手写图里已含作答空白，只留小间距，避免页底大片空白
-        doc.moveDown(0.3);
-        doc.y += showImage ? 24 : answerSpacePt(w);
         if (answerPos === '题后' && ans) {
           resetColumnX();
           doc.fontSize(9).fillColor('#2a8d63').text(`【答案】${formatMultiAnswer(ans)}`, { width: columnWidth });
@@ -518,8 +853,8 @@ function renderPDF(paper, wrongs) {
 
       // ===== 题目区: 按题型分大题 =====
       let groups;
-      if (groupOn && wrongs.length) {
-        groups = groupByType(wrongs);
+      if (groupOn && units.length) {
+        groups = groupByType(units);
         groups.forEach((g, gi) => {
           const cn = CN_NUMS[gi] || String(gi + 1);
           ensureQuestionSpace(80);
@@ -534,14 +869,14 @@ function renderPDF(paper, wrongs) {
           doc.moveDown(0.4);
         });
       } else {
-        wrongs.forEach((w, i) => {
+        units.forEach((w, i) => {
           renderOneQ(w, i + 1);
         });
       }
 
       // ===== 卷末答案 / 解析 (同样分组) =====
       // 仅在确有答案/解析可印时才另起一页，避免末尾凭空多一页空白「参考答案」。
-      const hasAnyAnswer = wrongs.some(w => getAnswerText(w) || (withExplain && w.aiExplain));
+      const hasAnyAnswer = units.some(w => getAnswerText(w) || (withExplain && w.aiExplain));
       if ((answerPos === '卷末' || withExplain) && hasAnyAnswer) {
         doc.addPage();
         currentColumn = 0;
@@ -570,8 +905,8 @@ function renderPDF(paper, wrongs) {
           doc.moveDown(0.4);
         }
 
-        if (groupOn && wrongs.length) {
-          const grps = groups || groupByType(wrongs);
+        if (groupOn && units.length) {
+          const grps = groups || groupByType(units);
           grps.forEach((g, gi) => {
             const cn = CN_NUMS[gi] || String(gi + 1);
             if (doc.y > bottomY - 60) doc.addPage();
@@ -586,7 +921,7 @@ function renderPDF(paper, wrongs) {
             doc.moveDown(0.4);
           });
         } else {
-          wrongs.forEach((w, i) => {
+          units.forEach((w, i) => {
             if (doc.y > bottomY - 40) doc.addPage();
             renderAnsLine(w, i + 1);
           });
@@ -600,7 +935,7 @@ function renderPDF(paper, wrongs) {
         const footerY = doc.page.height - 30;
         setFontReg();
         doc.fontSize(9).fillColor('#999')
-           .text('错题匠 · 复习用 · 非原卷',
+           .text(`错题匠 · 复习用 · 非原卷 · v${RENDER_VERSION}`,
                   doc.page.margins.left, footerY,
                   { width: fullWidth, align: 'center' });
         doc.fontSize(8).fillColor('#999')
@@ -650,9 +985,9 @@ exports.main = async (event) => {
         .field({
           _id: true, title: true, subject: true, grade: true,
           ocrText: true, answer: true, aiAnswer: true,
-          aiExplain: true, aiSteps: true,
+          aiExplain: true, aiSteps: true, aiQuestionCount: true,
           questionType: true, source: true,
-          imageFileID: true, erasedFileID: true, figureFileID: true, rect: true, updatedAt: true
+          imageFileID: true, erasedFileID: true, figureFileID: true, figureRect: true, figureSource: true, rect: true, updatedAt: true
         })
         .get();
       wrongs.push(...(r.data || []));

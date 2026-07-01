@@ -18,6 +18,10 @@ const ALLOWED = [
   'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex',
   // ★ 夸克题目识别裁出的几何图（cloud fileID）
   'figureFileID',
+  // ★ AI 识别出的图形包围盒（归一化 nx/ny/nw/nh，原图坐标系，与 rect 同空间）——组卷裁原图贴图用
+  'figureRect',
+  // ★ figureRect 相对哪张图：'erased'(去手写图坐标) / 'original'(原图坐标)。组卷据此决定裁哪张图，避免坐标错位
+  'figureSource',
   // ★ 夸克图像去手写后的「干净整页图」（cloud fileID）——组卷按 rect 裁这张图
   'erasedFileID',
   // ★ 用户拍的「真实答案」图（cloud fileID）——AI 答案仅辅助，拍答案作权威参考
@@ -77,6 +81,17 @@ function cleanField(k, v) {
     // cloud fileID 字符串（cloud://...），仅存引用，限长
     const s = cleanString(v, 300);
     return /^cloud:\/\//.test(s) ? s : '';
+  }
+  if (k === 'figureRect') {
+    // 图形包围盒 {nx,ny,nw,nh}：四值均为 [0,1] 有限数且 nw/nh>0 才存，否则 null（清空）。
+    // 与 aiAnalyzeWrong.cleanRectInput / generatePaper.isUsableRect 同口径，挡脏数据/越权。
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : NaN);
+    const nx = num(v.nx), ny = num(v.ny), nw = num(v.nw), nh = num(v.nh);
+    const inUnit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+    if (!inUnit(nx) || !inUnit(ny) || !inUnit(nw) || !inUnit(nh)) return null;
+    if (!(nw > 0) || !(nh > 0)) return null;
+    return { nx, ny, nw, nh };
   }
   return undefined;
 }

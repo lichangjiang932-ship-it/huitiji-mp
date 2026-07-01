@@ -361,7 +361,15 @@ Page({
         'item.erasedFileID': r.erasedFileID,
         'item.localImg': erasedLocal || r.erasedFileID
       });
-      if (!silent) wx.showToast({ title: '去手写完成' });
+      if (!silent) {
+        // 还没 AI 讲解且这题可能带图 → 轻引导去点 AI 讲题：此时 AI 看的是这张干净图，
+        // 能更准地框出几何图形，组卷才能裁出图形贴进去（figureRect 定位的关键前提）。
+        if (!this.data.item.aiAnswer) {
+          wx.showToast({ title: '去手写完成，可点「AI 讲题」识别图形', icon: 'none', duration: 2200 });
+        } else {
+          wx.showToast({ title: '去手写完成' });
+        }
+      }
     } catch (e) {
       if (!silent) wx.hideLoading();
       this.setData({ erasing: false });
@@ -445,8 +453,13 @@ Page({
         || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '')
         || item.grade
         || '';
+      // ★ 图形定位：有去手写图就喂去手写图（干净、无手写，AI 框图形更准），
+      // 组卷也裁这张图 → figureRect 坐标自洽。用 figureSource 标记相对哪张图，避免与原图坐标混淆。
+      const useErased = !!(item.erasedFileID);
+      const analyzeFileID = useErased ? item.erasedFileID : item.imageFileID;
+      const figureSource = useErased ? 'erased' : 'original';
       const r = await C.call('aiAnalyzeWrong', {
-        fileID: item.imageFileID,
+        fileID: analyzeFileID,
         hint: item.title || '',
         // 夸克识别出的干净题干(存在 ocrText)作为权威题目原文，讲题不被原图手写带偏
         questionText: item.ocrText || '',
@@ -487,6 +500,9 @@ Page({
       };
       // 仅当 AI 真返回了知识点才覆盖，避免空结果抹掉历史标记
       if (aiKps.length) patch.knowledgePoints = aiKps;
+      // AI 识别出的图形包围盒 + 它相对哪张图（erased/original）：组卷据此裁对应图贴图。
+      // 放进 patch 让云写 / 本地兜底 / item 内存态三者一致（无图时不写，避免抹掉历史 figureRect）。
+      if (r.figureRect) { patch.figureRect = r.figureRect; patch.figureSource = figureSource; }
       // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
       if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
         patch.subject = r.subject;
@@ -518,7 +534,9 @@ Page({
             // 用户手动设过的 questionType 不被 AI 覆盖
             ...(r.questionType && !(item && item.questionTypeUserSet) ? { questionType: r.questionType } : {}),
             // AI 错因仅在用户未手设时补（verified/answerMatch 由 aiAnalyzeWrong 服务端权威写库，前端不写）
-            ...(patch.errorType ? { errorType: patch.errorType } : {})
+            ...(patch.errorType ? { errorType: patch.errorType } : {}),
+            // AI 识别出的图形包围盒（相对 AI 所看那张图的归一化坐标）：组卷据 figureSource 裁对应图、把图形贴文字下方。无图为 null
+            ...(patch.figureRect ? { figureRect: patch.figureRect, figureSource: patch.figureSource } : {})
           }
         });
       } catch (e) {

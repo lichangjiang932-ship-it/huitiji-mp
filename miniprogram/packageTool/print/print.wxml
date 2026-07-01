@@ -8,12 +8,12 @@
   <view wx:if="{{loading}}" class="empty muted">加载中...</view>
 
   <block wx:else>
-    <!-- AI 识别题干入口：把整张去手写图换成清晰文字（有图形的题才贴图）-->
+    <!-- AI 识别入口：补清晰题干 + 把几何图形抠出来（有图形的题贴出裁好的图）-->
     <view wx:if="{{aiPending > 0 || aiRecognizing}}" class="ai-reco">
       <view class="ai-reco-body">
-        <view class="ai-reco-title">{{aiRecognizing ? 'AI 识别题干中…' : 'AI 识别题干'}}</view>
+        <view class="ai-reco-title">{{aiRecognizing ? 'AI 识别中…' : 'AI 识别题干与图形'}}</view>
         <view class="ai-reco-sub">
-          {{aiRecognizing ? (aiDone + '/' + aiTotal + ' 道') : ('有 ' + aiPending + ' 道还在贴整张图，识别后用清晰文字、有图形才贴图')}}
+          {{aiRecognizing ? (aiDone + '/' + aiTotal + ' 道') : ('有 ' + aiPending + ' 道待补：清晰题干 + 抠出几何图形，识别后组卷才能贴出图')}}
         </view>
       </view>
       <view wx:if="{{!aiRecognizing}}" class="ai-reco-btn" bindtap="aiRecognize">识别</view>
@@ -34,11 +34,14 @@
 
       <view wx:if="{{previewQs.length === 0}}" class="muted mp-empty">（没有可预览的题目）</view>
 
-      <view wx:for="{{previewQs}}" wx:key="_id" class="mp-q">
+      <view wx:for="{{previewQs}}" wx:key="_uk" class="mp-q">
         <view class="mp-q-title">{{index+1}}. <text class="mp-q-score">（    分）</text></view>
-        <!-- 文字为主：纯文字题用 AI 题干文字；有图形的题贴去手写图；都没有给补全指引 -->
+        <!-- 文字为主：纯文字题只印 AI 题干；有图的题「题干文字 + 图形」(图在文字下方靠右)；都没有给补全指引 -->
         <view wx:if="{{item.textOnly && item.qText}}" class="mp-q-body">{{item.qText}}</view>
-        <image wx:elif="{{withImage && item.imgUrl}}" src="{{item.imgUrl}}" mode="aspectFit" class="mp-q-img" lazy-load="{{true}}"/>
+        <block wx:elif="{{withImage && item.imgUrl}}">
+          <view wx:if="{{item.qText}}" class="mp-q-body">{{item.qText}}</view>
+          <image src="{{item.imgUrl}}" mode="aspectFit" class="mp-q-img mp-q-img-fig" lazy-load="{{true}}"/>
+        </block>
         <view wx:elif="{{item.qText}}" class="mp-q-body">{{item.qText}}</view>
         <view wx:else class="mp-q-body muted">（此题暂无题干：点上方「AI 识别题干」生成清晰文字）</view>
         <view class="mp-q-space"></view>
@@ -51,10 +54,10 @@
         ... 共 {{count}} 道题，此处仅展示前 {{previewQs.length}} 道
       </view>
 
-      <view wx:if="{{showAnswer && answerPos==='卷末' && wrongs.length}}" class="mp-tail-ans">
+      <view wx:if="{{showAnswer && answerPos==='卷末' && answerUnits.length}}" class="mp-tail-ans">
         <view class="mp-tail-title">参考答案</view>
-        <view wx:for="{{wrongs}}" wx:key="_id" class="mp-tail-line">
-          {{index+1}}. {{item.aiAnswer || item.answer || '—'}}
+        <view wx:for="{{answerUnits}}" wx:key="_uk" class="mp-tail-line">
+          {{item.no}}. {{item.ans || '—'}}
         </view>
       </view>
     </view>

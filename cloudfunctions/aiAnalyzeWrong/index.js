@@ -181,7 +181,8 @@ JSON 结构:
   "plan": ["先复习什么(指明章节/题型)", "再练哪类题", "下次检查什么"],
   "ocrText": "只提取【题目本身】的印刷体原文（题干、选项），保留换行和公式符号，供复习重做与搜索。务必排除图中学生的手写解答/答案/解题过程/草稿，以及老师的批改红字/对错勾叉/分数/评语——这些一律不得写入 ocrText（否则组卷复习会把答案直接印给学生）。题目本身印刷的图形/图象/图表/表格不能漏，就地用【图：描述】标注其关键信息",
   "errorType": "（可选）若图中能看出学生的作答与错误，判断主要错误原因，只能填这些英文枚举之一：careless(粗心)/concept(概念不清)/method(方法不当)/read(审题有误)/forget(知识遗忘)/noid(完全没思路)；看不出就填空字符串",
-  "answerMatch": "（可选）仅当随题额外提供了【用户上传的标准答案图】时，把你算出的 answer 与那张答案图里的答案比对：完全一致填 match，明显不同填 mismatch，看不清或无法判断填 unsure；没有提供答案图就留空"
+  "answerMatch": "（可选）仅当随题额外提供了【用户上传的标准答案图】时，把你算出的 answer 与那张答案图里的答案比对：完全一致填 match，明显不同填 mismatch，看不清或无法判断填 unsure；没有提供答案图就留空",
+  "figureRect": "（可选）若这道题含【几何图形/函数图象或坐标系/统计图表/数据表格/物理化学装置图/情境插图】等必须看图才能做的图，返回它在【提供给你的这张图片】中的归一化包围盒对象，形如 {「nx」:0.1, 「ny」:0.2, 「nw」:0.4, 「nh」:0.3}：nx/ny 是图形左上角、nw/nh 是图形宽高，四个值都是 0~1 的小数（相对所给图片的宽/高，不是像素）。有多个图就返回能把它们都框住的最小外接矩形。框要尽量贴紧图形本身、少带题干文字。【纯文字题、或题目不依赖任何图】一律返回 null，绝不要为了填而框一块文字——返回 null 时组卷只印你识别的文字题干，更干净"
 }`;
 }
 
@@ -995,15 +996,39 @@ function peekImageDimensions(buf) {
 // 8000×8000 PNG（解码 ~256MB）触发 OOM 把进程打挂导致 refundQuota 不跑，配额永久扣着。
 const MAX_DECODE_PIXEL = 4000;
 
+// 整图（未裁剪）时，AI 看到的就是原图，box = 整张。
+const FULL_BOX = { nx: 0, ny: 0, nw: 1, nh: 1 };
+
+// 纯函数（可单测）：把「AI 在裁剪图内给出的归一化坐标」线性映射回「原图归一化坐标」。
+// box = cropImageBufferForRect 实际裁剪区域在原图中的归一化框（未裁则 FULL_BOX，等同恒等映射）。
+// 映射后钳到 [0,1] 并保证 nw/nh>0，越界/脏数据 → null（调用方据此当「无图」处理）。
+function mapRectThroughBox(figRectInCrop, box) {
+  const f = cleanRectInput(figRectInCrop);
+  if (!f) return null;
+  const b = box && Number.isFinite(box.nx) ? box : FULL_BOX;
+  let nx = b.nx + f.nx * b.nw;
+  let ny = b.ny + f.ny * b.nh;
+  let nw = f.nw * b.nw;
+  let nh = f.nh * b.nh;
+  // 钳到图内：起点夹 [0,1]，宽高收拢到不越界
+  nx = Math.max(0, Math.min(1, nx));
+  ny = Math.max(0, Math.min(1, ny));
+  nw = Math.max(0, Math.min(1 - nx, nw));
+  nh = Math.max(0, Math.min(1 - ny, nh));
+  if (!(nw > 0) || !(nh > 0)) return null;
+  return { nx, ny, nw, nh };
+}
+exports._mapRectThroughBox = mapRectThroughBox;
+
 async function cropImageBufferForRect(buf, rect) {
-  if (!hasUsableCropRect(rect)) return { buffer: buf, cropped: false };
+  if (!hasUsableCropRect(rect)) return { buffer: buf, cropped: false, box: FULL_BOX };
   // fail-open：jimp 是可选裁剪依赖；如果未部署/加载失败，降级为整图分析（不退款、不拒回答）。
   // 这样云函数老版本（未带 jimp）合并后第一次冷启动仍能给出答案，避免所有"框选错题→AI 讲解"批量失败退款。
   let Jimp;
   try { Jimp = require('jimp'); }
   catch (e) {
     console.warn('[aiAnalyzeWrong] jimp 缺失，降级为整图分析:', e && e.message);
-    return { buffer: buf, cropped: false };
+    return { buffer: buf, cropped: false, box: FULL_BOX };
   }
 
   // 巨图守门：先看文件头，不解码全图。任何一边 > MAX_DECODE_PIXEL 直接降级整图，
@@ -1011,18 +1036,18 @@ async function cropImageBufferForRect(buf, rect) {
   const dim = peekImageDimensions(buf);
   if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
     console.warn('[aiAnalyzeWrong] 图片尺寸过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
-    return { buffer: buf, cropped: false };
+    return { buffer: buf, cropped: false, box: FULL_BOX };
   }
 
   let img;
   try { img = await Jimp.read(buf); }
   catch (e) {
     console.warn('[aiAnalyzeWrong] Jimp.read 失败，降级为整图分析:', e && e.message);
-    return { buffer: buf, cropped: false };
+    return { buffer: buf, cropped: false, box: FULL_BOX };
   }
   const W = img.bitmap && img.bitmap.width;
   const H = img.bitmap && img.bitmap.height;
-  if (!(W > 1 && H > 1)) return { buffer: buf, cropped: false };
+  if (!(W > 1 && H > 1)) return { buffer: buf, cropped: false, box: FULL_BOX };
 
   const pad = 0.015;
   const left = Math.max(0, Math.min(1, rect.nx - pad));
@@ -1033,10 +1058,13 @@ async function cropImageBufferForRect(buf, rect) {
   const y = Math.floor(top * H);
   const w = Math.max(1, Math.min(W - x, Math.ceil((right - left) * W)));
   const h = Math.max(1, Math.min(H - y, Math.ceil((bottom - top) * H)));
-  if (w >= W - 1 && h >= H - 1) return { buffer: buf, cropped: false };
+  if (w >= W - 1 && h >= H - 1) return { buffer: buf, cropped: false, box: FULL_BOX };
 
   const out = await img.clone().crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
-  return { buffer: out, cropped: true };
+  // box = 实际像素裁剪框在原图中的归一化位置（用真实 x/y/w/h 反算，最贴近 AI 实际看到的区域）。
+  // 供把 AI 在裁剪图内给的 figureRect 映射回原图坐标。
+  const box = { nx: x / W, ny: y / H, nw: w / W, nh: h / H };
+  return { buffer: out, cropped: true, box };
 }
 
 // 压到视觉模型够用的尺寸 + JPEG 质量，base64 体积控制在 ~1MB 内。
@@ -1075,9 +1103,13 @@ async function callAIAndShape(imgBuf, input, openid) {
   // 1. 图片转 base64 (vision data URI)
   let dataUri;
   let croppedForCurrentWrong = false;
+  // AI 看到的图在原图中的归一化框（未裁=整张）。AI 给的 figureRect 是「这张图内」坐标，
+  // 拿到结果后用此 box 映射回原图坐标落库，使 figureRect 与 wrongs.rect 同空间。
+  let aiImageBox = FULL_BOX;
   try {
     const cropped = await cropImageBufferForRect(imgBuf.fileContent, input.rect);
     croppedForCurrentWrong = !!cropped.cropped;
+    aiImageBox = cropped.box || FULL_BOX;
     // 压缩：大图把 base64 撑爆会让 CloudBase/DeepSeek 上游 502
     const comp = await compressImageForAI(cropped.buffer);
     const imageBuffer = comp.buffer;
@@ -1204,6 +1236,19 @@ async function callAIAndShape(imgBuf, input, openid) {
     verified = await markVerifiedAndBank(openid, input, parsed).catch(() => false);
   }
 
+  // 图形包围盒：AI 在「它看到的那张图」内给的归一化框 → 映射回原图坐标。
+  // 纯文字题 / 无图 / 脏数据 → null（组卷据此只印文字、不裁图）。
+  const figureRect = mapRectThroughBox(parsed.figureRect, aiImageBox);
+  // ★ 诊断（组卷贴不出图时看这行）：AI 原始给的框 vs 映射后落库的框。
+  //   rawFigureRect 为 null/undefined → AI 视觉没框出图（提示词/模型层面）；
+  //   raw 有值但 mapped 为 null → 映射/校验把它判成脏数据（坐标越界等）；
+  //   两者都有值 → 图形定位成功，问题在下游（存库 figureSource / 组卷裁图）。
+  console.log('[aiAnalyzeWrong] figureRect diag', JSON.stringify({
+    rawFigureRect: parsed.figureRect || null,
+    mappedFigureRect: figureRect || null,
+    aiImageBox
+  }));
+
   return {
     ok: true,
     provider: PROVIDER,
@@ -1218,6 +1263,8 @@ async function callAIAndShape(imgBuf, input, openid) {
     steps: cleanStringArray(parsed.steps, 12, 500),
     plan: cleanStringArray(parsed.plan, 8, 300),
     ocrText: cleanString(parsed.ocrText, 3000),
+    // ★ 图形包围盒（原图归一化空间，与 wrongs.rect 同坐标系）：有图返回 {nx,ny,nw,nh}，无图为 null。组卷据此裁图贴在文字下方
+    figureRect,
     // ★ 答案比对 + 错因（喂前端徽章 / 学情分析错因分布）
     errorType,
     answerMatch,

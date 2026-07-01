@@ -158,5 +158,47 @@ const onePxPng = Buffer.from(
     false, '解答题 → 一律保图'
   );
 
+  // ============ 5) pickFigureSource：图形源选择（夸克切图 > 原图+figureRect > 无） ============
+  const PF = gp._pickFigureSource;
+  const OPENID = 'oUSER123';
+  // 属主路径：含一段精确等于 openid（与 path-guard.isOwnedPath 同口径）
+  const ownFig = `cloud://e.x/quark-figure/${OPENID}/123.jpg`;
+  const ownImg = `cloud://e.x/wrong/${OPENID}/abc.jpg`;
+  const otherImg = `cloud://e.x/wrong/oOTHER999/abc.jpg`;
+  const goodRect = { nx: 0.2, ny: 0.3, nw: 0.4, nh: 0.25 };
+
+  // 5a) figureFileID 属主 → 优先用它，crop=null（夸克已切好，只裁白边）
+  {
+    const r = PF({ figureFileID: ownFig, imageFileID: ownImg, figureRect: goodRect }, OPENID);
+    assert.ok(r && r.fileID === ownFig && r.crop === null, '夸克切图优先，crop=null');
+  }
+  // 5b) 无 figureFileID，但 imageFileID 属主 + figureRect 可用 → 裁原图
+  {
+    const r = PF({ imageFileID: ownImg, figureRect: goodRect }, OPENID);
+    assert.ok(r && r.fileID === ownImg, '退原图');
+    assert.deepStrictEqual(r.crop, goodRect, 'crop=figureRect');
+  }
+  // 5c) 有原图但 figureRect 非法 → null（无图形可裁，组卷只印文字）
+  assert.strictEqual(
+    PF({ imageFileID: ownImg, figureRect: { nx: 0.1 } }, OPENID), null,
+    'figureRect 缺字段 → 无图形源'
+  );
+  assert.strictEqual(
+    PF({ imageFileID: ownImg }, OPENID), null,
+    '无 figureRect → 无图形源（纯文字题靠文字组卷）'
+  );
+  // 5d) figureRect 可用但图非本人 → null（越权图不裁）
+  assert.strictEqual(
+    PF({ imageFileID: otherImg, figureRect: goodRect }, OPENID), null,
+    '非属主原图 → 不裁'
+  );
+  // 5e) figureFileID 非属主、原图属主+rect 可用 → 退原图（不被越权 figureFileID 卡住）
+  {
+    const r = PF({ figureFileID: otherImg, imageFileID: ownImg, figureRect: goodRect }, OPENID);
+    assert.ok(r && r.fileID === ownImg, '越权 figureFileID 跳过 → 退原图裁剪');
+  }
+  // 5f) 啥都没有 → null
+  assert.strictEqual(PF({}, OPENID), null, '无任何图源 → null');
+
   console.log('generate paper crop & text-only split ok');
 })().catch(e => { console.error(e); process.exit(1); });

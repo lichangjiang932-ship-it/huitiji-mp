@@ -35,4 +35,19 @@ assert.ok(!/k === 'subject'/.test(uw), 'updateWrong cleanField 不应保留 subj
 assert.ok(!/'bookId'/.test(uw.replace(/\/\/[^\n]*/g, '')),
   'updateWrong 主代码不应再出现 bookId 字符串（注释里不算）');
 
+// figureRect（AI 识别的图形包围盒）必须在 updateWrong 白名单 + 有清洗分支
+{
+  // 注：extractAllowed 会把行内注释与下一个 token 粘连（既有解析怪癖，BANNED 检查不受影响），
+  // 故这里改用「ALLOWED 块文本里出现带引号的 'figureRect'」来判定，与下方 cleanField 正则同风格。
+  const allowedBlock = uw.match(/const ALLOWED\s*=\s*\[([\s\S]*?)\]/)[1];
+  assert.ok(/['"]figureRect['"]/.test(allowedBlock),
+    "updateWrong ALLOWED 必须含 'figureRect'（组卷裁图坐标）");
+  assert.ok(/k === 'figureRect'/.test(uw),
+    'updateWrong cleanField 必须有 figureRect 分支');
+  // 清洗分支要校验 nw/nh>0（与 generatePaper.isUsableRect 同口径）
+  const branch = uw.slice(uw.indexOf("k === 'figureRect'"));
+  assert.ok(/nw\b/.test(branch) && /nh\b/.test(branch),
+    'figureRect 分支应校验 nw/nh');
+}
+
 console.log('update-wrong-allow ok');

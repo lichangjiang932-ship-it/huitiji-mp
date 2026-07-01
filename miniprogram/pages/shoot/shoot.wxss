@@ -50,8 +50,8 @@
   bottom: calc(env(safe-area-inset-bottom) + 280rpx);
   left: 50%;
   transform: translateX(-50%);
-  width: 94vw;
-  border-radius: 20rpx;
+  width: 100vw;
+  border-radius: 0;
   box-shadow: 0 0 0 2rpx rgba(255,255,255,0.22);
   display: block;
 }

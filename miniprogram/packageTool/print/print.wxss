@@ -25,6 +25,8 @@
 .mp-q-score { color: #999; font-size: 22rpx; font-weight: 400; margin-left: 6rpx; }
 .mp-q-body { font-size: 24rpx; line-height: 1.7; margin: 6rpx 0 12rpx; color: #1a1a1a; white-space: pre-wrap; }
 .mp-q-img { width: 100%; height: 520rpx; margin: 6rpx 0 12rpx; border-radius: 8rpx; background: #fafafa; }
+/* 图形附在题干文字下方、靠右：宽度收窄 + 右对齐，左侧留给学生写答案（与 PDF 同意图） */
+.mp-q-img-fig { width: 60%; height: 360rpx; margin: 6rpx 0 12rpx auto; display: block; }
 .mp-q-blank { height: 2rpx; background: #999; margin: 22rpx 0; }  /* 旧样式, 已废, 留兜底 */
 .mp-q-space { height: 96rpx; }  /* 纯空白留作答区, 不画线 (像真实试卷) */
 .mp-ans { font-size: 24rpx; color: #3ec28f; margin-top: 8rpx; }

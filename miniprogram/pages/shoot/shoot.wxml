@@ -17,8 +17,8 @@
       <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
       <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
     </view>
-    <!-- 试题提取常驻提示 -->
-    <view wx:if="{{mode === 'extract'}}" class="extract-tip">拍照自动存入「试题提取」，可稍后编辑科目年级</view>
+    <!-- 快速记录常驻提示 -->
+    <view wx:if="{{mode === 'extract'}}" class="extract-tip">拍照自动存入「快速记录」，可稍后编辑</view>
     <!-- P5 polish: 模式提示 2.4s 后自隐，不挡取景 -->
     <view wx:if="{{showModeTip && mode !== 'extract'}}" class="mode-tip">
       <text wx:if="{{pageMode==='整页拍摄'}}">单错题 / 单题，拍完自动下一步</text>
