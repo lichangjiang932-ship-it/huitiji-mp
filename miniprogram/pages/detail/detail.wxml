@@ -9,7 +9,6 @@
       <view class="top-nav-btn {{hasPrev?'':'disabled'}}" bindtap="goPrev" aria-label="上一道">‹</view>
       <view class="top-nav-btn {{hasNext?'':'disabled'}}" bindtap="goNext" aria-label="下一道">›</view>
     </view>
-    <view class="act" bindtap="remove">删除</view>
   </view>
 
   <view wx:if="{{item}}" class="body">
@@ -23,6 +22,16 @@
     </view>
     <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
     <view wx:if="{{item.verified}}" class="verified-chip">✓ 已验证</view>
+
+    <!-- 分类归档：仅「快速记录」(source='试题提取') 的题显示。快速记录是连拍暂存本，
+         题目没有科目/年级，这里补选后归入对应错题本；不点则原样留在快速记录本。 -->
+    <view wx:if="{{item.source === '试题提取'}}" class="classify-card" bindtap="openClassify">
+      <view class="cc-body">
+        <text class="cc-title">给这道题分类归档</text>
+        <text class="cc-desc muted">选好科目和年级，这道题会移入对应的错题本；不分类就一直留在「快速记录」里</text>
+      </view>
+      <text class="cc-arrow">›</text>
+    </view>
 
     <!-- ★ 智能教练：掌握度进度条 -->
     <view class="mastery-bar">
@@ -71,6 +80,10 @@
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap">图片加载失败 · 点击重试</view>
       <view wx:elif="{{!item.localImg && !item.imageFileID && !item.tempPath}}" class="no-img muted">无图片</view>
+      <!-- 左上角旋转：与右上「去手写」对称。横躺的题图点这里顺时针转 90°、自动保存，歪了多点几下 -->
+      <view class="img-actions-left">
+        <view wx:if="{{item.imageFileID}}" class="img-toggle {{rotating ? 'busy' : ''}}" bindtap="rotateImage">{{rotating ? '旋转中…' : '旋转'}}</view>
+      </view>
       <view class="img-actions">
         <view wx:if="{{item.imageFileID}}" class="img-toggle {{erasing ? 'busy' : ''}}" bindtap="doErase">{{erasing ? '去手写中…' : (erasedLocal ? '重新去手写' : '去手写')}}</view>
         <view wx:if="{{erasedLocal}}" class="img-toggle" bindtap="toggleImgMode">{{imgMode === 'erased' ? '看原图' : '看擦除图'}}</view>
@@ -191,6 +204,7 @@
   <view wx:else class="loading muted">加载中...</view>
 
   <view class="bar">
+    <view class="btn-del" bindtap="remove" aria-label="删除这道错题">删除</view>
     <view class="btn-ai" bindtap="aiAnalyze">{{analyzing ? 'AI 解析中...' : 'AI 讲题'}}</view>
     <view class="btn-wrong" bindtap="markWrong" aria-label="这道还没掌握">还要练</view>
     <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
@@ -220,4 +234,14 @@
       </view>
     </view>
   </view>
+
+  <!-- 分类归档选择器：选 学科 + 年级 + 学期 → onClassifyPick 建/复用本并归档。
+       initialGrade 用 stem（classifyGrade，openClassify 已从 gradeBase/全局年级算好），不能直接传 item.grade。 -->
+  <subject-picker
+    visible="{{classifyVisible}}"
+    initialSubject="{{classifySubject}}"
+    initialGrade="{{classifyGrade}}"
+    initialTerm="{{classifyTerm}}"
+    bind:pick="onClassifyPick"
+    bind:close="closeClassify"/>
 </view>

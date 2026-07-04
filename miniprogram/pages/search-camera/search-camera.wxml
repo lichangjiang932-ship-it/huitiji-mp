@@ -1,0 +1,115 @@
+<view class="page">
+  <!-- 闸门占位：未登录 / 试用过期 -->
+  <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
+    <view class="gate-card">
+      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
+      <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用拍照解题、AI 讲题等全部功能' : '请完成登录才能使用拍照解题'}}</view>
+      <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
+      <view class="gate-back" bindtap="back">返回</view>
+    </view>
+  </view>
+
+  <block wx:else>
+    <!-- 取景：全屏相机 -->
+    <block wx:if="{{phase === 'idle'}}">
+      <view class="viewfinder">
+        <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" frame-size="medium" binderror="camError"></camera>
+        <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
+        <!-- 浮层返回（相机左上） -->
+        <view class="float-back" bindtap="back">‹</view>
+        <view class="shoot-tip">拍下这道题，可框选题目范围，AI 帮你出答案解析</view>
+      </view>
+      <view class="shutter-row">
+        <view class="side-slot" bindtap="album">
+          <view class="icon icon-album"/>
+          <view class="side-label">相册</view>
+        </view>
+        <view class="shutter" bindtap="shoot"></view>
+        <view class="side-slot placeholder"></view>
+      </view>
+    </block>
+
+    <!-- 框选：拖动裁剪框框住这道题（应用内，不用微信裁剪器） -->
+    <block wx:elif="{{phase === 'crop'}}">
+      <view class="crop-top">
+        <view class="crop-back" bindtap="recrop">‹</view>
+        <view class="crop-title">框选这道题</view>
+        <view class="crop-spacer"></view>
+      </view>
+      <view class="crop-stage" catchtouchstart="cropStart" catchtouchmove="cropMove" catchtouchend="cropEnd">
+        <image wx:if="{{cropSrc}}" src="{{cropSrc}}" mode="aspectFit" class="crop-img"/>
+        <!-- 四周压暗（突出裁剪框），裁剪框内透明 -->
+        <block wx:if="{{cropRect}}">
+          <view class="crop-dim" style="left:0;top:0;right:0;height:{{cropRect.y}}px"></view>
+          <view class="crop-dim" style="left:0;top:{{cropRect.y + cropRect.h}}px;right:0;bottom:0"></view>
+          <view class="crop-dim" style="left:0;top:{{cropRect.y}}px;width:{{cropRect.x}}px;height:{{cropRect.h}}px"></view>
+          <view class="crop-dim" style="left:{{cropRect.x + cropRect.w}}px;top:{{cropRect.y}}px;right:0;height:{{cropRect.h}}px"></view>
+          <!-- 裁剪框 + 四角 handle + 四边 handle（8 向可拉） -->
+          <view class="crop-box" style="left:{{cropRect.x}}px;top:{{cropRect.y}}px;width:{{cropRect.w}}px;height:{{cropRect.h}}px">
+            <view class="ch ch-tl"></view><view class="ch ch-tr"></view>
+            <view class="ch ch-bl"></view><view class="ch ch-br"></view>
+            <view class="eh eh-t"></view><view class="eh eh-b"></view>
+            <view class="eh eh-l"></view><view class="eh eh-r"></view>
+          </view>
+        </block>
+        <view class="crop-hint">拖动边框或四角调整，框住这道题</view>
+      </view>
+      <view class="crop-bar">
+        <view class="crop-btn ghost" bindtap="recrop">重拍</view>
+        <view class="crop-btn primary" bindtap="confirmCrop">确认</view>
+      </view>
+      <!-- 隐藏裁剪画布 -->
+      <canvas type="2d" id="crop-canvas" class="crop-canvas"></canvas>
+    </block>
+
+    <!-- 解析中 -->
+    <view wx:elif="{{phase === 'analyzing'}}" class="analyzing">
+      <image wx:if="{{photo}}" src="{{photo}}" mode="aspectFit" class="an-img"/>
+      <view class="an-spin"></view>
+      <view class="an-text">AI 解析中…</view>
+    </view>
+
+    <!-- 出答案 -->
+    <block wx:elif="{{phase === 'result'}}">
+      <view class="res-top">
+        <view class="res-back" bindtap="back">‹</view>
+        <view class="res-title">答案解析</view>
+        <view class="res-spacer"></view>
+      </view>
+      <scroll-view scroll-y class="result">
+        <image wx:if="{{photo}}" src="{{photo}}" mode="widthFix" class="res-img" bindtap="previewPhoto"/>
+
+        <view wx:if="{{ocrText}}" class="card">
+          <view class="card-head">题目</view>
+          <view class="ocr">{{ocrText}}</view>
+        </view>
+
+        <view class="card">
+          <view class="card-head">答案解析</view>
+          <view wx:if="{{answerHtml}}" class="ans-line"><text class="k">答案：</text><rich-text class="rt" nodes="{{answerHtml}}"/></view>
+          <view wx:if="{{explainHtml}}" class="ans-line"><text class="k">解析：</text><rich-text class="rt" nodes="{{explainHtml}}"/></view>
+          <view wx:if="{{stepsHtml.length}}" class="ans-line">
+            <text class="k">步骤：</text>
+            <view wx:for="{{stepsHtml}}" wx:key="*this" class="step"><rich-text class="rt" nodes="{{item}}"/></view>
+          </view>
+          <view wx:if="{{!answerHtml && !explainHtml && !stepsHtml.length}}" class="muted">AI 未能识别出答案，换个角度再拍一张试试</view>
+        </view>
+
+        <view wx:if="{{kps.length}}" class="card">
+          <view class="card-head">知识点</view>
+          <view class="kp-list">
+            <text wx:for="{{kps}}" wx:key="*this" class="kp-chip">{{item}}</text>
+          </view>
+        </view>
+
+        <view class="res-foot muted">AI 答案仅供参考，请自行核对</view>
+      </scroll-view>
+
+      <view class="bar">
+        <view class="btn-again" bindtap="again">再拍一题</view>
+        <view class="btn-save {{saved ? 'done' : ''}}" bindtap="saveToBook">{{saved ? '已加入错题本' : '加入错题本'}}</view>
+      </view>
+    </block>
+  </block>
+</view>

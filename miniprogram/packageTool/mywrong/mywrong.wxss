@@ -1,1 +1,31 @@
-@import "/packageTool/papers/papers.wxss";
+/* 学科网格样式（原从 papers.wxss @import 复用；papers 改成试卷平铺列表后解耦，改为本页自持）。
+   错题按学科分（每题单科），学科网格在这里是正确形态。 */
+.page { min-height: 100vh; padding: 24rpx 0 200rpx; }
+.grade-row { padding: 8rpx 32rpx 16rpx; }
+.grade {
+  display: inline-block;
+  background: #fff;
+  padding: 12rpx 24rpx;
+  border-radius: 28rpx;
+  font-size: 26rpx;
+  border: 2rpx solid #eef0f3;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24rpx;
+  padding: 16rpx 24rpx;
+}
+.sub-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx 8rpx;
+  display: flex; flex-direction: column; align-items: center;
+}
+.sub-icon {
+  width: 80rpx; height: 80rpx; border-radius: 18rpx;
+  color: #fff; font-size: 36rpx;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 16rpx;
+}
+.sub-name { font-size: 26rpx; color: #1f2328; }

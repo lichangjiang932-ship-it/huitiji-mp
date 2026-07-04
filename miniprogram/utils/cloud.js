@@ -102,6 +102,11 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
     throw err;
   }
   const cloudPath = `${prefix}/${oid}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+  // 上传前把 EXIF 方向烘焙进像素（竖拍照片常横躺）。normalizeOrientation 内部 fail-open：
+  // 读不到方向/已正立/任何异常都原样返回入参，绝不阻断上传。一处纠正覆盖所有拍图入口。
+  try {
+    tempFilePath = await require('./image-orient.js').normalizeOrientation(tempFilePath);
+  } catch (_) { /* fail-open：纠正是增强，失败仍用原图上传 */ }
   try {
     const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
     return r.fileID;

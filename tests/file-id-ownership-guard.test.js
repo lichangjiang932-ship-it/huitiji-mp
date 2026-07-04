@@ -19,6 +19,12 @@ assert.ok(/_\.or\(\[\s*\{\s*_openid:\s*openid,\s*imageFileID:\s*fileID\s*\},\s*\
   'aiAnalyzeWrong verifyOwnership 应 where _.or([{_openid,imageFileID},{_openid,erasedFileID}])');
 assert.ok(/isOwnedPathStrict\s*\(\s*fileID\s*,\s*openid\s*\)/.test(ai),
   'aiAnalyzeWrong 应二次校验 isOwnedPathStrict');
+// 拍照解题（search=true）：图片刚上传未入库，不在 wrongs 表；归属校验只走 isOwnedPathStrict（防伪）
+// 而非 verifyOwnership（要求 fileID 已在本人某道 wrong 里）。但绝不能放宽——仍必须过 path-strict。
+assert.ok(/input\.search[\s\S]{0,120}isOwnedPathStrict\s*\(\s*input\.fileID\s*,\s*openid\s*\)/.test(ai),
+  'aiAnalyzeWrong search 模式应用 isOwnedPathStrict(fileID, openid) 校验（不放宽归属）');
+assert.ok(/search:\s*!!\(event && event\.search\)/.test(ai),
+  'aiAnalyzeWrong parseInput 应解析 search 标志');
 
 // === eraseHandwriting: 同样双重 ===
 const er = readCf('eraseHandwriting');

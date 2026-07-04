@@ -1,0 +1,43 @@
+.page { min-height: 100vh; }
+
+/* 引导页：蓝底 + 大相机按钮（仿小猿搜题），点了 navigateTo 进全屏拍照页 */
+.landing {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+  background: linear-gradient(160deg, #38a1ff 0%, #2f8bf5 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.landing-big { display: flex; flex-direction: column; align-items: center; }
+.lb-circle {
+  width: 200rpx; height: 200rpx; border-radius: 50%;
+  background: rgba(255,255,255,0.18);
+  border: 2rpx solid rgba(255,255,255,0.5);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; margin-bottom: 28rpx;
+  box-shadow: 0 12rpx 40rpx rgba(0,0,0,0.15);
+}
+.lb-circle .icon { font-size: 96rpx; }
+.lb-circle:active { background: rgba(255,255,255,0.28); }
+.lb-text { color: #fff; font-size: 34rpx; font-weight: 600; letter-spacing: 2rpx; }
+.landing-tip { color: rgba(255,255,255,0.85); font-size: 26rpx; margin-top: 40rpx; }
+
+/* 闸门占位 */
+.gate-mask { position: fixed; inset: 0; background: #f4f6f8; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 60rpx; }
+.gate-card { text-align: center; }
+.gate-icon { font-size: 96rpx; margin-bottom: 24rpx; }
+.gate-title { font-size: 34rpx; font-weight: 700; color: #1f2328; margin-bottom: 16rpx; }
+.gate-desc { font-size: 26rpx; color: #8a8f99; line-height: 1.6; margin-bottom: 40rpx; }
+.gate-btn {
+  display: inline-block; padding: 20rpx 80rpx;
+  background: #3ec28f; color: #fff; border-radius: 44rpx; font-size: 30rpx; font-weight: 600;
+}
+
+/* 闸门占位 */
+.gate-mask { position: fixed; inset: 0; background: #f4f6f8; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 60rpx; }
+.gate-card { text-align: center; }
+.gate-icon { font-size: 96rpx; margin-bottom: 24rpx; }
+.gate-title { font-size: 34rpx; font-weight: 700; color: #1f2328; margin-bottom: 16rpx; }
+.gate-desc { font-size: 26rpx; color: #8a8f99; line-height: 1.6; margin-bottom: 40rpx; }
+.gate-btn {
+  display: inline-block; padding: 20rpx 80rpx;
+  background: #3ec28f; color: #fff; border-radius: 44rpx; font-size: 30rpx; font-weight: 600;
+}

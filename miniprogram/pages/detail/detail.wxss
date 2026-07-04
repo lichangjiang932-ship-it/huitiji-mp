@@ -1,9 +1,8 @@
 .page { min-height: 100vh; background: linear-gradient(180deg, #fef9f0 0%, #f4f6f8 30%); padding-bottom: 200rpx; }
-/* 右侧留 190rpx 给微信胶囊(约 87px 宽 + 7px 右边距)，让导航按钮与"删除"不被遮挡 */
+/* 右侧留 190rpx 给微信胶囊(约 87px 宽 + 7px 右边距)，让上一道/下一道导航按钮不被遮挡 */
 .topbar { display: flex; align-items: center; background: #fff; }
 .title { flex: 1; min-width: 0; text-align: center; font-size: 32rpx; font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.act { font-size: 26rpx; color: #e3504e; padding: 8rpx 16rpx; flex-shrink: 0; }
 
 .body { padding: 24rpx; }
 .meta { display: flex; align-items: center; gap: 12rpx; margin-bottom: 20rpx; }
@@ -18,6 +17,8 @@
 .img-wrap { background: #fff; padding: 16rpx; border-radius: 16rpx; margin-bottom: 20rpx; position: relative; }
 .img { width: 100%; border-radius: 8rpx; }
 .img-actions { position: absolute; top: 24rpx; right: 24rpx; display: flex; flex-direction: column; gap: 12rpx; align-items: flex-end; }
+/* 左上角旋转按钮：与右上 .img-actions 对称 */
+.img-actions-left { position: absolute; top: 24rpx; left: 24rpx; display: flex; flex-direction: column; gap: 12rpx; align-items: flex-start; }
 .img-toggle { padding: 8rpx 18rpx; font-size: 22rpx; color: #fff; background: rgba(0,0,0,0.55); border-radius: 28rpx; }
 .img-toggle.busy { opacity: 0.6; }
 .no-img { padding: 120rpx 0; text-align: center; }
@@ -25,6 +26,13 @@
 .erase-hint .eh-icon { font-size: 26rpx; }
 .erase-hint .eh-text { flex: 1; line-height: 1.5; }
 .erase-hint .eh-arrow { color: #2a8d63; font-size: 30rpx; }
+
+/* 分类归档卡片：快速记录题专属，主行动色（琥珀），与只读徽章区分开、引导用户去分类 */
+.classify-card { display: flex; align-items: center; gap: 12rpx; background: #fff7e6; border: 2rpx solid #f0d9a8; border-radius: 16rpx; padding: 22rpx 24rpx; margin-bottom: 20rpx; }
+.classify-card .cc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6rpx; }
+.classify-card .cc-title { font-size: 28rpx; font-weight: 600; color: #b76e00; }
+.classify-card .cc-desc { font-size: 22rpx; line-height: 1.5; }
+.classify-card .cc-arrow { color: #d0983a; font-size: 34rpx; flex-shrink: 0; }
 
 .stat { display: flex; background: #fff; border-radius: 16rpx; padding: 24rpx; margin-bottom: 20rpx; }
 .s { flex: 1; text-align: center; border-right: 2rpx solid #f1f3f5; }
@@ -61,31 +69,43 @@
 }
 
 .loading { text-align: center; padding: 200rpx 0; }
-.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; }
-/* 底栏三键统一 88rpx 高 / 44rpx 半径（等高同弧度胶囊）：
-   旧版「会了」单独 92/46 + 重投影，与左侧两键弧度不齐，并排看着别扭。 */
-.practice { flex: 1; height: 88rpx; line-height: 88rpx; background: linear-gradient(135deg, #f97316, #fb923c); color: #fff; border-radius: 44rpx; text-align: center; font-weight: 600; box-shadow: 0 2rpx 10rpx rgba(249,115,22,.2); }
-.btn-wrong {
+.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; align-items: center; box-shadow: 0 -4rpx 16rpx rgba(0,0,0,0.05); }
+/* 底栏四键统一 88rpx 高 / 44rpx 半径（等高同弧度胶囊）。
+   视觉层次：只有「会了」是实心品牌绿主按钮；其余三键改「柔和浅色底 + 同色字、无描边」次要态，
+   不互相抢眼 → 整排更干净顺眼。语义：删除=中性灰(危险仅在字色) / AI 讲题=浅紫 / 还要练=浅琥珀(暖，配绿) / 会了=绿。 */
+.btn-del {
   flex: 0 0 auto;
-  padding: 0 28rpx;
+  padding: 0 24rpx;
   height: 88rpx; line-height: 88rpx;
-  background: #fff5f4;
-  color: #e3504e;
-  border: 2rpx solid #fbd4d2;
+  background: #f4f6f8; color: #e3504e;
   border-radius: 44rpx;
   font-size: 28rpx; font-weight: 600;
-  margin-right: 16rpx;
+  margin-right: 14rpx;
 }
+.btn-del:active { background: #e9edf1; }
+.practice { flex: 1; height: 88rpx; line-height: 88rpx; background: linear-gradient(135deg, #34b87e, #3ec28f); color: #fff; border-radius: 44rpx; text-align: center; font-weight: 700; font-size: 30rpx; letter-spacing: 1rpx; box-shadow: 0 6rpx 16rpx rgba(62,194,143,.30); }
+.btn-wrong {
+  flex: 0 0 auto;
+  padding: 0 24rpx;
+  height: 88rpx; line-height: 88rpx;
+  background: #fff4e5;
+  color: #d98518;
+  border-radius: 44rpx;
+  font-size: 28rpx; font-weight: 600;
+  margin-right: 14rpx;
+}
+.btn-wrong:active { background: #ffecd0; }
 
 .btn-ai {
   flex: 0 0 auto;
-  padding: 0 32rpx;
+  padding: 0 24rpx;
   height: 88rpx; line-height: 88rpx;
-  background: linear-gradient(135deg, #8b5cf6, #a78bfa);
-  color: #fff; border-radius: 44rpx;
+  background: #f0edfe;
+  color: #7c5cf0; border-radius: 44rpx;
   font-size: 28rpx; font-weight: 600;
-  margin-right: 16rpx;
+  margin-right: 14rpx;
 }
+.btn-ai:active { background: #e7e2fc; }
 .ans-line { margin-bottom: 12rpx; line-height: 1.6; font-size: 28rpx; color: #1f2328; white-space: pre-wrap; }
 /* 公式 rich-text（math-render 输出）：跟随「答案:」标签行内排版；换行由 <br/> 控制 */
 .rt { display: inline; }

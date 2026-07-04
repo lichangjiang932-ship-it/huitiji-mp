@@ -42,11 +42,24 @@ exports.main = async (event = {}) => {
   // '虚拟全科本' (id='all') 在后端存为 '' (空串)
   const target = targetRaw === 'all' ? '' : targetRaw;
 
-  // 目标本必须属于当前用户；移动到全科本('')除外
+  // 目标本必须属于当前用户；移动到全科本('')除外。
+  // 归属继承：移入真实本时，题目的 subject/grade/gradeBase/term 从目标本继承——口径与 addWrong
+  // 「本子为准」（index.js 内 b.data.subject/grade 覆盖入参）完全同源。这是「快速记录」本分类归档的
+  // 关键：快速记录的题 subject/grade 为空，归档进《数学高二上错题试卷》后必须带上科目/年级，
+  // 否则会被年级筛选隐藏、详情页也显示不出。
+  // 只在目标本该字段非空时才继承 → 移进无科目/年级的自定义本（如「易错本」）不会抹掉题目已有科目/年级。
+  const metaPatch = {};
   if (target) {
     const targetDoc = await db.collection('books').doc(target).get().catch(() => null);
     if (!targetDoc || !targetDoc.data || targetDoc.data._openid !== openid) {
       return { ok: false, code: 'permission_denied', msg: '目标错题本不存在或无权限' };
+    }
+    const tb = targetDoc.data;
+    if (tb.subject) metaPatch.subject = tb.subject;
+    if (tb.grade || tb.gradeBase) {
+      metaPatch.grade = tb.grade || '';
+      metaPatch.gradeBase = tb.gradeBase || '';
+      metaPatch.term = tb.term || '';
     }
   }
 
@@ -77,7 +90,7 @@ exports.main = async (event = {}) => {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
       .where({ _id: _.in(slice), _openid: openid })
-      .update({ data: { bookId: target, updatedAt: db.serverDate() } });
+      .update({ data: { bookId: target, ...metaPatch, updatedAt: db.serverDate() } });
     total += (r.stats && r.stats.updated) || 0;
   }
 

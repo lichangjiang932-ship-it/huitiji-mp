@@ -13,7 +13,7 @@
       <view class="ai-reco-body">
         <view class="ai-reco-title">{{aiRecognizing ? 'AI 识别中…' : 'AI 识别题干与图形'}}</view>
         <view class="ai-reco-sub">
-          {{aiRecognizing ? (aiDone + '/' + aiTotal + ' 道') : ('有 ' + aiPending + ' 道待补：清晰题干 + 抠出几何图形，识别后组卷才能贴出图')}}
+          {{aiRecognizing ? (aiDone + '/' + aiTotal + ' 道（正在去手写并识别图形，稍慢请稍候）') : ('有 ' + aiPending + ' 道待补：清晰题干 + 抠出几何图形，识别后组卷才能贴出图')}}
         </view>
       </view>
       <view wx:if="{{!aiRecognizing}}" class="ai-reco-btn" bindtap="aiRecognize">识别</view>
@@ -93,6 +93,10 @@
       <view class="row">
         <text class="lab">附原图</text>
         <switch checked="{{withImage}}" bindchange="toggleImage" color="#3ec28f"/>
+      </view>
+      <view class="row">
+        <text class="lab">图形去手写</text>
+        <switch checked="{{figureErase}}" bindchange="toggleFigureErase" color="#3ec28f"/>
       </view>
       <view class="row">
         <text class="lab">卷末含解析</text>

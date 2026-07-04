@@ -106,6 +106,10 @@ Page({
     }
     // 复习横幅进入：直接定位逾期待复习（复用 quickFilter，点其他快筛即退出）
     if (q && q.review === 'overdue') this.setData({ quickFilter: 'overdue' });
+    // 文档页「全部AI解题」进入：预筛已 AI 解题的题（白名单校验，防 URL 注入非法值）
+    if (q && q.filter && ['hasai', 'noai', 'weak', 'retry', 'done', 'overdue'].indexOf(q.filter) >= 0) {
+      this.setData({ quickFilter: q.filter });
+    }
   },
 
   async onShow() {
@@ -246,6 +250,7 @@ Page({
     if (qf === 'retry') list = list.filter(x => x.lastCorrect === false);
     else if (qf === 'done') list = list.filter(x => x.lastCorrect === true);
     else if (qf === 'noai') list = list.filter(x => !x.aiAnswer && !x.aiExplain);
+    else if (qf === 'hasai') list = list.filter(x => !!(x.aiAnswer || x.aiExplain)); // 已 AI 解题（AI 讲题/拍照解题）
     else if (qf === 'weak') list = list.filter(x => Mastery.tierIndexOf(x) <= 1); // 完全不懂 + 略懂
     else if (qf === 'overdue') {
       const now = Date.now();

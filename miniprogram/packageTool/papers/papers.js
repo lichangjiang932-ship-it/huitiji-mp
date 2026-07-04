@@ -1,35 +1,92 @@
+const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
+const PaperCache = require('../../utils/paper-cache.js');
 
 Page({
   data: {
     grade: '不限年级',
-    subjects: [
-      { key: 'chinese', name: '语文', iconText: '文', color: '#a78bfa' },
-      { key: 'math',    name: '数学', iconText: '+', color: '#f59e0b' },
-      { key: 'english', name: '英语', iconText: 'E', color: '#ec4899' },
-      { key: 'physics', name: '物理', icon: 'atom',   color: '#3b82f6' },
-      { key: 'chem',    name: '化学', icon: 'flask',  color: '#22c55e' },
-      { key: 'bio',     name: '生物', icon: 'leaf',   color: '#a855f7' },
-      { key: 'politics',name: '政治', icon: 'scale',  color: '#8b5cf6' },
-      { key: 'history', name: '历史', icon: 'scroll', color: '#92400e' },
-      { key: 'geo',     name: '地理', icon: 'globe',  color: '#16a34a' },
-      { key: 'it',      name: '信息技术', icon: 'document', color: '#64748b' },
-      { key: 'other',   name: '其他', icon: 'folder', color: '#94a3b8' }
-    ]
+    gradeLabel: '年级',
+    list: [],
+    loading: true,
+    gpVisible: false
   },
-  onShow() { this.setData({ grade: G.getGrade() }); },
+  onShow() {
+    // 每次可见都重读全局年级并重查：print 页删卷 / 新组卷后返回本页要能反映最新
+    const grade = G.getGrade();
+    this.setData({ grade, gradeLabel: G.shortLabel(grade) });
+    this.refresh();
+  },
+  async refresh() {
+    this.setData({ loading: true });
+    await C.ready();
+    try {
+      // 试卷是跨学科集合，不按学科过滤（混合卷 subject=''，按学科查会全部漏掉）；
+      // 仅按当前年级过滤，走 wherePapersClause（支持混合卷 gradeBases 数组匹配）。
+      const gradeWhere = G.wherePapersClause(this.data.grade);
+      const query = gradeWhere
+        ? C.db().collection('papers').where(gradeWhere)
+        : C.db().collection('papers');
+      // 单次 .get() 上限 20，走 getAll 分页拉全（与 subject-list 同口径）。
+      const rows = await C.getAll(query.orderBy('createdAt', 'desc'), 200);
+      PaperCache.merge(rows || []);
+      this.setData({ list: this._normalize(rows), loading: false });
+    } catch (e) {
+      // 云开发不可用 → 走本地 paperList 镜像，再按年级本地过滤
+      const local = G.filterList(PaperCache.get(), this.data.grade);
+      this.setData({ list: this._normalize(local), loading: false });
+    }
+  },
+  // 日期规范化 + 学科标签（混合卷显示「综合」，单科显示科目名）
+  _normalize(arr) {
+    return (arr || []).map(x => {
+      const { iso, label } = C.fmtDate(x.createdAt);
+      const subs = Array.isArray(x.subjects) ? x.subjects.filter(Boolean) : [];
+      const subjectLabel = x.subject || (subs.length > 1 ? '综合' : (subs[0] || ''));
+      return { ...x, createdAt: iso, dateStr: label, subjectLabel };
+    });
+  },
   pickGrade() { this.setData({ gpVisible: true }); },
   onGradePick(e) {
-    G.setGrade(e.detail.value);
-    this.setData({ grade: e.detail.value, gpVisible: false });
+    const v = e.detail.value;
+    G.setGrade(v);
+    this.setData({ grade: v, gradeLabel: G.shortLabel(v), gpVisible: false });
+    this.refresh();
   },
   onGradeClose() { this.setData({ gpVisible: false }); },
-  pickSubject(e) {
-    const name = e.currentTarget.dataset.name;
-    wx.navigateTo({ url: '/packageTool/subject-list/subject-list?type=paper&subject=' + encodeURIComponent(name) });
+  open(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
+  },
+  longpressItem(e) {
+    const { id, title } = e.currentTarget.dataset || {};
+    if (!id) return;
+    wx.showActionSheet({
+      itemList: ['删除该组卷'],
+      success: (r) => {
+        if (r.tapIndex !== 0) return;
+        wx.showModal({
+          title: '删除组卷',
+          content: `确定删除「${title || '这份试卷'}」吗？\n会同步清掉云端 PDF 文件，本动作不可恢复。`,
+          confirmColor: '#e3504e',
+          success: async (mr) => {
+            if (!mr.confirm) return;
+            try {
+              const rsp = await C.call('delPaper', { id });
+              if (!rsp || !rsp.ok) throw new Error((rsp && rsp.msg) || '删除失败');
+              PaperCache.remove(id);
+              wx.showToast({ title: '已删除' });
+              this.refresh();
+            } catch (err) {
+              wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
+            }
+          }
+        });
+      }
+    });
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=compose' }); },
   onShareAppMessage() {
     return { title: '我用错题匠一键组了一套错题卷', path: '/packageTool/papers/papers' };
-  },
+  }
 });

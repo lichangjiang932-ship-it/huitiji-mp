@@ -1,19 +1,38 @@
 <view class="page">
   <view class="grade-row">
     <view class="grade" bindtap="pickGrade">{{grade}} ▾</view>
+    <view class="muted spacer">我的试卷</view>
   </view>
 
-  <view class="grid">
-    <view wx:for="{{subjects}}" wx:key="key"
-          class="sub-card"
-          data-name="{{item.name}}" bindtap="pickSubject">
-      <view class="sub-icon" style="background:{{item.color}}">
-        <view wx:if="{{item.icon}}" class="icon icon-{{item.icon}}"/>
-        <text wx:else>{{item.iconText}}</text>
-      </view>
-      <view class="sub-name">{{item.name}}</view>
+  <block wx:if="{{loading}}">
+    <skeleton type="list" rows="{{5}}"/>
+  </block>
+  <block wx:elif="{{list.length === 0}}">
+    <view class="empty">
+      <empty-state icon="mascot"
+                   tip="还没有组过卷"
+                   action="去组一套卷"
+                   bind:tap-action="goShoot"/>
     </view>
-  </view>
+  </block>
+  <block wx:else>
+    <view class="list">
+      <view wx:for="{{list}}" wx:key="_id"
+            class="item" data-id="{{item._id||item.id}}" data-title="{{item.title}}"
+            bindtap="open" bindlongpress="longpressItem">
+        <view class="thumb"><view class="icon icon-document"/></view>
+        <view class="i-body">
+          <view class="i-title">{{item.title || '试卷'}}</view>
+          <view class="i-meta muted">
+            <text wx:if="{{item.subjectLabel}}" class="tag">{{item.subjectLabel}}</text>
+            <text wx:if="{{item.count}}" class="tag">{{item.count}}题</text>
+            <text class="date">{{item.dateStr}}</text>
+          </view>
+        </view>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+  </block>
 
   <view class="fab" bindtap="goShoot"><view class="icon icon-camera"/></view>
 

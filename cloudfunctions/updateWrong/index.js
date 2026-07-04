@@ -24,6 +24,8 @@ const ALLOWED = [
   'figureSource',
   // ★ 夸克图像去手写后的「干净整页图」（cloud fileID）——组卷按 rect 裁这张图
   'erasedFileID',
+  // ★ 原图 fileID：详情页「旋转」纠正横躺题图会重写它（转正后重新上传的新 fileID）
+  'imageFileID',
   // ★ 用户拍的「真实答案」图（cloud fileID）——AI 答案仅辅助，拍答案作权威参考
   'answerImageFileID'
 ];
@@ -77,7 +79,7 @@ function cleanField(k, v) {
   if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
   }
-  if (k === 'figureFileID' || k === 'erasedFileID' || k === 'answerImageFileID') {
+  if (k === 'figureFileID' || k === 'erasedFileID' || k === 'answerImageFileID' || k === 'imageFileID') {
     // cloud fileID 字符串（cloud://...），仅存引用，限长
     const s = cleanString(v, 300);
     return /^cloud:\/\//.test(s) ? s : '';

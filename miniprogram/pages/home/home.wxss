@@ -20,20 +20,20 @@
   margin-left: 4rpx;
 }
 
-/* 开通按钮 (黑底金字) */
-/* P4-2/D6: 顶栏增大 vip-btn 触控目标到 ≥80rpx（≈40px），减少 45 岁家长误触 */
-/* 浅金软色 chip：顶栏是「扁平浅色 icon + 小字」风格，
-   旧版深棕底大胶囊（#2d2a26、80rpx 高）是全栏唯一重色块，突兀。 */
+/* 开通按钮：实心金色渐变 + 白字，比原浅金 chip 更醒目（VIP 主行动，需跳出顶栏）。
+   不回退旧深棕重块（#2d2a26，kp-custom-add-and-bar-style 测试守）。 */
 .vip-btn {
   display: flex; align-items: center; gap: 8rpx;
-  background: #fbf3e0;
-  color: #8a6420; font-size: 24rpx; font-weight: 600;
-  padding: 12rpx 24rpx; border-radius: 32rpx;
-  border: 1rpx solid #ecd9ad;
+  background: linear-gradient(135deg, #f0a92a, #e5941a);
+  color: #fff; font-size: 24rpx; font-weight: 700;
+  padding: 12rpx 26rpx; border-radius: 32rpx;
+  border: none;
   line-height: 1;
   min-height: 60rpx; box-sizing: border-box;
+  box-shadow: 0 4rpx 12rpx rgba(229,148,26,0.35);
 }
-.vip-btn .icon { font-size: 24rpx; color: #b48a3c; }
+.vip-btn .icon { font-size: 24rpx; color: #fff; }
+.vip-btn:active { opacity: 0.88; }
 
 /* 顶栏图标按钮：扁平 icon + 下方文字标签 */
 .top-action {
@@ -553,13 +553,18 @@
   align-items: center;
   gap: 16rpx;
   border: 1rpx solid #fcd34d;
+  position: relative;
 }
 .rb-icon { font-size: 40rpx; flex-shrink: 0; }
 .rb-body { flex: 1; min-width: 0; }
 .rb-title { font-size: 28rpx; font-weight: 700; color: #92400e; }
 .rb-sub { font-size: 22rpx; color: #a16207; margin-top: 4rpx; }
-.rb-arrow { font-size: 32rpx; color: #d97706; }
-.rb-close { font-size: 34rpx; line-height: 1; color: #b45309; padding: 4rpx 4rpx 4rpx 16rpx; flex-shrink: 0; }
+/* 关闭「×」定位在横幅右上角 */
+.rb-close {
+  position: absolute; top: 8rpx; right: 12rpx;
+  width: 40rpx; height: 40rpx; line-height: 38rpx; text-align: center;
+  font-size: 30rpx; color: #b45309;
+}
 
 /* ★ 离线提示横幅 */
 .offline-banner {

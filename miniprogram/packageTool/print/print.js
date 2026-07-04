@@ -158,6 +158,7 @@ Page({
     showAnswer: true,
     withScoreLine: true,
     withImage: true,   // 默认贴图：去手迹后的干净几何图随题印出（纯文字题由 isTextOnlyQuestion 自动跳过）
+    figureErase: true, // 图形去手写：开=AI 补图形前先去手写、裁干净几何图；关=直接用原图裁（带手写，省额度）
     withExplain: false,
     groupByType: true,
     // AI 识别题干：还没识别的题数；识别进行中的进度
@@ -290,6 +291,8 @@ Page({
       withScoreLine: s.withScoreLine !== false,
       // 默认贴图（去手迹后的干净几何图随题印出）；仅当用户显式关过(存为 false)才不贴。
       withImage: s.withImage !== false,
+      // 图形去手写：默认开（更美观）；仅用户显式关过(存 false)才关。
+      figureErase: s.figureErase !== false,
       withExplain: s.withExplain === true,
       groupByType: s.groupByType !== false,
       aiPending,
@@ -328,6 +331,15 @@ Page({
         const w = targets[idx++];
         try {
           const hasOcrBefore = hasOcr(w);
+          // 图更美观（受「图形去手写」开关控制）：开关开、这道题「需要图形」但还没去手写图 →
+          // 先去一次手写拿干净图，让 AI 在干净图上框图形、组卷也裁干净图（figureSource='erased'）。
+          // 开关关 → 跳过，用原图定位裁剪（带手写，省额度）。去手写失败一律 fail-open 退原图，绝不阻断。
+          if (this.data.figureErase && !w.erasedFileID && needsFigure(w) && w.imageFileID) {
+            try {
+              const er = await C.call('eraseHandwriting', { fileID: w.imageFileID, wrongId: w._id });
+              if (er && er.ok && er.erasedFileID) w.erasedFileID = er.erasedFileID;
+            } catch (_) { /* 去手写失败：静默降级用原图 */ }
+          }
           // 有去手写图就喂它（AI 在干净图上框图形更准，组卷裁同一张坐标自洽），否则喂原图/夸克图。
           const useErased = !!(w.erasedFileID);
           const fileID = useErased ? w.erasedFileID : previewImageFileID(w);
@@ -392,6 +404,7 @@ Page({
       size: this.data.size, cols: this.data.cols, answerPos: this.data.answerPos,
       withScoreLine: this.data.withScoreLine, withImage: this.data.withImage,
       withExplain: this.data.withExplain, groupByType: this.data.groupByType,
+      figureErase: this.data.figureErase,
       copies: this.data.copies
     });
   },
@@ -404,6 +417,7 @@ Page({
   },
   toggleScoreLine() { this.setData({ withScoreLine: !this.data.withScoreLine }); },
   toggleImage() { this.setData({ withImage: !this.data.withImage }); },
+  toggleFigureErase() { this.setData({ figureErase: !this.data.figureErase }); },
   toggleExplain() { this.setData({ withExplain: !this.data.withExplain }); },
   toggleGroup() { this.setData({ groupByType: !this.data.groupByType }); },
   copiesMinus() { this.setData({ copies: Math.max(1, this.data.copies - 1) }); },
@@ -427,6 +441,7 @@ Page({
       withAnswer: this.data.answerPos !== '不显示',
       withScoreLine: this.data.withScoreLine,
       withImage: this.data.withImage,
+      figureErase: this.data.figureErase,
       withExplain: this.data.withExplain,
       groupByType: this.data.groupByType,
       copies: this.data.copies

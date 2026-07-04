@@ -7,11 +7,7 @@
     <view wx:else class="save" bindtap="openExport">保存</view>
   </view>
 
-  <!-- 框选错题：醒目引导（拖动框选每道题，可框多道）。原生裁剪后直接保存时不显示 -->
-  <view wx:if="{{mode === 'select' && !skipFraming}}" class="select-tip">
-    <text class="st-hand">✋</text>
-    <text>拖动方框/四角框住这道题 · 点「下一步」保存</text>
-  </view>
+  <!-- 框选错题：拖动框选每道题，可框多道。原生裁剪后直接保存时不显示 -->
 
   <view class="canvas-stage {{mode}}">
     <view class="canvas-wrap" style="height:{{canvasH}}px">

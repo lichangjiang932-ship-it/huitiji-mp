@@ -1,29 +1,28 @@
-.page { min-height: 100vh; padding: 24rpx 0 200rpx; }
-.grade-row { padding: 8rpx 32rpx 16rpx; }
+.page { min-height: 100vh; background: #f4f6f8; padding: 0 0 200rpx; }
+.grade-row { display: flex; align-items: center; padding: 16rpx 32rpx; background: #fff; border-bottom: 2rpx solid #eef0f3; }
 .grade {
   display: inline-block;
-  background: #fff;
+  background: #f4f6f8;
   padding: 12rpx 24rpx;
   border-radius: 28rpx;
   font-size: 26rpx;
-  border: 2rpx solid #eef0f3;
+  color: #5a606b;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24rpx;
-  padding: 16rpx 24rpx;
-}
-.sub-card {
-  background: #fff;
-  border-radius: 16rpx;
-  padding: 28rpx 8rpx;
-  display: flex; flex-direction: column; align-items: center;
-}
-.sub-icon {
-  width: 80rpx; height: 80rpx; border-radius: 18rpx;
-  color: #fff; font-size: 36rpx;
+.spacer { flex: 1; text-align: right; font-size: 22rpx; }
+
+.empty { padding: 160rpx 0; text-align: center; }
+
+.list { padding: 16rpx 24rpx; }
+.item { display: flex; align-items: center; gap: 20rpx; background: #fff; padding: 24rpx 20rpx; border-radius: 16rpx; margin-bottom: 12rpx; }
+.thumb {
+  width: 88rpx; height: 88rpx; border-radius: 14rpx;
+  background: #eef3ff; color: #3b82f6; font-size: 40rpx;
   display: flex; align-items: center; justify-content: center;
-  margin-bottom: 16rpx;
+  flex-shrink: 0;
 }
-.sub-name { font-size: 26rpx; color: #1f2328; }
+.i-body { flex: 1; min-width: 0; }
+.i-title { font-size: 30rpx; font-weight: 500; color: #1f2328; margin-bottom: 10rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.i-meta { display: flex; align-items: center; gap: 12rpx; font-size: 22rpx; }
+.i-meta .tag { background: #f4f6f8; color: #5a606b; padding: 4rpx 14rpx; border-radius: 20rpx; }
+.i-meta .date { color: #b6bcc6; }
+.arrow { color: #b6bcc6; font-size: 32rpx; flex-shrink: 0; }

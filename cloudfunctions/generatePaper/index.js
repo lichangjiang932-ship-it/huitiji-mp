@@ -388,47 +388,55 @@ function splitRecordIntoQuestions(w) {
 }
 exports._splitRecordIntoQuestions = splitRecordIntoQuestions;
 
+// 「强看图信号」：明确要求看图的词（如图/见图/坐标系/数轴/几何图…）。命中即这道题几乎一定配图。
+// 与 FIGURE_REF_RE（含"图象/图像"等术语弱信号）区分：多候选归属时，强信号优先于弱信号，
+// 避免「第N题:如图…坐标系」与「第M题:函数图象不经过…」都命中时，图被判给只是提了"图象"术语的邻题。
+const STRONG_FIGURE_RE = /如图|图中|图示|看图|见图|右图|左图|下图|上图|图所示|坐标系|数轴|示意图|阴影|几何|三角形|四边形|平行四边形|梯形|扇形|统计图|条形图|柱状图|折线图|网格图|方格图/;
+exports._STRONG_FIGURE_RE = STRONG_FIGURE_RE;
+
 // 多子题时，一条记录只有一个 figureRect / 一张图形，决定这张图贴给哪道子题（绝不铺给多题）。
 // 返回子题下标 [0, n)；无可判定信息时给 0（第一题）。
-// figureRect.ny/nh 是相对「整张多题图」的归一化坐标；多题在图中大致按题号顺序从上到下排列，
-// 故图形纵向中心 center=ny+nh/2 落在 [0,1) 的哪一段 → 对应第几道子题（iPos=floor(center*n)）。
-// 关键修正：题干含图形关键词(如图/坐标系/图象…)的子题为「候选」。
-//   · 恰好 1 个候选 → 直接它；
-//   · 多个候选（如第1题「如图」+第2题「图象」都命中）→ 在候选里选【离 iPos 最近】的那个，
-//     不再无脑用 iPos（避免图被判给纵向估算命中、但其实不依赖图的邻题）；
-//   · 没有候选 → 用 iPos（纯几何估算）。
+// figureRect.ny 是相对「整张多题图」的归一化坐标；多题在图中大致按题号顺序从上到下排列，
+// 故图形框顶 ny 落在 [0,1) 的哪一段 → 对应第几道子题（iPos=floor(ny*n)）。
+// 归属优先级：
+//   1. 强看图信号(STRONG_FIGURE_RE)候选：恰好1个→它；多个→选离 iPos 最近的；
+//   2. 没有强信号，再看弱信号(FIGURE_REF_RE，含"图象/图像"术语)候选：同样 1个→它 / 多个→最近；
+//   3. 都没有 → iPos 纯几何估算；连 figureRect 也没有 → 第一题兜底。
+// 关键：强信号压过弱信号——「如图…坐标系」的题优先于只提了「图象」术语的题拿到图。
 function figureUnitIndex(subQs, figureRect) {
   const n = Array.isArray(subQs) ? subQs.length : 0;
   if (n <= 1) return 0;
-  const candidates = [];
-  for (let i = 0; i < n; i++) {
-    if (FIGURE_REF_RE.test(String(subQs[i].qText || ''))) candidates.push(i);
-  }
-  if (candidates.length === 1) return candidates[0];
 
-  // 纵向位置估算 iPos（figureRect 有效时）。
-  // 用框【顶部 ny】而非中心：图形总紧跟所属题干下方，框顶最贴近那道题的位置；
-  // 用中心会被过大的框高(nh)抬低，把图误判给下一道题（实测 nh=0.38 的框中心落到第3段的坑）。
+  // 纵向位置估算 iPos（figureRect 有效时）。用框【顶部 ny】而非中心：图形总紧跟所属题干下方，
+  // 框顶最贴近那道题；用中心会被过大的框高(nh)抬低，把图误判给下一道题。
   const r = figureRect;
   let iPos = null;
   if (r && Number.isFinite(r.ny)) {
     iPos = Math.max(0, Math.min(n - 1, Math.floor(r.ny * n)));
   }
 
-  if (candidates.length > 1) {
-    // 多候选：选离 iPos 最近的候选；没有 iPos 就取第一个候选（最靠前那道）
-    if (iPos === null) return candidates[0];
-    let best = candidates[0];
-    let bestDist = Math.abs(candidates[0] - iPos);
-    for (const c of candidates) {
+  // 在一组候选里选：1 个直接返回；多个选离 iPos 最近的（无 iPos 取最靠前）。
+  const pickFrom = (cands) => {
+    if (cands.length === 1) return cands[0];
+    if (iPos === null) return cands[0];
+    let best = cands[0], bestDist = Math.abs(cands[0] - iPos);
+    for (const c of cands) {
       const d = Math.abs(c - iPos);
       if (d < bestDist) { best = c; bestDist = d; }
     }
     return best;
-  }
+  };
 
-  // 无候选：用纯几何估算；连 figureRect 也没有 → 第一题兜底
-  return iPos !== null ? iPos : 0;
+  const strong = [];
+  const weak = [];
+  for (let i = 0; i < n; i++) {
+    const t = String(subQs[i].qText || '');
+    if (STRONG_FIGURE_RE.test(t)) strong.push(i);
+    else if (FIGURE_REF_RE.test(t)) weak.push(i);
+  }
+  if (strong.length) return pickFrom(strong);   // 强信号优先
+  if (weak.length) return pickFrom(weak);        // 退弱信号
+  return iPos !== null ? iPos : 0;               // 无候选 → 几何估算 / 兜底
 }
 exports._figureUnitIndex = figureUnitIndex;
 
@@ -646,7 +654,8 @@ async function attachQuestionImages(wrongs, openid) {
 // v2 = 一张多题照片按题号拆成多道子题 + 图形只贴对应子题（2026-07 修复）。
 // v3 = 放开去手写图作图形源（figureSource==='erased' 裁去手写图，贴出干净几何图）（2026-07）。
 // v4 = 图形归属改用框顶 ny + 多候选选最近，修「图贴到邻题下面」（2026-07）。
-const RENDER_VERSION = 4;
+// v5 = 图形归属强/弱看图信号分级：「如图/坐标系」强信号优先于「图象」术语弱信号（2026-07）。
+const RENDER_VERSION = 5;
 exports._RENDER_VERSION = RENDER_VERSION;
 function computeExportHash(paper, wrongs) {
   const s = paper.settings || {};

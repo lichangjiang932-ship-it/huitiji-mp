@@ -4,6 +4,8 @@
     "pages/onboarding/onboarding",
     "pages/home/home",
     "pages/wrong/wrong",
+    "pages/search-solve/search-solve",
+    "pages/search-camera/search-camera",
     "pages/docs/docs",
     "pages/profile/profile",
     "pages/settings/settings",
@@ -68,6 +70,12 @@
         "text": "错题本",
         "iconPath": "assets/tab/home.png",
         "selectedIconPath": "assets/tab/home-on.png"
+      },
+      {
+        "pagePath": "pages/search-solve/search-solve",
+        "text": "拍照解题",
+        "iconPath": "assets/tab/search.png",
+        "selectedIconPath": "assets/tab/search-on.png"
       },
       {
         "pagePath": "pages/docs/docs",

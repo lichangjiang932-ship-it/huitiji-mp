@@ -48,7 +48,6 @@
       <view class="rb-title">{{reviewOverdue}} 道错题待复习</view>
       <view class="rb-sub">点击查看逾期未复习的错题</view>
     </view>
-    <text class="rb-arrow">›</text>
     <text class="rb-close" catchtap="dismissReviewBanner" aria-label="关闭提醒">×</text>
   </view>
 

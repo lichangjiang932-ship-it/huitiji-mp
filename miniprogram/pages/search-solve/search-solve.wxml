@@ -1,0 +1,20 @@
+<view class="page">
+  <!-- 闸门占位：未登录 / 试用过期 -->
+  <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
+    <view class="gate-card">
+      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
+      <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用拍照解题、AI 讲题等全部功能' : '请完成登录才能使用拍照解题'}}</view>
+      <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
+    </view>
+  </view>
+
+  <!-- 引导页：蓝底 + 大相机按钮。点了 navigateTo 进全屏拍照页 -->
+  <view wx:else class="landing" bindtap="enterCamera">
+    <view class="landing-big" catchtap="enterCamera">
+      <view class="lb-circle"><view class="icon icon-camera"/></view>
+      <view class="lb-text">拍照解题</view>
+    </view>
+    <view class="landing-tip">拍一道题，AI 帮你出答案和解析</view>
+  </view>
+</view>

@@ -17,6 +17,13 @@ const FM = require('../../utils/format-math.js');
 const MR = require('../../utils/math-render.js');
 const Streak = require('../../utils/streak.js');
 const LocalWrong = require('../../utils/local-wrong.js');
+// 分类归档（快速记录题补选科目/年级后归入对应本）：
+//   GT.defaultBookName —— 与录题主链路 save-pipeline.ensureDefaultBook 同一书名公式，保证幂等命中同一本
+//   prettyBookName     —— 归档成功 toast 展示美化本名
+const GT = require('../preview/helpers/grade-text.js');
+const { prettyBookName } = require('../../utils/book-name.js');
+// 图片旋转：复用 print-render 的 offscreen canvas 顺时针 90° 旋转（宽高互换、限长边、jpg 重编码）
+const PR = require('../preview/helpers/print-render.js');
 
 const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
@@ -52,6 +59,7 @@ Page({
     originalLocal: '',
     erasedLocal: '',
     erasing: false, // 去手写进行中（按钮显「去手写中…」、防重复点）
+    rotating: false, // 旋转进行中（按钮显「旋转中…」、防重复点）
     answerImgLocal: '', // 用户拍的「真实答案」图（本地临时路径，渲染用）
     // K1: 上一道 / 下一道
     siblings: [],     // 全部 id
@@ -64,6 +72,13 @@ Page({
     // ★ 智能教练新增
     errorSheetVisible: false,
     difficultySheetVisible: false,
+    // 分类归档选择器（仅快速记录题可见入口）
+    classifyVisible: false,
+    // subject-picker 初值：年级须用 stem（"高二"而非"高二上"），否则组件 GRADES.indexOf 命中不到、
+    // 永远回落到「一年级」。openClassify 时按 gradeBase → 全局当前年级依次兜底填。
+    classifySubject: '',
+    classifyGrade: '',
+    classifyTerm: '',
     ERROR_TYPES,
     DIFFICULTY_LEVELS,
     masteryLabel: null,
@@ -374,6 +389,55 @@ Page({
       if (!silent) wx.hideLoading();
       this.setData({ erasing: false });
       if (!silent) wx.showToast({ title: friendly(e) || '去手写失败，请重试', icon: 'none' });
+    }
+  },
+
+  // 旋转90°：手动纠正横躺的题图（EXIF 自动转正兜不住的情况）。
+  // 转「当前所见」那张（去手写图优先，否则原图）→ 顺时针 90° → 重新上传 → 落对应 fileID。
+  // 关键：旋转后必须清 figureRect（它是相对旧方向的裁剪框，组卷据它裁图，不清会裁错），
+  // 重跑「AI 讲题」会重新识别。歪了多点几下直到摆正。
+  async rotateImage() {
+    if (!Access.ensureAccess()) return;
+    if (this.data.rotating) return;
+    const item = this.data.item || {};
+    // 转当前显示的那张：去手写视图且有去手写图 → 转去手写图，写 erasedFileID；否则转原图，写 imageFileID
+    const useErased = this.data.imgMode === 'erased' && !!item.erasedFileID;
+    const targetFileID = useErased ? item.erasedFileID : item.imageFileID;
+    if (!targetFileID) { wx.showToast({ title: '这道题没有可旋转的图', icon: 'none' }); return; }
+    const field = useErased ? 'erasedFileID' : 'imageFileID';
+    this.setData({ rotating: true });
+    wx.showLoading({ title: '旋转中…', mask: true });
+    try {
+      // 有本地路径直接用，否则先下载（canvas 旋转需要可读的本地图）
+      let local = useErased ? this.data.erasedLocal : this.data.originalLocal;
+      if (!local) local = await Img.localOf(targetFileID);
+      if (!local) throw new Error('图片未就绪，请稍后重试');
+      const r = await PR.rotateImage90(local);
+      const rotatedPath = r && r.tempFilePath;
+      if (!rotatedPath) throw new Error('旋转失败，请重试');
+      const newFileID = await C.uploadImage(rotatedPath, 'wrong');
+      // 落库：重写对应 fileID，并清空 figureRect/figureSource（旧裁剪框已与新方向错位）
+      const patch = { [field]: newFileID, figureRect: null, figureSource: '' };
+      const up = await C.call('updateWrong', { id: this.data.id, patch });
+      if (!up || up.ok === false) throw new Error((up && up.msg) || '保存失败');
+      const newLocal = await Img.localOf(newFileID) || rotatedPath;
+      wx.hideLoading();
+      this.setData({
+        rotating: false,
+        [`item.${field}`]: newFileID,
+        ...(useErased
+          ? { erasedLocal: newLocal, imgMode: 'erased', 'item.localImg': newLocal }
+          : { originalLocal: newLocal, ...(this.data.imgMode === 'original' || !this.data.erasedLocal ? { 'item.localImg': newLocal } : {}) }),
+        'item.figureRect': null,
+        'item.figureSource': ''
+      });
+      wx.showToast({ title: '已旋转' });
+    } catch (e) {
+      wx.hideLoading();
+      this.setData({ rotating: false });
+      Log.warn('旋转失败', e);
+      // 云写失败兜底本地副本（照 detail 既有本地兜底风格）
+      wx.showToast({ title: friendly(e) || '旋转失败，请重试', icon: 'none' });
     }
   },
 
@@ -819,6 +883,73 @@ Page({
     try {
       await C.call('updateWrong', { id: this.data.id, patch: { difficulty } })
     } catch (e) { Log.warn('难度保存失败', e) }
+  },
+
+  // ===== 分类归档（快速记录题专属）=====
+  // 快速记录本(source='试题提取')的题没有科目/年级。这里补选后：
+  //   bookOps add 幂等建/复用《<科目><年级>错题试卷》本 → moveWrong 把题移进去。
+  // moveWrong 会从目标本继承 subject/grade/gradeBase/term（云端「本子为准」，与 addWrong 同源），
+  // 所以归档后题目带上正确科目/年级，不再被年级筛选隐藏。归属类字段禁走 updateWrong，故必须走 moveWrong。
+  openClassify() {
+    if (!Access.ensureAccess()) return;
+    // 计算 picker 初值（与录题流 flow.fetchPickerDefaults 同源）：
+    //   年级 = 本题 gradeBase（stem，picker 能命中）→ 缺省回退全局当前年级的 stem。
+    //   本题 subject 若是兜底的「其他」不预选，让用户主动选真实科目。
+    const item = this.data.item || {};
+    let grade = item.gradeBase || '';
+    let term = item.term || '';
+    if (!grade) {
+      const parsed = GT.parseGradeFreeText(G.getGrade());
+      grade = parsed.grade;
+      term = parsed.term;
+    }
+    this.setData({
+      classifySubject: (item.subject && item.subject !== '其他') ? item.subject : '',
+      classifyGrade: grade,
+      classifyTerm: term,
+      classifyVisible: true
+    });
+  },
+  closeClassify() { this.setData({ classifyVisible: false }) },
+  async onClassifyPick(e) {
+    if (this._classifying) return;
+    const { subject, grade, term } = e.detail || {};
+    if (!subject) { wx.showToast({ title: '请选择科目', icon: 'none' }); return; }
+    this._classifying = true;
+    this.setData({ classifyVisible: false });
+    wx.showLoading({ title: '归档中…', mask: true });
+    try {
+      const gm = G.normalizeGradeMeta(grade, term);
+      const name = GT.defaultBookName(subject, gm.grade);
+      // 建/复用目标本（三元 name+subject+grade 幂等去重，不会新建重复本）
+      const cr = await C.call('bookOps', {
+        op: 'add',
+        name,
+        subject,
+        subjects: [subject],
+        grade: gm.grade,
+        gradeBase: gm.gradeBase,
+        term: gm.term
+      });
+      const bookId = cr && (cr._id || cr.id);
+      if (!bookId) throw new Error((cr && cr.msg) || '错题本创建失败');
+      // 移入目标本：moveWrong 同时把目标本的科目/年级继承到本题
+      const mv = await C.call('moveWrong', { ids: [this.data.id], targetBookId: bookId });
+      if (!mv || mv.ok === false) throw new Error((mv && mv.msg) || '归档失败');
+      wx.hideLoading();
+      wx.showToast({ title: `已归入 ${prettyBookName(name)}`, icon: 'none', duration: 1800 });
+      // 归档后本题已不属于快速记录本，返回让 book 页 onShow 重查刷新列表。
+      // 不在成功路径重置 _classifying：保持锁定直到离开页面，堵住「toast 期间重复点卡片再归档一次」的窗口。
+      // navigateBack 失败（本页是冷启动入口，罕见）才兜底切首页并解锁。
+      setTimeout(() => wx.navigateBack({
+        fail: () => { this._classifying = false; wx.switchTab({ url: '/pages/home/home', fail: () => {} }); }
+      }), 800);
+    } catch (err) {
+      wx.hideLoading();
+      this._classifying = false;
+      Log.warn('分类归档失败', err);
+      wx.showToast({ title: friendly(err) || '归档失败，请重试', icon: 'none' });
+    }
   },
 
   onShareAppMessage() {

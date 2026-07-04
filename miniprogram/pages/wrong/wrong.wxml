@@ -29,6 +29,7 @@
     <view class="qtab {{quickFilter==='weak'?'on':''}}" data-q="weak" bindtap="pickQuick">薄弱</view>
     <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick">还要练</view>
     <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick">会了</view>
+    <view class="qtab {{quickFilter==='hasai'?'on':''}}" data-q="hasai" bindtap="pickQuick">AI解题</view>
     <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick">未解析</view>
   </view>
 

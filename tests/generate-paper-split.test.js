@@ -126,6 +126,39 @@ assert.strictEqual(typeof FI, 'function', '_figureUnitIndex 应导出');
   assert.strictEqual(FI(subs, { ny: 0.7, nh: 0.1 }), 4, '框顶 0.7→floor=4，候选{0,4}里最近的是 4');
 }
 
+// 2b''') ★ 强/弱信号分级（用户 6/7 题错位 bug）：第1题「如图…坐标系」是强信号，
+// 第2题「函数图象不经过…」只是提了「图象」术语(弱信号)。即便 figureRect 的 ny 偏下(误落第2题)，
+// 强信号唯一 → 图必须归第1题(索引0)，不被弱信号+位置估算带偏。
+{
+  const subs = Array.from({ length: 5 }, (_, i) => ({ qText: '第' + (i + 1) + '题纯文字' }));
+  subs[0].qText = '如图，函数y=2x-4与x轴y轴交于点，坐标系';   // 强信号
+  subs[1].qText = '一次函数y=kx+b的图象不经过第三象限';       // 弱信号(图象术语)
+  // ny 故意偏下(0.3→floor(0.3*5)=1，落到第2题)，验证强信号仍压过位置估算
+  assert.strictEqual(FI(subs, { ny: 0.3, nh: 0.2 }), 0,
+    '强信号「如图/坐标系」唯一 → 图归第1题，不被「图象」弱信号+偏下的 ny 带偏');
+}
+
+// 2b'''') 两个强信号候选 → 才用 iPos 在强候选里选最近
+{
+  const subs = Array.from({ length: 4 }, (_, i) => ({ qText: '题' + (i + 1) }));
+  subs[0].qText = '如图甲';        // 强
+  subs[2].qText = '看图丙坐标系';  // 强
+  subs[3].qText = '函数图象性质';  // 弱(不参与，因为有强候选)
+  assert.strictEqual(FI(subs, { ny: 0.6, nh: 0.1 }), 2, '两强候选{0,2}，ny=0.6→floor=2，最近的是 2');
+}
+
+// 2b''''') 只有弱信号候选（无强信号）→ 退回弱信号候选
+{
+  const subs = [{ qText: '函数图象题' }, { qText: '纯文字' }, { qText: '图像分析' }];
+  assert.strictEqual(FI(subs, { ny: 0.0, nh: 0.1 }), 0, '无强信号，弱候选{0,2}，ny=0→最近的是 0');
+}
+
+// STRONG_FIGURE_RE 已导出（供上层复用/校验）
+assert.strictEqual(typeof gp._STRONG_FIGURE_RE, 'object', '_STRONG_FIGURE_RE 应导出(正则)');
+assert.ok(gp._STRONG_FIGURE_RE.test('如图所示'), '「如图」是强信号');
+assert.ok(gp._STRONG_FIGURE_RE.test('平面直角坐标系'), '「坐标系」是强信号');
+assert.ok(!gp._STRONG_FIGURE_RE.test('函数图象不经过第三象限'), '「图象」不是强信号(只是术语)');
+
 // 2c) 单题（n<=1）→ 恒 0；无 rect 无关键词 → 退 0
 assert.strictEqual(FI([{ qText: 'x' }], null), 0, '单子题 → 0');
 assert.strictEqual(FI([{ qText: 'a' }, { qText: 'b' }], null), 0, '无 rect 无关键词 → 退第 0');

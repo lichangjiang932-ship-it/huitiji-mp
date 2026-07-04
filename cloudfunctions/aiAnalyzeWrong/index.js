@@ -795,7 +795,12 @@ exports.main = async (event) => {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
   }
 
-  const ownErr = await verifyOwnership(openid, input.fileID);
+  // 拍照搜题（search）：图片刚上传、还没 addWrong，不在 wrongs 表。只用 isOwnedPathStrict
+  // 校验归属（路径必须含调用者 openid 段、且在白名单父目录下——防伪，与 addWrong 同款守卫）。
+  // 其余流程（讲题）走 verifyOwnership（要求 fileID 已在本人某道 wrong 里）。
+  const ownErr = input.search
+    ? (isOwnedPathStrict(input.fileID, openid) ? null : { ok: false, code: 'permission_denied', msg: '无权限' })
+    : await verifyOwnership(openid, input.fileID);
   if (ownErr) return ownErr;
 
   const consentErr = await verifyConsent(openid);
@@ -826,7 +831,10 @@ function parseInput(event) {
     userGrade: sanitizeHint(event && event.userGrade).slice(0, 20),
     rect: cleanRectInput(event && event.rect),
     // 夸克识别出的干净印刷题干（手动讲题时传入，作为权威题目原文，让 MiMo 不被图中手写带偏）
-    questionText: sanitizeQuestionText(event && event.questionText)
+    questionText: sanitizeQuestionText(event && event.questionText),
+    // 拍照搜题：图片是刚上传、尚未入库的（还没 addWrong），此时 fileID 不在 wrongs 表。
+    // search=true 时归属校验只走 isOwnedPathStrict（路径含 openid、防伪），跳过 wrongs 表命中要求。
+    search: !!(event && event.search)
   };
 }
 

@@ -8,9 +8,14 @@ const R = require('../../utils/routes.js');
 // 默认 getAll 会拉全字段(含 aiAnswer/aiExplain/aiSteps/aiPlan/ocrText/knowledge，单条可达数十 KB)，
 // setData 整列过桥负载暴增 → 录入错题后 redirect 进本页"最后一下"明显卡顿。
 // 只投影列表所需字段，既减小网络 payload 又显著缩短 setData 渲染耗时。
+// questionType/knowledgePoints 为「筛选」所需（题型短串 + ≤5 个短串数组，payload 仍小）。
 const BOOK_LIST_FIELDS = {
-  _id: true, id: true, title: true, subject: true, createdAt: true
+  _id: true, id: true, title: true, subject: true, createdAt: true,
+  questionType: true, knowledgePoints: true
 };
+
+// 题型固定表（与 detail.js QUESTION_TYPES 同源），筛选面板用。
+const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
 Page({
   data: {
@@ -37,7 +42,14 @@ Page({
     booksForMove: [],
     // 全局当前年级 (只读,显示用)
     grade: '不限年级',
-    gradeLabel: '年级'
+    gradeLabel: '年级',
+    // ===== 筛选：按题型 + 知识点，帮学生集中练某一类错题 =====
+    filterVisible: false,        // 筛选面板开关
+    QUESTION_TYPES,              // 题型选项（面板渲染用）
+    kpOptions: [],              // 当前本子内出现过的知识点（打开面板时动态拉）
+    filterType: '',             // 选中的题型（''=全部）
+    filterKp: '',               // 选中的知识点（''=全部）
+    filterActive: false         // 有任一筛选时高亮「筛选」按钮 + 显示筛选态 chips
   },
   onLoad(q) {
     // 单科本子（有真实 id 且非 'all'）不显示学科 tabs；'all' 或无 id 才是全科本
@@ -98,9 +110,13 @@ Page({
     const sub = this.data.activeSub;
     // 单科本子：本子里就一个学科，直接全展示，不按学科过滤；
     // 全科本：按当前 tab 学科过滤。全集存实例不过桥；list 只渲染前 windowSize 条，余量上滑续载
-    const full = this.data.isAllBook
+    let full = this.data.isAllBook
       ? (this._rawList || []).filter(x => (x.subject || '') === sub)
       : (this._rawList || []);
+    // 叠加筛选：题型精确匹配；知识点命中数组任一项（老题无 knowledgePoints → 选具体知识点时被排除，符合「集中练某点」）
+    const { filterType, filterKp } = this.data;
+    if (filterType) full = full.filter(x => x.questionType === filterType);
+    if (filterKp) full = full.filter(x => Array.isArray(x.knowledgePoints) && x.knowledgePoints.includes(filterKp));
     this._filtered = full;
     const win = this.data.windowSize || 30;
     const sliced = full.slice(0, win);
@@ -108,6 +124,7 @@ Page({
       list: sliced,
       hasMore: full.length > sliced.length,
       filteredCount: full.length,
+      filterActive: !!(filterType || filterKp),
       loading: false
     });
   },
@@ -155,7 +172,8 @@ Page({
   },
 
   pickSub(e) {
-    this.setData({ activeSub: e.currentTarget.dataset.s }, () => this.applyFilter());
+    // 切学科时清掉知识点筛选（知识点按学科聚合，跨学科选中项通常不存在）；题型跨学科通用，保留
+    this.setData({ activeSub: e.currentTarget.dataset.s, filterKp: '' }, () => this.applyFilter());
   },
   openItem(e) {
     if (this.data.manageMode) { this.toggleSel(e); return; }
@@ -253,5 +271,61 @@ Page({
     this.onShow();
   },
   goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },
-  share() { wx.showShareMenu(); wx.showToast({ title: '右上角分享', icon: 'none' }); }
+
+  // ===== 筛选：题型 + 知识点 =====
+  // 打开面板时动态拉当前本子（+学科+年级）内出现过的知识点，供选择。
+  async openFilter() {
+    this.setData({ filterVisible: true });
+    await this._loadKpOptions();
+  },
+  closeFilter() { this.setData({ filterVisible: false }); },
+  // 点题型 chip：再点已选项即取消（回到「全部题型」）
+  pickType(e) {
+    const v = e.currentTarget.dataset.v;
+    this.setData({ filterType: this.data.filterType === v ? '' : v }, () => this.applyFilter());
+  },
+  // 点知识点 chip：再点已选项即取消
+  pickKp(e) {
+    const v = e.currentTarget.dataset.v;
+    this.setData({ filterKp: this.data.filterKp === v ? '' : v }, () => this.applyFilter());
+  },
+  clearFilter() {
+    this.setData({ filterType: '', filterKp: '' }, () => this.applyFilter());
+  },
+  // 「全部题型」/「全部知识点」chip：只清对应一个维度
+  clearFilterType() {
+    if (!this.data.filterType) return;
+    this.setData({ filterType: '' }, () => this.applyFilter());
+  },
+  clearFilterKp() {
+    if (!this.data.filterKp) return;
+    this.setData({ filterKp: '' }, () => this.applyFilter());
+  },
+  // 拉当前 scope（bookId + 学科 + 年级）内所有 knowledgePoints，去重排序（照 wrong._loadKpOptions，scope 收窄到本子）
+  async _loadKpOptions() {
+    try {
+      await C.ready();
+      const conds = [];
+      if (this.data.bookId && this.data.bookId !== 'all') conds.push({ bookId: this.data.bookId });
+      if (this.data.isAllBook && this.data.activeSub) conds.push({ subject: this.data.activeSub });
+      const gradeWhere = G.whereClause(this.data.grade);
+      if (gradeWhere) conds.push(gradeWhere);
+      let q = C.db().collection('wrongs').field({ knowledgePoints: true });
+      if (conds.length === 1) q = q.where(conds[0]);
+      else if (conds.length > 1) q = q.where(C._().and(conds));
+      const rows = await C.getAll(q, 500);
+      const kpSet = new Set();
+      (rows || []).forEach(x => {
+        if (Array.isArray(x.knowledgePoints)) x.knowledgePoints.forEach(kp => kp && kpSet.add(kp));
+      });
+      this.setData({ kpOptions: Array.from(kpSet).sort() });
+    } catch (e) {
+      // 离线降级：从本地 _rawList 兜底取知识点
+      const kpSet = new Set();
+      (this._rawList || []).forEach(x => {
+        if (Array.isArray(x.knowledgePoints)) x.knowledgePoints.forEach(kp => kp && kpSet.add(kp));
+      });
+      this.setData({ kpOptions: Array.from(kpSet).sort() });
+    }
+  }
 });

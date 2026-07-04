@@ -57,6 +57,8 @@ Page({
   },
 
   goAnalysis() { wx.navigateTo({ url: '/packageTool/analysis/analysis' }); },
+  // 全部AI解题：跳错题页并预筛「已 AI 解题」的题（AI 讲题 / 拍照解题）
+  goAiSolved() { wx.navigateTo({ url: '/pages/wrong/wrong?filter=hasai' }); },
   goPapers() { wx.navigateTo({ url: '/packageTool/papers/papers' }); },
   goMyWrong() { wx.navigateTo({ url: '/packageTool/mywrong/mywrong' }); },
   goAllWrong() { wx.navigateTo({ url: '/pages/wrong/wrong' }); },

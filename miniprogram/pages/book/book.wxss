@@ -1,17 +1,43 @@
 .page { min-height: 100vh; padding-bottom: 200rpx; background: #f4f6f8; }
 
 .hero {
-  padding: 120rpx 32rpx 40rpx;
+  padding: 120rpx 32rpx 48rpx;
+  min-height: 300rpx; box-sizing: border-box;
   color: #5a4a25;
   position: relative;
+  overflow: hidden;
+  border-radius: 0 0 36rpx 36rpx;
 }
-.hero.beige { background: linear-gradient(135deg, #f0e1c1, #e6d2a3); color: #5a4a25; }
-.hero.green { background: linear-gradient(135deg, #c5e8d5, #9dd4b6); color: #2d4a3a; }
-.hero.pink  { background: linear-gradient(135deg, #f7d4d4, #f0b8b8); color: #6a3a3a; }
-.hero.blue  { background: linear-gradient(135deg, #c8dcf0, #a3c0e0); color: #2a4a6a; }
-.hero-name { font-size: 44rpx; font-weight: 700; margin-top: 40rpx; }
-.hero-motto { font-size: 22rpx; opacity: 0.7; margin-top: 12rpx; }
-.hero-meta { font-size: 24rpx; opacity: 0.8; margin-top: 20rpx; }
+.hero.beige { background: linear-gradient(135deg, #f4e6c8 0%, #ecd8a8 55%, #e3c98f 100%); color: #5a4a25; }
+.hero.green { background: linear-gradient(135deg, #cdecdb 0%, #a6d9bd 55%, #8ccaa6 100%); color: #2d4a3a; }
+.hero.pink  { background: linear-gradient(135deg, #fadada 0%, #f2bcbc 55%, #eaa8a8 100%); color: #6a3a3a; }
+.hero.blue  { background: linear-gradient(135deg, #cfe1f4 0%, #a9c4e4 55%, #93b3da 100%); color: #2a4a6a; }
+/* 柔光光斑：右上强、左下弱，白色半透明 → 自动适配四种封皮色，给平铺渐变加层次 */
+.hero::after {
+  content: '';
+  position: absolute; inset: 0;
+  z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 86% 8%, rgba(255,255,255,0.5), transparent 44%),
+    radial-gradient(circle at 6% 96%, rgba(255,255,255,0.22), transparent 42%);
+}
+/* 右上角装饰圆环：半透明白描边，部分出血，现代感点缀 */
+.hero::before {
+  content: '';
+  position: absolute; right: -70rpx; top: -80rpx;
+  width: 280rpx; height: 280rpx; border-radius: 50%;
+  border: 44rpx solid rgba(255,255,255,0.16);
+  z-index: 0; pointer-events: none;
+}
+/* 文本抬到装饰之上（.back/.hero-actions 已是 absolute + 高 z-index，不动） */
+.hero-name { font-size: 46rpx; font-weight: 700; margin-top: 40rpx; position: relative; z-index: 1; letter-spacing: 1rpx; }
+.hero-meta {
+  display: inline-block;
+  font-size: 24rpx; margin-top: 22rpx;
+  position: relative; z-index: 1;
+  background: rgba(255,255,255,0.35);
+  padding: 6rpx 20rpx; border-radius: 24rpx;
+}
 /* 返回键：彩色封皮上加半透明圆底 + 加粗深色箭头，避免细「‹」看不清 */
 .hero .back {
   background: rgba(255, 255, 255, 0.7);
@@ -19,6 +45,7 @@
   color: #1f2328;
   font-weight: 700;
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.12);
+  z-index: 5;
 }
 
 .subs {
@@ -73,26 +100,69 @@
   background: #fff; color: #3ec28f;
   border: 2rpx solid #3ec28f;
 }
+/* 筛选按钮启用态：实心绿，提示当前有筛选生效 */
+.bb-btn.outline.on { background: #3ec28f; color: #fff; }
+
+/* 当前筛选态 chips 行（学科 tabs 下方） */
+.active-filter {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx;
+  padding: 16rpx 24rpx; background: #fff; border-bottom: 2rpx solid #eef0f3;
+}
+.active-filter .af-chip {
+  font-size: 22rpx; color: #2a9d6f;
+  background: #eafaf2; border: 2rpx solid #b9ead2;
+  padding: 6rpx 18rpx; border-radius: 24rpx;
+}
+.active-filter .af-clear {
+  margin-left: auto; font-size: 24rpx; color: #e3504e; padding: 4rpx 12rpx;
+}
+
+/* 筛选面板（底部弹层） */
+.filter-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 300; display: flex; align-items: flex-end; }
+.filter-sheet {
+  width: 100%; background: #fff; border-radius: 28rpx 28rpx 0 0;
+  padding: 8rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  max-height: 82vh; display: flex; flex-direction: column;
+}
+.fs-head { display: flex; align-items: center; padding: 20rpx 0 8rpx; }
+.fs-title { flex: 1; font-size: 32rpx; font-weight: 700; color: #1f2328; }
+.fs-close { width: 56rpx; height: 56rpx; line-height: 52rpx; text-align: center; font-size: 40rpx; color: #9aa0aa; }
+.fs-group { padding: 20rpx 0; border-top: 2rpx solid #f4f6f8; overflow-y: auto; }
+.fs-label { font-size: 26rpx; font-weight: 600; color: #5a606b; margin-bottom: 16rpx; }
+.fs-chips { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.fs-chip {
+  padding: 12rpx 26rpx; border-radius: 30rpx;
+  background: #f4f6f8; color: #5a606b; font-size: 26rpx;
+  border: 2rpx solid transparent;
+}
+.fs-chip.on { background: #eafaf2; color: #2a9d6f; border-color: #3ec28f; font-weight: 600; }
+.fs-empty { padding: 12rpx 0; font-size: 24rpx; }
+.fs-actions { display: flex; gap: 16rpx; padding-top: 24rpx; border-top: 2rpx solid #f4f6f8; margin-top: 8rpx; }
+.fs-btn { flex: 1; height: 84rpx; line-height: 84rpx; text-align: center; border-radius: 44rpx; font-size: 28rpx; font-weight: 600; }
+.fs-btn.ghost { background: #fff; color: #5a606b; border: 2rpx solid #d8dce2; flex: 0 0 200rpx; }
+.fs-btn.primary { background: #3ec28f; color: #fff; }
 
 .hero-actions {
   position: absolute;
-  /* 紧贴胶囊左侧: 胶囊宽约 188rpx + 14rpx 间隙 = 202rpx 是最小值; 加 4rpx 余量 */
-  top: 88rpx; right: 206rpx;
-  display: flex; gap: 8rpx; align-items: center;
+  /* 移到封皮头右下角：不再贴胶囊，顶部只留返回键，视觉更清爽 */
+  bottom: 24rpx; right: 32rpx;
+  display: flex; gap: 12rpx; align-items: center;
   z-index: 5;
 }
+/* 醒目实色按钮：从半透明黑底小字 → 实色高对比 + 加粗 + 阴影，在浅色封皮上清晰跳出 */
 .hero-act {
-  font-size: 22rpx; color: #fff;
-  padding: 8rpx 14rpx;
+  font-size: 24rpx; font-weight: 600; color: #1f2328;
+  padding: 12rpx 22rpx;
   line-height: 1.2;
-  background: rgba(0,0,0,0.35);
-  border-radius: 22rpx;
-  border: 2rpx solid transparent;  /* 占位避免 ghost 加边框时高度跳 */
+  background: #fff;
+  border-radius: 26rpx;
+  border: 2rpx solid transparent;  /* 占位避免 danger/ghost 变体高度跳 */
+  box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.16);
   white-space: nowrap;
 }
-.hero-act.danger { background: rgba(227,80,78,0.9); }
-.hero-act.ghost { background: transparent; border-color: rgba(255,255,255,0.6); }
-.hero-act:active { opacity: 0.65; }
+.hero-act.danger { background: #e3504e; color: #fff; }
+.hero-act.ghost { background: #3ec28f; color: #fff; }
+.hero-act:active { transform: translateY(1rpx); opacity: 0.85; }
 .item.mng { display: flex; align-items: center; gap: 20rpx; }
 .item.mng .i-text { flex: 1; }
 .item .check {
