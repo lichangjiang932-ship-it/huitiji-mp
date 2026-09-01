@@ -275,6 +275,40 @@ function cleanStringArray(v, maxItems = 8, maxLen = 200) {
     .slice(0, maxItems);
 }
 
+// 模型偶发把 steps 输出成单个字符串（"第一步…。第二步…"）而非数组——
+// cleanStringArray 对非数组一律返回 []，整段步骤会被静默丢掉，前端「步骤」区块消失。
+// coerceStepsArray 在清洗前把字符串值按句切回数组；数组/缺失输入原样透传。
+function coerceStepsArray(v) {
+  if (v == null) return [];
+  if (typeof v !== 'string') return v;
+  const t = v.trim();
+  if (!t) return [];
+  return t
+    .replace(/([。！？!?；;])\s*/g, '$1\n')
+    .split(/\n+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+exports._coerceStepsArray = coerceStepsArray;
+
+// steps 兜底：截断修复会贪心截到最后一个结构锚点（丢尾部字段），schema 顺序
+// answer→explain→steps→plan 意味着 explain 幸存而 steps 被截没是最常见的丢法；
+// 模型漏输出 steps 同理。用幸存的 explain 按句拆条，保证前端「步骤」区块不至于整块消失。
+// 返回 [] 表示无料可用；调用方须把 needsReview 置真（前端亮「可能不完整」提示）。
+function deriveStepsFromText(text, maxItems = 8) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  const parts = t
+    .replace(/([。！？!?；;])\s*/g, '$1\n')
+    .split(/\n+/)
+    .map(s => s.replace(/^(?:[-•·]|\d{1,2}[.、)])\s*/, '').trim())
+    .filter(s => s.length >= 4);
+  if (parts.length) return parts.slice(0, maxItems);
+  // 无句读边界：整段当一条步骤（内容够长才有保留价值）
+  return t.length >= 8 ? [t] : [];
+}
+exports._deriveStepsFromText = deriveStepsFromText;
+
 function cleanRectInput(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
   const pick = (k) => {
@@ -1281,6 +1315,26 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
   }
   const answer = cleanString(parsed.answer, 6000);
   const modelAgreement = options.timedOutFallback ? 'unsure' : 'single';
+  // steps 三级兜底：模型漏输出/输出成字符串/截断修复丢尾部字段时，前端「步骤」区块会整块消失。
+  // ① 字符串形态切回数组；② 仍空 → 用幸存 explain 按句拆条；③ 仍空 → vision 候选步骤。
+  // 兜底属降级交付，置 needsReview 让前端亮「可能不完整」提示。
+  let steps = cleanStringArray(coerceStepsArray(parsed.steps), 20, 600);
+  let stepsDegraded = false;
+  if (!steps.length) {
+    const derived = deriveStepsFromText(parsed.explain, 8);
+    if (derived.length) {
+      steps = derived;
+      stepsDegraded = true;
+      Log.warn('[dual-model] steps missing from solver output, derived from explain');
+    } else if (claimStatus !== 'review_ready') {
+      const visionSteps = cleanStringArray(vision.visionSteps, 20, 600);
+      if (visionSteps.length) {
+        steps = visionSteps;
+        stepsDegraded = true;
+        Log.warn('[dual-model] steps missing from solver output, fell back to vision steps');
+      }
+    }
+  }
   const exactReference = job.hasReference && answersExactlyEquivalent(answer, vision.referenceAnswer);
   const answerMatch = job.hasReference
     ? (exactReference ? 'match' : normalizeAnswerMatch(parsed.answerMatch) || 'unsure')
@@ -1301,7 +1355,7 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
     knowledge: cleanStringArray(parsed.knowledge || vision.knowledge, 8, 80),
     answer,
     explain: cleanString(parsed.explain, 8000),
-    steps: cleanStringArray(parsed.steps, 20, 600),
+    steps,
     plan: cleanStringArray(parsed.plan, 8, 300),
     ocrText: cleanString(vision.ocrText || vision.problemText, 6000),
     figureRect: vision.figureRect || null,
@@ -1311,7 +1365,7 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
     visionAnswer: cleanString(vision.visionAnswer, 6000),
     answerMatch,
     verified: false,
-    needsReview: options.timedOutFallback || answerMatch === 'mismatch' ||
+    needsReview: options.timedOutFallback || stepsDegraded || answerMatch === 'mismatch' ||
       (vision.uncertainCount || 0) > 0 || !!modelResult.truncated,
     needsSecondCheck: false,
     checkAttempt: isRecheck ? 2 : 1,
@@ -2098,6 +2152,20 @@ async function callAIAndShape(imgBuf, input, openid, deadlineAt, invocation) {
     aiImageBox
   }));
 
+  // steps 兜底（legacy 单发路径）：模型漏输出/输出成字符串/截断修复丢尾部字段时，
+  // 前端「步骤」区块会整块消失。字符串切回数组 → 仍空则用幸存 explain 按句拆条，
+  // 并置 needsReview 让前端亮「可能不完整」提示。
+  let steps = cleanStringArray(coerceStepsArray(parsed.steps), 12, 500);
+  let stepsDegraded = false;
+  if (!steps.length) {
+    const derived = deriveStepsFromText(parsed.explain, 8);
+    if (derived.length) {
+      steps = derived;
+      stepsDegraded = true;
+      Log.warn('[aiAnalyzeWrong] steps missing from model output, derived from explain');
+    }
+  }
+
   return {
     ok: true,
     pipelineVersion: AI_PIPELINE_VERSION,
@@ -2110,7 +2178,7 @@ async function callAIAndShape(imgBuf, input, openid, deadlineAt, invocation) {
     knowledge: cleanStringArray(parsed.knowledge, 8, 80),
     answer: cleanString(parsed.answer, 6000),
     explain: cleanString(parsed.explain, 8000),
-    steps: cleanStringArray(parsed.steps, 12, 500),
+    steps,
     plan: cleanStringArray(parsed.plan, 8, 300),
     ocrText: cleanString(parsed.ocrText, 3000),
     // ★ 图形包围盒（原图归一化空间，与 wrongs.rect 同坐标系）：有图返回 {nx,ny,nw,nh}，无图为 null。组卷据此裁图贴在文字下方
@@ -2120,7 +2188,7 @@ async function callAIAndShape(imgBuf, input, openid, deadlineAt, invocation) {
     answerMatch,
     verified,
     modelAgreement: 'single',
-    needsReview: truncated,
+    needsReview: truncated || stepsDegraded,
     needsSecondCheck: false,
     usage: modelResult.usage,
     truncated  // 截断修复时为 true, 前端可提示用户"内容可能不完整"
