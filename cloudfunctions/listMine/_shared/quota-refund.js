@@ -1,4 +1,5 @@
 const EL = require('./error-log');
+const { cnDayKey } = require('./day-key');
 
 // AI 额度退款的单一实现。idemKey 通常为 jobId，保证清扫、重试和工作函数失败不会重复退款。
 // opts.bucketDocId：非默认桶（review/practice/report 等 docId=<openid>_<key>_<date>）时显式指定，
@@ -8,7 +9,7 @@ async function refund(db, openid, chargedDate, idemKey, opts) {
   try {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(chargedDate || ''))
       ? String(chargedDate)
-      : new Date().toISOString().slice(0, 10);
+      : cnDayKey(); // 回退口径与扣费一致（北京时间业务日）
     const quotaKey = (opts && opts.bucketDocId) || `${openid}_${today}`;
     const _ = db.command;
 

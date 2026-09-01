@@ -633,3 +633,19 @@
 .sb-divider { width: 2rpx; height: 56rpx; background: #f0f0f0; }
 
 /* ★ XP 等级卡片已随排行榜下线移除 */
+
+/* P1-13: 首次使用空状态引导卡（0 错题时显示在错题本板块顶部） */
+.first-guide {
+  display: flex;
+  align-items: center;
+  margin: 8rpx 24rpx 20rpx;
+  padding: 26rpx 28rpx;
+  background: #fff;
+  border: 2rpx dashed #cfd8e3;
+  border-radius: 24rpx;
+}
+.fg-ico { width: 48rpx; height: 48rpx; margin-right: 22rpx; color: #4a7c59; flex-shrink: 0; }
+.fg-body { flex: 1; }
+.fg-title { font-size: 30rpx; font-weight: 700; color: #1a1a2e; }
+.fg-sub { font-size: 24rpx; color: #888; margin-top: 6rpx; }
+.fg-arrow { font-size: 44rpx; color: #c0c8d2; line-height: 1; }

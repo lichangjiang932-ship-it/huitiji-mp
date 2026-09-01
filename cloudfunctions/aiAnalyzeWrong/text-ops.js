@@ -19,6 +19,8 @@ const REVIEW_DAILY_LIMIT = Number(process.env.AI_REVIEW_DAILY_LIMIT) || 5;
 // 每次 handler 扣费成功后生成一次 refundKey，本次调用内所有失败路径共享同一键，
 // 先抢占 quota_refunds 占位再退款——即使未来某条失败路径叠加调用也只退一次。
 const QuotaRefund = require('./_shared/quota-refund');
+const { cnDayKey } = require('./_shared/day-key');
+const { assertGlobalAICap } = require('./_shared/cost-guard');
 function newRefundKey() {
   return 'tx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
@@ -113,7 +115,7 @@ async function buildReviewDigest(openid) {
 // idemKey 非空时经 quota_refunds 幂等占位，同一笔扣费不会被重复退。
 async function refundReviewQuota(openid, idemKey) {
   if (!openid) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cnDayKey(); // 北京时间业务日（与扣费同口径）
   return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_review_${today}` });
 }
 
@@ -189,7 +191,9 @@ async function handleReviewPlan(event, openid) {
   const digest = await buildReviewDigest(openid);
   if (!digest.total) return { ok: false, code: 'no_wrongs', msg: '还没有错题，先去收集几道再来生成方案' };
 
-  // 扣配额（独立 review 桶，不占用单题讲题额度）
+  // 扣配额（独立 review 桶，不占用单题讲题额度）。先过全局成本熔断。
+  const capBlock = await assertGlobalAICap(db);
+  if (capBlock) return capBlock;
   const quota = await chargeDailyQuota(db, { openid, key: 'review', limit: REVIEW_DAILY_LIMIT });
   if (!quota || !quota.ok) {
     return quota || { ok: false, code: 'quota_exhausted', msg: '今日复习方案额度已用完' };
@@ -315,7 +319,7 @@ JSON 结构:
 // 退 practice 桶配额（chargeDailyQuota key='practice' → docId openid_practice_YYYY-MM-DD）
 async function refundPracticeQuota(openid, idemKey) {
   if (!openid) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cnDayKey(); // 北京时间业务日（与扣费同口径）
   return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_practice_${today}` });
 }
 
@@ -365,7 +369,9 @@ async function handlePractice(event, openid) {
   const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
   const stem = sanitizeHint(event && event.stem);
 
-  // 扣配额（独立 practice 桶，不占用单题讲题 / 复习方案额度）
+  // 扣配额（独立 practice 桶，不占用单题讲题 / 复习方案额度）。先过全局成本熔断。
+  const capBlock = await assertGlobalAICap(db);
+  if (capBlock) return capBlock;
   const quota = await chargeDailyQuota(db, { openid, key: 'practice', limit: PRACTICE_DAILY_LIMIT });
   if (!quota || !quota.ok) {
     return quota || { ok: false, code: 'quota_exhausted', msg: '今日出题额度已用完' };
@@ -536,7 +542,7 @@ async function buildReportDigest(openid) {
 
 async function refundReportQuota(openid, idemKey) {
   if (!openid) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cnDayKey(); // 北京时间业务日（与扣费同口径）
   return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_report_${today}` });
 }
 
@@ -570,6 +576,9 @@ async function handleLearningReport(event, openid) {
   const digest = await buildReportDigest(openid);
   if (!digest.total) return { ok: false, code: 'no_wrongs', msg: '还没有错题，先收集几道再来看学情报告' };
 
+  // 先过全局成本熔断，再扣独立 report 桶
+  const capBlock = await assertGlobalAICap(db);
+  if (capBlock) return capBlock;
   const quota = await chargeDailyQuota(db, { openid, key: 'report', limit: REPORT_DAILY_LIMIT });
   if (!quota || !quota.ok) return quota || { ok: false, code: 'quota_exhausted', msg: '今日学情报告额度已用完' };
   const refundKey = newRefundKey();

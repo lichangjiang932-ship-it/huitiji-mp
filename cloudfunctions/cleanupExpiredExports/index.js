@@ -25,6 +25,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 const Log = require('./_shared/log');
+const { cnDayKey } = require('./_shared/day-key');
 
 const DEFAULT_TTL_DAYS = 30;
 const DEFAULT_MAX = 200;
@@ -42,7 +43,7 @@ async function refundStuckJob(job, reason = 'stuck_solving') {
   if (!openid) return { failed: 1 };
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(job.quotaDate || ''))
     ? String(job.quotaDate)
-    : new Date().toISOString().slice(0, 10);
+    : cnDayKey(); // 回退口径与扣费一致（北京时间业务日）
   const quotaKey = `${openid}_${date}`;
   try {
     try {

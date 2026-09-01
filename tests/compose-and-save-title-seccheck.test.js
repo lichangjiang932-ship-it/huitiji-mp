@@ -5,6 +5,10 @@
 const assert = require('assert');
 const Module = require('module');
 
+// 全局成本熔断会向 ai_quota 写 __global___cost_<date> 计数文档，污染
+// 「secCheck 拒绝时 ai_quota 必须为 0」断言 —— 本文件只测 secCheck 语义，关闭熔断。
+process.env.AI_GLOBAL_DAILY_CAP = '0';
+
 function patchRequire(stubMap) {
   const original = Module.prototype.require;
   Module.prototype.require = function (id) {

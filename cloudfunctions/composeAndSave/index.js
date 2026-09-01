@@ -95,6 +95,11 @@ exports.main = async (event) => {
     if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '试卷标题含有违规信息' };
   }
 
+  // P0-5 收尾：全局 AI 成本熔断（组卷走 AI 出题，与讲题共享全站总闸）。
+  // 放在 secCheck 之后——违禁内容拒绝时不消耗熔断计数（与「内容拒不占名额」语义一致）。
+  const capBlock = await require('./_shared/cost-guard').assertGlobalAICap(db);
+  if (capBlock) return capBlock;
+
     // P0-6: papers 上限 500 改原子 —— 用 papers_quota 条件 inc，避免 count() + add 的 TOCTOU。
   // 路径：
   //   1. 条件 update：{_id: paperKey, total: _.lt(500)} 上 inc(1)。stats.updated===1 拿到名额。
@@ -147,7 +152,7 @@ exports.main = async (event) => {
 
   // H1: 当日调用次数 ≤ 50（事务不必，多生一个试卷圈子小不代表严重超卖）
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = require('./_shared/day-key').cnDayKey(); // 北京时间业务日
     composeKey = `compose:${openid}:${today}`;
     const r = await db.collection('ai_quota').doc(composeKey)
       .where({ count: _.lt(50) })

@@ -151,6 +151,33 @@ async function callDetached(name, data = {}) {
   return true;
 }
 
+// P1-9（2026-09）：上传前压缩大图。原流程只做 EXIF 方向纠正，原图直传云存储，
+// 列表页直渲原图 = 流量/内存双浪费，还拖慢后续 AI 读图。仅对宽 >1600 的图压缩
+//（quality 80 / compressedWidth 1600，够 AI 识别与展示）；小图/压缩失败一律原样返回，
+// fail-open 绝不阻断上传。基础库不支持 compressedWidth 时退化为仅 quality 压缩。
+async function compressBeforeUpload(tempFilePath) {
+  try {
+    const info = await new Promise((resolve, reject) =>
+      wx.getImageInfo({ src: tempFilePath, success: resolve, fail: reject }));
+    if (!info || !info.width || info.width <= 1600) return tempFilePath;
+    try {
+      const r = await new Promise((resolve, reject) =>
+        wx.compressImage({
+          src: tempFilePath, quality: 80, compressedWidth: 1600,
+          success: resolve, fail: reject
+        }));
+      return (r && r.tempFilePath) || tempFilePath;
+    } catch (_) {
+      // 老基础库不认 compressedWidth → 去掉该参数再试一次
+      try {
+        const r2 = await new Promise((resolve, reject) =>
+          wx.compressImage({ src: tempFilePath, quality: 80, success: resolve, fail: reject }));
+        return (r2 && r2.tempFilePath) || tempFilePath;
+      } catch (_) { return tempFilePath; }
+    }
+  } catch (_) { return tempFilePath; }
+}
+
 async function uploadImage(tempFilePath, prefix = 'wrong') {
   assertPrivacy();
   await ready();
@@ -169,6 +196,8 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
   try {
     tempFilePath = await require('./image-orient.js').normalizeOrientation(tempFilePath);
   } catch (_) { /* fail-open：纠正是增强，失败仍用原图上传 */ }
+  // 方向纠正后压缩大图（>1600 宽才压），fail-open。
+  tempFilePath = await compressBeforeUpload(tempFilePath);
   try {
     const r = await wx.cloud.uploadFile({ cloudPath, filePath: tempFilePath });
     return r.fileID;

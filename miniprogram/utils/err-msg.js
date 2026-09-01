@@ -99,7 +99,10 @@ const CODE_MAP = {
 
 // wx 框架级 errMsg（无 code）→ 用正则猜
 const RULES = [
-  { match: /timeout|timed out|504003/i,    say: CODE_MAP.ai_timeout },
+  // -504003：云函数同步调用平台侧 60s 硬超时（与 AI 思考超时 ai_timeout 区分文案，
+  // 提示直接重试即可，与 P1-11 审查项对应）
+  { match: /-504003/i,                     say: '云端请求超时了，请检查网络后重试' },
+  { match: /timeout|timed out/i,           say: CODE_MAP.ai_timeout },
   { match: /-501007|fail size limit/i,     say: CODE_MAP.image_too_large },
   { match: /image (unsupported|format)/i,  say: CODE_MAP.image_format },
   { match: /-401|unauthor|API.?[Kk]ey/,    say: 'AI 密钥没配好，请联系管理员' },

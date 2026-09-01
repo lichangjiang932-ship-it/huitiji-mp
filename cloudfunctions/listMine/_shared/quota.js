@@ -16,6 +16,7 @@
 
 const Log = require('./log');
 const EL = require('./error-log');
+const { cnDayKey } = require('./day-key');
 
 async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota',
   docId, dateKey: dateKeyOverride, overLimitMsg }) {
@@ -23,7 +24,8 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
   if (!key || !Number.isFinite(limit) || limit <= 0) {
     return { ok: false, msg: 'quota_config_invalid' };
   }
-  const today = new Date().toISOString().slice(0, 10);
+  // 业务日取北京时间（2026-09 起，原 UTC 日导致额度早上 8 点才翻篇）。见 _shared/day-key。
+  const today = cnDayKey();
   const quotaKey = docId || `${openid}_${key}_${today}`;
   // ai_quota 有 UNIQUE 索引 (_openid, date)。若多个配额桶(ai/erase/quark…)同日都写 date=today，
   // 第二个起会撞唯一索引 → 事务/set 失败 → quota_busy。故按 key 给 date 命名空间：各桶各一条、不相撞，

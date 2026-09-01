@@ -77,6 +77,15 @@
 
   <!-- 错题本板块 -->
   <view class="section-title">错题本</view>
+  <!-- P1-13: 首次使用空状态——0 错题时给一条直达拍题的引导，而不是 0 道的空书架 -->
+  <view wx:if="{{booksLoaded && !wrongCount}}" class="first-guide" bindtap="goShoot">
+    <view class="icon icon-camera fg-ico"/>
+    <view class="fg-body">
+      <view class="fg-title">拍下第一道错题</view>
+      <view class="fg-sub">拍照 → 自动去手写 → AI 讲题，从这里开始</view>
+    </view>
+    <view class="fg-arrow">›</view>
+  </view>
   <skeleton wx:if="{{!booksLoaded && !books.length}}" type="book"/>
   <scroll-view wx:else scroll-x class="books">
     <view wx:for="{{books}}" wx:key="_id"

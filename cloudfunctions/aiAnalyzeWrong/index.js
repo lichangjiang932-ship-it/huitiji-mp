@@ -24,6 +24,8 @@ const Log = require('./_shared/log');
 const TS = require('./_shared/text-sec');
 const AIJob = require('./_shared/ai-job-signature');
 const QuotaRefund = require('./_shared/quota-refund');
+const { cnDayKey } = require('./_shared/day-key');
+const { assertGlobalAICap } = require('./_shared/cost-guard');
 const SolverRequest = require('./_shared/ai-solver-request');
 
 // AI 讲题只使用 DeepSeek V4 Flash Vision；配置与云函数环境变量保持一致。
@@ -1464,7 +1466,8 @@ exports._remainingModelBudget = remainingModelBudget;
 const { tierFor } = require('./_shared/quota-tier');
 
 async function chargeQuota(openid) {
-  const today = new Date().toISOString().slice(0, 10);
+  // 业务日取北京时间（2026-09 起），与配额桶/退款同口径。见 _shared/day-key。
+  const today = cnDayKey();
   const userDoc = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
   const u = (userDoc.data && userDoc.data[0]) || {};
   // P0-1: vipSource 分级，paid > mock_trial > free。
@@ -1632,12 +1635,17 @@ async function runImageAnalysis(event, openid, deadlineAt, invocation) {
     };
   }
 
+  // P0-5 收尾：全局成本熔断（AI_GLOBAL_DAILY_CAP，默认 10000/日，0=关闭）。
+  // 放在去重之后、扣费之前——去重命中不占熔断额度，熔断通过才进个人配额。
+  const capBlock = await assertGlobalAICap(db);
+  if (capBlock) return capBlock;
+
   // 配额闸门（仅扣额，失败 fail-closed，后续节点负责 refund）
   const quotaErr = await chargeOrFail(openid);
   if (quotaErr) return quotaErr;
   invocation.charged = true;
-  // 扣费当天日期落进 invocation：退款用它算 quotaKey，防跨 UTC 日退错桶。
-  invocation.quotaDate = new Date().toISOString().slice(0, 10);
+  // 扣费当天日期落进 invocation（北京时间业务日）：退款用它算 quotaKey，防跨日退错桶。
+  invocation.quotaDate = cnDayKey();
 
   // 下载 + 图片内容安全（失败内部 refund）
   const imgRes = await downloadAndCheckImage(openid, input.fileID, invocation);
