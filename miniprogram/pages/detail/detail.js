@@ -496,7 +496,12 @@ Page({
     // 批次3-P1-11：自定义等待遮罩（阶段文案 + 进度动画 + 可取消），替代原静态 showLoading。
     // 同步调用不可真正中止：取消只在读图/解题阶段间隙生效（见 utils/ai-solve.js 注释）；
     // 已扣额度的处理由云端兜底——vision 未完成超时会退款，已完成则 job 复用不重复扣费。
-    const wait = this._startAiWait();
+    // 竞态加固：runId 标识本轮讲题；questionId 锚定本题——await 期间用户可点「停止等待」后
+    // 切上/下一题（goPrev/goNext），this.data.id 会变成别的题，旧结果绝不能写过去。
+    const runId = (this._aiRunId = (this._aiRunId || 0) + 1);
+    const questionId = this.data.id;
+    const wait = this._startAiWait(runId);
+    const staleRun = () => runId !== this._aiRunId || this.data.id !== questionId;
     try {
       const userGrade = G.currentUserGrade(item.grade);
       // ★ 图形定位：有去手写图就喂去手写图（干净、无手写，AI 框图形更准），
@@ -515,10 +520,14 @@ Page({
         answerFileID: item.answerImageFileID || '',
         id: this.data.id
       }, {
-        onStage: (stage, base) => wait.stage(stage, base),
-        isCancelled: () => !!this._aiWaitCancelled
+        onStage: (stage, base) => { if (!staleRun()) wait.stage(stage, base); },
+        isCancelled: () => !!this._aiWaitCancelled || staleRun()
       });
       wait.stop();
+      // 旧一轮晚到（已切题或已重新发起讲题）：结果不展示、不写库。
+      // 云端侧：若解题已成功，结果已由服务端写进原题记录，不丢数据；
+      // 若仍同步等待中，云端超时兜底会退款，均无需前端处理。
+      if (staleRun()) { this.setData({ analyzing: false }); return; }
       if (r && r.pipelineVersion) {
         Log.info('AI pipeline', r.pipelineVersion, r.requestedSolverModel || r.model || '');
       }
@@ -678,11 +687,15 @@ Page({
   },
   // 批次3-P1-11：启动 AI 讲题等待遮罩（阶段文案 + 进度动画）。返回 { stage, stop }。
   // stage(stageName, basePct)：切换阶段并设定动画起点；stop()：关闭遮罩并清理定时器。
-  _startAiWait() {
+  // runId 绑定发起轮次：新一轮 _startAiWait 会清掉旧定时器并接管遮罩，旧轮 stage/stop 不再驱动 UI。
+  _startAiWait(runId) {
     if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    this._aiWaitRunId = runId;
     this._aiWaitCancelled = false;
+    const isCurrent = () => runId === this._aiWaitRunId;
     const wait = {
       stage: (stage, basePct) => {
+        if (!isCurrent()) return; // 旧轮次晚到的阶段回调不覆盖新遮罩
         this._aiWaitStage = stage;
         this._aiWaitStageBase = typeof basePct === 'number' ? basePct : 0;
         const conf = AI_WAIT_STAGES[stage] || AI_WAIT_STAGES.vision;
@@ -695,6 +708,7 @@ Page({
         });
       },
       stop: () => {
+        if (!isCurrent()) return; // 旧轮次的 stop 不得关掉新一轮的遮罩
         if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
         this._aiWaitCancelled = false;
         this.setData({ aiWaiting: { visible: false, stage: '', text: '', percent: 0 } });
@@ -722,7 +736,9 @@ Page({
   },
   noop() {},
   onUnload() {
+    // 退出页面：清定时器 + 让旧轮次回调全部失效（staleRun 双条件中的 runId 检查兜底）
     if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    this._aiWaitRunId = (this._aiWaitRunId || 0) + 1;
   },
   async _recordPractice(correct) {
     const item = this.data.item || {}
