@@ -84,13 +84,22 @@ Page({
           }
         } catch (e) { /* 单张失败不阻塞其它 */ }
       }
-      // 部分图片失败时，只对失败的图片排队重试，已成功的 fileID 直接入库
+      // 部分图片失败时，只对失败的图片排队重试，已成功的 fileID 直接提交云函数
       const failedImages = imageRefs.filter(img => !img.fileID);
       imgFailedAll = this.data.images.length > 0 && failedImages.length === imageRefs.length;
       const fileIDs = imageRefs.map(image => image.fileID).filter(Boolean);
-      await C.db().collection('reports').add({
-        data: { ...payload, images: fileIDs, serverAt: C.db().serverDate() }
+      // 2026-09：反馈提交统一走 submitReport 云函数（限流 + 内容安全 + fileID 归属校验 + 字段白名单），
+      // 替代前端直写 reports 集合。云函数返回 ok 即视为提交成功；失败走离线队列。
+      const submitRes = await C.call('submitReport', {
+        reason: payload.reason,
+        desc: payload.desc,
+        images: fileIDs,
+        version: payload.version,
+        envType: payload.envType
       });
+      if (!submitRes || !submitRes.ok) {
+        throw new Error((submitRes && submitRes.msg) || 'submit_failed');
+      }
       // 对失败的图片单独排队，下次启动补传
       if (failedImages.length) {
         const pending = await this._persistPendingImages(failedImages);

@@ -20,9 +20,10 @@ if (!ENV_CFG.envId && ENV_CFG.envType !== 'local') {
 
 App({
   globalData: {
-    // 版本号单源：与 package.json 的 version 保持一致，发版时一起改
-    //（小程序运行时读不到 package.json，故此处需手动同步；设置页展示的就是这个值）。
-    version: '2.0.0',
+    // 版本号：优先从 env.local.js 读取（由 scripts/set-env.js 从 package.json 自动注入），
+    // 兜底为硬编码值（env.local.js 不存在时，如首次 clone 未跑 set-env）。发版只需改 package.json，
+    // 重跑 set-env 即同步，不再需要手动改这里。
+    version: (ENV_CFG && ENV_CFG.version) || '2.0.0',
     subjects: SUBJECTS,
     // 切环境改 scripts/set-env.js 后重跑
     env: ENV_CFG.envId,
@@ -197,9 +198,9 @@ App({
   async flushPendingReports() {
     const queue = ReportQueue.getQueue();
     if (!queue.length || !this.globalData.privacyAgreed || !this.globalData.cloudReady) return;
-    const db = wx.cloud.database();
     const Cloud = require('./utils/cloud.js');
-    // 并发写入（限流 3），不再逐条串行 await；失败项原样保留待下次启动重传。
+    // 并发提交（限流 3），不再逐条串行 await；失败项原样保留待下次启动重传。
+    // 2026-09：离线重传统一走 submitReport 云函数（替代前端直写 reports 集合）。
     const settled = await pMap(queue, 3, async (item) => {
       const images = Array.isArray(item.images)
         ? item.images.map(image => ({ ...image }))
@@ -214,18 +215,16 @@ App({
           if (!image.fileID) throw new Error('report_image_upload_failed');
           fileIDs.push(image.fileID);
         }
-        await db.collection('reports').add({
-          data: {
-            reason: item.reason, desc: item.desc,
-            imageCount: item.imageCount || 0,
-            images: fileIDs,
-            createdAt: item.createdAt,
-            envType: item.envType || '',
-            version: item.version || '',
-            offlineSubmit: true,
-            serverAt: db.serverDate()
-          }
+        const submitRes = await Cloud.call('submitReport', {
+          reason: item.reason,
+          desc: item.desc,
+          images: fileIDs,
+          version: item.version || '',
+          envType: item.envType || ''
         });
+        if (!submitRes || !submitRes.ok) {
+          throw new Error((submitRes && submitRes.msg) || 'submit_failed');
+        }
         this._removePendingReportFiles(images);
         return null;
       } catch (e) {

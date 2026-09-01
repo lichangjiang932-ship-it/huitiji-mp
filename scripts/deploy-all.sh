@@ -50,6 +50,7 @@ CLOUD_FUNCTIONS=(
   quickstart
   secCheck
   setProfile
+  submitReport
 
   # 写路径 (走 account-guard)
   addWrong

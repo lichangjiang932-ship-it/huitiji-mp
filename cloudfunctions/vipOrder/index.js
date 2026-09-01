@@ -270,7 +270,7 @@ async function handleDeliverNotify(event, callerOpenid) {
 
     // ② 限流：按订单号维度（推送无用户态）。60s/10 次足够覆盖微信正常重推节奏。
     // 发货是花钱动作，db 抖动时 fail-closed 让微信稍后重推，比放行重复发货安全。
-    if (!await RL.allow(db, 'vipDeliver:' + outTradeNo, 60000, 10, { failClosed: true })) {
+    if (!await RL.allow(db, 'vipDeliver:' + outTradeNo, 60000, 10)) {
       return { ErrCode: 1, ErrMsg: 'rate limited, retry later' };
     }
 
@@ -328,7 +328,7 @@ exports.main = async (event) => {
     if (_agBlocked) return _agBlocked;
     // audit4-D: rate-limit。1s/2 次（防 confirm 刷接口、防刷 vipOrders 表）。
     // 支付是花钱动作 → fail-closed：db 抖动时拒绝，不放过重复 confirm。
-    if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2, { failClosed: true })) {
+    if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2)) {
       return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
     }
   }

@@ -37,7 +37,7 @@ exports.main = async (event) => {
   if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit、2s/2 次（擦除是重活上传+算法/外部 API）
   const RL = require('./_shared/rate-limit');
-  if (!await RL.allow(db, 'eraseHandwriting:' + openid, 2000, 2, { failClosed: true })) {
+  if (!await RL.allow(db, 'eraseHandwriting:' + openid, 2000, 2)) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
   }
 

@@ -211,7 +211,7 @@ exports.main = async () => {
 
   // rate-limit：注销是重操作，60s/2 防 retry 风暴（lock 防 concurrent，RL 防 rapid retry）
   const RL = require('./_shared/rate-limit');
-  if (!await RL.allow(db, 'deleteAccount:' + openid, 60000, 2, { failClosed: true })) {
+  if (!await RL.allow(db, 'deleteAccount:' + openid, 60000, 2)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
   }
 

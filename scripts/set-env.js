@@ -8,6 +8,13 @@
 const fs = require('fs');
 const path = require('path');
 
+// 从 package.json 读取版本号，自动注入 env.local.js，避免 app.js 手动同步版本号。
+let APP_VERSION = '0.0.0';
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  APP_VERSION = pkg.version || APP_VERSION;
+} catch (_) { /* 读不到 package.json 时用默认值 */ }
+
 const ENVS = {
   prod:    { envId: 'cloud1-d1g5fya62f7319918', envType: 'prod',    label: '生产环境（线上小程序）' },
   staging: { envId: process.env.CB_STAGING_ENV_ID || '', envType: 'staging', label: '预发环境（提审 / 体验版）' },
@@ -54,7 +61,7 @@ const banner = `// miniprogram/env.local.js
 // 当前环境: ${cfg.label}
 // 切换: node scripts/set-env.js <prod|staging|local>
 `;
-const body = `module.exports = ${JSON.stringify({ envId: cfg.envId, envType: cfg.envType }, null, 2)};
+const body = `module.exports = ${JSON.stringify({ envId: cfg.envId, envType: cfg.envType, version: APP_VERSION }, null, 2)};
 `;
 fs.writeFileSync(outPath, banner + body, 'utf8');
 console.log(`[set-env] -> ${target}  envId=${cfg.envId || '(empty)'}  写入 ${path.relative(process.cwd(), outPath)}`);

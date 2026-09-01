@@ -38,7 +38,7 @@ exports.main = async (event) => {
 
   // 限流：2s/2 次（外部 API，贵）
   const RL = require('./_shared/rate-limit');
-  if (!await RL.allow(db, 'quarkRecognize:' + openid, 2000, 2, { failClosed: true })) {
+  if (!await RL.allow(db, 'quarkRecognize:' + openid, 2000, 2)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
   }
 

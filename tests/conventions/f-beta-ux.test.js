@@ -22,9 +22,10 @@ const home = read('miniprogram/pages/home/home.js');
 assert.ok(/collection\('messages'\)\.where\(\{ read: false \}\)\.count/.test(home),
   'home should fetch unread count from cloud messages');
 
-// F11: report 真写入云端 reports + 失败本地兜底
+// F11: report 走 submitReport 云函数（限流+内容安全+fileID归属校验）+ 失败本地兜底
+// 2026-09：原前端直写 reports 集合已改为统一走 submitReport 云函数，测试同步更新。
 const rep = read('miniprogram/packageHelp/report/report.js');
-assert.ok(/collection\('reports'\)\.add/.test(rep), 'report should add to cloud reports');
+assert.ok(/C\.call\('submitReport'/.test(rep), 'report should call submitReport cloud function');
 assert.ok(/ReportQueue\.pushQueue|__reports_pending/.test(rep), 'report should fallback to local queue (via report-queue.js)');
 assert.ok(!/setTimeout\(\(\) => \{\s*wx\.hideLoading\(\);\s*wx\.showToast\(\{ title: '已收到/.test(rep),
   'report should remove fake 600ms setTimeout');

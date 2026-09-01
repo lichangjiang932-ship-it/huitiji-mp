@@ -3,7 +3,7 @@
 // 三档：
 //   paid       —— 真实付费用户（接入微信支付后回写）   → AI 200 / compose 50 / generate 50
 //   mock_trial —— mock 体验版用户（vipOrder.confirm 给的免费白送档） → AI 50 / compose 30 / generate 20
-//   <free>     —— 未开通 VIP                          → AI 10 / compose 10 / generate 10
+//   <free>     —— 未开通 VIP                          → AI 20 / compose 10 / generate 10
 //
 // 上线真支付时，只需把 paid 档接入真实订单流，体验版（mock_trial）档无需调整即可继续兜底。
 
