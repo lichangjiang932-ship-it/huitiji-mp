@@ -994,33 +994,41 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
   }
 
   const now = Date.now();
-  const quotaDate = new Date(now).toISOString().slice(0, 10);
+  const expiresAt = new Date(now + 30 * 60 * 1000);
   try {
     const _ = db.command;
     await db.collection('ai_jobs')
       .where({ _openid: openid, expiresAt: _.lt(new Date(now)) })
       .remove().catch(() => {});
-    const expiresAt = new Date(now + 30 * 60 * 1000);
-    const jobData = {
+    // P0-1（2026-09）：job 已在扣费后立刻以 vision_running 占位创建（见 runImageAnalysis），
+    // 这里只做「占位 → 就绪」的条件更新。扣费与 job 落库之间不再有 ~50s 的额度黑洞窗口：
+    // 任何硬杀/超时后，清扫器都能按 job.refundKey 幂等退款。
+    const jobId = invocation.jobId;
+    if (!jobId) throw new Error('ai_job_id_missing');
+    // 签名覆盖固定 payload 子集（refundKey/fileID 不参与，见 _shared/ai-job-signature），
+    // 因此可基于已知字段离线计算更新后的签名。
+    const signedJob = {
       _openid: openid,
-      status: 'vision_ready',
-      quotaState: 'charged',
-      quotaDate,
       wrongId: input.id || '',
       userGrade: input.userGrade || '',
       hasReference,
       vision,
       visionProvider: VISION_CONFIG.PROVIDER,
       visionModel: VISION_CONFIG.MODEL,
-      visionUsage: modelResult.usage || null,
-      createdAt: db.serverDate(),
-      updatedAt: db.serverDate(),
+      quotaDate: invocation.quotaDate,
       expiresAt
     };
-    jobData.signature = aiJobSignature(jobData, jobData.status, jobData.quotaState);
-    const added = await db.collection('ai_jobs').add({ data: jobData });
-    const jobId = added && (added._id || added.id);
-    if (!jobId) throw new Error('ai_job_id_missing');
+    const signature = aiJobSignature(signedJob, 'vision_ready', 'charged');
+    const updated = await db.collection('ai_jobs')
+      .where({ _id: jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
+      .update({ data: {
+        status: 'vision_ready', hasReference, vision,
+        visionProvider: VISION_CONFIG.PROVIDER,
+        visionModel: VISION_CONFIG.MODEL,
+        visionUsage: modelResult.usage || null,
+        signature, updatedAt: db.serverDate(), expiresAt
+      }});
+    if (!updated.stats || !updated.stats.updated) throw new Error('ai_job_claim_lost');
     return {
       ok: true,
       stage: 'vision_ready',
@@ -1032,13 +1040,89 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
       visionModel: VISION_CONFIG.MODEL
     };
   } catch (e) {
-    await refundSyncInvocation(invocation, quotaDate);
+    await failEarlyVisionJob(openid, input, invocation);
     return { ok: false, code: 'ai_job_save_failed', msg: '题面保存失败，请重试' };
   }
 }
 
+// P0-1：扣费后立刻创建 vision_running 占位 job。返回 null=成功，否则返回给前端的错误对象（内部已退款）。
+async function createEarlyVisionJob(openid, input, invocation) {
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  const jobData = {
+    _openid: openid,
+    status: 'vision_running',
+    quotaState: 'charged',
+    quotaDate: invocation.quotaDate,
+    refundKey: invocation.refundKey,
+    wrongId: input.id || '',
+    fileID: input.fileID || '',
+    userGrade: input.userGrade || '',
+    hasReference: false,
+    vision: null,
+    createdAt: db.serverDate(),
+    updatedAt: db.serverDate(),
+    expiresAt
+  };
+  jobData.signature = aiJobSignature(jobData, jobData.status, jobData.quotaState);
+  try {
+    const added = await db.collection('ai_jobs').add({ data: jobData });
+    const jobId = added && (added._id || added.id);
+    if (!jobId) throw new Error('ai_job_id_missing');
+    invocation.jobId = jobId;
+    return null;
+  } catch (e) {
+    await failEarlyVisionJob(openid, input, invocation);
+    return { ok: false, code: 'ai_job_save_failed', msg: '题面任务创建失败，请重试' };
+  }
+}
+
+// 占位 job 失败收尾：标 failed/refunded + 按统一 refundKey 幂等退款。
+async function failEarlyVisionJob(openid, input, invocation) {
+  const jobId = invocation && invocation.jobId;
+  if (jobId) {
+    const job = {
+      _openid: openid, wrongId: input.id || '', userGrade: input.userGrade || '',
+      hasReference: false, vision: null, quotaDate: invocation.quotaDate
+    };
+    const signature = aiJobSignature(job, 'failed', 'refunded', null, 'ai_job_save_failed', '题面保存失败');
+    await db.collection('ai_jobs')
+      .where({ _id: jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
+      .update({ data: {
+        status: 'failed', quotaState: 'refunded',
+        errorCode: 'ai_job_save_failed', errorMsg: '题面保存失败',
+        signature, updatedAt: db.serverDate()
+      }}).catch(() => {});
+  }
+  await refundSyncInvocation(invocation, invocation && invocation.quotaDate);
+  if (invocation) invocation.charged = false;
+}
+
+// P0-4（2026-09）：连点/跨页重复提交防重复扣费。同用户同图的活跃 job：
+//   vision_running → 上一发还在跑，直接拒（不扣费）；
+//   vision_ready   → 题面已就绪，直接复用 jobId（不扣费）。
+// 旧 job 无 fileID 字段不参与匹配，行为不变。
+async function findActiveVisionJob(openid, fileID) {
+  if (!openid || !fileID) return null;
+  try {
+    const _ = db.command;
+    const r = await db.collection('ai_jobs')
+      .where({
+        _openid: openid,
+        fileID,
+        status: _.in(['vision_running', 'vision_ready']),
+        expiresAt: _.gt(new Date())
+      })
+      .orderBy('createdAt', 'desc')
+      .limit(1)
+      .get();
+    return (r.data && r.data[0]) || null;
+  } catch (_) {
+    return null; // 查询失败不阻断主流程（退化为原有行为：可能重复扣费，但不拒绝服务）
+  }
+}
+
 async function failAIJob(job, code, msg, alreadyRefunded) {
-  if (!alreadyRefunded && job.quotaState === 'charged') await refundQuota(job._openid, job.quotaDate, job._id);
+  if (!alreadyRefunded && job.quotaState === 'charged') await refundQuota(job._openid, job.quotaDate, job.refundKey || job._id);
   const errorMsg = cleanString(msg, 200);
   const signature = aiJobSignature(job, 'failed', 'refunded', null, code, errorMsg);
   await db.collection('ai_jobs')
@@ -1300,7 +1384,9 @@ async function _handlePollSolve(event, openid) {
           signature, updatedAt: db.serverDate()
         }});
       if (cancelled.stats && cancelled.stats.updated) {
-        if (shouldRefund) await refundQuota(openid, job.quotaDate, jobId);
+        // 统一幂等键：job.refundKey（同步链路扣费时生成并写进 job）优先，
+        // 与清扫器/超时路径共用同一退款占位，杜绝「同一笔扣费两个键各退一次」。
+        if (shouldRefund) await refundQuota(openid, job.quotaDate, job.refundKey || jobId);
         return { ok: false, code: errorCode, msg: errorMsg };
       }
       return { ok: true, pending: true, stage: 'starting', jobId };
@@ -1434,7 +1520,9 @@ function refundSyncInvocation(invocation, chargedDate) {
   if (!invocation.refundPromise) {
     invocation.refundPromise = refundQuota(
       invocation.openid,
-      chargedDate,
+      // 优先扣费当天的 quotaDate（runImageAnalysis 扣费时写入 invocation），
+      // 避免跨 UTC 日退款时算错配额桶（quotaKey=<openid>_<date>）。
+      chargedDate || invocation.quotaDate,
       invocation.refundKey
     );
   }
@@ -1526,10 +1614,30 @@ async function runImageAnalysis(event, openid, deadlineAt, invocation) {
   const consentErr = await verifyConsent(openid);
   if (consentErr) return consentErr;
 
-  // 配额扌门（仅扣额，失败 fail-closed，后续节点负责 refund）
+  // P0-4（2026-09）：连点/跨页重复提交防重复扣费。同图活跃 job 直接短路（不扣费）：
+  //   vision_running → 正在读题，拒；vision_ready → 题面已就绪，复用 jobId。
+  // 放在扣费之前，命中时完全不产生新扣费。
+  const dupJob = await findActiveVisionJob(openid, input.fileID);
+  if (dupJob) {
+    if (dupJob.status === 'vision_running') {
+      return { ok: false, code: 'ai_job_busy', retryable: true, msg: '正在识别题面，请勿重复提交' };
+    }
+    const dupVision = dupJob.vision || {};
+    return {
+      ok: true, stage: 'vision_ready', deduplicated: true,
+      pipelineVersion: AI_PIPELINE_VERSION, jobId: dupJob._id,
+      title: dupVision.title || '', questionCount: dupVision.questionCount || 1,
+      visionProvider: dupJob.visionProvider || VISION_CONFIG.PROVIDER,
+      visionModel: dupJob.visionModel || VISION_CONFIG.MODEL
+    };
+  }
+
+  // 配额闸门（仅扣额，失败 fail-closed，后续节点负责 refund）
   const quotaErr = await chargeOrFail(openid);
   if (quotaErr) return quotaErr;
   invocation.charged = true;
+  // 扣费当天日期落进 invocation：退款用它算 quotaKey，防跨 UTC 日退错桶。
+  invocation.quotaDate = new Date().toISOString().slice(0, 10);
 
   // 下载 + 图片内容安全（失败内部 refund）
   const imgRes = await downloadAndCheckImage(openid, input.fileID, invocation);
@@ -1540,6 +1648,13 @@ async function runImageAnalysis(event, openid, deadlineAt, invocation) {
   Log.info('[ai-pipeline] vision solve start', AI_PIPELINE_VERSION, MODEL,
     `hardTimeout=${AI_FETCH_TIMEOUT_MS}ms`);
   if (event && event.op === 'visionExtract') {
+    // P0-1（2026-09）：扣费后立刻建 vision_running 占位 job。原先建 job 在读图成功后
+    // （~50s 后），中间被平台硬杀 = 额度永久丢失（清扫器无 job 可扫）。现在扣费与
+    // 占位 job 之间只剩一次 add（毫秒级），其后任何时点被杀都有 ai_jobs 记录
+    // （带 refundKey）供清扫器幂等兜底退款。仅 visionExtract 两段式建 job；
+    // legacy 单发路径不建 job（否则清扫器会误退已消费的额度）。
+    const earlyErr = await createEarlyVisionJob(openid, input, invocation);
+    if (earlyErr) return earlyErr;
     return _callVisionAndSave(imgRes.imgBuf, input, openid, deadlineAt, invocation);
   }
   return callAIAndShape(imgRes.imgBuf, input, openid, deadlineAt, invocation);

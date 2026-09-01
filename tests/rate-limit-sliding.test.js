@@ -110,11 +110,17 @@ async function testFailOpenByDefault() {
 }
 
 async function testFailClosedForCostlyOps() {
+  // 2026-09 语义变更：failClosed 废弃。db 抖动不再一刀切拒绝（原实现 rate_limit 一次抖动
+  // = 全站 AI 报「操作过于频繁」），而是退化到实例内内存限频：单实例内仍然严格限量防连点。
   const db = makeDb({}, { fail: true });
-  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 5, { failClosed: true }), false,
-    'failClosed：db 抖动时宁可误拒，也不白送 AI 算力 / 放过支付重放');
-  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 5, { failClosed: false }), true,
-    '显式 failClosed:false 仍为放行');
+  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 2, { failClosed: true }), true,
+    'db 抖动退化内存限频：窗口内首次放行（不再全站拒绝）');
+  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 2, { failClosed: true }), true);
+  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 2, { failClosed: true }), false,
+    '内存兜底限频：同实例超过 limit 后必须拒绝，防连点/防重放仍生效');
+  // failClosed:false 传参仍兼容，行为一致（同 key 内存桶继续计数）
+  assert.strictEqual(await RL.allow(db, 'aiAnalyze:oA', 60000, 2, { failClosed: false }), false,
+    'opts 兼容：不同策略同 key 共享内存桶');
 }
 
 async function testMissingArgsAllow() {

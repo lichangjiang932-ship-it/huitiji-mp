@@ -181,16 +181,33 @@ async function uploadImage(tempFilePath, prefix = 'wrong') {
 // 分页拉全表 (小程序端 db 单次 .get() 上限 20)
 // query: db().collection('x').where(...).orderBy(...)
 // 使用: await getAll(C.db().collection('wrongs').where({subject}).orderBy('createdAt','desc'), 500)
+// P1-6（2026-09）：原串行 skip 翻页 500 条 = 25 次串行请求（每页 100-300ms，首页可拖 5s+），
+// 且越翻越慢。改为并发分页：首页探测后，剩余页按 4 页一批并行拉取，按页序拼接，
+// 结果顺序与串行版完全一致。query.skip() 返回新查询对象（SDK 不可变语义），可安全复用。
+const GET_ALL_CONCURRENCY = 4;
+
 async function getAll(query, maxTotal = 500, pageSize = 20) {
-  const all = [];
-  let skip = 0;
+  const firstLimit = Math.min(pageSize, maxTotal);
+  const first = await query.skip(0).limit(firstLimit).get();
+  const firstBatch = first.data || [];
+  if (firstBatch.length < firstLimit) return firstBatch.slice(0, maxTotal);
+  const all = firstBatch.slice();
   while (all.length < maxTotal) {
-    const limit = Math.min(pageSize, maxTotal - all.length);
-    const r = await query.skip(skip).limit(limit).get();
-    const batch = r.data || [];
-    all.push(...batch);
-    if (batch.length < limit) break;
-    skip += batch.length;
+    const want = Math.min(GET_ALL_CONCURRENCY * pageSize, maxTotal - all.length);
+    const pageCount = Math.ceil(want / pageSize);
+    const skipBase = all.length;
+    const pages = await Promise.all(
+      Array.from({ length: pageCount }, (_, p) =>
+        query.skip(skipBase + p * pageSize).limit(pageSize).get()
+      )
+    );
+    let got = 0;
+    for (const r of pages) {
+      const batch = (r && r.data) || [];
+      all.push(...batch);
+      got += batch.length;
+    }
+    if (got < want) break; // 已拉到头（某页不足即结束，不会多拉也不会漏序）
   }
   return all.slice(0, maxTotal);
 }

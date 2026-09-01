@@ -482,7 +482,8 @@ Page({
       if (!reAnalyze) { this.setData({ showAnswer: true }); return; }
     }
     this.setData({ analyzing: true });
-    wx.showLoading({ title: 'DeepSeek 正在读题解题...' });
+    // mask:true 挡住穿透点击——同文件其他 showLoading 均带 mask，仅此处遗漏导致等待期可重复触发
+    wx.showLoading({ title: 'DeepSeek 正在读题解题...', mask: true });
     try {
       const userGrade = G.currentUserGrade(item.grade);
       // ★ 图形定位：有去手写图就喂去手写图（干净、无手写，AI 框图形更准），

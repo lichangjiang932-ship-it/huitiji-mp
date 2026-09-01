@@ -21,6 +21,9 @@ const Log = require('../../utils/log.js');
 // 单源 cloud-assets（换云环境只改那里）；PRESET_BUCKET 空时为 '' → 回退 CSS 封面。
 const DEFAULT_BOOK_COVER = defaultCoverId();
 
+// P1-7: 首页云端数据 TTL。onShow 高频触发（前台切换/子页返回），30s 内不重发云端查询。
+const HOME_SYNC_TTL_MS = 30 * 1000;
+
 Page({
   data: {
     user: {},
@@ -112,7 +115,7 @@ Page({
     return { accessBanner: '', accessDaysLeft: 0 };
   },
 
-  async onShow() {
+  async onShow(force) {
     // C: 隐私同意作为真闸门——未同意当前协议前不打卡、不拉 VIP、不发起任何云端请求。
     if (!this._privacyAgreed()) return;
     // M3: 首次 onShow 与手动重试同源 _syncing 锁——
@@ -122,6 +125,10 @@ Page({
     try {
       // H14: 同步态合并为单次 setData
       this.setData(this._prepareOnShowState());
+      // P1-7（2026-09）：30s TTL——前后台切换/子页返回触发的 onShow 直接复用上次云端结果，
+      // 不再每次重发全套查询（books 全量分页 + wrongs 全量分页 + papers + count ≈ 30+ 次）。
+      // 与 wrong.js LC_TTL_MS=30s 同口径；下拉「重新同步」传 force=true 强制刷新。
+      if (!force && this._lastSyncAt && Date.now() - this._lastSyncAt < HOME_SYNC_TTL_MS) return;
       await C.ready();
       // P4-3/D7: 从云端拉 hintDismissed；老用户 localStorage 有但云端没 → 迁移上云一次
       this._syncHintDismissed().catch(() => {});
@@ -134,6 +141,8 @@ Page({
         this._loadPapers(grade, where),
         this._loadReviewStats(where),
       ]);
+      // 核心数据（books）在线成功才计时 TTL；离线降级时下次 onShow 立即重试
+      if (results[1] && results[1].offline === false) this._lastSyncAt = Date.now();
       const merged = Object.assign({}, ...results.filter(Boolean));
       if (Object.keys(merged).length) this.setData(merged);
       // ★ 订阅消息：必须在 reviewOverdue 落盘后调用（依赖当次值，否则首次进 home 永不弹）
@@ -147,7 +156,7 @@ Page({
   // audit4 P2-3 + M3: 防抖锁统一收口到 onShow，本入口仅给即时反馈再委托 onShow。
   async retrySync() {
     wx.showToast({ title: '正在重新同步', icon: 'loading', duration: 800 });
-    await this.onShow();
+    await this.onShow(true);
   },
 
   async _loadReviewStats(where) {

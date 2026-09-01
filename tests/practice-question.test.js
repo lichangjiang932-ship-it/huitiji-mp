@@ -28,9 +28,9 @@ assert.ok(/const PRACTICE_DAILY_LIMIT = Number\(process\.env\.AI_PRACTICE_DAILY_
 // 退桶函数：docId 用 _practice_ 前缀，绝不退到单题 ai 桶或 review 桶
 assert.ok(/refundPracticeQuota/.test(cloud) && /openid\}_practice_\$\{today/.test(cloud),
   'refundPracticeQuota 应退 practice 桶（_practice_ docId）');
-// 失败路径必须 refund
-assert.ok((cloud.match(/await refundPracticeQuota\(openid\)/g) || []).length >= 4,
-  'handlePractice 各失败分支都应 refund practice 配额');
+// 失败路径必须 refund（2026-09 起带幂等 refundKey，经 quota_refunds 占位去重）
+assert.ok((cloud.match(/await refundPracticeQuota\(openid, refundKey\)/g) || []).length >= 4,
+  'handlePractice 各失败分支都应带 refundKey 退 practice 配额');
 
 // consent 闸门复用（verifyConsent）
 assert.ok(/handlePractice[\s\S]*?const consentErr = await verifyConsent\(openid\)/.test(cloud),

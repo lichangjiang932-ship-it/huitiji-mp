@@ -27,7 +27,8 @@ function makeDb(state) {
     inc: (n) => ({ __op: 'inc', n }),
     gt: (n) => ({ __op: 'gt', n }),
     lt: (v) => ({ __op: 'lt', v }),
-    eq: (v) => ({ __op: 'eq', v })
+    eq: (v) => ({ __op: 'eq', v }),
+    in: (arr) => ({ __op: 'in', arr })
   };
   return {
     command: _,
@@ -93,6 +94,7 @@ function query(state, name, w) {
     const cond = w[k];
     if (cond && cond.__op === 'lt') return new Date(row[k]) < new Date(cond.v);
     if (cond && cond.__op === 'gt') return row[k] > cond.n;
+    if (cond && cond.__op === 'in') return cond.arr.includes(row[k]);
     return row[k] === cond;
   }));
 }
@@ -222,6 +224,29 @@ async function testSweepSharesIdempotencyKeyWithUserPath() {
   assert.strictEqual(state.ai_jobs[0].quotaState, 'refunded', '仍需把状态推进，终结卡死态');
 }
 
+// 2026-09 新增：vision_running 占位 job（扣费后进程被杀会停在这个状态）也纳入卡死清扫；
+// 且 job 带 refundKey 时，清扫退款占位必须用 refund:<refundKey>（与同步链路同键）。
+async function testSweepVisionRunningAndRefundKey() {
+  const state = freshState();
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 3 };
+  state.ai_jobs = [
+    {
+      _id: 'J_VISION_STUCK', _openid: 'oA', status: 'vision_running', quotaState: 'charged',
+      quotaDate: '2026-07-26', refundKey: 'sync-abc123', updatedAt: new Date(Date.now() - 3600000)
+    }
+  ];
+
+  const cleanup = loadCleanup(state);
+  const r = await cleanup._test.sweepStuckSolvingJobs(100);
+  assert.strictEqual(r.scanned, 1, 'vision_running 卡死 job 应被扫到');
+  assert.strictEqual(r.refunded, 1);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 2);
+  assert.ok(state.refunds['refund:sync-abc123'],
+    '退款占位必须用 refund:<refundKey>（与扣费链路/超时退款同键，杜绝双键双退）');
+  assert.strictEqual(state.ai_jobs[0].status, 'failed');
+  assert.strictEqual(state.ai_jobs[0].quotaState, 'refunded');
+}
+
 async function testSweepExpiredReadyJobs() {
   const state = freshState();
   const now = new Date();
@@ -265,6 +290,7 @@ async function testSweepExpiredReadyJobs() {
   await testRefundIdempotent();
   await testSweepStuckJobs();
   await testSweepSharesIdempotencyKeyWithUserPath();
+  await testSweepVisionRunningAndRefundKey();
   await testSweepExpiredReadyJobs();
   console.log('ai quota refund idempotent + stuck sweep ok');
 })().catch(e => { console.error(e); process.exit(1); });

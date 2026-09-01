@@ -32,8 +32,10 @@ const DEFAULT_MAX = 200;
 // 留足重试余量后仍卡住的必然是进程挂了，不会误伤正在跑的任务。
 const SOLVING_STUCK_MIN = 15;
 
-// 卡死 job 的幂等退款。占位 doc `refund:<jobId>` 与 aiAnalyzeWrong.refundQuota 同键，
-// 因此「清扫退一次」与「用户重试时链路自己退一次」不会叠加多退。
+// 卡死 job 的幂等退款。占位 doc `refund:<refundKey||jobId>` 与 aiAnalyzeWrong 各退款路径同键：
+// 2026-09 统一——同步链路扣费时生成的 refundKey 会写进 job（job.refundKey），
+// 超时退款/清扫/取消全部用同一个键，杜绝「同一笔扣费按 sync 键和 jobId 键各退一次」。
+// 旧 job（无 refundKey 字段）回退 jobId，行为与原来一致。
 // 返回 { refunded, alreadyRefunded, failed }。
 async function refundStuckJob(job, reason = 'stuck_solving') {
   const openid = job && job._openid;
@@ -45,7 +47,7 @@ async function refundStuckJob(job, reason = 'stuck_solving') {
   try {
     try {
       await db.collection('quota_refunds').add({ data: {
-        _id: `refund:${job._id}`,
+        _id: `refund:${job.refundKey || job._id}`,
         _openid: openid,
         quotaKey,
         reason,
@@ -106,7 +108,9 @@ async function claimAndRefundJob(job, claimWhere, reason, errorCode, errorMsg) {
   return refunded;
 }
 
-// 扫 + 退 + 标记。只处理 quotaState:'charged' 的 solving job（其余状态要么没扣、要么已退）。
+// 扫 + 退 + 标记。只处理 quotaState:'charged' 的卡死 job（其余状态要么没扣、要么已退）。
+// 2026-09：两段式链路扣费后即建 vision_running 占位 job（进程被杀会停在这个状态），
+// 与 solving 同样纳入卡死清扫，否则占位 job 的额度要等 30min 过期才退。
 async function sweepStuckSolvingJobs(max) {
   const cutoff = new Date(Date.now() - SOLVING_STUCK_MIN * 60 * 1000);
   let scanned = 0, refunded = 0, alreadyRefunded = 0, failed = 0;
@@ -114,8 +118,8 @@ async function sweepStuckSolvingJobs(max) {
   try {
     rows = await queryExpired(
       'ai_jobs',
-      { status: 'solving', quotaState: 'charged', updatedAt: _.lt(cutoff) },
-      { _id: true, _openid: true, quotaDate: true, updatedAt: true },
+      { status: _.in(['solving', 'vision_running']), quotaState: 'charged', updatedAt: _.lt(cutoff) },
+      { _id: true, _openid: true, quotaDate: true, refundKey: true, updatedAt: true },
       max
     );
   } catch (e) {
@@ -126,7 +130,7 @@ async function sweepStuckSolvingJobs(max) {
   for (const job of rows) {
     const r = await claimAndRefundJob(
       job,
-      { _id: job._id, status: 'solving', quotaState: 'charged', updatedAt: _.lt(cutoff) },
+      { _id: job._id, status: _.in(['solving', 'vision_running']), quotaState: 'charged', updatedAt: _.lt(cutoff) },
       'stuck_solving',
       'ai_job_failed',
       'solving 超时，已退回额度'
@@ -243,7 +247,7 @@ exports.main = async (event = {}) => {
       { expiresAt: _.lt(now) },
       {
         _id: true, _openid: true, status: true, quotaState: true,
-        quotaDate: true, workerState: true, errorCode: true, errorMsg: true,
+        quotaDate: true, refundKey: true, workerState: true, errorCode: true, errorMsg: true,
         updatedAt: true, expiresAt: true
       },
       max

@@ -1,13 +1,15 @@
 const EL = require('./error-log');
 
 // AI 额度退款的单一实现。idemKey 通常为 jobId，保证清扫、重试和工作函数失败不会重复退款。
-async function refund(db, openid, chargedDate, idemKey) {
+// opts.bucketDocId：非默认桶（review/practice/report 等 docId=<openid>_<key>_<date>）时显式指定，
+//   不传则回退默认 AI 桶 `<openid>_<date>`。
+async function refund(db, openid, chargedDate, idemKey, opts) {
   if (!openid) return { ok: false, reason: 'no_openid' };
   try {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(chargedDate || ''))
       ? String(chargedDate)
       : new Date().toISOString().slice(0, 10);
-    const quotaKey = `${openid}_${today}`;
+    const quotaKey = (opts && opts.bucketDocId) || `${openid}_${today}`;
     const _ = db.command;
 
     if (idemKey) {

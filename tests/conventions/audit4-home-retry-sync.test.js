@@ -18,8 +18,8 @@ assert.ok(/this\._syncing\s*=\s*true/.test(homeJs),
   'retrySync 应在开始时置 _syncing=true');
 assert.ok(/finally\s*\{[^}]*this\._syncing\s*=\s*false/s.test(homeJs),
   'retrySync 应在 finally 里复位 _syncing');
-assert.ok(/await\s+this\.onShow\(\)/.test(homeJs),
-  'retrySync 应 await onShow 完成（用于防抖周期）');
+assert.ok(/await\s+this\.onShow\(\s*(true)?\s*\)/.test(homeJs),
+  'retrySync 应 await onShow 完成（用于防抖周期）；可传 true 强制刷新（P1-7 TTL）');
 
 // —— 行为模拟 ——
 let onShowCalls = 0;

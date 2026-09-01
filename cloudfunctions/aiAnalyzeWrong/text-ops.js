@@ -15,6 +15,14 @@ module.exports = function createTextOps(ctx) {
 // 独立配额桶 key='review'，不占用单题讲题额度。
 const REVIEW_DAILY_LIMIT = Number(process.env.AI_REVIEW_DAILY_LIMIT) || 5;
 
+// P0-5（2026-09）：三个文本 op 的退款统一走 _shared/quota-refund 幂等实现。
+// 每次 handler 扣费成功后生成一次 refundKey，本次调用内所有失败路径共享同一键，
+// 先抢占 quota_refunds 占位再退款——即使未来某条失败路径叠加调用也只退一次。
+const QuotaRefund = require('./_shared/quota-refund');
+function newRefundKey() {
+  return 'tx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
 function buildReviewSystemPrompt(userGrade) {
   const gradeLine = userGrade
     ? `学生当前就读年级：${userGrade}。复习方案的章节、题型、难度、用词都要贴合该年级，不要超纲或低龄化。`
@@ -102,19 +110,14 @@ async function buildReviewDigest(openid) {
 }
 
 // 退 review 桶配额（chargeDailyQuota key='review' → docId openid_review_YYYY-MM-DD）
-async function refundReviewQuota(openid) {
+// idemKey 非空时经 quota_refunds 幂等占位，同一笔扣费不会被重复退。
+async function refundReviewQuota(openid, idemKey) {
   if (!openid) return;
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const _ = db.command;
-    await db.collection('ai_quota').doc(`${openid}_review_${today}`)
-      .where({ count: _.gt(0) })
-      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
-      .catch(() => {});
-  } catch (_) { /* 退配额失败只忽略，不影响主链 */ }
+  const today = new Date().toISOString().slice(0, 10);
+  return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_review_${today}` });
 }
 
-async function reviewOutputSecCheck(openid, parsed) {
+async function reviewOutputSecCheck(openid, parsed, refundKey) {
   const stagesText = Array.isArray(parsed.stages)
     ? parsed.stages.map(s => (s && s.label ? s.label + '\n' : '') +
         (Array.isArray(s && s.items) ? s.items.join('\n') : '')).join('\n')
@@ -131,7 +134,7 @@ async function reviewOutputSecCheck(openid, parsed) {
   if (!text) return null;
   const sec = await TS.check(cloud, openid, text, { failClosed: true });
   if (sec.ok) return null;
-  await refundReviewQuota(openid);
+  await refundReviewQuota(openid, refundKey);
   return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
@@ -191,6 +194,7 @@ async function handleReviewPlan(event, openid) {
   if (!quota || !quota.ok) {
     return quota || { ok: false, code: 'quota_exhausted', msg: '今日复习方案额度已用完' };
   }
+  const refundKey = newRefundKey();
 
   const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
   const payload = {
@@ -214,36 +218,36 @@ async function handleReviewPlan(event, openid) {
         delete retry.response_format;
         resp = await callChatCompletions(retry);
       } else {
-        await refundReviewQuota(openid);
+        await refundReviewQuota(openid, refundKey);
         return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
       }
     }
   } catch (e) {
-    await refundReviewQuota(openid);
+    await refundReviewQuota(openid, refundKey);
     return { ok: false, code: 'ai_network', msg: `${PROVIDER} 网络失败: ` + e.message };
   }
 
   if (!resp.ok) {
     const t = await resp.text();
-    await refundReviewQuota(openid);
+    await refundReviewQuota(openid, refundKey);
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
   const j = await resp.json();
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) { await refundReviewQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+  if (!content) { await refundReviewQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
   {
     const r = tryParseAIJson(content);
     if (!r.ok) {
-      await refundReviewQuota(openid);
+      await refundReviewQuota(openid, refundKey);
       return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: r.raw.slice(0, 300) };
     }
     parsed = r.parsed;
   }
 
-  const blocked = await reviewOutputSecCheck(openid, parsed);
+  const blocked = await reviewOutputSecCheck(openid, parsed, refundKey);
   if (blocked) return blocked;
 
   // stages 是嵌套对象数组，单独清洗
@@ -309,25 +313,19 @@ JSON 结构:
 }
 
 // 退 practice 桶配额（chargeDailyQuota key='practice' → docId openid_practice_YYYY-MM-DD）
-async function refundPracticeQuota(openid) {
+async function refundPracticeQuota(openid, idemKey) {
   if (!openid) return;
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const _ = db.command;
-    await db.collection('ai_quota').doc(`${openid}_practice_${today}`)
-      .where({ count: _.gt(0) })
-      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
-      .catch(() => {});
-  } catch (_) { /* 退配额失败只忽略，不影响主链 */ }
+  const today = new Date().toISOString().slice(0, 10);
+  return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_practice_${today}` });
 }
 
-async function practiceOutputSecCheck(openid, parsed) {
+async function practiceOutputSecCheck(openid, parsed, refundKey) {
   const text = [parsed.question, parsed.answer, parsed.explain]
     .filter(Boolean).join('\n');
   if (!text) return null;
   const sec = await TS.check(cloud, openid, text, { failClosed: true });
   if (sec.ok) return null;
-  await refundPracticeQuota(openid);
+  await refundPracticeQuota(openid, refundKey);
   return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
@@ -372,6 +370,7 @@ async function handlePractice(event, openid) {
   if (!quota || !quota.ok) {
     return quota || { ok: false, code: 'quota_exhausted', msg: '今日出题额度已用完' };
   }
+  const refundKey = newRefundKey();
 
   const digest = [
     subject ? `学科：${subject}` : '',
@@ -401,12 +400,12 @@ async function handlePractice(event, openid) {
         delete retry.response_format;
         resp = await callChatCompletions(retry);
       } else {
-        await refundPracticeQuota(openid);
+        await refundPracticeQuota(openid, refundKey);
         return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
       }
     }
   } catch (e) {
-    await refundPracticeQuota(openid);
+    await refundPracticeQuota(openid, refundKey);
     if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
       return { ok: false, code: 'ai_timeout', msg: 'AI 出题超时，已退回今天的额度' };
     }
@@ -415,30 +414,30 @@ async function handlePractice(event, openid) {
 
   if (!resp.ok) {
     const t = await resp.text();
-    await refundPracticeQuota(openid);
+    await refundPracticeQuota(openid, refundKey);
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
   const j = await resp.json();
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) { await refundPracticeQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+  if (!content) { await refundPracticeQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
   {
     const r = tryParseAIJson(content);
     if (!r.ok) {
-      await refundPracticeQuota(openid);
+      await refundPracticeQuota(openid, refundKey);
       return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: r.raw.slice(0, 300) };
     }
     parsed = r.parsed;
   }
 
-  const blocked = await practiceOutputSecCheck(openid, parsed);
+  const blocked = await practiceOutputSecCheck(openid, parsed, refundKey);
   if (blocked) return blocked;
 
   const question = cleanString(parsed.question, 2000).trim();
   if (!question) {
-    await refundPracticeQuota(openid);
+    await refundPracticeQuota(openid, refundKey);
     return { ok: false, code: 'ai_bad_response', msg: 'AI 没有出出题目，请重试' };
   }
 
@@ -535,19 +534,13 @@ async function buildReportDigest(openid) {
   return { total, text };
 }
 
-async function refundReportQuota(openid) {
+async function refundReportQuota(openid, idemKey) {
   if (!openid) return;
-  try {
-    const today = new Date().toISOString().slice(0, 10);
-    const _ = db.command;
-    await db.collection('ai_quota').doc(`${openid}_report_${today}`)
-      .where({ count: _.gt(0) })
-      .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
-      .catch(() => {});
-  } catch (_) { /* 退配额失败忽略 */ }
+  const today = new Date().toISOString().slice(0, 10);
+  return QuotaRefund.refund(db, openid, today, idemKey, { bucketDocId: `${openid}_report_${today}` });
 }
 
-async function reportOutputSecCheck(openid, parsed) {
+async function reportOutputSecCheck(openid, parsed, refundKey) {
   const text = [
     parsed.summary,
     Array.isArray(parsed.weakAreas) ? parsed.weakAreas.join('\n') : '',
@@ -558,7 +551,7 @@ async function reportOutputSecCheck(openid, parsed) {
   if (!text) return null;
   const sec = await TS.check(cloud, openid, text, { failClosed: true });
   if (sec.ok) return null;
-  await refundReportQuota(openid);
+  await refundReportQuota(openid, refundKey);
   return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
@@ -579,6 +572,7 @@ async function handleLearningReport(event, openid) {
 
   const quota = await chargeDailyQuota(db, { openid, key: 'report', limit: REPORT_DAILY_LIMIT });
   if (!quota || !quota.ok) return quota || { ok: false, code: 'quota_exhausted', msg: '今日学情报告额度已用完' };
+  const refundKey = newRefundKey();
 
   const userGrade = sanitizeHint(event && event.userGrade).slice(0, 20);
   const payload = {
@@ -602,12 +596,12 @@ async function handleLearningReport(event, openid) {
         delete retry.response_format;
         resp = await callChatCompletions(retry);
       } else {
-        await refundReportQuota(openid);
+        await refundReportQuota(openid, refundKey);
         return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${txt.slice(0, 200)}` };
       }
     }
   } catch (e) {
-    await refundReportQuota(openid);
+    await refundReportQuota(openid, refundKey);
     if (e && (e.name === 'AbortError' || /aborted/i.test(e.message || ''))) {
       return { ok: false, code: 'ai_timeout', msg: 'AI 生成超时，已退回今天的额度' };
     }
@@ -616,22 +610,22 @@ async function handleLearningReport(event, openid) {
 
   if (!resp.ok) {
     const t = await resp.text();
-    await refundReportQuota(openid);
+    await refundReportQuota(openid, refundKey);
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
   const j = await resp.json();
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (!content) { await refundReportQuota(openid); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
+  if (!content) { await refundReportQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
   let parsed;
   {
     const pr = tryParseAIJson(content);
-    if (!pr.ok) { await refundReportQuota(openid); return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: pr.raw.slice(0, 300) }; }
+    if (!pr.ok) { await refundReportQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: 'JSON 解析失败', raw: pr.raw.slice(0, 300) }; }
     parsed = pr.parsed;
   }
 
-  const blocked = await reportOutputSecCheck(openid, parsed);
+  const blocked = await reportOutputSecCheck(openid, parsed, refundKey);
   if (blocked) return blocked;
 
   return {

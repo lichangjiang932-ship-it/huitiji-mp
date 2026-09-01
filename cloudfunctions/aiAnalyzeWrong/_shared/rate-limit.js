@@ -16,10 +16,37 @@
 //   未命中 => 文档不存在 => add 一条 count=1；并发 add 失败时回查。
 // - exp 字段写 now + windowMs*2，可配合 TTL 索引清理
 // - 默认任何 DB 异常 fail-open（限频是软保护，db 抖动不该把业务挂掉）；
-//   传 { failClosed: true } 则 db 异常时返回 false，用于「放行成本远高于误拒」的操作。
+//   传 { failClosed: true } 则 db 异常时退化到「实例内内存限频」（见 memAllow）：
+//   2026-09 修复——原先 failClosed 是 db 一抖就硬拒，rate_limit 集合一次抖动 = 全站 AI 报
+//   「操作过于频繁」。内存兜底保住单实例内的限频强度（防连点/防重放的主力就是它），
+//   跨实例的精确性暂时让位于可用性；对支付等极端重放敏感场景，vipOrder 另有订单级幂等兜底。
 //
 // 注意：rate_limit 集合需要 _id 唯一约束（_id 天然唯一），不需要 TTL 索引也能用，
 //       只是会留下越来越多旧桶文档。生产部署建议加 TTL on `exp`。
+
+// db 异常时的实例内内存滑动窗口。云函数实例可能复用处理多次调用，
+// 能挡住同实例并发/连点；跨实例不精确——这是 fail-open（可用性优先）。
+const memBuckets = new Map();
+const MEM_BUCKET_MAX = 5000;
+
+function memAllow(key, windowMs, limit) {
+  const now = Date.now();
+  const bucketId = Math.floor(now / windowMs);
+  let b = memBuckets.get(key);
+  if (!b || b.bucketId !== bucketId) {
+    b = { bucketId, count: 0 };
+    memBuckets.set(key, b);
+    if (memBuckets.size > MEM_BUCKET_MAX) {
+      for (const [k, v] of memBuckets) {
+        if (v.bucketId <= bucketId - 2) memBuckets.delete(k);
+        if (memBuckets.size <= MEM_BUCKET_MAX / 2) break;
+      }
+    }
+  }
+  if (b.count >= limit) return false;
+  b.count++;
+  return true;
+}
 
 // 读一个子桶的当前计数（滑动窗口需要上一子桶的量来加权）。读失败返回 null 由调用方决定策略。
 async function readCount(db, docId) {
@@ -63,8 +90,9 @@ async function tryConsume(db, docId, openid, keyName, effectiveLimit, expAt) {
   }
 }
 
-async function allow(db, key, windowMs, limit, opts) {
-  const failClosed = !!(opts && opts.failClosed);
+async function allow(db, key, windowMs, limit, _opts) {
+  // 第 5 参（原 opts.failClosed）已废弃（保留参数位兼容旧调用点）：现在 db 异常一律退化
+  // 内存限频，不需要调用方区分策略——内存限频对「防连点」足够，且不会把全站业务打挂。
   if (!db || !key || !windowMs || !limit) return true;
   try {
     const now = Date.now();
@@ -90,8 +118,9 @@ async function allow(db, key, windowMs, limit, opts) {
 
     return await tryConsume(db, curId, openid, keyName, effectiveLimit, expAt);
   } catch (_) {
-    // 高成本操作 fail-closed：db 抖动时宁可误拒，也不白送 AI 算力 / 放过支付重放。
-    return !failClosed;
+    // db 抖动不再一刀切拒绝（原 failClosed 直接 return false，rate_limit 一次抖动=全站 AI 罢工）。
+    // 退化到实例内内存限频：单实例内仍严格限量（防连点），跨实例短暂宽松。
+    return memAllow(String(key), windowMs, limit);
   }
 }
 
