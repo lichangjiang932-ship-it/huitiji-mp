@@ -9,36 +9,45 @@ const path = require('path');
 function read(p) { return fs.readFileSync(path.join(__dirname, '../..', p), 'utf8'); }
 
 // ① 字段投影
+// 2026-09（P1-10）：三统计页（analysis/method/review-plan）的字段集与拉取逻辑统一收敛到
+// utils/stat-cache.js（共享 30s TTL 缓存）。断言改在共享工具上：投影完整、无大字段；
+// 页面必须经 getWrongsStats 拉取（不再各自裸 getAll / 本地维护字段集）。
+const statCache = read('miniprogram/utils/stat-cache.js');
 const analysis = read('miniprogram/packageTool/analysis/analysis.js');
 const method = read('miniprogram/packageTool/method/method.js');
 const settings = read('miniprogram/packageMore/settings/settings.js');
 
-for (const [name, src, fieldsVar] of [
-  ['analysis.js', analysis, 'STATS_FIELDS'],
-  ['method.js', method, 'STATS_FIELDS'],
-  ['settings.js(export)', settings, 'EXPORT_FIELDS'],
-]) {
-  assert.ok(new RegExp(fieldsVar + '\\s*=\\s*\\{').test(src), `${name} 应定义 ${fieldsVar}`);
-  assert.ok(new RegExp('\\.field\\(' + fieldsVar + '\\)').test(src),
-    `${name} 拉 wrongs 应 .field(${fieldsVar}) 投影`);
-  const m = src.match(new RegExp(fieldsVar + '\\s*=\\s*\\{([\\s\\S]*?)\\}'));
-  // 大字段绝不允许混进投影（aiAnswer 例外：导出文本需要答案，仅 settings 导出含）
-  for (const big of ['aiExplain', 'aiSteps', 'aiPlan', 'ocrText']) {
-    assert.ok(!new RegExp('\\b' + big + '\\b').test(m[1]),
-      `${name} 的 ${fieldsVar} 不应包含大字段 ${big}`);
-  }
-  // Mastery.labelOf 所需因子必须齐全（少了会让熟练度统计静默退化）
-  for (const need of ['practiced', 'lastCorrect', 'errorType', 'difficulty', 'nextReviewAt']) {
-    assert.ok(new RegExp('\\b' + need + '\\b').test(m[1]),
-      `${name} 的 ${fieldsVar} 缺少熟练度因子 ${need}`);
-  }
+// stat-cache.STATS_FIELDS：定义完整且不含大文本字段
+const m0 = statCache.match(/STATS_FIELDS\s*=\s*\{([\s\S]*?)\}/);
+assert.ok(m0, 'stat-cache 应定义 STATS_FIELDS');
+// 大字段绝不允许混进投影
+for (const big of ['aiExplain', 'aiSteps', 'aiPlan', 'ocrText']) {
+  assert.ok(!new RegExp('\\b' + big + '\\b').test(m0[1]),
+    `stat-cache 的 STATS_FIELDS 不应包含大字段 ${big}`);
 }
-// analysis/method 还需要年级过滤与学科字段
-for (const [name, src] of [['analysis.js', analysis], ['method.js', method]]) {
-  const m = src.match(/STATS_FIELDS\s*=\s*\{([\s\S]*?)\}/);
-  for (const need of ['subject', 'grade']) {
-    assert.ok(new RegExp('\\b' + need + '\\b').test(m[1]), `${name} STATS_FIELDS 缺 ${need}`);
-  }
+// Mastery.labelOf 所需因子 + 年级/学科过滤必须齐全（缺了会让统计静默退化）
+for (const need of ['practiced', 'lastCorrect', 'errorType', 'difficulty', 'nextReviewAt', 'subject', 'grade']) {
+  assert.ok(new RegExp('\\b' + need + '\\b').test(m0[1]),
+    `stat-cache 的 STATS_FIELDS 缺少 ${need}`);
+}
+// 页面必须经共享工具拉取（review-plan / analysis / method 三处）
+for (const [name, src] of [
+  ['analysis.js', analysis],
+  ['method.js', method],
+  ['review-plan.js', read('miniprogram/packageTool/review-plan/review-plan.js')]
+]) {
+  assert.ok(/getWrongsStats/.test(src), `${name} 应经 getWrongsStats 拉取统计明细`);
+}
+// settings 导出仍是独立投影（EXPORT_FIELDS，需保留 aiAnswer 用于导出文本）
+const m1 = settings.match(/EXPORT_FIELDS\s*=\s*\{([\s\S]*?)\}/);
+assert.ok(m1, 'settings.js(export) 应定义 EXPORT_FIELDS');
+for (const big of ['aiExplain', 'aiSteps', 'aiPlan', 'ocrText']) {
+  assert.ok(!new RegExp('\\b' + big + '\\b').test(m1[1]),
+    `settings EXPORT_FIELDS 不应包含大字段 ${big}`);
+}
+for (const need of ['practiced', 'lastCorrect', 'errorType', 'difficulty', 'nextReviewAt']) {
+  assert.ok(new RegExp('\\b' + need + '\\b').test(m1[1]),
+    `settings EXPORT_FIELDS 缺少熟练度因子 ${need}`);
 }
 
 // ② recordPractice 统一 toast 队列

@@ -13,15 +13,10 @@ const Log = require('../../utils/log.js');
 // 6 档掌握程度（单一口径，见 utils/mastery.js）
 const MASTERY = Mastery.MASTERY_LABELS;
 
-// 统计只读这些字段：labelOf 熟练度因子(practiced/lastCorrect/errorType/difficulty/nextReviewAt)
-// + 学科/年级过滤 + 日期分桶。不投影会把 aiAnswer/aiExplain/ocrText 等大文本整库拉下
-// （1000 条 × 数十 KB），白耗流量耗时。与 method.js 的 STATS_FIELDS 同步维护。
-const STATS_FIELDS = {
-  _id: true, subject: true, grade: true, gradeBase: true, term: true,
-  practiced: true, lastCorrect: true, lastPracticeAt: true,
-  errorType: true, difficulty: true, nextReviewAt: true, mastery: true,
-  createdAt: true
-};
+// 统计只读元信息字段（labelOf 熟练度因子 + 学科/年级过滤 + 日期分桶），投影掉 AI 大文本
+// （aiAnswer/aiExplain/ocrText 等单条数十 KB）。字段集与拉取逻辑统一收敛到 utils/stat-cache.js
+// （三统计页共享 30s TTL 缓存，避免重复拉 1000 条 × 50 次请求）。
+const { getWrongsStats } = require('../../utils/stat-cache.js');
 
 function fmtMMDD(d) {
   const m = d.getMonth() + 1, day = d.getDate();
@@ -151,10 +146,8 @@ Page({
     await C.ready();
     let wrongs = [], papers = [];
     try {
-      // 统计只用到 学科/练习/掌握度因子/年级/时间 字段。不投影会把 aiAnswer/aiExplain/
-      // ocrText 等大文本整库拉下来（1000 条 × 数十 KB），白耗流量与耗时。
-      wrongs = await C.getAll(
-        C.db().collection('wrongs').orderBy('createdAt','desc').field(STATS_FIELDS), 1000);
+      // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入不再重复拉 1000 条（50 次请求）。
+      wrongs = await getWrongsStats(C);
     } catch (e) {
       wrongs = wx.getStorageSync('wrongList') || [];
     }

@@ -20,13 +20,9 @@ function cacheKeyFor(grade) {
 const MASTERY_WEAK = Mastery.WEAK_LABELS;   // 完全不懂 + 略懂
 const masteryOf = Mastery.labelOf;
 
-// 规则建议只读这些字段（与 analysis.js 的 STATS_FIELDS 同步维护），投影掉 AI 大文本。
-const STATS_FIELDS = {
-  _id: true, subject: true, grade: true, gradeBase: true, term: true,
-  practiced: true, lastCorrect: true, lastPracticeAt: true,
-  errorType: true, difficulty: true, nextReviewAt: true, mastery: true,
-  createdAt: true
-};
+// 规则建议只读统计元信息字段（投影掉 AI 大文本），字段集与拉取逻辑统一收敛到
+// utils/stat-cache.js（三统计页共享 30s TTL 缓存，避免重复 50 次请求）。
+const { getWrongsStats } = require('../../utils/stat-cache.js');
 
 Page({
   data: {
@@ -52,14 +48,8 @@ Page({
 
   async _compute() {
     await C.ready();
-    let wrongs = [];
-    try {
-      // 规则建议只用 学科/练习/掌握度因子/年级 字段，投影掉 AI 大文本（同 analysis 页）。
-      wrongs = await C.getAll(
-        C.db().collection('wrongs').orderBy('createdAt', 'desc').field(STATS_FIELDS), 1000);
-    } catch (e) {
-      wrongs = wx.getStorageSync('wrongList') || [];
-    }
+    // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入页面不再重复拉 1000 条（50 次请求）。
+    const wrongs = await getWrongsStats(C);
     const grade = G.getGrade();
     wrongs = G.filterList(wrongs, grade);
     const total = wrongs.length;

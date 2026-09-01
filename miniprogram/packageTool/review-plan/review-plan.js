@@ -13,14 +13,9 @@ const R = require('../../utils/routes.js');
 const Access = require('../../utils/access.js');
 const Log = require('../../utils/log.js');
 
-// _buildInsight 只用 subject/practiced/lastPracticeAt + mastery 判定所需字段，投影掉 AI 大文本
-// （aiAnswer/aiExplain/aiSteps/ocrText 等，单条数十 KB）。与 analysis.js / method.js STATS_FIELDS 同步维护。
-const STATS_FIELDS = {
-  _id: true, subject: true, grade: true, gradeBase: true, term: true,
-  practiced: true, lastCorrect: true, lastPracticeAt: true,
-  errorType: true, difficulty: true, nextReviewAt: true, mastery: true,
-  createdAt: true
-};
+// _buildInsight 只用统计元信息字段，投影掉 AI 大文本（aiAnswer/aiExplain/aiSteps/ocrText 等）。
+// 字段集与拉取逻辑统一收敛到 utils/stat-cache.js（三统计页共享 30s TTL 缓存，避免重复 50 次请求）。
+const { getWrongsStats } = require('../../utils/stat-cache.js');
 
 // 缓存分桶：按年级独立 key，避免初中↔高中切换看到 stale 提示或错位方案
 // 旧统一 key '__review_plan_cache' 历史数据会被 _readCache(grade) 视作"非当前年级"自然过期；
@@ -65,12 +60,8 @@ Page({
   // 构建数据洞察——展示「AI 基于什么数据生成的」，让付费用户感知是真分析
   async _buildInsight() {
     await C.ready();
-    let wrongs = [];
-    try {
-      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc').field(STATS_FIELDS), 1000);
-    } catch (e) {
-      wrongs = wx.getStorageSync('wrongList') || [];
-    }
+    // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入页面不再重复拉 1000 条（50 次请求）。
+    const wrongs = await getWrongsStats(C);
     const grade = G.getGrade();
     wrongs = G.filterList(wrongs, grade);
     const total = wrongs.length;
