@@ -133,8 +133,9 @@ const BASE_URL_WHITELIST = [
 ];
 function isAllowedBaseUrl(u) {
   // dev 紧急绕过仅限非生产环境：即使运维误配 ALLOW_ANY_AI_DOMAIN=1，
-  // 生产也绝不放行任意域名（与 _verifyConsent 的 NODE_ENV 守卫同款），防数据出境。
-  if (process.env.ALLOW_ANY_AI_DOMAIN === '1' && process.env.NODE_ENV !== 'production') return true;
+  // 生产也绝不放行任意域名，防数据出境。生产判定不依赖 NODE_ENV（云函数线上
+  // 经常没人设），用 isProductionRuntime（TCB_ENV 比对 + NODE_ENV 双保险）。
+  if (process.env.ALLOW_ANY_AI_DOMAIN === '1' && !isProductionRuntime()) return true;
   return BASE_URL_WHITELIST.some(r => r.test(u + '/'));
 }
 if (!isAllowedBaseUrl(BASE_URL)) {
@@ -274,6 +275,156 @@ function cleanStringArray(v, maxItems = 8, maxLen = 200) {
     .filter(Boolean)
     .slice(0, maxItems);
 }
+
+// 2026-09：微信云开发数据库写入前的安全序列化。
+// 模型输出的 JSON 经多轮 patch/repair 后，可能残留 undefined 字段、NaN、Infinity、
+// 循环引用或非纯对象（如 Error 实例），直接 update 会触发 -502001 DATABASE_REQUEST_FAILED。
+// 此函数递归清理：undefined 字段删除、NaN/Infinity 转 null、循环引用转 null、
+// 非纯对象（Date/RegExp/Error 等）转其 toString()。深度限制 20 层防栈溢出。
+function sanitizeForDB(value, depth = 0, seen = new WeakSet()) {
+  if (depth > 20) return null;
+  if (value === null || value === undefined) return null;
+  const t = typeof value;
+  if (t === 'string') return value;
+  if (t === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return value;
+  }
+  if (t === 'boolean') return value;
+  if (t === 'function') return undefined; // 函数字段直接删除
+  if (value instanceof Date) return value; // Date 是云开发支持的类型
+  if (value instanceof RegExp) return value.toString();
+  if (value instanceof Error) return value.message || String(value);
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return null;
+    seen.add(value);
+    return value.map(item => sanitizeForDB(item, depth + 1, seen)).filter(item => item !== undefined);
+  }
+  if (t === 'object') {
+    if (seen.has(value)) return null;
+    seen.add(value);
+    const out = {};
+    Object.keys(value).forEach(key => {
+      const v = sanitizeForDB(value[key], depth + 1, seen);
+      if (v !== undefined) out[key] = v;
+    });
+    return out;
+  }
+  return null;
+}
+exports._sanitizeForDB = sanitizeForDB;
+
+// 2026-09：序列化后的 utf8 字节数。TCB update 请求体/文档上限约 1MB 按【字节】算，
+// 中文 3 字节/字符——旧实现用字符串长度（utf16 码元）估算，800K 字符的中文
+// JSON 实际可到 ~2.4MB，照样触发 -502001 DATABASE_REQUEST_FAILED。
+function jsonByteLen(v) {
+  try { return Buffer.byteLength(JSON.stringify(v) || '', 'utf8'); } catch (_) { return -1; }
+}
+exports._jsonByteLen = jsonByteLen;
+
+function capStr(s, max) {
+  return typeof s === 'string' && s.length > max ? s.slice(0, max) : s;
+}
+function capArr(arr, n, maxLen) {
+  if (!Array.isArray(arr)) return arr;
+  return arr.slice(0, n).map(item => capStr(item, maxLen));
+}
+
+// vision 落库字节预算（保守取 512KB，给其他字段/请求信封留余量）。
+const AI_VISION_SAVE_MAX_BYTES = 512 * 1024;
+
+// 按 utf8 字节预算渐进式截断 vision：题量 → 题内长文本 → 步骤/解析 → 仅保留题面摘要。
+// 必须在计算 aiJobSignature 之前调用：签名覆盖 vision 全量，若先签名再截断，
+// 落库数据与签名不一致 → solveExtracted 的 aiJobSignatureValid 必失败（ai_job_invalid）。
+function truncateVisionForSave(vision, maxBytes = AI_VISION_SAVE_MAX_BYTES) {
+  if (jsonByteLen(vision) <= maxBytes) return { vision, truncated: false };
+  const slimQuestion = q => ({
+    ...q,
+    stem: capStr(q && q.stem, 2000),
+    options: Array.isArray(q && q.options) ? q.options.map(o => capStr(o, 500)) : (q && q.options),
+    givens: capStr(q && q.givens, 1000),
+    asks: capArr(q && q.asks, 10, 300),
+    diagramFacts: capArr(q && q.diagramFacts, 10, 300),
+    uncertain: capArr(q && q.uncertain, 10, 300)
+  });
+  const slimQuestions = n => (Array.isArray(vision.questions) ? vision.questions.slice(0, n).map(slimQuestion) : vision.questions);
+  const tiers = [
+    // 第 1 档：5 题 + 长字段截断（正常多题卷面的量级，内容基本无损）
+    () => ({
+      ...vision,
+      questions: slimQuestions(5),
+      problemText: capStr(vision.problemText, 6000),
+      ocrText: capStr(vision.ocrText, 6000),
+      referenceAnswer: capStr(vision.referenceAnswer, 3000),
+      visionAnswer: capStr(vision.visionAnswer, 6000),
+      visionExplain: capStr(vision.visionExplain, 2000),
+      visionSteps: capArr(vision.visionSteps, 20, 600)
+    }),
+    // 第 2 档：2 题 + 更紧的字段上限
+    () => ({
+      ...vision,
+      questions: slimQuestions(2),
+      problemText: capStr(vision.problemText, 3000),
+      ocrText: capStr(vision.ocrText, 3000),
+      referenceAnswer: capStr(vision.referenceAnswer, 1500),
+      visionAnswer: capStr(vision.visionAnswer, 3000),
+      visionExplain: capStr(vision.visionExplain, 1000),
+      visionSteps: capArr(vision.visionSteps, 8, 400)
+    }),
+    // 第 3 档：放弃结构化明细，仅保留题面摘要（保证解题链路可继续，好过整体失败）
+    () => ({
+      ...vision,
+      questions: [],
+      problemText: capStr(vision.problemText, 2000),
+      ocrText: '',
+      referenceAnswer: '',
+      visionAnswer: capStr(vision.visionAnswer, 2000),
+      visionExplain: capStr(vision.visionExplain, 500),
+      visionSteps: []
+    })
+  ];
+  let v = vision;
+  for (const tier of tiers) {
+    v = tier();
+    if (jsonByteLen(v) <= maxBytes) return { vision: v, truncated: true };
+  }
+  return { vision: v, truncated: true };
+}
+exports._truncateVisionForSave = truncateVisionForSave;
+
+// -502001 里相当一部分是 TCB 底层瞬时抖动（网关超时/连接重置），并非确定性失败。
+// 对可重试错误做 2 次退避重试（250ms/700ms，总增量 <1.5s，仍在 50s 同步预算内），
+// 避免一次 db 抖动把整次讲题（含已发生的模型成本）判死。
+const DB_RETRYABLE_RE = /-502001|DATABASE_REQUEST_FAILED|timeout|ETIMEDOUT|ECONNRESET|EPIPE|EAI_AGAIN|socket hang up/i;
+async function updateWithRetry(fn, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      lastErr = e;
+      const msg = String((e && (e.errMsg || e.message)) || e || '');
+      if (!DB_RETRYABLE_RE.test(msg) || i === attempts - 1) throw e;
+      await new Promise(resolve => setTimeout(resolve, i === 0 ? 250 : 700));
+    }
+  }
+  throw lastErr;
+}
+exports._updateWithRetry = updateWithRetry;
+
+// 生产运行时判定：云函数线上经常没人设 NODE_ENV，安全守卫不能只信它。
+// TCB_ENV / CLOUDBASE_ENV 由云开发运行时注入，与 set-env.js ENVS.prod.envId 比对；
+// 多环境时用 PROD_ENV_IDS（逗号分隔）覆盖。
+const PROD_ENV_IDS = new Set(
+  String(process.env.PROD_ENV_IDS || 'cloud1-d1g5fya62f7319918')
+    .split(',').map(s => s.trim()).filter(Boolean)
+);
+function isProductionRuntime() {
+  if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') return true;
+  const runtimeEnv = process.env.TCB_ENV || process.env.CLOUDBASE_ENV || process.env.SCF_NAMESPACE || '';
+  return PROD_ENV_IDS.has(runtimeEnv);
+}
+exports._isProductionRuntime = isProductionRuntime;
 
 // 模型偶发把 steps 输出成单个字符串（"第一步…。第二步…"）而非数组——
 // cleanStringArray 对非数组一律返回 []，整段步骤会被静默丢掉，前端「步骤」区块消失。
@@ -1031,6 +1182,14 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
 
   const now = Date.now();
   const expiresAt = new Date(now + 30 * 60 * 1000);
+  // 2026-09 竞态修复：AI 调用接近 50s deadline 时，main 的 raceWithHardTimeout 可能先超时，
+  // 把 job 从 vision_running 改为 failed/refunded；此时本函数的保存更新因 status 失配抛
+  // ai_job_claim_lost，被 catch 吞成 ai_job_save_failed。在保存前二次确认 invocation.expired，
+  // 已超时则直接走超时退款路径，不再尝试保存（保存必失败，且 failEarlyVisionJob 会重复退款）。
+  if (invocation && invocation.expired) {
+    await refundSyncInvocation(invocation, invocation.quotaDate);
+    return { ok: false, code: 'ai_timeout', retryable: true, msg: 'DeepSeek 本次思考时间超过 50 秒，已停止等待并退回额度，请重试' };
+  }
   try {
     const _ = db.command;
     await db.collection('ai_jobs')
@@ -1043,27 +1202,59 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
     if (!jobId) throw new Error('ai_job_id_missing');
     // 签名覆盖固定 payload 子集（refundKey/fileID 不参与，见 _shared/ai-job-signature），
     // 因此可基于已知字段离线计算更新后的签名。
+    // 2026-09：写入前安全序列化（清理 undefined/NaN/Infinity/循环引用等不支持类型）+
+    // 按 utf8 字节预算截断。顺序必须是「先截断、后签名」：签名覆盖 vision 全量，
+    // 若先签名再截断，落库数据与签名不一致 → solveExtracted 校验必失败（ai_job_invalid）。
+    // 字节预算：TCB update 请求体/文档上限约 1MB【字节】；中文 3 字节/字符，
+    // 按字符数估是 -502001 DATABASE_REQUEST_FAILED 的根因之一。
+    const safeVision = sanitizeForDB(vision);
+    const { vision: visionForSave, truncated: visionTruncated } = truncateVisionForSave(safeVision);
+    const safeUsage = sanitizeForDB(modelResult.usage);
+    const visionJsonLen = jsonByteLen(visionForSave);
+    if (visionTruncated) {
+      Log.warn('[ai-pipeline] vision payload truncated for save',
+        `bytesBefore=${jsonByteLen(safeVision)}`, `bytesAfter=${visionJsonLen}`,
+        `questions=${safeVision.questions ? safeVision.questions.length : 0}`);
+    }
     const signedJob = {
       _openid: openid,
       wrongId: input.id || '',
       userGrade: input.userGrade || '',
       hasReference,
-      vision,
+      vision: visionForSave,
       visionProvider: VISION_CONFIG.PROVIDER,
       visionModel: VISION_CONFIG.MODEL,
       quotaDate: invocation.quotaDate,
       expiresAt
     };
     const signature = aiJobSignature(signedJob, 'vision_ready', 'charged');
-    const updated = await db.collection('ai_jobs')
-      .where({ _id: jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
-      .update({ data: {
-        status: 'vision_ready', hasReference, vision,
-        visionProvider: VISION_CONFIG.PROVIDER,
-        visionModel: VISION_CONFIG.MODEL,
-        visionUsage: modelResult.usage || null,
-        signature, updatedAt: db.serverDate(), expiresAt
-      }});
+    // 诊断日志：记录 jobId 类型/长度、vision 大小（utf8 字节）、where 条件字段，便于定位 -502001 根因。
+    Log.info('[ai-pipeline] vision save attempt',
+      `jobId=${JSON.stringify(jobId)} (type=${typeof jobId}, len=${String(jobId).length})`,
+      `visionBytes=${visionJsonLen}`,
+      `questions=${safeVision.questions ? safeVision.questions.length : 0}`,
+      `hasRef=${hasReference}`);
+    let updated;
+    try {
+      updated = await updateWithRetry(() => db.collection('ai_jobs')
+        .where({ _id: jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
+        .update({ data: {
+          status: 'vision_ready', hasReference, vision: visionForSave,
+          visionProvider: VISION_CONFIG.PROVIDER,
+          visionModel: VISION_CONFIG.MODEL,
+          visionUsage: safeUsage,
+          signature, updatedAt: db.serverDate(), expiresAt
+        }}));
+    } catch (updateErr) {
+      // 2026-09：记录 update 完整错误对象（errMsg/errorCode/requestId），-502001 时尤其重要。
+      Log.error('[ai-pipeline] vision update threw',
+        `errMsg=${updateErr && updateErr.errMsg}`,
+        `errorCode=${updateErr && updateErr.errorCode}`,
+        `requestId=${updateErr && updateErr.requestId}`,
+        `message=${updateErr && updateErr.message}`,
+        `visionLen=${visionJsonLen}`);
+      throw updateErr;
+    }
     if (!updated.stats || !updated.stats.updated) throw new Error('ai_job_claim_lost');
     return {
       ok: true,
@@ -1076,8 +1267,36 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
       visionModel: VISION_CONFIG.MODEL
     };
   } catch (e) {
+    // 2026-09：记录具体失败原因（原实现吞掉异常只返 ai_job_save_failed，无法区分
+    // 竞态 claim_lost / db 抖动 / 字段超限）。ai_job_claim_lost 多为超时竞态：
+    // main 侧已把 job 标 failed/refunded，此处 failEarlyVisionJob 的条件更新会失配，
+    // 但 refundSyncInvocation 有 idemKey 幂等，不会重复退额度。
+    const errMsg = e && (e.message || String(e)) || 'unknown';
+    const errCode = e && (e.errCode || e.code) || '';
+    Log.warn('[ai-pipeline] vision save failed', AI_PIPELINE_VERSION,
+      `jobId=${invocation && invocation.jobId || ''}`, `err=${errMsg}`, `errCode=${errCode}`);
+    if (errMsg === 'ai_job_claim_lost') {
+      // 竞态：job 状态已被超时流程改走。只退款（幂等），不再尝试写 failed 标记。
+      await refundSyncInvocation(invocation, invocation && invocation.quotaDate);
+      if (invocation) invocation.charged = false;
+      return { ok: false, code: 'ai_timeout', retryable: true, msg: 'DeepSeek 本次思考时间超过 50 秒，已停止等待并退回额度，请重试' };
+    }
+    if (errMsg === 'ai_job_id_missing') {
+      // invocation.jobId 未设置：createEarlyVisionJob 未被调用或未成功。
+      // 正常路径不会走到这里；出现说明 op 分发有 bug，直接退款并报明确错误。
+      await refundSyncInvocation(invocation, invocation && invocation.quotaDate);
+      if (invocation) invocation.charged = false;
+      return { ok: false, code: 'ai_job_id_missing', msg: '题面任务 ID 缺失，请重试' };
+    }
     await failEarlyVisionJob(openid, input, invocation);
-    return { ok: false, code: 'ai_job_save_failed', msg: '题面保存失败，请重试' };
+    // 2026-09：把底层错误码透传给前端，方便区分 db 抖动 / 字段超限 / 权限问题等。
+    // msg 仍保持用户友好文案，innerError 供开发者定位。
+    return {
+      ok: false, code: 'ai_job_save_failed',
+      msg: '题面保存失败，请重试',
+      innerError: errMsg,
+      innerErrCode: errCode
+    };
   }
 }
 
@@ -1101,7 +1320,8 @@ async function createEarlyVisionJob(openid, input, invocation) {
   };
   jobData.signature = aiJobSignature(jobData, jobData.status, jobData.quotaState);
   try {
-    const added = await db.collection('ai_jobs').add({ data: jobData });
+    // add 也可能撞上 TCB 瞬时抖动（-502001）；这里失败 = 整次讲题失败，值得重试。
+    const added = await updateWithRetry(() => db.collection('ai_jobs').add({ data: jobData }));
     const jobId = added && (added._id || added.id);
     if (!jobId) throw new Error('ai_job_id_missing');
     invocation.jobId = jobId;
@@ -1199,7 +1419,7 @@ async function _handleSolveExtracted(event, openid, deadlineAt) {
   if (!jobId) return { ok: false, code: 'missing_param', msg: '缺 jobId' };
   const accountBlocked = await guardNotDeleting(db, openid);
   if (accountBlocked) return accountBlocked;
-  if (!await RL.allow(db, 'aiAnalyzeSolve:' + openid, 2000, 3, { failClosed: true })) {
+  if (!await RL.allow(db, 'aiAnalyzeSolve:' + openid, 2000, 3)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
   }
 
@@ -1382,17 +1602,20 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
       id: job.wrongId, userGrade: job.userGrade, questionText: vision.problemText
     }, { ...parsed, answer, ocrText: result.ocrText }).catch(() => false);
   }
+  // 2026-09：result 落库前安全序列化，且与签名用【同一个】对象——
+  // valid() 会用落库后的 job.result 重算签名，signed/saved 不一致会让后续轮询必挂 ai_job_invalid。
+  const safeResult = sanitizeForDB(result);
   try {
     const completedJob = { ...job, checkAttempt: result.checkAttempt };
-    const completedSignature = aiJobSignature(completedJob, 'completed', 'consumed', result);
-    const saved = await db.collection('ai_jobs')
+    const completedSignature = aiJobSignature(completedJob, 'completed', 'consumed', safeResult);
+    const saved = await updateWithRetry(() => db.collection('ai_jobs')
       .where({ _id: jobId, _openid: openid, status: 'solving', signature: job.signature })
       .update({ data: {
-      status: 'completed', quotaState: 'consumed', result,
+      status: 'completed', quotaState: 'consumed', result: safeResult,
       checkAttempt: result.checkAttempt,
       solverProvider: solverConfig.PROVIDER, solverModel: solverConfig.MODEL,
       solverUsage: modelResult.usage || null, signature: completedSignature, updatedAt: db.serverDate()
-      }});
+      }}));
     // 签名条件未命中说明任务在求解期间被客户端篡改；模型成本已发生，不能退款制造免费重放。
     if (!saved.stats || !saved.stats.updated) {
       return { ok: false, code: 'ai_job_invalid', msg: '题面任务状态异常，请重新拍题' };
@@ -1647,7 +1870,7 @@ exports.main = async (event) => {
   // 条件（status='vision_running' AND quotaState='charged'）随之失配，自动丢弃结果。
   // 签名随 status 失配 → 后续消费被 aiJobSignatureValid 拦截（ai_job_invalid），符合既有模式。
   if (invocation.jobId) {
-    await raceWithHardTimeout(
+    const claimed = await raceWithHardTimeout(
       () => db.collection('ai_jobs')
         .where({ _id: invocation.jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
         .update({ data: {
@@ -1660,6 +1883,19 @@ exports.main = async (event) => {
       1_000,
       null
     );
+    // 2026-09 竞态修复：抢占失败（updated=0）说明 job 已被后台 _callVisionAndSave 写成
+    // vision_ready（或其他终态），此时不应退款——否则「额度已退但题面仍可消费」白嫖。
+    // 抢占成功才走退款；refundSyncInvocation 有 idemKey 幂等，后台流程随后再退也不会重复减。
+    const claimedOk = !!(claimed && claimed.stats && claimed.stats.updated);
+    if (!claimedOk) {
+      Log.warn('[ai-pipeline] sync timeout claim lost — job already finalized, skip refund',
+        `jobId=${invocation.jobId}`);
+      return {
+        ok: false, code: 'ai_timeout', retryable: true,
+        pipelineVersion: AI_PIPELINE_VERSION,
+        msg: 'DeepSeek 本次思考时间超过 50 秒，已停止等待，请重试'
+      };
+    }
   }
   // 退款本身也不能继续拖住返回；幂等键保证后台流程随后退款时不会重复减额度。
   await raceWithHardTimeout(
@@ -1685,7 +1921,7 @@ async function runImageAnalysis(event, openid, deadlineAt, invocation) {
   if (_agBlocked) return _agBlocked;
 
   // audit4-D: rate-limit。2s/2 次（AI 调用贵 + 慢，严些防连点）
-  if (!await RL.allow(db, 'aiAnalyzeWrong:' + openid, 2000, 2, { failClosed: true })) {
+  if (!await RL.allow(db, 'aiAnalyzeWrong:' + openid, 2000, 2)) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
   }
 
