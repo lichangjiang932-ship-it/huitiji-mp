@@ -12,6 +12,7 @@ const QV = require('./quark-vision');
 const { isOwnedPathStrict } = require('./_shared/path-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
 const { peekImageDimensions } = require('./_shared/image-peek');
+const Log = require('./_shared/log');
 
 // 每日额度（夸克按量计费，叠一道兜底防刷）。夸克图片上限 10MB、长宽 < 8192px。
 const QUARK_DAILY_LIMIT = Number(process.env.QUARK_DAILY_LIMIT) || 50;
@@ -32,12 +33,12 @@ exports.main = async (event) => {
   if (!fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
 
   // 注销中账号闸门
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok: false, code: e.code, msg: '账号正在注销中，请稍后重试' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   // 限流：2s/2 次（外部 API，贵）
   const RL = require('./_shared/rate-limit');
-  if (!await RL.allow(db, 'quarkRecognize:' + openid, 2000, 2)) {
+  if (!await RL.allow(db, 'quarkRecognize:' + openid, 2000, 2, { failClosed: true })) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
   }
 
@@ -84,7 +85,7 @@ exports.main = async (event) => {
     let sample = '';
     try { sample = JSON.stringify(result.raw); } catch (_) { sample = String(result.raw); }
     const rawKeys = (result.raw && typeof result.raw === 'object') ? Object.keys(result.raw) : [];
-    console.log('[quarkRecognize] 空结果。夸克响应 keys=', JSON.stringify(rawKeys), ' body=', sample.slice(0, 3000));
+    Log.info('[quarkRecognize] 空结果。夸克响应 keys=', JSON.stringify(rawKeys), ' body=', sample.slice(0, 3000));
     return { ok: true, questions: [], count: 0, debugRawKeys: rawKeys, debugRawSample: sample.slice(0, 2000) };
   }
 
@@ -106,7 +107,7 @@ exports.main = async (event) => {
       }
     }
   } catch (e) {
-    console.warn('[quarkRecognize] 上传几何图失败(忽略):', e && (e.message || e));
+    Log.warn('[quarkRecognize] 上传几何图失败(忽略):', e && (e.message || e));
   }
   return { ok: true, questions: result.questions, count: result.questions.length, figureFileID };
 };

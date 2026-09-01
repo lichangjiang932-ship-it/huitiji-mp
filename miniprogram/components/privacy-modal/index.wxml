@@ -6,11 +6,11 @@
       <text class="link" data-t="terms" bindtap="openAgreement">《用户服务协议》</text>
       <text>和</text>
       <text class="link" data-t="privacy" bindtap="openAgreement">《隐私政策》</text>
-      <text>。\n\n我们将严格保护您的个人信息安全：\n\n• 拍照功能需获取相机权限\n• 错题图片仅存储于您的账户下\n• 为提供 AI 讲题，您的错题内容会发送至第三方大模型服务，仅用于生成讲解，不作其他用途\n• 您可随时在「我的-设置」中注销账户\n\n未满 14 岁请在监护人陪同下使用本服务。\n\n点击「同意」即表示您已阅读并接受上述协议。</text>
+      <text user-select="true">。\n\n我们将严格保护您的个人信息安全：\n\n• 拍照功能需获取相机权限\n• 错题图片仅存储于您的账户下\n• 主动使用 AI 功能时，必要内容会发送至当前配置的境内 AI 服务，具体规则见《第三方信息共享清单》\n• 您可随时在「我的-设置」中注销账户\n\n未满 14 岁请在监护人陪同下使用本服务。\n\n点击「同意」即表示您已阅读并接受上述协议。</text>
     </view>
     <view class="btns">
-      <view class="btn out" bindtap="disagree">不同意</view>
-      <view class="btn primary" bindtap="agree">同意并继续</view>
+      <view class="btn out" bindtap="disagree" aria-role="button" aria-label="不同意">不同意</view>
+      <view class="btn primary" bindtap="agree" aria-role="button" aria-label="同意并继续">同意并继续</view>
     </view>
   </view>
 </view>

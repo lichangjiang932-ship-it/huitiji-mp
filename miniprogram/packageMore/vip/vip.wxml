@@ -90,7 +90,7 @@
         </view>
       </view>
       <view class="lm-go" bindtap="stay">{{configured ? '继续开通' : '前往开通'}}</view>
-      <view class="lm-leave" bindtap="leave">以后再说</view>
+      <view class="lm-leave" bindtap="leave" aria-role="button" aria-label="以后再说">以后再说</view>
     </view>
   </view>
 </view>

@@ -27,11 +27,11 @@
         <image src="{{item}}" mode="aspectFill" class="i"/>
         <view class="del" data-i="{{index}}" catchtap="delImg">×</view>
       </view>
-      <view wx:if="{{images.length < 3}}" class="img-add" bindtap="addImg">+</view>
+      <view wx:if="{{images.length < 3}}" class="img-add" bindtap="addImg" aria-role="button" aria-label="+">+</view>
     </view>
   </view>
 
   <view class="bar">
-    <view class="btn-primary submit" bindtap="submit">提交举报</view>
+    <view class="btn-primary submit" bindtap="submit" aria-role="button" aria-label="提交举报">提交举报</view>
   </view>
 </view>

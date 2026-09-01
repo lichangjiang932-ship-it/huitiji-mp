@@ -9,7 +9,7 @@
 // 依赖注入（复用 index.js 的底层工具/配置，避免主文件膨胀，与 text-ops.js 同构）。
 module.exports = function createPaperDiagnose(ctx) {
   const {
-    db, cloud, API_KEY, BASE_URL, MODEL, PROVIDER,
+    db, cloud, API_KEY, BASE_URL, MODEL, PROVIDER, TS,
     callChatCompletions, tryParseAIJson, cleanString, cleanStringArray,
     isAllowedBaseUrl, inferImageMime, isOwnedPathStrict, assertNotDeleting, RL
   } = ctx;
@@ -77,28 +77,18 @@ module.exports = function createPaperDiagnose(ctx) {
     return `data:${mime};base64,${buf.toString('base64')}`;
   }
 
-  // AI 输出过 msgSecCheck（与讲题同口径：命中违规拒，SDK 异常/未接入默认 fail-open，STRICT_SEC=1 收紧）
+  // 付费报告只有完整通过内容审核才可交付；漏审时退款并返回失败。
   async function secCheckReport(openid, report) {
     const text = [
       report.summary,
       Array.isArray(report.suggestions) ? report.suggestions.join('\n') : '',
       Array.isArray(report.questions) ? report.questions.map((q) => (q.problem || '') + ' ' + (q.knowledge || '')).join('\n') : '',
       Array.isArray(report.weakKnowledge) ? report.weakKnowledge.join('\n') : ''
-    ].filter(Boolean).join('\n').slice(0, 2500);
+    ].filter(Boolean).join('\n');
     if (!text) return null;
-    try {
-      if (cloud.openapi && cloud.openapi.security &&
-          typeof cloud.openapi.security.msgSecCheck === 'function') {
-        await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
-        return null;
-      }
-      if (process.env.STRICT_SEC === '1') return { ok: false, code: 'content_blocked', msg: 'content_blocked' };
-      return null;
-    } catch (secErr) {
-      const errStr = JSON.stringify(secErr) + String((secErr && secErr.message) || '');
-      if (/87014|risky|content/i.test(errStr)) return { ok: false, code: 'content_blocked', msg: 'content_blocked' };
-      return null; // SDK 异常 fail-open
-    }
+    const sec = await TS.check(cloud, openid, text, { failClosed: true });
+    if (sec.ok) return null;
+    return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
   }
 
   function shapeReport(parsed) {

@@ -11,9 +11,9 @@ const Log = require('../../utils/log.js');
 // 走 wx.requestVirtualPayment 真支付；否则回落体验版（mock confirm，免费开通）。
 // 合规：展示金额 === signData.goodsPrice === 后台道具价格，三者都由服务端同一来源给出。
 const FALLBACK_PLANS = [
-  { id: 'eighteen', name: '1年半 · 体验版', tag: '推荐', priceText: '' },
-  { id: 'year',     name: '1年 · 体验版',   tag: '',     priceText: '' },
-  { id: 'season',   name: '季度 · 体验版',  tag: '',     priceText: '' }
+  { id: 'month',  name: '月度 · 体验版', tag: '',   priceText: '' },
+  { id: 'season', name: '季度 · 体验版', tag: '',   priceText: '' },
+  { id: 'year',   name: '年度 · 体验版', tag: '推荐', priceText: '' }
 ];
 
 // 168 → '168'；58 → '58'；9.333 → '9.3'（月均展示用，四舍五入到角）
@@ -34,7 +34,7 @@ Page({
     sandbox: false,     // env=1 沙箱联调中（不真扣款，iOS 不支持）
     configHint: '',     // 未配置时的可视诊断（缺哪些环境变量 / 云函数过旧），配置好后永不出现
     plans: FALLBACK_PLANS,
-    pickId: 'eighteen',
+    pickId: 'year',
     pickedPriceText: '',
     agreed: false,
     showLeaveModal: false,
@@ -58,18 +58,18 @@ Page({
     try { rec = wx.getStorageSync(PENDING_KEY); } catch (e) { /* 读不到当没有 */ }
     if (!rec || !rec.orderId) return;
     if (!rec.at || Date.now() - rec.at > PENDING_TTL) {
-      try { wx.removeStorageSync(PENDING_KEY); } catch (e) {}
+      try { wx.removeStorageSync(PENDING_KEY); } catch (e) { Log.warn('[vip] _recoverPending 失败', e); }
       return;
     }
     try {
       const r = await C.call('vipOrder', { op: 'confirm', orderId: rec.orderId });
       if (r && r.ok) {
-        try { wx.removeStorageSync(PENDING_KEY); } catch (e) {}
+        try { wx.removeStorageSync(PENDING_KEY); } catch (e) { Log.warn('[vip] _recoverPending 失败', e); }
         VipCache.clearVipCache();
         if (!r.alreadyPaid) wx.showToast({ title: '已为你恢复上次购买', icon: 'success' });
       } else if (r && (r.code === 'not_found' || r.code === 'permission_denied' || r.code === 'mock_disabled')) {
         // 订单已不可恢复，清掉避免每次进页都打云
-        try { wx.removeStorageSync(PENDING_KEY); } catch (e) {}
+        try { wx.removeStorageSync(PENDING_KEY); } catch (e) { Log.warn('[vip] _recoverPending 失败', e); }
       }
       // not_paid / 网络失败：保留记录，下次 onShow 或发货推送继续兜底
     } catch (e) { /* 静默：恢复属尽力而为 */ }
@@ -95,7 +95,7 @@ Page({
           const monthly = p.months && yuan ? yuan / p.months : 0;
           return {
             ...p,
-            tag: p.id === 'eighteen' ? '推荐' : '',
+            tag: p.id === 'year' ? '推荐' : '',
             priceNum: yuan ? fmtYuanNum(yuan) : '',
             monthlyText: monthly ? '月均 ¥' + fmtYuanNum(monthly) : ''
           };
@@ -138,7 +138,7 @@ Page({
         (e && (e.errCode === -2 || /cancel/i.test(e.errMsg || '')));
       if (isCancel) {
         // 用户主动取消即放弃本单，清掉恢复记录（本单未付，无需 onShow 恢复）
-        try { wx.removeStorageSync(PENDING_KEY); } catch (e2) {}
+        try { wx.removeStorageSync(PENDING_KEY); } catch (e2) { Log.warn('[vip] pay 失败', e2); }
         wx.showToast({ title: '已取消支付', icon: 'none' });
       } else if (!this.data.configured) {
         // 体验版失败：独立文案，不暴露支付/取消语义
@@ -177,7 +177,7 @@ Page({
         // 才由 onShow 静默恢复（confirm 幂等）。放在拉起支付前会把"用户取消/未付"的单也
         // 落盘，导致每次进页空打云函数 + loading 闪。
         success: (r) => {
-          try { wx.setStorageSync(PENDING_KEY, { orderId: r1.orderId, at: Date.now() }); } catch (e) {}
+          try { wx.setStorageSync(PENDING_KEY, { orderId: r1.orderId, at: Date.now() }); } catch (e) { Log.warn('[vip] 暂存待确认订单失败', e); }
           res(r);
         },
         // 支付失败/取消（含 errMsg 不含 cancel 的机型）：本单未付。仅当落盘记录正是本单时
@@ -187,7 +187,7 @@ Page({
           try {
             const rec = wx.getStorageSync(PENDING_KEY);
             if (rec && rec.orderId === r1.orderId) wx.removeStorageSync(PENDING_KEY);
-          } catch (e) {}
+          } catch (e) { Log.warn('[vip] 清理待确认订单标记失败', e); }
           rej(err);
         }
       });
@@ -206,7 +206,7 @@ Page({
       }
       throw (r2 || new Error('确认失败'));
     }
-    try { wx.removeStorageSync(PENDING_KEY); } catch (e) {}
+    try { wx.removeStorageSync(PENDING_KEY); } catch (e) { Log.warn('[vip] 清理待确认订单标记失败', e); }
     this._afterPaidOk(r2.expireAt);
   },
 
@@ -231,7 +231,7 @@ Page({
     wx.setStorageSync('user', u);
     // F5: 支付成功后立即清 VIP 缓存，下次 home/profile 刷新会重拉
     VipCache.clearVipCache();
-    wx.redirectTo({ url: '/packageMore/vip-privilege/vip-privilege' });
+    wx.redirectTo({ url: R.vipPrivilege() });
   },
 
   back() {

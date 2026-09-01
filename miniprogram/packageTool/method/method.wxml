@@ -21,7 +21,7 @@
     <!-- AI 定制方案入口卡（详情在独立 review-plan 页）-->
     <view class="ai-entry" bindtap="goReviewPlan">
       <view class="ai-entry-left">
-        <view class="ai-entry-icon">★</view>
+        <view class="ai-entry-icon"><view class="icon icon-flash"/></view>
       </view>
       <view class="ai-entry-mid">
         <view class="ai-entry-t">

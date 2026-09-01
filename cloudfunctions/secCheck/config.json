@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "openapi": [
+      "security.imgSecCheck",
+      "security.msgSecCheck"
+    ]
+  },
+  "timeout": 20,
+  "memorySize": 256
+}

@@ -1,4 +1,4 @@
-// 回归护栏（教师视角 R1/R3/R4）：detail.js 的 _buildAiBlocks 多题分块判定。
+// 回归护栏（教师视角 R1/R3/R4）：detail-helpers.js 的 buildAiBlocks 多题分块判定。
 //
 // R1 必驳：一道【单题】若 AI 把讲解写成「1. 设x 2. 列方程 3. 解得」分步编号，
 //   绝不能被判成多题（否则详情页弹假的「本图共 N 道题」、答案与思路脱节）。
@@ -6,7 +6,7 @@
 // R3：answer 合并写（"甲、乙"）+ explain 分题 → 仍按单题，answer 不变成无主孤块。
 // R4：answer 带引言「解：1. 甲 2. 乙」→ 应能拆成多题（前言并入首段，不丢字）。
 //
-// 直接从 detail.js 源码抽取 _buildAiBlocks 函数体执行，保证测试绑定真实代码、
+// 直接从 detail-helpers.js 源码抽取 buildAiBlocks 函数体执行，保证测试绑定真实代码、
 // 而非复刻逻辑（复刻会和源码漂移，掩盖回归）。
 
 const assert = require('assert');
@@ -16,11 +16,11 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const FM = require(path.join(root, 'miniprogram', 'utils', 'format-math.js'));
 
-// --- 从 detail.js 抽取 _buildAiBlocks(answer, explain) { ... } 方法体 ---
-const src = fs.readFileSync(path.join(root, 'miniprogram', 'pages', 'detail', 'detail.js'), 'utf8');
-const startKey = '_buildAiBlocks(answer, explain, count) {';
+// --- 从 detail-helpers.js 抽取 function buildAiBlocks(answer, explain, count) { ... } ---
+const src = fs.readFileSync(path.join(root, 'miniprogram', 'pages', 'detail', 'detail-helpers.js'), 'utf8');
+const startKey = 'function buildAiBlocks(answer, explain, count) {';
 const startIdx = src.indexOf(startKey);
-assert.ok(startIdx >= 0, 'detail.js 应包含 _buildAiBlocks(answer, explain, count) 方法');
+assert.ok(startIdx >= 0, 'detail-helpers.js 应包含 function buildAiBlocks(answer, explain, count)');
 // 从方法体起始大括号开始做括号配平，截出完整函数体
 let i = startIdx + startKey.length - 1; // 指向 '{'
 let depth = 0, bodyStart = i + 1, end = -1;
@@ -29,7 +29,7 @@ for (; i < src.length; i++) {
   if (c === '{') depth++;
   else if (c === '}') { depth--; if (depth === 0) { end = i; break; } }
 }
-assert.ok(end > bodyStart, '应能配平抽出 _buildAiBlocks 函数体');
+assert.ok(end > bodyStart, '应能配平抽出 buildAiBlocks 函数体');
 const body = src.slice(bodyStart, end);
 
 // 用抽出的函数体构造可调用函数；注入 FM / blocksWithHtml 闭包（源码里是模块级引用）。
@@ -125,4 +125,4 @@ const buildAiBlocks = new Function('FM', 'blocksWithHtml', 'answer', 'explain', 
   assert.strictEqual(r.count, 2, 'questionCount=2 应多题分块');
 }
 
-console.log('detail _buildAiBlocks multi-detection (R1/R3/R4 + 权威count) ok');
+console.log('detail buildAiBlocks multi-detection (R1/R3/R4 + 权威count) ok');

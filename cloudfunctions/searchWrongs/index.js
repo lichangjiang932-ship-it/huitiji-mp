@@ -75,8 +75,11 @@ exports.main = async (event) => {
   const dbOk = await RL.allow(db, 'searchWrongs:' + openid, 60_000, 60);
   if (!dbOk) return { ok: false, code: 'rate_limited', msg: 'rate_limited' };
   const kw = cleanString(event.q, 50).trim();
+  // page 保留仅为兼容老客户端；深分页(skip N)在正则查询上是 O(N) 扫描，
+  // 新客户端应传 cursor（上一页最后一条的 createdAt）走游标分页。
   const page = Math.max(1, Math.min(100, parseInt(event.page, 10) || 1));
   const size = Math.max(1, Math.min(100, parseInt(event.size, 10) || 20));
+  const cursor = cleanString(event.cursor, 40);
   const subject = cleanString(event.subject, 40);
   const grade = cleanString(event.grade, 40);
   if (!kw) return { ok: true, list: [], hasMore: false };
@@ -87,16 +90,16 @@ exports.main = async (event) => {
   const safe = escapeReg(kw);
   const re = db.RegExp({ regexp: safe, options: 'i' });
 
-  // H2: 控制搜索字段数量，同时覆盖 UI 承诺的错题、知识点、学科。
+  // 正则 OR 走不了索引：每多一个字段就多扫一遍全部候选文档。
+  // 收敛到 3 个真正承载关键词的字段（标题 / OCR 题面 / 知识点），
+  // 去掉 aiHint（内容与 ocrText 高度重合）、tags（低命中）、subject（已有独立筛选器，
+  // 用户想按科目找会用筛选而不是打字）。命中率几乎不变，扫描成本降一半。
   const conds = [
     { _openid: openid },
     _.or([
-      { ocrText: re },
       { title: re },
-      { aiHint: re },
-      { knowledgePoints: re },
-      { tags: re },
-      { subject: re }
+      { ocrText: re },
+      { knowledgePoints: re }
     ])
   ];
   const ANY_SUBJECT = new Set(['', '全部', '全部科目', '科目']);
@@ -104,18 +107,21 @@ exports.main = async (event) => {
   const gradeKey = normalizeGrade(grade);
   if (gradeKey) conds.push(_.or([{ grade: gradeKey }, { gradeBase: gradeKey }]));
 
-  let cursor = db.collection('wrongs').where(_.and(conds));
-
-  // H2: 取 limit+1 推断 hasMore，不再 count()、减一轮 DB 调用
-  const r = await cursor
-    .orderBy('createdAt', 'desc')
-    .skip((page - 1) * size)
-    .limit(size + 1)
-    .get();
+  // 游标分页：有 cursor 就用 createdAt < cursor 定位（走 _openid+createdAt 索引，O(size)），
+  // 没有才退回 skip 深分页（老客户端）。两者都取 size+1 推断 hasMore，不额外 count()。
+  if (cursor) conds.push({ createdAt: _.lt(cursor) });
+  let q = db.collection('wrongs').where(_.and(conds)).orderBy('createdAt', 'desc');
+  if (!cursor && page > 1) q = q.skip((page - 1) * size);
+  const r = await q.limit(size + 1).get();
 
   const docs = r.data || [];
   const hasMore = docs.length > size;
   const slice = hasMore ? docs.slice(0, size) : docs;
+  // 下一页游标 = 本页最后一条的 createdAt
+  const last = slice.length ? slice[slice.length - 1] : null;
+  const nextCursor = (hasMore && last && last.createdAt)
+    ? (last.createdAt instanceof Date ? last.createdAt.toISOString() : String(last.createdAt))
+    : '';
 
   const list = slice.map(w => {
     const knowledgeText = Array.isArray(w.knowledgePoints) ? w.knowledgePoints.join(' ') : '';
@@ -136,5 +142,5 @@ exports.main = async (event) => {
     };
   });
 
-  return { ok: true, list, hasMore, page, size };
+  return { ok: true, list, hasMore, page, size, nextCursor };
 };

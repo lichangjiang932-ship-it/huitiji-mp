@@ -20,9 +20,14 @@ Page({
       return;
     }
     this.setData({ bookId: q.id, bookName: decodeURIComponent(q.name || '') });
-    await C.ready();
-    const signed = await Covers.signCoverImages(this.data.covers);
-    this.setData({ covers: signed });
+    // 云不可用时保留内置封面继续可选，不再让 rejection 逃逸（本函数原先无 try）。
+    await C.withCloud(
+      async () => {
+        const signed = await Covers.signCoverImages(this.data.covers);
+        this.setData({ covers: signed });
+      },
+      (reason) => { Log.warn('[change-cover] 封面签名降级', reason); }
+    );
   },
 
   back() { wx.navigateBack(); },

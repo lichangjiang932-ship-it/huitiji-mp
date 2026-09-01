@@ -74,7 +74,7 @@
 /* ===== Phase 3 学情分析增强 ===== */
 /* 会员闸门卡 */
 .vip-gate { margin: 60rpx 32rpx; padding: 56rpx 40rpx; background: #fff; border-radius: 24rpx; text-align: center; box-shadow: 0 6rpx 20rpx rgba(0,0,0,0.05); }
-.vg-emoji { font-size: 72rpx; line-height: 1; }
+.vg-icon { display: block; width: 72rpx; height: 72rpx; margin: 0 auto; color: #3ec28f; }
 .vg-title { margin-top: 20rpx; font-size: 34rpx; font-weight: 700; color: #1a1a2e; }
 .vg-desc { margin-top: 16rpx; font-size: 26rpx; line-height: 1.7; color: #6b7280; }
 .vg-btn { margin-top: 36rpx; height: 88rpx; line-height: 88rpx; border-radius: 48rpx; background: #3ec28f; color: #fff; font-size: 30rpx; font-weight: 600; }
@@ -86,7 +86,7 @@
 .ov-num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
 .ov-num.ok { color: #1f9d63; }
 .ov-num.warn { color: #e3504e; }
-.ov-lab { margin-top: 6rpx; font-size: 22rpx; color: #8a8f99; }
+.ov-lab { margin-top: 6rpx; font-size: 22rpx; color: #6b7280; }
 
 /* AI 学情小结 */
 .vip-tag { padding: 4rpx 14rpx; border-radius: 16rpx; background: #fef3c7; color: #b76e00; font-size: 20rpx; font-weight: 600; flex: none; }

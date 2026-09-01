@@ -1,4 +1,5 @@
 const G = require('../../utils/grade-state.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -32,7 +33,7 @@ Page({
   pickSubject(e) {
     const name = e.currentTarget.dataset.name;
     // 不再把 grade 拼到 url, subject-list 自己从 grade-state 读
-    wx.navigateTo({ url: '/packageTool/subject-list/subject-list?type=wrong&subject=' + name });
+    wx.navigateTo({ url: R.subjectList('wrong', name) });
   },
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong' }); }
+  goShoot() { wx.navigateTo({ url: R.shootWrong() }); }
 });

@@ -58,5 +58,24 @@ assert.ok(!/忽略\s*上面/.test(cleaned), 'prompt injection should be stripped
   const r4 = await TS.check(fakeCloud, 'op_x', '');
   assert.strictEqual(r4.ok, true);
 
+  // 11. strict 模式：能力缺失或 SDK 异常都拒绝，不能把未审核 AI 内容返回给用户
+  const r5 = await TS.check(fakeCloud, 'op_x', 'hello', { failClosed: true });
+  assert.strictEqual(r5.ok, false);
+  assert.strictEqual(r5.reason, 'sec_not_enabled');
+  const r6 = await TS.check(flakeyCloud, 'op_x', 'hello', { failClosed: true });
+  assert.strictEqual(r6.ok, false);
+  assert.strictEqual(r6.reason, 'sdk_error');
+
+  // 12. 长文本完整分块，不只检查前 2500 字
+  const chunks = [];
+  const chunkCloud = { openapi: { security: {
+    async msgSecCheck({ content }) { chunks.push(content); }
+  } } };
+  const long = 'a'.repeat(6001);
+  const r7 = await TS.check(chunkCloud, 'op_x', long, { failClosed: true });
+  assert.strictEqual(r7.ok, true);
+  assert.strictEqual(r7.checkedChunks, 3);
+  assert.strictEqual(chunks.join(''), long);
+
   console.log('text-sec ok');
 })().catch(e => { console.error(e); process.exit(1); });

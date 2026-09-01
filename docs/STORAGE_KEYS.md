@@ -30,12 +30,13 @@
 | `__img_cache_v1` | utils/image-cache.js | 拍摄后图像 base64 落本地 | 容量超限 LRU / 退出登录 | cache（云端 cos fileID 权威） |
 | `__review_plan_cache` | pages/method | 点「生成 AI 复习方案」成功后 | 退出登录（clearStorage）/ 重新生成覆盖 | cache（AI 文本结果，云端不存；年级变更不复用） |
 | `__vip_pending_order` | packageMore/vip | 真支付拉起前持久化 orderId | confirm 成功 / 用户取消 / 24h TTL / 订单不可恢复 | 恢复记录（支付成功但 confirm 中断时 onShow 静默补到账；confirm 幂等） |
+| `__kp_options` | pages/wrong | 打开知识点筛选弹层时拉到后 | TTL 过期（5min）/ 删题后清 / 退出登录 | cache（云端 wrongs.knowledgePoints 聚合，无独立集合） |
 
 ## 退出登录清空清单
 
 参见 `pages/settings/settings.js#logout`。当前应清：
 - `user`, `current_grade`, `books`, `wrongList`, `paperList`, `messages`
-- 各 `__` 缓存：`__vip_status_cache`, `__img_cache_v1`, `__review_plan_cache`
+- 各 `__` 缓存：`__vip_status_cache`, `__img_cache_v1`, `__review_plan_cache`, `__kp_options`
 - `__reports_pending` 谨慎处理（用户切号但未上报的反馈会丢，建议保留至下次成功上报）
 
 ## 新增 key 的规范

@@ -202,8 +202,9 @@
   background: #eef5fd;
   color: #2c6cb8;
   font-size: 24rpx;
-  text-align: center;
-  line-height: 36rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-weight: 700;
 }
 .tip-text { flex: 1; font-size: 25rpx; line-height: 1.65; color: #2a2f36; padding-top: 4rpx; }
@@ -215,7 +216,8 @@
 .cta-icon {
   font-size: 60rpx;
   color: #3ec28f;
-  line-height: 1;
+  display: flex;
+  justify-content: center;
   margin-bottom: 16rpx;
 }
 .cta-t { font-size: 30rpx; font-weight: 700; color: #1f2328; }

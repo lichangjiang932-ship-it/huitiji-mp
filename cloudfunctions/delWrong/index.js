@@ -3,6 +3,11 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const { isOwnedPathStrict } = require('./_shared/path-guard');
+const Log = require('./_shared/log');
+const BC = require('./_shared/book-count');
+
+const FILE_FIELDS = ['imageFileID', 'erasedFileID', 'figureFileID', 'answerImageFileID'];
 
 function cleanString(v, max = 80) {
   if (v == null || typeof v === 'object') return '';
@@ -12,9 +17,14 @@ function cleanString(v, max = 80) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // rate-limit：批量删除 + 云存储清理，2s/5 防狂点（批量删本身是一次调用）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'delWrong:' + openid, 2000, 5)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+  }
   // P0-5: deleting 账号闸门
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   const list = Array.isArray(event && event.ids)
     ? event.ids.map(x => cleanString(x)).filter(Boolean)
     : (event && event.id ? [cleanString(event.id)].filter(Boolean) : []);
@@ -29,14 +39,59 @@ exports.main = async (event) => {
     const slice = list.slice(i, i + 100);
     const r = await db.collection('wrongs')
       .where({ _id: _.in(slice), _openid: openid })
-      .field({ imageFileID: true, bookId: true, erasedFileID: true })
+      .field({ imageFileID: true, bookId: true, erasedFileID: true, figureFileID: true, answerImageFileID: true })
       .get();
     (r.data || []).forEach(d => {
       ownedIds.push(d._id);
-      if (d.imageFileID) fileIDs.push(d.imageFileID);
-      if (d.erasedFileID) fileIDs.push(d.erasedFileID);
+      FILE_FIELDS.forEach(k => {
+        if (d[k] && isOwnedPathStrict(d[k], openid)) fileIDs.push(d[k]);
+      });
       if (d.bookId) bookRemovedCount.set(d.bookId, (bookRemovedCount.get(d.bookId) || 0) + 1);
     });
+  }
+
+  // 同一张整页图可拆成多道 wrong。只删除“不再被其它题引用”的文件，避免删一道题把兄弟题图片一起删掉。
+  fileIDs = [...new Set(fileIDs)];
+  if (fileIDs.length) {
+    const deleting = new Set(ownedIds);
+    const referenced = new Set();
+    try {
+      for (let i = 0; i < fileIDs.length; i += 100) {
+        const batch = fileIDs.slice(i, i + 100);
+        const q = await db.collection('wrongs')
+          .where(_.or(FILE_FIELDS.map(k => ({ _openid: openid, [k]: _.in(batch) }))))
+          .field({ imageFileID: true, erasedFileID: true, figureFileID: true, answerImageFileID: true })
+          .get();
+        (q.data || []).forEach(d => {
+          if (deleting.has(d._id)) return;
+          FILE_FIELDS.forEach(k => { if (batch.includes(d[k])) referenced.add(d[k]); });
+        });
+      }
+      fileIDs = fileIDs.filter(fid => !referenced.has(fid));
+    } catch (e) {
+      // 归属/引用探测失败时宁可暂不删文件，也不能误删仍被其它错题引用的图片。
+      Log.warn('delWrong: shared file reference check failed', e);
+      fileIDs = [];
+    }
+  }
+
+  // 与 delPaper 同口径：先删云文件，失败则保留 wrong 文档作为重试线索，不能丢引用后制造永久孤儿。
+  for (let i = 0; i < fileIDs.length; i += 50) {
+    const batch = fileIDs.slice(i, i + 50);
+    try {
+      const dr = await cloud.deleteFile({ fileList: batch });
+      const resultList = dr && dr.fileList;
+      if (!Array.isArray(resultList) || resultList.length !== batch.length) {
+        return { ok: false, code: 'delete_file_failed', msg: '云端图片删除失败，请稍后重试' };
+      }
+      const failed = resultList.filter(x => !(
+        x && (x.status === 0 || x.code === 'SUCCESS' || /not exists|not found|不存在/i.test(x.errMsg || ''))
+      ));
+      if (failed.length) return { ok: false, code: 'delete_file_failed', msg: '云端图片删除失败，请稍后重试' };
+    } catch (e) {
+      Log.warn('delWrong: cloud file delete failed', e);
+      return { ok: false, code: 'delete_file_failed', msg: '云端图片删除失败，请稍后重试' };
+    }
   }
 
   let removed = 0;
@@ -46,15 +101,6 @@ exports.main = async (event) => {
       .where({ _id: _.in(slice), _openid: openid })
       .remove();
     removed += (r.stats && r.stats.removed) || 0;
-  }
-
-  // 异步清理云存储图片（失败不影响主流程）
-  if (fileIDs.length) {
-    for (let i = 0; i < fileIDs.length; i += 50) {
-      try {
-        await cloud.deleteFile({ fileList: fileIDs.slice(i, i + 50) });
-      } catch (e) { /* 忽略清理失败 */ }
-    }
   }
 
   // P0: 清理 papers.wrongIds 悬空引用。
@@ -79,19 +125,9 @@ exports.main = async (event) => {
   // audit4 P1-4: 必须带 _openid 守门——bookId 来自 wrongs.bookId，若历史脏数据指向他人 book，
   // 不加 _openid 会让攻击者借删自己的题让别人的 book.count 漂移。
   for (const [bookId, n] of bookRemovedCount) {
-    try {
-      const r = await db.collection('books')
-        .where({ _id: bookId, _openid: openid, count: _.gte(n) })
-        .update({ data: { count: _.inc(-n) } });
-      if (!r || !r.stats || !r.stats.updated) {
-        // count 漂移（< n 或字段缺失）或本子不属于当前用户：从源头按 owner 重算。
-        // where + count 同样带 _openid，跨 owner 时 c.total=0 → set 0，等同 no-op。
-        const c = await db.collection('wrongs').where({ bookId, _openid: openid }).count();
-        await db.collection('books')
-          .where({ _id: bookId, _openid: openid })
-          .update({ data: { count: Math.max(0, (c && c.total) || 0) } });
-      }
-    } catch (e) { /* 忽略计数同步失败 */ }
+    // guardNonNegative: count >= n 才 inc(-n)，不满足则由 applyDelta 落 drift 日志 + 重算自愈
+    // （原逻辑等价，但异常分支不再被静默吞掉）。
+    await BC.applyDelta(db, { bookId, openid, delta: -n, source: 'delWrong', guardNonNegative: true });
   }
 
   return { ok: true, removed };

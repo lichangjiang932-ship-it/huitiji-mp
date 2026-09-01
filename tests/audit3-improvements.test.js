@@ -42,7 +42,7 @@ assert.ok(/Date\.now\(\)\s*-\s*\(hit\.at[^)]*\)\s*>\s*CACHE_TTL_MS/.test(imgCach
   'localOf 命中应做 TTL 过期判断');
 // clearCache 与设置入口已存在
 assert.ok(/clearCache/.test(imgCache), 'clearCache 应导出（设置页清缓存复用）');
-const settingsJs = read('miniprogram/pages/settings/settings.js');
+const settingsJs = read('miniprogram/packageMore/settings/settings.js');
 assert.ok(/Img\.clearCache\(\)/.test(settingsJs), '设置页应已有清缓存入口（无需新增）');
 
 // —— 首页离线横幅 ——

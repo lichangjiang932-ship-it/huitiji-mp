@@ -46,6 +46,7 @@ function makeCtx(user, overrides) {
     BASE_URL: 'https://api.example.com/v1',
     MODEL: 'mimo-test',
     PROVIDER: 'test',
+    TS: { check: async () => ({ ok: true }) },
     callChatCompletions: async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }), text: async () => '' }),
     tryParseAIJson: () => ({ ok: true, parsed: REPORT }),
     cleanString: (v, max) => String(v == null ? '' : v).slice(0, max),
@@ -53,7 +54,7 @@ function makeCtx(user, overrides) {
     isAllowedBaseUrl: () => true,
     inferImageMime: () => 'image/jpeg',
     isOwnedPathStrict: () => true,
-    assertNotDeleting: async () => {},
+    guardNotDeleting: async () => null, assertNotDeleting: async () => {},
     RL: { allow: async () => true }
   }, overrides || {});
 }

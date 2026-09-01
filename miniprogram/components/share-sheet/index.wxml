@@ -11,6 +11,6 @@
         <view class="lab">{{item.label}}</view>
       </view>
     </view>
-    <view class="cancel" bindtap="close">取消</view>
+    <view class="cancel" bindtap="close" aria-role="button" aria-label="取消">取消</view>
   </view>
 </view>

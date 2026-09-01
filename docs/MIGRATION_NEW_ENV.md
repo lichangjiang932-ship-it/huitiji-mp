@@ -40,9 +40,9 @@ $env:TENCENTCLOUD_SECRETKEY = "yyy"
 node scripts/init-db.js
 ```
 
-一条命令建齐：**12 个集合**（wrongs/books/papers/users/messages/reports + 6 个内部集合，清单 `scripts/db-schema.js`）+ **20 个索引** + 权限全部设为「仅创建者可读写」。幂等，重跑无害。哪个集合权限设置失败会单独提示，到控制台手动补即可。
+一条命令按 `scripts/db-schema.js` 建齐全部集合（`ai_jobs` 仅为旧数据清理兼容保留）、索引和权限。幂等，重跑无害；哪个集合权限设置失败会单独提示，到控制台手动补即可。
 
-不想拿密钥也可以全手动：控制台逐个建集合（清单同上）+ 按 `cloudfunctions/SCHEMA.md` 建索引 + 权限逐个选「仅创建者可读写」。
+不想拿密钥也可以全手动：控制台逐个建集合（清单同上）+ 按 `cloudfunctions/SCHEMA.md` 建索引；业务数据集合选「仅创建者可读写」，`users`、配额、订单、限频、AI 临时任务等内部集合选「仅管理员/云函数」。
 
 ### 3. 本地校验
 
@@ -51,13 +51,13 @@ npm run sync   # common/lib → 各云函数 _shared，保证部署的是同一�
 npm test       # check-sync + lint + 全部单测
 ```
 
-### 4. 部署 22 个云函数
+### 4. 部署 24 个云函数
 
 开发者工具 `cloudfunctions/` 下除 `common` 外每个目录右键 →「上传并部署：云端安装依赖」。清单见 `DEPLOY.md` 第 6 节。
 
 ### 5. 配置 aiAnalyzeWrong 环境变量
 
-云开发控制台 → 云函数 → `aiAnalyzeWrong` → 配置 → 环境变量：`XIAOMI_MIMO_API_KEY` / `XIAOMI_MIMO_BASE_URL` / `XIAOMI_MIMO_MODEL`（或 `OPENAI_*`），可选配额变量见 `DEPLOY.md` 第 7 节。不配也行——AI 功能会友好提示未配置，主流程不受影响。
+云开发控制台 → 云函数 → `aiAnalyzeWrong` → 配置 → 环境变量：保留现有 `CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL`，并配置 `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp`、`DEEPSEEK_PROVIDER=deepseek`。完整配置见 `DEPLOY.md` 第 7 节。
 
 ### 6. 预设封面图（5 张）——✅ 已完成（2026-06-11）
 
@@ -75,11 +75,11 @@ npm test       # check-sync + lint + 全部单测
 1. **基础配置**：记下 `offerId`、现网 `AppKey`、沙箱 `AppKey`。
 2. **道具管理**：创建并发布 3 个道具（发布后约 10 分钟生效，未生效下单报 -15014）：
 
-   | 道具 ID（必须一字不差） | 对应套餐 | 价格（2026-06-12 用户定价） |
+   | 道具 ID（必须一字不差） | 对应套餐 | 价格（2026-07-07 用户定价） |
    | --- | --- | --- |
-   | `vip_eighteen` | 1年半会员 | ¥168 |
-   | `vip_year` | 1年会员 | ¥168 |
-   | `vip_season` | 季度会员 | ¥58 |
+   | `vip_month` | 月度会员 | ¥28 |
+   | `vip_season` | 季度会员 | ¥68 |
+   | `vip_year` | 年度会员 | ¥248 |
 
 3. **二级商户进件**完成（未完成下单报 -15008）。
 4. **vipOrder 云函数环境变量**（云开发控制台 → 云函数 → vipOrder → 配置，保存即生效）：
@@ -90,9 +90,9 @@ npm test       # check-sync + lint + 全部单测
    XPAY_APPKEY_SANDBOX=沙箱AppKey
    XPAY_ENV=1                  # 联调用沙箱；上线改 0（iOS 不支持沙箱）
    WX_APPSECRET=小程序AppSecret  # code2Session 取 session_key + stable_token 取调用凭证
-   XPAY_PRICE_EIGHTEEN=16800   # ⚠️ 单位是「分」：¥168 = 16800。必须与后台道具价格一致（不一致报 -15013）
-   XPAY_PRICE_YEAR=16800       # ¥168
-   XPAY_PRICE_SEASON=5800      # ¥58
+   XPAY_PRICE_MONTH=2800       # ⚠️ 单位是「分」：¥28 = 2800。必须与后台道具价格一致（不一致报 -15013）
+   XPAY_PRICE_SEASON=6800      # ¥68
+   XPAY_PRICE_YEAR=24800       # ¥248
    ```
 
    ⚠️ AppKey/AppSecret 是密钥，只进云函数环境变量，不要写进代码/提交到 git。
@@ -117,7 +117,7 @@ npm test       # check-sync + lint + 全部单测
 | -15006 | 支付签名 paySig 错 | AppKey 填错或沙箱/现网 Key 与 XPAY_ENV 不匹配 |
 | -15007 | session_key 过期 | 重试一次（会重新 wx.login） |
 | -15008 | 二级商户进件未完成 | 虚拟支付后台完成进件 |
-| -15010 | 道具 productId 未发布 | 后台道具 ID 必须是 vip_eighteen / vip_year / vip_season 且已发布 |
+| -15010 | 道具 productId 未发布 | 后台道具 ID 必须是 vip_month / vip_season / vip_year 且已发布 |
 | -15011 | 现网版本 env 只能是 0 | 沙箱（XPAY_ENV=1）只能在开发版/体验版里测，正式版必须切 0 |
 | -15013 | goodsPrice 价格错误 | XPAY_PRICE_* 与后台道具价格不一致 |
 | -15014 | 道具发布未生效 | 等约 10 分钟 |
@@ -138,7 +138,7 @@ npm test       # check-sync + lint + 全部单测
 
 - **规则**：全部功能性操作需要会员；新用户自建档起 **3 天免费试用全部功能**（`users.trialEndAt`，按 openid 一次性，注销落墓碑防重置）。查看/导出/删除自有数据、设置、隐私、注销**永远免费**。
 - **服务端硬闸**：`common/lib/vip-gate.js`（已 `npm run sync` 到全部 `_shared/`）。接闸函数：addWrong / updateWrong / updateWrongMany / moveWrong / bookOps(add·rename·reorder) / composeAndSave / generatePaper / eraseHandwriting / aiAnalyzeWrong(全部 op) / searchWrongs。拦截返回 `{ok:false, code:'vip_required'}`。
-- **⚠️ 部署：本次必须重新上传全部 22 个云函数**——`_shared/` 共享库全部变更，外加 quickstart / deleteAccount / vipOrder / 上述 10 个函数本体有改动。漏传的函数会因缺 `_shared/vip-gate.js` 而 require 报错。
+- **⚠️ 部署：共享库变更时必须重新上传全部 24 个云函数**——漏传的函数会因 `_shared/` 版本不一致产生行为分叉。
 - **急停开关**：任一函数环境变量 `VIP_GATE_DISABLED=1` 即对该函数放行（线上误杀时先开急停再排查）。
 - **前端**：`utils/access.js` 在拍题/组卷/AI/搜索/建本/导出PDF/改错因难度题型等入口提前拦截并引导开通；首页横幅显示试用倒计时/过期引导；会员服务协议在 vip 页可点（`agreement?type=vip`，含试用与退款条款）。
 - **复习永久免费**：「会了/还要练」的复习进度推进（updateWrong 仅含复习字段时）豁免门禁——试用结束也能复习已保存错题（兑现承诺）。

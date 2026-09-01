@@ -12,7 +12,7 @@ page {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #3ec28f;
+  background: #23865f;
   color: #fff;
   border-radius: 48rpx;
   height: 88rpx;
@@ -29,8 +29,8 @@ page {
   align-items: center;
   justify-content: center;
   background: #fff;
-  color: #3ec28f;
-  border: 2rpx solid #3ec28f;
+  color: #23865f;
+  border: 2rpx solid #23865f;
   border-radius: 48rpx;
   height: 84rpx;
   line-height: 80rpx;
@@ -65,7 +65,7 @@ page {
   bottom: 200rpx;
   width: 96rpx; height: 96rpx;
   border-radius: 50%;
-  background: #3ec28f;
+  background: #23865f;
   color: #fff;
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 8rpx 24rpx rgba(62,194,143,0.35);
@@ -119,3 +119,15 @@ page .top-spacer {
 page .hero .manage {
   right: 220rpx;
 }
+
+/* 底部固定操作栏基础（safe-area 适配）—— 各页 .bar 只需写差异属性（flex/gap/shadow/不同 padding） */
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom)); }
+
+/* 闸门占位（登录/VIP 拦截全屏遮罩）—— search-camera / search-solve 共用；shoot 是暗色主题自持 */
+.gate-mask { position: fixed; inset: 0; background: #f4f6f8; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 60rpx; }
+.gate-card { text-align: center; }
+.gate-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 88rpx; height: 48rpx; padding: 0 18rpx; box-sizing: border-box; border: 2rpx solid #b9c4bf; border-radius: 24rpx; color: #52625a; font-size: 22rpx; font-weight: 700; letter-spacing: 1rpx; margin-bottom: 24rpx; }
+.gate-title { font-size: 34rpx; font-weight: 700; color: #1f2328; margin-bottom: 16rpx; }
+.gate-desc { font-size: 26rpx; color: #6b7280; line-height: 1.6; margin-bottom: 40rpx; }
+.gate-btn { display: inline-block; padding: 20rpx 80rpx; background: #23865f; color: #fff; border-radius: 44rpx; font-size: 30rpx; font-weight: 600; }
+.gate-back { margin-top: 24rpx; color: #6b7280; font-size: 26rpx; }

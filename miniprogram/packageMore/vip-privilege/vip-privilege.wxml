@@ -2,7 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">会员特权</view>
-    <view class="act" bindtap="share">分享</view>
+    <view class="act" bindtap="share" aria-role="button" aria-label="分享">分享</view>
   </view>
 
   <view class="hero">

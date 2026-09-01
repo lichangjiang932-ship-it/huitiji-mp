@@ -22,7 +22,7 @@
       <image src="{{item}}" mode="aspectFill" class="img-thumb" bindtap="previewImage" data-i="{{index}}" />
       <view class="img-del" catchtap="removeImage" data-i="{{index}}">×</view>
     </view>
-    <view class="img-add" bindtap="chooseImages" wx:if="{{images.length < 6}}">
+    <view class="img-add" bindtap="chooseImages" wx:if="{{images.length < 6}}" aria-role="button" aria-label="＋">
       <text class="img-add-plus">＋</text>
       <text class="img-add-txt">拍/选试卷</text>
     </view>

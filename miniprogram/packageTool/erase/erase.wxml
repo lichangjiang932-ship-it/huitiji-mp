@@ -2,7 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">试卷擦除</view>
-    <view class="act" bindtap="save">保存</view>
+    <view class="act" bindtap="save" aria-role="button" aria-label="保存">保存</view>
   </view>
 
   <!-- P2-2: 顶部常驻免责声明（不可关） -->
@@ -45,14 +45,14 @@
     <!-- 预览模式：重拍 + 擦除/查看 -->
     <view wx:if="{{imgSrc && !erasedSrc}}" class="shutter-row">
       <view class="placeholder"></view>
-      <view class="btn-primary b" bindtap="apply">开始擦除</view>
-      <view class="b out" bindtap="retake">重拍</view>
+      <view class="btn-primary b" bindtap="apply" aria-role="button" aria-label="开始擦除">开始擦除</view>
+      <view class="b out" bindtap="retake" aria-role="button" aria-label="重拍">重拍</view>
     </view>
 
     <view wx:if="{{erasedSrc}}" class="shutter-row">
       <view class="placeholder"></view>
       <view class="btn-primary b" bindtap="toggleOriginal">{{imgSrc === originalSrc ? '查看擦除图' : '查看原图'}}</view>
-      <view class="b out" bindtap="retake">重拍</view>
+      <view class="b out" bindtap="retake" aria-role="button" aria-label="重拍">重拍</view>
     </view>
   </view>
 </view>

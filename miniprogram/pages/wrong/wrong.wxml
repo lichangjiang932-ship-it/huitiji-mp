@@ -10,7 +10,7 @@
   <!-- 选择模式头条 -->
   <view wx:if="{{selectMode}}" class="select-header">
     <view class="sh-info">已选 <text class="sh-num">{{selectedCount}}</text> 道</view>
-    <view class="sh-link cancel" bindtap="exitSelect">取消</view>
+    <view class="sh-link cancel" bindtap="exitSelect" aria-role="button" aria-label="取消">取消</view>
   </view>
 
   <!-- 筛选条 -->
@@ -24,13 +24,13 @@
 
   <!-- K6: 快筛类别 chips (仅非选择模式) -->
   <view wx:if="{{!selectMode}}" class="quick-tabs">
-    <view class="qtab {{quickFilter==='all'?'on':''}}" data-q="all" bindtap="pickQuick">全部</view>
-    <view class="qtab {{quickFilter==='overdue'?'on':''}}" data-q="overdue" bindtap="pickQuick">待复习</view>
-    <view class="qtab {{quickFilter==='weak'?'on':''}}" data-q="weak" bindtap="pickQuick">薄弱</view>
-    <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick">还要练</view>
-    <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick">会了</view>
-    <view class="qtab {{quickFilter==='hasai'?'on':''}}" data-q="hasai" bindtap="pickQuick">AI解题</view>
-    <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick">未解析</view>
+    <view class="qtab {{quickFilter==='all'?'on':''}}" data-q="all" bindtap="pickQuick" aria-role="button" aria-label="全部">全部</view>
+    <view class="qtab {{quickFilter==='overdue'?'on':''}}" data-q="overdue" bindtap="pickQuick" aria-role="button" aria-label="待复习">待复习</view>
+    <view class="qtab {{quickFilter==='weak'?'on':''}}" data-q="weak" bindtap="pickQuick" aria-role="button" aria-label="薄弱">薄弱</view>
+    <view class="qtab {{quickFilter==='retry'?'on':''}}" data-q="retry" bindtap="pickQuick" aria-role="button" aria-label="还要练">还要练</view>
+    <view class="qtab {{quickFilter==='done'?'on':''}}" data-q="done" bindtap="pickQuick" aria-role="button" aria-label="会了">会了</view>
+    <view class="qtab {{quickFilter==='hasai'?'on':''}}" data-q="hasai" bindtap="pickQuick" aria-role="button" aria-label="AI解题">AI解题</view>
+    <view class="qtab {{quickFilter==='noai'?'on':''}}" data-q="noai" bindtap="pickQuick" aria-role="button" aria-label="未解析">未解析</view>
   </view>
 
   <!-- 加载中 -->
@@ -66,7 +66,7 @@
           </view>
         </view>
       </view>
-      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
+      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore" aria-role="button" aria-label="上滑加载更多">上滑加载更多</view>
       <view wx:elif="{{list.length > 0}}" class="list-foot muted">到底了</view>
     </view>
   </block>
@@ -84,13 +84,13 @@
       </view>
     </block>
     <block wx:else>
-      <view class="btn-outline bb-smart" bindtap="smartCompose">智能组卷</view>
-      <view class="btn-primary bb-btn" bindtap="enterSelect">选择错题并组卷</view>
+      <view class="btn-outline bb-smart" bindtap="smartCompose" aria-role="button" aria-label="智能组卷">智能组卷</view>
+      <view class="btn-primary bb-btn" bindtap="enterSelect" aria-role="button" aria-label="选择错题并组卷">选择错题并组卷</view>
     </block>
   </view>
 
   <!-- FAB -->
-  <view wx:if="{{!selectMode}}" class="fab" bindtap="goShoot">+</view>
+  <view wx:if="{{!selectMode}}" class="fab" bindtap="goShoot" aria-role="button" aria-label="+">+</view>
 
   <!-- 试卷设置 -->
   <paper-settings visible="{{psVisible}}" count="{{selectedCount}}"
@@ -141,8 +141,8 @@
           </picker>
         </view>
         <view class="cd-footer">
-          <view class="cd-btn" bindtap="cancelCustomDate">取消</view>
-          <view class="cd-btn cd-btn-ok" bindtap="confirmCustomDate">确定</view>
+          <view class="cd-btn" bindtap="cancelCustomDate" aria-role="button" aria-label="取消">取消</view>
+          <view class="cd-btn cd-btn-ok" bindtap="confirmCustomDate" aria-role="button" aria-label="确定">确定</view>
         </view>
       </view>
       <view class="ps-subtitle">排序</view>
@@ -168,7 +168,7 @@
     </view>
   </view>
 
-  <!-- ★ 知识点筛选 sheet -->
+  <!-- 知识点筛选 sheet -->
   <view wx:if="{{popKey==='kp'}}" class="pop-mask" bindtap="closePop">
     <view class="pop-sheet" catchtap="">
       <view class="ps-title">知识点筛选</view>
@@ -181,7 +181,7 @@
         </view>
       </scroll-view>
       <view class="ps-footer">
-        <view wx:if="{{knowledgePoint}}" class="pop-clear" bindtap="clearKp">清除筛选</view>
+        <view wx:if="{{knowledgePoint}}" class="pop-clear" bindtap="clearKp" aria-role="button" aria-label="清除筛选">清除筛选</view>
       </view>
     </view>
   </view>

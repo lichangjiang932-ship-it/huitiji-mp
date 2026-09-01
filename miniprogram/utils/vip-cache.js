@@ -1,6 +1,7 @@
 // utils/vip-cache.js · vipOrder.status 5 分钟缓存，避免每页 onShow 都打云
 // 2026-06-12 起缓存还承载「访问态」：allowed = VIP 有效 || 3 天试用期内（云端单口径下发）
 const C = require('./cloud.js');
+const Log = require('../utils/log.js');
 
 const KEY = '__vip_status_cache';
 const TTL = 5 * 60 * 1000;
@@ -102,7 +103,7 @@ function primeFromQuickstart(access) {
 }
 
 function clearVipCache() {
-  try { wx.removeStorageSync(KEY); } catch (e) {}
+  try { wx.removeStorageSync(KEY); } catch (e) { Log.warn('[vip-cache] clearVipCache 失败', e); }
 }
 
 module.exports = { getVipQuick, getAccessQuick, primeFromQuickstart, clearVipCache };

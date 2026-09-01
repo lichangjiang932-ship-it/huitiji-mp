@@ -114,7 +114,7 @@ function loadComposeAndSave(state, msgSecCheck) {
   };
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
   });
   delete require.cache[require.resolve('../cloudfunctions/composeAndSave/index.js')];
   const cs = require('../cloudfunctions/composeAndSave/index.js');
@@ -149,14 +149,17 @@ async function testRiskyTitleRejectedNoQuota() {
   } finally { restore(); }
 }
 
-async function testSdkErrorFailOpen() {
+async function testSdkErrorFailClosed() {
   const state = freshState();
-  // 平台抖动（网络错，非 87014/risky/content）→ fail-open 放行
+  // 2026-07 决策：写入路径（addWrong/updateWrong/composeAndSave）改为 fail-closed。
+  // 平台抖动（网络错，非 87014/risky/content）时宁可拒这次组卷，也不放未审文本落库。
   const { cs, restore } = loadComposeAndSave(state, async () => { throw { errCode: -1, errMsg: 'ESOCKETTIMEDOUT' }; });
   try {
     const r = await cs.main({ wrongIds: ['w1', 'w2'], title: '正常标题' });
-    assert.strictEqual(r.ok, true, 'sdk jitter should fail-open');
-    assert.ok(r.paperId, 'paper should be created');
+    assert.strictEqual(r.ok, false, 'sdk jitter should fail-closed on write path');
+    assert.strictEqual(r.code, 'content_blocked', 'blocked writes use the content_blocked code');
+    assert.strictEqual(Object.keys(state.papers).length, 0, 'no paper written when moderation is unavailable');
+    assert.strictEqual(Object.keys(state.ai_quota).length, 0, 'daily quota untouched on fail-closed');
   } finally { restore(); }
 }
 
@@ -173,7 +176,7 @@ async function testCleanTitlePasses() {
 
 (async () => {
   await testRiskyTitleRejectedNoQuota();
-  await testSdkErrorFailOpen();
+  await testSdkErrorFailClosed();
   await testCleanTitlePasses();
   console.log('compose-and-save-title-seccheck ok');
 })().catch(e => { console.error(e); process.exit(1); });

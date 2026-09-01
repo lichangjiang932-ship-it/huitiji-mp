@@ -1,7 +1,11 @@
 // account-guard.js: 注销中账号写入守卫（云函数共享版本）
 //
-// 用法：
-//   const { assertNotDeleting } = require('./_shared/account-guard');
+// 用法（推荐 guardNotDeleting）：
+//   const { guardNotDeleting } = require('./_shared/account-guard');
+//   const blocked = await guardNotDeleting(db, openid);
+//   if (blocked) return blocked;
+//
+// 低级 API（仍可用，内部 throw）：
 //   try { await assertNotDeleting(db, openid); }
 //   catch (e) { return { ok:false, code:e.code || 'account_deleting', msg:e.message }; }
 //
@@ -37,4 +41,14 @@ async function assertNotDeleting(db, openid) {
   throw err;
 }
 
-module.exports = { assertNotDeleting, DELETING_TTL_MS };
+// 高阶封装：try/catch 内联在 15+ 云函数中逐字重复，统一为 null | { ok:false, ... }
+async function guardNotDeleting(db, openid) {
+  try {
+    await assertNotDeleting(db, openid);
+    return null;
+  } catch (e) {
+    return { ok: false, code: e.code || 'already_deleting', msg: '账号正在注销中，请稍后重试' };
+  }
+}
+
+module.exports = { assertNotDeleting, guardNotDeleting, DELETING_TTL_MS };

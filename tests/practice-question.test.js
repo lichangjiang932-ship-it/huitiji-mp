@@ -140,8 +140,8 @@ const restore = patchRequire({
 });
 
 // 配好 API_KEY + 合法域名，让前置校验过，跑到配额/consent 节点
-process.env.XIAOMI_MIMO_API_KEY = 'test-key';
-process.env.XIAOMI_MIMO_BASE_URL = 'https://api.xiaomimimo.com/v1';
+process.env.DEEPSEEK_API_KEY = 'test-key';
+process.env.DEEPSEEK_BASE_URL = 'https://api.deepseek.com/v1';
 delete process.env.STRICT_SEC;
 delete process.env.NODE_ENV;
 
@@ -181,7 +181,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
 
     // (c) 域名守卫：BASE_URL 不在白名单 → ai_domain_blocked（需重载模块让 BASE_URL 重算）
     delete require.cache[require.resolve('../cloudfunctions/aiAnalyzeWrong/index.js')];
-    process.env.XIAOMI_MIMO_BASE_URL = 'https://evil.example.com/v1';
+    process.env.DEEPSEEK_BASE_URL = 'https://evil.example.com/v1';
     const ai2 = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     const r3 = await ai2.main({ op: 'practice', knowledge: ['x'], questionType: '计算', subject: '数学' });
     assert.strictEqual(r3.ok, false);

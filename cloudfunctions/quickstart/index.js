@@ -20,6 +20,11 @@ exports.main = async () => {
     } catch (e) {
       return { openid, appid: ctx.APPID || '', unionid: ctx.UNIONID || '', streak: null, deleting: true };
     }
+    // rate-limit：quickstart 做用户查询/建档，10s/5 防 API 滥用刷试用
+    const RL = require('./_shared/rate-limit');
+    if (!await RL.allow(db, 'quickstart:' + openid, 10000, 5)) {
+      return { ok: false, code: 'rate_limited', msg: '操作过于频繁', openid, access: { allowed: false } };
+    }
     const r = await db.collection('users').where({ _openid: openid }).limit(1).get().catch(() => ({ data: [] }));
     if (!r.data || !r.data.length) {
       // 建档统一走 _shared/ensure-user：doc 不存在时先查 consent_tombstones 恢复

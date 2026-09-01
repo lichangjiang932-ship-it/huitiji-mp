@@ -169,7 +169,7 @@ const DIFFICULTY_LEVELS = [
   { value: 5, label: '超难', desc: '竞赛级别，暂时超纲' },
 ]
 
-// audit4 P2-6: errorNameOf 在 detail.js / export-wrongs.js 两处重复，
+// audit4 P2-6: errorNameOf 在 detail.js / packageMore/settings/export-wrongs.js 两处重复，
 // 抽到这里做单一来源，下次错因表加项只改 ERROR_TYPES 一处。
 // 老数据兼容：未匹配（如已是中文）原样返回，与 detail.js 历史行为一致。
 function errorNameOf(v) {

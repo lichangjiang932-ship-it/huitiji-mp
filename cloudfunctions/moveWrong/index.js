@@ -3,6 +3,7 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const BC = require('./_shared/book-count');
 
 function cleanString(v, max = 80) {
   if (v == null || typeof v === 'object') return '';
@@ -26,8 +27,8 @@ exports.main = async (event = {}) => {
   if (vipGate) return vipGate;
 
   // P0-5: deleting 账号闸门
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit。1s/5 次（跨本子移动高频正常，限制狂点）
   const RL = require('./_shared/rate-limit');
   if (!await RL.allow(db, 'moveWrong:' + openid, 1000, 5)) {
@@ -55,6 +56,7 @@ exports.main = async (event = {}) => {
       return { ok: false, code: 'permission_denied', msg: '目标错题本不存在或无权限' };
     }
     const tb = targetDoc.data;
+    if (tb.deleting) return { ok: false, code: 'book_deleting', msg: '目标错题本正在删除' };
     if (tb.subject) metaPatch.subject = tb.subject;
     if (tb.grade || tb.gradeBase) {
       metaPatch.grade = tb.grade || '';
@@ -104,19 +106,11 @@ exports.main = async (event = {}) => {
     const n = movedFromBook[srcBook];
     intoTarget += n;
     if (srcBook) { // '' 为虚拟全科本，无 count doc，跳过
-      try {
-        await db.collection('books')
-          .where({ _id: srcBook, _openid: openid })
-          .update({ data: { count: _.inc(-n) } });
-      } catch (e) { /* 忽略 */ }
+      await BC.applyDelta(db, { bookId: srcBook, openid, delta: -n, source: 'moveWrong:src' });
     }
   }
   if (target && intoTarget) {
-    try {
-      await db.collection('books')
-        .where({ _id: target, _openid: openid })
-        .update({ data: { count: _.inc(intoTarget) } });
-    } catch (e) { /* 忽略 */ }
+    await BC.applyDelta(db, { bookId: target, openid, delta: intoTarget, source: 'moveWrong:dst' });
   }
   return { ok: true, updated: total };
 };

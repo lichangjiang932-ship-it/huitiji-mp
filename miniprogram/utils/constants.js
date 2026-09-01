@@ -22,6 +22,9 @@ const SOURCES = ['课堂作业', '课外班', '考试', '教辅资料', '其他'
 // 考试/测验类型（录题保存时可选）
 const EXAM_TYPES = ['期中', '期末', '月考', '小测', '课后作业'];
 
+// 题型 10 类（前端 detail/book 筛选用；云函数侧 common/lib/constants.js 同源）
+const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+
 // 当前学年字符串，如「2025-2026」：9 月起算新学年。录题时自动带入，无需用户选。
 function currentSchoolYear(d) {
   const now = d || new Date();
@@ -40,4 +43,4 @@ const SUBJECTS_ALL = ['全部科目', ...SUBJECTS];
 // 错题列表本地 cap：wrong.js refresh() 的 getAll 第三参 + raw.length 阈值提示同用一个数。
 const LIST_CAP = 500;
 
-module.exports = { SUBJECTS, GRADES, TERMS, SOURCES, EXAM_TYPES, currentSchoolYear, NO_TERM_GRADES, SUBJECTS_ALL, LIST_CAP };
+module.exports = { SUBJECTS, GRADES, TERMS, SOURCES, EXAM_TYPES, QUESTION_TYPES, currentSchoolYear, NO_TERM_GRADES, SUBJECTS_ALL, LIST_CAP };

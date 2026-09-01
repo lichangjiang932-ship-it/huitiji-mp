@@ -11,8 +11,9 @@
 // 识别规则：
 //   FF D8                       → image/jpeg
 //   89 50 4E 47                 → image/png
+//   47 49 46 38                 → image/gif
 //   52 49 46 46 .. 57 45 42 50  → image/webp（RIFF....WEBP）
-// 其余（含 GIF / BMP / 未知）→ fallback
+// 其余（含 BMP / 未知）→ fallback
 
 function inferImageMime(buf, fallback = 'image/jpeg') {
   if (!buf || typeof buf.length !== 'number' || buf.length < 4) return fallback;
@@ -20,6 +21,8 @@ function inferImageMime(buf, fallback = 'image/jpeg') {
   if (buf[0] === 0xFF && buf[1] === 0xD8) return 'image/jpeg';
   // PNG: 89 50 4E 47
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+  // GIF87a / GIF89a: 'GIF8'
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif';
   // WebP: 'RIFF' .... 'WEBP'
   if (buf.length >= 12 &&
       buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&

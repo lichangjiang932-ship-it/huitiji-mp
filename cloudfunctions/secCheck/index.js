@@ -11,6 +11,7 @@ const db = cloud.database();
 const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const { inferImageMime } = require('./_shared/image-mime');
+const Log = require('./_shared/log');
 
 function notEnabledCode(code, errStr) {
   // 87014 业务码; 604100 / -604100 平台能力未开通
@@ -71,7 +72,7 @@ exports.main = async (event) => {
       return { ok: false, safe: null, reason: 'sec_not_enabled' };
     }
     // 其他错误（网络/SDK 异常）：fail-closed，调用方必须拒绝
-    console.warn('[secCheck] error:', code, errStr);
+    Log.warn('[secCheck] error:', code, errStr);
     return { ok: false, safe: false, reason: 'sec_check_error' };
   }
 };

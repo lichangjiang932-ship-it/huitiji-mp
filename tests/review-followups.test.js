@@ -18,7 +18,7 @@ const wrongWxml = read('miniprogram/pages/wrong/wrong.wxml');
 assert.ok(/data-q="weak"/.test(wrongWxml), 'quick-tabs 应有「薄弱」chip');
 
 // —— ② 数据导出 ——
-const ExportWrongs = require('../miniprogram/utils/export-wrongs.js');
+const ExportWrongs = require('../miniprogram/packageMore/settings/export-wrongs.js');
 const sample = [
   { subject: '数学', title: '二次函数最值', aiAnswer: '顶点法', errorType: 'concept',
     knowledgePoints: ['二次函数'], practiced: 0, createdAt: '2026-05-01T00:00:00.000Z' },
@@ -32,11 +32,13 @@ assert.ok(/\(无标题\)/.test(txt), '空标题应兜底为(无标题)');
 assert.strictEqual(ExportWrongs.errorName('careless'), '粗心大意', 'errorName 映射正确');
 assert.strictEqual(ExportWrongs.errorName('已是中文'), '已是中文', '未知/中文原样返回');
 assert.strictEqual(ExportWrongs.buildText(null).includes('共 0 道'), true, '空输入不崩');
-const settingsWxml = read('miniprogram/pages/settings/settings.wxml');
+const settingsWxml = read('miniprogram/packageMore/settings/settings.wxml');
 assert.ok(/data-k="export"/.test(settingsWxml), '设置应有「导出错题」入口');
-const settingsJs = read('miniprogram/pages/settings/settings.js');
+const settingsJs = read('miniprogram/packageMore/settings/settings.js');
 assert.ok(/exportWrongs\(\)/.test(settingsJs) && /setClipboardData/.test(settingsJs),
   '设置应有 exportWrongs 复制到剪贴板');
+assert.ok(!fs.existsSync(path.join(__dirname, '..', 'miniprogram/utils/export-wrongs.js')),
+  '仅设置分包使用的导出工具不应残留在主包 utils');
 
 // —— ③ hint 页下线，合并到 tutorial ——
 const appJson = read('miniprogram/app.json');

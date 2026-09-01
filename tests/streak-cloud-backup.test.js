@@ -36,6 +36,12 @@ const path = require('path');
     if (ms >= 1000) { timerId += 1; timers.push({ id: timerId, fn, due: now + ms }); return timerId; }
     return origSetTimeout(fn, ms);
   };
+  // debounce 用 clearTimeout 取消待执行定时器——同步拦截，否则 reset 后旧 timer 仍留在队列里被 advanceTime 误触发
+  const origClearTimeout = clearTimeout;
+  global.clearTimeout = (id) => {
+    const i = timers.findIndex(t => t.id === id);
+    if (i >= 0) timers.splice(i, 1);
+  };
   function advanceTime(ms) {
     now += ms;
     while (timers.length && timers[0].due <= now) {
@@ -162,6 +168,7 @@ const path = require('path');
 
   // 恢复
   global.setTimeout = origSetTimeout;
+  global.clearTimeout = origClearTimeout;
   console.log('streak-cloud-backup ① ② ③ frontend ok');
 })();
 

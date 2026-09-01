@@ -1,0 +1,24 @@
+{
+  "// 说明": [
+    "渐进式类型检查：不迁 TS，只靠 JSDoc + checkJs 在编辑器/CI 里抓低级错误。",
+    "include 目前**只限 miniprogram/utils/**：全量开会有数百条历史报错，一次性修不现实。",
+    "扩面步骤：把某个目录加进 include，跑 npx tsc -p jsconfig.json --noEmit，清零后再加下一个。",
+    "注意 strict 系列先关着，先把「打错字/少传参」这类错误拦住，别一上来就要求全量注解。"
+  ],
+  "compilerOptions": {
+    "target": "ES2017",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["ES2017"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["miniprogram/utils/**/*.js"],
+  "exclude": ["node_modules", "**/node_modules", "miniprogram_npm", "cloudfunctions"]
+}

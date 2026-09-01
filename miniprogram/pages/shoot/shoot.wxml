@@ -11,11 +11,11 @@
 
   <view class="viewfinder">
     <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" frame-size="medium" binderror="camError"></camera>
-    <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
+    <view wx:else class="vf-hint" bindtap="requestCam" aria-role="button" aria-label="点击开启相机权限">点击开启相机权限</view>
     <!-- 错题收集才有整页/跨页切换；试题提取是便捷连拍，不需要 -->
     <view wx:if="{{mode !== 'extract'}}" class="page-modes">
-      <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode">整页拍摄</view>
-      <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode">跨页拍摄</view>
+      <view class="pm {{pageMode==='整页拍摄'?'on':''}}" data-p="整页拍摄" bindtap="setPageMode" aria-role="button" aria-label="整页拍摄">整页拍摄</view>
+      <view class="pm {{pageMode==='跨页拍摄'?'on':''}}" data-p="跨页拍摄" bindtap="setPageMode" aria-role="button" aria-label="跨页拍摄">跨页拍摄</view>
     </view>
     <!-- 快速记录常驻提示 -->
     <view wx:if="{{mode === 'extract'}}" class="extract-tip">拍照自动存入「快速记录」，可稍后编辑</view>
@@ -54,11 +54,11 @@
   <!-- 闸门占位：未登录 / 试用过期时盖住相机，明确提示而非卡顿闪退 -->
   <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
     <view class="gate-card">
-      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-icon">{{blockReason === 'vip' ? 'VIP' : '账户'}}</view>
       <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
       <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用录题、AI 讲题、组卷等全部功能' : '请完成登录才能使用相关功能'}}</view>
       <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
-      <view class="gate-back" bindtap="back">返回</view>
+      <view class="gate-back" bindtap="back" aria-role="button" aria-label="返回">返回</view>
     </view>
   </view>
 </view>

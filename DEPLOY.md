@@ -60,7 +60,7 @@ $env:TENCENTCLOUD_SECRETKEY = "yyy"
 node scripts/init-db.js                    # envId 读 cloudbaserc.json
 ```
 
-完整集合清单见 `scripts/db-schema.js`（12 个：下面 6 个核心 + reports + 5 个内部集合）。
+完整集合清单见 `scripts/db-schema.js`（当前 15 个）。
 
 手动路线：在「云开发 → 数据库」中新建：
 
@@ -71,7 +71,12 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 - `messages`
 - `vipOrders`
 
-权限全部设置为：**仅创建者可读写**。
+权限必须分级设置：
+
+- `wrongs / books / papers / messages / reports`：**仅创建者可读写**（小程序仍有本人数据直读）。
+- `users / ai_quota / papers_quota / vipOrders / rate_limit / consent_tombstones / ai_jobs / question_bank / paperAnalyses / error_log`：**仅管理员/云函数**。
+
+不要把 `users` 设为仅创建者可写；否则客户端可直接篡改 `vip / vipExpireAt / trialEndAt`。
 
 云存储权限保持默认：**所有用户可读，仅创建者可读写**。
 （预设封面图放在 `images/` 由管理员上传，需要所有用户可读才能签出临时链接；用户自己上传的错题图、自定义封面创建者就是本人，不受影响。若改成「仅创建者可读写」，预设封面将全员不可见。）
@@ -130,7 +135,7 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 
 **上传并部署：云端安装依赖**
 
-必部署（22 个，即 `cloudfunctions/` 下除 `common` 外全部目录）：
+必部署（25 个，即 `cloudfunctions/` 下除 `common` 外全部目录）：
 
 - `quickstart`
 - `addWrong`
@@ -141,6 +146,7 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 - `bookOps`
 - `listMine`
 - `searchWrongs`
+- `questionBank`
 - `composeAndSave`
 - `generatePaper`
 - `delPaper`
@@ -151,11 +157,14 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 - `deleteAccount`
 - `vipOrder`
 - `eraseHandwriting`
+- `quarkRecognize`
 - `cleanupExpiredExports`
 - `migrateGrade`
 - `aiAnalyzeWrong`（AI 讲题/复习计划；未配环境变量时返回 ai_not_configured，主流程不受影响）
 
-当前项目不使用 OCR。
+题目识别由 `aiAnalyzeWrong` 与可选的 `quarkRecognize` 提供，不再部署旧 `ocrImage`。
+
+`cleanupExpiredExports/config.json` 带每日 04:00 定时触发器；首次部署后需在云开发控制台确认触发器已生效。它同时回收过期导出、`ai_jobs` 和 `rate_limit`，并为卡死或从未启动的过期 AI 任务幂等退回额度。
 
 不要把 `common` 当成云函数部署，它是共享代码目录（改 `common/lib/` 后先 `npm run sync` 再部署各函数）。
 
@@ -163,23 +172,19 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 
 ### AI 讲题 / AI 复习计划
 
-云函数：`aiAnalyzeWrong`（在云开发控制台 → 云函数 → aiAnalyzeWrong → 配置 → 环境变量）
+云函数：只配置 `aiAnalyzeWrong`（云开发控制台 → 云函数 → `aiAnalyzeWrong` → 配置 → 环境变量）。旧 `aiDeepSeekSolve` 已停用，不要再部署或调用。
 
-首选（小米 MiMo，详见 `XIAOMI_MIMO_SETUP.md`）：
-
-```env
-XIAOMI_MIMO_API_KEY=你的 API Key
-XIAOMI_MIMO_BASE_URL=https://api.xiaomimimo.com/v1
-XIAOMI_MIMO_MODEL=mimo-v2.5
-```
-
-或任意 OpenAI 兼容服务：
+讲题只使用 DeepSeek 多模态模型，题图直接发送给该模型：
 
 ```env
-OPENAI_API_KEY=你的 API Key
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o-mini
+CLOUDBASE_ENV=保持原值
+DEEPSEEK_API_KEY=保持原值
+DEEPSEEK_BASE_URL=保持原值（不要修改接口地址）
+DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp
+DEEPSEEK_PROVIDER=deepseek
 ```
+
+本次不修改既有 DeepSeek API Key、BASE_URL 或云环境。代码读取并校验 `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp` 与 `DEEPSEEK_PROVIDER=deepseek`；模型名不匹配时直接拒绝调用。请删除 `XIAOMI_MIMO_*`、`OPENAI_*` 等旧答题模型变量。一次调用完成读图、解题和讲解，47 秒主动截止以避开平台 60 秒硬上限。
 
 可选调节：
 
@@ -187,7 +192,12 @@ OPENAI_MODEL=gpt-4o-mini
 AI_REVIEW_DAILY_LIMIT=5        # AI 复习计划每日配额（默认 5）
 AI_PRACTICE_DAILY_LIMIT=3      # AI 举一反三每日配额（默认 3）
 REVIEW_PLAN_REQUIRE_VIP=1      # 复习计划仅 VIP 可用（默认不限制）
+# AUTO_SHARE_QUESTION_BANK 默认不设置：自动共享题库关闭。
+# 只有完成产品告知与合规复核后才可设为 1。
 ```
+
+AI 上线前还必须在微信公众平台开通 `security.imgSecCheck` 与 `security.msgSecCheck`；
+相关云函数的 `config.json` 已声明权限，能力未开通时 AI 会严格拒绝并退回额度/次数。
 
 ### VIP 真支付（微信小程序虚拟支付）
 
@@ -199,9 +209,9 @@ XPAY_APPKEY=现网AppKey
 XPAY_APPKEY_SANDBOX=沙箱AppKey
 XPAY_ENV=0                  # 0 现网 / 1 沙箱联调
 WX_APPSECRET=小程序AppSecret
-XPAY_PRICE_EIGHTEEN=16800   # 三档价格（单位：分，¥168=16800），须与后台道具价一致
-XPAY_PRICE_YEAR=16800       # ¥168
-XPAY_PRICE_SEASON=5800      # ¥58
+XPAY_PRICE_MONTH=2800       # 三档价格（单位：分，¥28=2800），须与后台道具价一致
+XPAY_PRICE_SEASON=6800      # ¥68
+XPAY_PRICE_YEAR=24800       # ¥248
 ```
 
 ### 全功能会员门禁（2026-06-12 商业模式）
@@ -292,6 +302,10 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 - [ ] 没有强制分享。
 - [ ] 没有未接入真实支付却展示真实支付成功的逻辑。
 - [ ] AI 能力如果面向未成年人，需要在产品文案中谨慎描述。
+- [ ] **安全绕过开关已关闭**：云开发控制台 → 云函数 → 环境变量，确认以下三个未设为 `1`：
+  - `TEXT_SEC_ALLOW_RISKY`（text-sec.js 命中风险词时放行）— 生产必须关闭
+  - `ALLOW_MOCK_CONFIRM`（vipOrder 体验版白送通道）— 生产必须关闭
+  - `VIP_GATE_DISABLED`（会员/试用门禁急停）— 生产必须关闭
 
 ## 12. 常见故障
 
@@ -301,7 +315,7 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 ### 数据库没有数据
 
-检查集合权限是否为「仅创建者可读写」，并确认云函数和小程序使用同一个云环境 ID。
+检查业务集合是否为「仅创建者可读写」、内部集合是否为「仅管理员/云函数」，并确认云函数和小程序使用同一个云环境 ID。
 
 ### 切换年级后数量不对
 
@@ -309,7 +323,7 @@ BAIDU_SECRET_KEY=你的百度 Secret Key
 
 ### AI 不可用
 
-AI 是可选增强。未配置环境变量时，主流程仍然可用。OCR 当前不使用。
+AI 是可选增强。未配置 DeepSeek 接口时，讲题会提示模型未配置，错题收集等主流程仍然可用。
 
 ### 临时链接打不开
 

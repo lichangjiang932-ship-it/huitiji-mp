@@ -1,7 +1,5 @@
 // tests/bookops-atomic-update.test.js
-// H9/H10: bookOps del/rename 合并为单步 where({_id, _openid}).remove()/.update()，
-// 命中 0 行统一返回 permission_denied（不区分 book_not_found）。
-// 验证：不存在 id → permission_denied；他人 _openid → permission_denied；本人正常路径仍 ok。
+// bookOps del 先归档错题再删本子，失败保留可重试；rename 仍按 owner 更新。
 const assert = require('assert');
 const Module = require('module');
 // 本测试验证 del/rename 原子更新逻辑，与 VIP 门禁无关；缺档建档会走 ensureUser（mock 不支持），
@@ -36,6 +34,7 @@ function makeDb(state) {
       get: () => Promise.resolve({ data: sel() }),
       count: () => Promise.resolve({ total: sel().length }),
       update: ({ data }) => {
+        if (name === 'wrongs' && state._failWrongUpdate) return Promise.reject(new Error('cleanup failed'));
         let updated = 0;
         Object.keys(state[name] || {}).forEach(id => {
           if (matches(state[name][id], query || {})) { state[name][id] = { ...state[name][id], ...data }; updated++; }
@@ -83,7 +82,7 @@ function freshState() {
 async function load(state, openid) {
   const restore = patchRequire({
     'wx-server-sdk': makeCloud(state, openid),
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
     './_shared/rate-limit': { allow: async () => true },
     './_shared/grade': { normalizeGradeMeta: (g, t) => ({ grade: g || '', gradeBase: g || '', term: t || '' }) },
   });
@@ -121,6 +120,25 @@ async function run() {
       const r = await bookOps.main({ op: 'del', id: 'mine' });
       assert.strictEqual(r.ok, true, 'del 本人本 → ok');
       assert.ok(!state.books.mine, '本人本子已删除');
+    } finally { restore(); }
+  }
+  // --- 错题归档失败 → 本子保留；重试后清引用并删除
+  {
+    const state = freshState();
+    state.wrongs.w1 = { _id: 'w1', _openid: 'oTEST', bookId: 'mine' };
+    state._failWrongUpdate = true;
+    const { bookOps, restore } = await load(state, 'oTEST');
+    try {
+      const first = await bookOps.main({ op: 'del', id: 'mine' });
+      assert.strictEqual(first.ok, false);
+      assert.strictEqual(first.code, 'book_cleanup_failed');
+      assert.ok(state.books.mine, '归档失败时本子必须保留，供重试');
+      assert.strictEqual(state.wrongs.w1.bookId, 'mine');
+      state._failWrongUpdate = false;
+      const retry = await bookOps.main({ op: 'del', id: 'mine' });
+      assert.strictEqual(retry.ok, true);
+      assert.ok(!state.books.mine);
+      assert.strictEqual(state.wrongs.w1.bookId, '');
     } finally { restore(); }
   }
   // --- rename 不存在 id → permission_denied

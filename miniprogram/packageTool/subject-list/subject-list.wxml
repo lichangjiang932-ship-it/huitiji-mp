@@ -37,7 +37,7 @@
     </view>
   </block>
 
-  <view class="fab" bindtap="goShoot">+</view>
+  <view class="fab" bindtap="goShoot" aria-role="button" aria-label="+">+</view>
 
   <grade-picker visible="{{gpVisible}}" current="{{grade}}" includeAll="{{true}}"
                 bind:pick="onGradePick" bind:close="onGradeClose"/>

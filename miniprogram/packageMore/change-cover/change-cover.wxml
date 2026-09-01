@@ -3,7 +3,7 @@
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">更换封面</view>
     <view class="topbar-right">
-      <view class="save-btn {{!pickedCover ? 'dis' : ''}}" bindtap="save">保存</view>
+      <view class="save-btn {{!pickedCover ? 'dis' : ''}}" bindtap="save" aria-role="button" aria-label="保存">保存</view>
     </view>
   </view>
 

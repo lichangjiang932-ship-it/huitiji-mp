@@ -6,9 +6,9 @@
       <input class="si-ipt" value="{{keyword}}" bindinput="onInput"
              confirm-type="search" bindconfirm="doSearch"
              placeholder="搜索错题、试卷、知识点" focus="{{true}}"/>
-      <view wx:if="{{keyword}}" class="si-clear" bindtap="clear">×</view>
+      <view wx:if="{{keyword}}" class="si-clear" bindtap="clear" aria-role="button" aria-label="×">×</view>
     </view>
-    <view class="go" bindtap="doSearch">搜索</view>
+    <view class="go" bindtap="doSearch" aria-role="button" aria-label="搜索">搜索</view>
   </view>
 
   <block wx:if="{{!loaded}}">

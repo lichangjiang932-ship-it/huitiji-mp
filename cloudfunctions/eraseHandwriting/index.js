@@ -33,11 +33,11 @@ exports.main = async (event) => {
   if (!fileID) return { ok: false, code: 'missing_param', msg: '缺 fileID' };
 
   // P0-5: deleting 账号闸门
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit、2s/2 次（擦除是重活上传+算法/外部 API）
   const RL = require('./_shared/rate-limit');
-  if (!await RL.allow(db, 'eraseHandwriting:' + openid, 2000, 2)) {
+  if (!await RL.allow(db, 'eraseHandwriting:' + openid, 2000, 2, { failClosed: true })) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
   }
 

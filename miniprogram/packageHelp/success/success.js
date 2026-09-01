@@ -1,5 +1,7 @@
 // success.js - 收录成功页 (\u4eff\u7ade\u54c1\u201c\u8bd5\u5377\u8be6\u60c5\u5f15\u5bfc\u5f0f\u201d)
 // \u8def\u7531\u53c2\u6570: count / bookId / subject / grade
+const R = require('../../utils/routes.js');
+
 Page({
   data: {
     count: 1,
@@ -34,7 +36,7 @@ Page({
     if (this.data.paperId) url += '&paperId=' + encodeURIComponent(this.data.paperId);
     wx.redirectTo({ url });
   },
-  goShoot() { wx.redirectTo({ url: '/pages/shoot/shoot?mode=wrong' }); },
+  goShoot() { wx.redirectTo({ url: R.shootWrong() }); },
   goHome() { wx.switchTab({ url: '/pages/home/home' }); },
   back() { wx.navigateBack(); }
 });

@@ -12,6 +12,8 @@
 const GT = require('./grade-text.js');
 const Streak = require('../../../utils/streak.js');
 const Log = require('../../../utils/log.js');
+const R = require('../../../utils/routes.js');
+const AISolve = require('../../../utils/ai-solve.js');
 
 function clamp01(n) {
   return Math.max(0, Math.min(1, n));
@@ -78,7 +80,7 @@ async function saveMultiPages(C, pages, ctx) {
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i], manualTitle: title }); }
   }
   // ★ 学习激励：录入成功即触发「初次录入」徽章（recordFirstWrong 幂等，仅首次写入）
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveMultiPages 失败', e); } }
   return { ids, firstFileID, pairs };
 }
 
@@ -113,7 +115,7 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title, rect }); }
   }
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveSingleRects 失败', e); } }
   return { ids, firstFileID: fileID, pairs };
 }
 
@@ -157,7 +159,7 @@ async function saveCroppedRects(C, crops, ctx) {
     });
     if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
   }
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (_) {} }
+  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveCroppedRects 失败', e); } }
   return { ids, firstFileID, pairs };
 }
 
@@ -194,12 +196,9 @@ async function ensureDefaultBook(C, { subject, gradeStr, gradeMeta, ids }) {
 function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
   if (bookId) {
     const bookName = GT.defaultBookName(subject, gradeStr);
-    wx.redirectTo({
-      url: `/pages/book/book?id=${bookId}&name=${encodeURIComponent(bookName)}&subject=${encodeURIComponent(subject)}`
-    });
+    wx.redirectTo({ url: R.book(bookId, { name: bookName, subject }) });
   } else {
-    const q = `?count=${rectCount}&bookId=all&subject=${encodeURIComponent(subject)}&grade=${encodeURIComponent(gradeStr)}`;
-    wx.redirectTo({ url: '/packageHelp/success/success' + q });
+    wx.redirectTo({ url: R.success({ count: rectCount, bookId: 'all', subject, grade: gradeStr }) });
   }
 }
 
@@ -207,12 +206,12 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
  * 试题提取：两条通道，由 EXTRACT_CHANNEL 选；preview.js 只认下方 dispatcher fillExtractTitles，
  * 切通道改这一个常量即可。
  *   'quark'(当前默认)：夸克图像去手写一调到位——返回去手写后的「干净整页图」(含题干+几何图)，
- *                      存 erasedFileID 作组卷图(组卷按 rect 裁)，无需单独裁几何图。不调 MiMo、不写讲题。
- *   'mimo'           ：百度去手迹 → MiMo 一次拿全 标题/题目原文/答案/解析/步骤/计划/知识点/题型。
+ *                      存 erasedFileID 作组卷图(组卷按 rect 裁)，无需单独裁几何图。不调 AI、不写讲题。
+ *   'ai'             ：百度去手迹 → DeepSeek 两段式生成题面与完整讲解。
  */
 const { pMap } = require('../../../utils/p-map.js');
 const AI_CONCURRENCY = 2;
-// 切「试题提取」通道：'quark' | 'mimo'。用户要求先用夸克，停掉百度去手迹+MiMo。
+// 切「试题提取」通道：'quark' | 'ai'。当前默认夸克，仅主动讲题时使用 DeepSeek。
 const EXTRACT_CHANNEL = 'quark';
 
 function pickAiTitle(r) {
@@ -242,8 +241,8 @@ async function eraseOnce(C, fileID, wrongId) {
   }
 }
 
-// ── MiMo 通道：百度去手迹 → MiMo 提取+讲题（保留，EXTRACT_CHANNEL='mimo' 时启用）──
-async function fillExtractViaMimo(C, pairs, ctx) {
+// ── AI 通道：百度去手迹 → DeepSeek 同模型两段式读图+讲题 ──
+async function fillExtractViaAI(C, pairs, ctx) {
   const list = Array.isArray(pairs) ? pairs : [];
 
   // 同一张原图只去手迹一次：以 fileID 为 key 存 Promise<erasedFileID|null>，
@@ -254,17 +253,17 @@ async function fillExtractViaMimo(C, pairs, ctx) {
     if (!p || !p.fileID || !p.id) return { ok: false };
     try {
       // ── 1. 百度去手迹（eraseHandwriting 云函数）────────────────────
-      // 失败静默降级：仍用原图送 MiMo，保证提取流程不中断。
+      // 失败静默降级：仍用原图送 DeepSeek，保证提取流程不中断。
       if (!(p.fileID in erasePromises)) {
         erasePromises[p.fileID] = eraseOnce(C, p.fileID, p.id);
       }
       const erasedFileID = await erasePromises[p.fileID];
       const analysisFileID = erasedFileID || p.fileID;
 
-      // ── 2. MiMo 提取题目原文 ─────────────────────────────────────
+      // ── 2. DeepSeek 提取题目原文并解题 ───────────────────────────
       const payload = { fileID: analysisFileID, userGrade: (ctx && ctx.gradeStr) || '' };
       if (p.rect) payload.rect = p.rect;
-      const r = await C.call('aiAnalyzeWrong', payload);
+      const r = await AISolve.analyze(C, payload);
       if (!r || !r.ok) return { ok: false };
       const patch = {};
       // 标题：用户已手动命名则尊重不覆盖；否则用 AI 摘要
@@ -272,7 +271,7 @@ async function fillExtractViaMimo(C, pairs, ctx) {
         const title = pickAiTitle(r);
         if (title) patch.title = title;
       }
-      // 题目原文（含 MiMo 标注的【图：…】图描述）——"把图也提取出来"的落点。
+      // 题目原文（含 DeepSeek 标注的【图：…】图描述）——"把图也提取出来"的落点。
       // 即使手动命名了标题，题目内容(含图)仍照常提取留存。
       const ocrText = (r && typeof r.ocrText === 'string') ? r.ocrText.trim() : '';
       if (ocrText) patch.ocrText = ocrText;
@@ -306,7 +305,7 @@ async function fillExtractViaMimo(C, pairs, ctx) {
 // 去手写后的「干净整页图」(含印刷题干+几何图，已抹手写)存为 erasedFileID；组卷
 // pickOwnedImageFileID 取 erasedFileID 后按用户框选 rect 裁出「这道题」——无需再单独裁几何图。
 // 同一张原图只调一次去手写接口（按 fileID 去重）；单图多 rect 共享同一张干净图，各自按 rect 裁。
-// 注：本通道不做结构化 OCR（无 ocrText），标题沿用录入时的框选标注；讲题在详情页按图走 MiMo 视觉。
+// 注：本通道不做结构化 OCR（无 ocrText），标题沿用录入时的框选标注；讲题在详情页按图走 DeepSeek Vision。
 // _ctx 暂未用（去手写不吃年级）；保留同签名便于将来透传。
 async function fillExtractViaQuark(C, pairs, _ctx) {
   const list = Array.isArray(pairs) ? pairs : [];
@@ -333,10 +332,10 @@ async function fillExtractViaQuark(C, pairs, _ctx) {
 // dispatcher：preview.js 调这个；切通道改顶部 EXTRACT_CHANNEL。
 async function fillExtractTitles(C, pairs, ctx) {
   if (EXTRACT_CHANNEL === 'quark') return fillExtractViaQuark(C, pairs, ctx);
-  return fillExtractViaMimo(C, pairs, ctx);
+  return fillExtractViaAI(C, pairs, ctx);
 }
 
 module.exports = {
   saveMultiPages, saveSingleRects, saveCroppedRects, ensureDefaultBook, routeAfterSave,
-  fillExtractTitles, fillExtractViaQuark, fillExtractViaMimo,
+  fillExtractTitles, fillExtractViaQuark, fillExtractViaAI,
 };

@@ -27,7 +27,7 @@ module.exports = { joinList: joinList };
             class="kp-item {{selected[item.name] ? 'on' : ''}}"
             data-name="{{item.name}}" bindtap="onTap">
         <view class="kp-check">
-          <view wx:if="{{selected[item.name]}}" class="kp-check-on">✓</view>
+          <view wx:if="{{selected[item.name]}}" class="kp-check-on"><view class="icon icon-check"/></view>
         </view>
         <view class="kp-body">
           <view class="kp-name">{{item.name}}</view>
@@ -39,7 +39,7 @@ module.exports = { joinList: joinList };
 
     <view class="foot">
       <view class="selected-count muted">已选 {{selectedCount}} / 5</view>
-      <view class="btn-primary" bindtap="onConfirm">确定</view>
+      <view class="btn-primary" bindtap="onConfirm" aria-role="button" aria-label="确定">确定</view>
     </view>
   </view>
 </view>

@@ -39,9 +39,11 @@ assert.deepStrictEqual(MR.listToRichText(['a^2', 'b_1']), ['a<sup>2</sup>', 'b<s
 // —— 静态：detail 接线 ——
 const dj = read('miniprogram/pages/detail/detail.js');
 assert.ok(/require\('\.\.\/\.\.\/utils\/math-render\.js'\)/.test(dj), 'detail 应引入 math-render');
-assert.ok(/blocksWithHtml/.test(dj) && /answerHtml: MR\.toRichText/.test(dj),
-  'aiBlocks 应带 answerHtml/explainHtml');
-assert.ok(/stepsToHtml/.test(dj) && /aiStepsHtml/.test(dj), '步骤应有 html 渲染数据');
+// buildAiBlocks 已提取到 detail-helpers.js，检查 helpers 有 html 转换
+const dh = read('miniprogram/pages/detail/detail-helpers.js');
+assert.ok(/blocksWithHtml/.test(dh) && /answerHtml: MR\.toRichText/.test(dh),
+  'detail-helpers 的 aiBlocks 应带 answerHtml/explainHtml');
+assert.ok(/stepsToHtml/.test(dh) && /aiStepsHtml/.test(dj), '步骤应有 html 渲染数据');
 assert.ok(/questionHtml: MR\.toRichText/.test(dj), '自测练习题面应有 html 字段');
 
 const dw = read('miniprogram/pages/detail/detail.wxml');

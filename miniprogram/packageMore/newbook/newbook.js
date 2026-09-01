@@ -30,13 +30,19 @@ Page({
   },
 
   async _signCoverImages() {
-    await C.ready();
-    const signed = await Covers.signCoverImages(this.data.covers);
-    const cur = signed.find(c => c.id === this.data.pickedCover);
-    this.setData({
-      covers: signed,
-      pickedCoverImage: (cur && cur.imageUrl) || ''
-    });
+    // 签名失败/云不可用不影响建本主流程：保留未签名封面（本地内置图仍可显示）。
+    // 原先是裸 await C.ready() 且整个函数无 try，云侧异常会变成未处理的 Promise rejection。
+    await C.withCloud(
+      async () => {
+        const signed = await Covers.signCoverImages(this.data.covers);
+        const cur = signed.find(c => c.id === this.data.pickedCover);
+        this.setData({
+          covers: signed,
+          pickedCoverImage: (cur && cur.imageUrl) || ''
+        });
+      },
+      (reason) => { Log.warn('[newbook] 封面签名降级', reason); }
+    );
   },
 
   async tryUploadCustom() {

@@ -3,6 +3,7 @@
 // 流程：相机取景 → 拍照/相册 → 上传 + AI 解析 → 出答案 → 可「再拍一题」或「加入错题本」。
 // 加入错题本 = 存进专属「拍照解题」本（幂等建本）+ 挂已拿到的 AI 答案，不二次调 AI（不重复扣额度）。
 const C = require('../../utils/cloud.js');
+const AISolve = require('../../utils/ai-solve.js');
 const Auth = require('../../utils/auth.js');
 const Access = require('../../utils/access.js');
 const G = require('../../utils/grade-state.js');
@@ -11,6 +12,7 @@ const Log = require('../../utils/log.js');
 const { friendly } = require('../../utils/err-msg.js');
 const FM = require('../../utils/format-math.js');
 const MR = require('../../utils/math-render.js');
+const { buildAiBlocks } = require('../detail/detail-helpers.js');
 // 应用内框选（不用 wx.editImage）：复用 preview 的裁剪纯函数 + canvas 裁剪
 const RECT = require('../preview/helpers/rect.js');
 const CC = require('../preview/helpers/crop-canvas.js');
@@ -32,9 +34,12 @@ Page({
     photo: '',
     answerHtml: '',
     explainHtml: '',
+    aiBlocks: [],
+    aiMultiCount: 0,
     stepsHtml: [],
     ocrText: '',
     kps: [],
+    analyzingText: 'DeepSeek 正在读题解题…',
     saved: false
   },
   onLoad() {
@@ -95,7 +100,7 @@ Page({
   },
   // 量裁剪舞台尺寸 → 算图片 aspectFit 显示区 → 放一个默认内缩裁剪框
   _measureStage() {
-    wx.createSelectorQuery().in(this).select('.crop-stage').boundingClientRect((r) => {
+    wx.createSelectorQuery().select('.crop-stage').boundingClientRect((r) => {
       if (!r || !r.width || !r.height) return;
       this._stageLeft = r.left; this._stageTop = r.top;
       const stageW = r.width, stageH = r.height;
@@ -219,14 +224,14 @@ Page({
   async handleImage(tempPath) {
     if (!tempPath) { wx.showToast({ title: '图片路径无效', icon: 'none' }); return; }
     if (!Access.ensureAccess()) return;
-    this.setData({ phase: 'analyzing', photo: tempPath, saved: false });
+    this.setData({ phase: 'analyzing', photo: tempPath, saved: false, analyzingText: 'DeepSeek 正在读题解题…' });
     try {
       // fileID 必须带 openid 路径（uploadImage 保证）→ 才能过 aiAnalyzeWrong 的 verifyOwnership
       const fileID = await C.uploadImage(tempPath, 'wrong');
-      const u = wx.getStorageSync('user') || {};
-      const gradeRaw = G.getGrade();
-      const userGrade = u.studentGrade || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '') || '';
-      const r = await C.call('aiAnalyzeWrong', { fileID, userGrade, search: true });
+      const userGrade = G.currentUserGrade();
+      const r = await AISolve.analyze(C, {
+        fileID, userGrade, search: true
+      }, () => this.setData({ analyzingText: 'DeepSeek 正在思考解题…' }));
       if (!r || !r.ok) {
         Log.warn('搜题解析失败', r);
         wx.showModal({ title: '解析失败', content: friendly(r || '解析失败'), showCancel: false });
@@ -238,10 +243,13 @@ Page({
       const answer = FM.format(r.answer);
       const explain = FM.format(r.explain);
       const steps = FM.formatList(r.steps);
+      const answerBlocks = buildAiBlocks(answer, explain, r.questionCount);
       this.setData({
         phase: 'result',
         answerHtml: MR.toRichText(answer),
         explainHtml: MR.toRichText(explain),
+        aiBlocks: answerBlocks.blocks,
+        aiMultiCount: answerBlocks.count,
         stepsHtml: (Array.isArray(steps) ? steps : []).map((s, i) => MR.toRichText(/^第\d+题/.test(s) ? s : (i + 1) + '. ' + s)),
         ocrText: (r.ocrText || '').trim(),
         kps: Array.isArray(r.knowledge) ? r.knowledge.filter(Boolean).slice(0, 5) : []
@@ -261,7 +269,10 @@ Page({
   // 再拍一题 → 回取景
   again() {
     this._last = null;
-    this.setData({ phase: 'idle', photo: '', answerHtml: '', explainHtml: '', stepsHtml: [], ocrText: '', kps: [], saved: false });
+    this.setData({
+      phase: 'idle', photo: '', answerHtml: '', explainHtml: '', aiBlocks: [], aiMultiCount: 0, stepsHtml: [],
+      ocrText: '', kps: [], saved: false
+    });
   },
 
   // 加入错题本：存进专属「拍照解题」本（幂等建本）+ 挂已拿到的 AI 答案，不二次调 AI
@@ -289,7 +300,11 @@ Page({
       const patch = {
         aiAnswer: r.answer, aiExplain: r.explain, aiHint: r.explain,
         aiSteps: r.steps, aiPlan: r.plan, aiQuestionCount: r.questionCount || 0,
-        knowledge: r.knowledge, ocrText: r.ocrText
+        knowledge: r.knowledge, ocrText: r.ocrText,
+        aiModelAgreement: 'single',
+        aiVisionAnswer: '',
+        aiComparisonNote: '',
+        aiNeedsReview: !!r.needsReview
       };
       if (aiKps.length) patch.knowledgePoints = aiKps;
       if (r.questionType) patch.questionType = r.questionType;

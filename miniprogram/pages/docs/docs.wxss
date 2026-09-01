@@ -25,7 +25,7 @@
 .a-stat { flex: 1; text-align: center; }
 .a-stat .num { font-size: 40rpx; font-weight: 700; color: #1f2328; }
 .a-stat:nth-child(5) .num { color: #3ec28f; }
-.a-stat .lab { font-size: 22rpx; color: #8a8f99; margin-top: 4rpx; }
+.a-stat .lab { font-size: 22rpx; color: #6b7280; margin-top: 4rpx; }
 .a-divider { width: 2rpx; height: 60rpx; background: #eef0f3; }
 .a-arrow { position: absolute; right: 20rpx; color: #c0c6cf; font-size: 32rpx; }
 
@@ -58,5 +58,5 @@
 .e-icon.ai    { background: #f0edfe; color: #7c5cf0; }
 .e-icon.chart { background: #eef4ff; color: #5ba8f5; }
 .e-name { flex: 1; font-size: 30rpx; }
-.e-sub { font-size: 22rpx; color: #8a8f99; margin-right: 12rpx; }
+.e-sub { font-size: 22rpx; color: #6b7280; margin-right: 12rpx; }
 .arrow { color: #c0c6cf; font-size: 32rpx; }

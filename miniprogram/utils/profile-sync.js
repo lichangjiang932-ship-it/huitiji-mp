@@ -1,5 +1,6 @@
 // 用户资料同步单一入口：白名单补丁、头像上传、失败待重试。
 const C = require('./cloud.js');
+const Log = require('../utils/log.js');
 
 const PENDING_KEY = '__profile_pending';
 const PROFILE_FIELDS = ['studentGrade', 'nickname', 'region', 'gender', 'school'];
@@ -35,12 +36,12 @@ function getPendingPatch() {
 
 function queuePendingPatch(patch) {
   const merged = { ...getPendingPatch(), ...buildPatch(patch) };
-  try { wx.setStorageSync(PENDING_KEY, merged); } catch (e) {}
+  try { wx.setStorageSync(PENDING_KEY, merged); } catch (e) { Log.warn('[profile-sync] queuePendingPatch 失败', e); }
   return merged;
 }
 
 function clearPendingPatch() {
-  try { wx.removeStorageSync(PENDING_KEY); } catch (e) {}
+  try { wx.removeStorageSync(PENDING_KEY); } catch (e) { Log.warn('[profile-sync] clearPendingPatch 失败', e); }
 }
 
 async function uploadAvatar(path) {

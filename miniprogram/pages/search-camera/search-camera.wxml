@@ -2,11 +2,11 @@
   <!-- 闸门占位：未登录 / 试用过期 -->
   <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
     <view class="gate-card">
-      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-icon">{{blockReason === 'vip' ? 'VIP' : '账户'}}</view>
       <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
       <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用拍照解题、AI 讲题等全部功能' : '请完成登录才能使用拍照解题'}}</view>
       <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
-      <view class="gate-back" bindtap="back">返回</view>
+      <view class="gate-back" bindtap="back" aria-role="button" aria-label="返回">返回</view>
     </view>
   </view>
 
@@ -15,9 +15,9 @@
     <block wx:if="{{phase === 'idle'}}">
       <view class="viewfinder">
         <camera wx:if="{{cameraAuthed}}" class="cam" device-position="back" flash="auto" frame-size="medium" binderror="camError"></camera>
-        <view wx:else class="vf-hint" bindtap="requestCam">点击开启相机权限</view>
+        <view wx:else class="vf-hint" bindtap="requestCam" aria-role="button" aria-label="点击开启相机权限">点击开启相机权限</view>
         <!-- 浮层返回（相机左上） -->
-        <view class="float-back" bindtap="back">‹</view>
+        <view class="float-back" bindtap="back" aria-role="button" aria-label="‹">‹</view>
         <view class="shoot-tip">拍下这道题，可框选题目范围，AI 帮你出答案解析</view>
       </view>
       <view class="shutter-row">
@@ -33,7 +33,7 @@
     <!-- 框选：拖动裁剪框框住这道题（应用内，不用微信裁剪器） -->
     <block wx:elif="{{phase === 'crop'}}">
       <view class="crop-top">
-        <view class="crop-back" bindtap="recrop">‹</view>
+        <view class="crop-back" bindtap="recrop" aria-role="button" aria-label="‹">‹</view>
         <view class="crop-title">框选这道题</view>
         <view class="crop-spacer"></view>
       </view>
@@ -56,8 +56,8 @@
         <view class="crop-hint">拖动边框或四角调整，框住这道题</view>
       </view>
       <view class="crop-bar">
-        <view class="crop-btn ghost" bindtap="recrop">重拍</view>
-        <view class="crop-btn primary" bindtap="confirmCrop">确认</view>
+        <view class="crop-btn ghost" bindtap="recrop" aria-role="button" aria-label="重拍">重拍</view>
+        <view class="crop-btn primary" bindtap="confirmCrop" aria-role="button" aria-label="确认">确认</view>
       </view>
       <!-- 隐藏裁剪画布 -->
       <canvas type="2d" id="crop-canvas" class="crop-canvas"></canvas>
@@ -67,13 +67,13 @@
     <view wx:elif="{{phase === 'analyzing'}}" class="analyzing">
       <image wx:if="{{photo}}" src="{{photo}}" mode="aspectFit" class="an-img"/>
       <view class="an-spin"></view>
-      <view class="an-text">AI 解析中…</view>
+      <view class="an-text">{{analyzingText}}</view>
     </view>
 
     <!-- 出答案 -->
     <block wx:elif="{{phase === 'result'}}">
       <view class="res-top">
-        <view class="res-back" bindtap="back">‹</view>
+        <view class="res-back" bindtap="back" aria-role="button" aria-label="‹">‹</view>
         <view class="res-title">答案解析</view>
         <view class="res-spacer"></view>
       </view>
@@ -87,13 +87,17 @@
 
         <view class="card">
           <view class="card-head">答案解析</view>
-          <view wx:if="{{answerHtml}}" class="ans-line"><text class="k">答案：</text><rich-text class="rt" nodes="{{answerHtml}}"/></view>
-          <view wx:if="{{explainHtml}}" class="ans-line"><text class="k">解析：</text><rich-text class="rt" nodes="{{explainHtml}}"/></view>
+          <view wx:if="{{aiMultiCount > 1}}" class="multi-tip">本图共 {{aiMultiCount}} 道题，答案已分开整理</view>
+          <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
+            <view wx:if="{{blk.no}}" class="q-block-head">第 {{blk.no}} 题</view>
+            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案：</text><rich-text class="rt" nodes="{{blk.answerHtml}}"/></view>
+            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">解析：</text><rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
+          </view>
           <view wx:if="{{stepsHtml.length}}" class="ans-line">
             <text class="k">步骤：</text>
             <view wx:for="{{stepsHtml}}" wx:key="*this" class="step"><rich-text class="rt" nodes="{{item}}"/></view>
           </view>
-          <view wx:if="{{!answerHtml && !explainHtml && !stepsHtml.length}}" class="muted">AI 未能识别出答案，换个角度再拍一张试试</view>
+          <view wx:if="{{!aiBlocks.length && !stepsHtml.length}}" class="muted">AI 未能识别出答案，换个角度再拍一张试试</view>
         </view>
 
         <view wx:if="{{kps.length}}" class="card">
@@ -103,11 +107,11 @@
           </view>
         </view>
 
-        <view class="res-foot muted">AI 答案仅供参考，请自行核对</view>
+        <view class="res-foot muted">AI 也会出错，提交作业前请核对题目条件、关键计算和单位</view>
       </scroll-view>
 
       <view class="bar">
-        <view class="btn-again" bindtap="again">再拍一题</view>
+        <view class="btn-again" bindtap="again" aria-role="button" aria-label="再拍一题">再拍一题</view>
         <view class="btn-save {{saved ? 'done' : ''}}" bindtap="saveToBook">{{saved ? '已加入错题本' : '加入错题本'}}</view>
       </view>
     </block>

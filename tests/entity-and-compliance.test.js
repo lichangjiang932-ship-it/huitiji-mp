@@ -2,7 +2,7 @@
 //  ① contact.js 运营主体/邮箱已填实，POLICY_VERSION ≥ 5（实质性变更强制老用户重新同意）
 //  ② 协议对齐「零打扰」模型：不再承诺"监护人勾选 AI 同意/设置中撤回 AI 授权"
 //     （该开关已按 2026-06-04 设计移除），改为"仅主动使用 AI 功能时发送"
-//  ③ 第三方清单写实：小米 MiMo 开放平台 + 接口域名，删模糊的"或兼容…大模型服务"
+//  ③ 第三方清单写实：DeepSeek 官方接口域名，删掉已停用模型
 //  ④ 教培敏感词清洗：私教/校外辅导 不再出现在用户可见文案（类目审核风险）
 //  ⑤ updateWrong 内容安全覆盖自定义知识点/标签（UGC 口子）
 const assert = require('assert');
@@ -26,8 +26,9 @@ assert.ok(/仅当用户主动点击 AI 功能/.test(ag), '协议应写明仅主�
 assert.ok(!/需单独同意/.test(ag), '信息清单不应再写"需单独同意"');
 
 // ③ 第三方写实
-assert.ok(/小米 MiMo 开放平台/.test(ag) && /api\.xiaomimimo\.com/.test(ag),
-  '第三方清单应写明小米 MiMo 开放平台 + 接口域名');
+assert.ok(/深度求索 DeepSeek/.test(ag) && /api\.deepseek\.com/.test(ag),
+  '第三方清单应写明 DeepSeek + 官方接口域名');
+assert.ok(!/小米 MiMo|api\.xiaomimimo\.com/.test(ag), '第三方清单不得保留已停用的 MiMo');
 assert.ok(!/或兼容 OpenAI 协议的国内大模型服务/.test(ag), '删除模糊的兜底表述');
 // 用户协议功能列表与现状一致（试卷擦除早已改名试题提取）
 assert.ok(!/试卷擦除/.test(ag), '用户协议不应再写已改名的"试卷擦除"');

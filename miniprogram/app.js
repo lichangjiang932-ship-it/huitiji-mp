@@ -38,7 +38,7 @@ App({
     // J9: storage 架构迁移 (老用户升级不崩)
     try { require('./utils/migrate.js').runMigrations(); } catch (e) { Log.warn('[migrate] init failed', e); }
     // 性能埋点：dev/trial 版自动开启，release 自动 noop
-    try { require('./utils/perf.js').install(); } catch (e) {}
+    try { require('./utils/perf.js').install(); } catch (e) { Log.warn('[perf] install failed', e); }
     // 全局未捕获异常上报
     const { reportLocal } = require('./utils/error.js');
     wx.onError && wx.onError((err) => reportLocal('global', new Error(String(err))));
@@ -52,8 +52,16 @@ App({
       try {
         const Img = require('./utils/image-cache.js');
         Img.clearCache && Img.clearCache();
-      } catch (e) {}
+      } catch (e) { Log.warn('[img] clearCache on memory warning failed', e); }
     });
+
+    // 启动时图片缓存配额巡检：清掉过期条目及其磁盘文件。
+    // USER_DATA_PATH 有配额上限，写满后 downloadFile / 草稿保存会全部失败，
+    // 而淘汰只删内存映射的旧实现会让文件永远留在盘上（见 image-cache.js 注释）。
+    try {
+      const dropped = require('./utils/image-cache.js').sweep();
+      if (dropped) Log.info('[img] 启动巡检清理缓存条目', dropped);
+    } catch (e) { Log.warn('[img] sweep failed', e); }
 
     // C: 隐私同意闸门——未同意当前版本协议前，不初始化云 SDK、不拉档案、不重传反馈。
     //    wx.cloud.init 推迟到 enableCloudAfterPrivacy（用户同意后由本方法或 privacy-modal 触发）。
@@ -69,7 +77,11 @@ App({
       const ag = wx.getStorageSync('privacyAgreed');
       const storedVersion = ag && (ag.policyVersion || ag.v) || 0;
       return !!(ag && ag.v && storedVersion >= CONTACT.POLICY_VERSION);
-    } catch (e) { return false; }
+    } catch (e) {
+      // 读不到 storage 视为未同意（fail-closed：宁可再弹一次协议，也不误开云能力）
+      Log.warn('[privacy] 读取同意状态失败，按未同意处理', e);
+      return false;
+    }
   },
 
   // 当前隐私协议是唯一云能力闸门。重复调用复用同一 Promise，避免并发初始化 SDK / 会话。
@@ -120,12 +132,12 @@ App({
       this.globalData.openid = (r.result && r.result.openid) || '';
       // 2026-06-01: 云端 streak 大并集合并到本地（换手机也能恢复连续打卡 / 成就）
       if (r.result && r.result.streak) {
-        try { require('./utils/streak.js').mergeFromCloud(r.result.streak); } catch (e) {}
+        try { require('./utils/streak.js').mergeFromCloud(r.result.streak); } catch (e) { Log.warn('[app] openid 失败', e); }
       }
       // 2026-06-12: quickstart 下发的访问态（VIP/3 天试用）灌入 vip-cache，
       // 启动即有 allowed 判定，功能入口拦截（utils/access.js）不用再等一次 status 往返
       if (r.result && r.result.access) {
-        try { require('./utils/vip-cache.js').primeFromQuickstart(r.result.access); } catch (e) {}
+        try { require('./utils/vip-cache.js').primeFromQuickstart(r.result.access); } catch (e) { Log.warn('[app] openid 失败', e); }
       }
       // 兜底建一个用户档案，本地缓存一份
       const u = wx.getStorageSync('user') || {};
@@ -141,9 +153,9 @@ App({
       };
       wx.setStorageSync('user', merged);
       // 本地资料编辑失败时会留待同步补丁；拿到 openid 后先补发，再拉云端档案。
-      try { await require('./utils/profile-sync.js').flushPendingPatch(); } catch (e) {}
-      // 第10条：换设备恢复资料——把云端 users 资料字段 merge 回本地（云端有值以云端为准）。
-      try { await this._mergeCloudProfile(merged); } catch (e) {}
+      try { await require('./utils/profile-sync.js').flushPendingPatch(); } catch (e) { Log.warn('[app] id 失败', e); }
+      // users 是仅云函数可读；通过 setProfile 的白名单投影恢复资料。
+      try { await this._mergeCloudProfile(merged); } catch (e) { Log.warn('[app] id 失败', e); }
       // 静默同步云端 VIP 状态（防止本地篡改）。非关键，失败忽略。
       try {
         const vr = await wx.cloud.callFunction({ name: 'vipOrder', data: { op: 'status' } });
@@ -158,16 +170,14 @@ App({
     }
   },
 
-  // 第10条：拉云端 users 资料字段（studentGrade/avatar/nickname/region/gender/school），
+  // 拉云端安全资料投影（studentGrade/avatar/nickname/region/gender/school），
   // 云端有值时覆盖本地，实现换设备资料恢复。studentGrade 还要同步全局年级源。
   async _mergeCloudProfile(localUser) {
     const openid = this.globalData.openid || '';
     if (!openid) return;
-    const db = wx.cloud.database();
-    const r = await db.collection('users').where({ _openid: openid })
-      .field({ studentGrade: true, avatar: true, nickname: true, region: true, gender: true, school: true })
-      .limit(1).get();
-    const cu = r && r.data && r.data[0];
+    const r = await wx.cloud.callFunction({ name: 'setProfile', data: { op: 'get' } });
+    const result = r && r.result;
+    const cu = result && result.ok && result.profile;
     if (!cu) return;
     const merged = { ...(wx.getStorageSync('user') || localUser) };
     let changed = false;
@@ -180,7 +190,7 @@ App({
     if (changed) wx.setStorageSync('user', merged);
     // 云端年级回灌到全局年级源，让各页 onShow 跟上
     if (Object.prototype.hasOwnProperty.call(cu, 'studentGrade') && typeof cu.studentGrade === 'string') {
-      try { require('./utils/grade-state.js').setGrade(cu.studentGrade); } catch (e) {}
+      try { require('./utils/grade-state.js').setGrade(cu.studentGrade); } catch (e) { Log.warn('[app] _mergeCloudProfile 失败', e); }
     }
   },
 
@@ -231,7 +241,7 @@ App({
       if (!image.localPath) continue;
       try {
         wx.removeSavedFile({ filePath: image.localPath, fail: () => {} });
-      } catch (e) {}
+      } catch (e) { Log.warn('[app] 离线反馈重传失败', e); }
     }
   }
 });

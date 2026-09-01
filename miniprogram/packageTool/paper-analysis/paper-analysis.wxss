@@ -3,7 +3,7 @@
 /* 说明 */
 .hero { padding: 8rpx 4rpx 20rpx; }
 .hero-title { font-size: 40rpx; font-weight: 700; color: #1f2329; }
-.hero-sub { margin-top: 12rpx; font-size: 26rpx; line-height: 1.6; color: #8a8f99; }
+.hero-sub { margin-top: 12rpx; font-size: 26rpx; line-height: 1.6; color: #6b7280; }
 
 /* 次数 + 购买 */
 .credit-bar {
@@ -36,7 +36,7 @@
 }
 .img-add {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: #f6f7f9; border: 2rpx dashed #cdd2da; color: #8a8f99;
+  background: #f6f7f9; border: 2rpx dashed #cdd2da; color: #6b7280;
 }
 .img-add-plus { font-size: 48rpx; line-height: 1; }
 .img-add-txt { margin-top: 8rpx; font-size: 24rpx; }
@@ -86,7 +86,7 @@
 .v-bad { color: #e3504e; background: #fdecec; }
 .q-errtype { font-size: 24rpx; color: #c08a3e; background: #fdf4e6; padding: 2rpx 16rpx; border-radius: 999rpx; }
 .q-problem { margin-top: 12rpx; font-size: 26rpx; line-height: 1.6; color: #3a3f47; }
-.q-kn { margin-top: 8rpx; font-size: 24rpx; color: #8a8f99; }
+.q-kn { margin-top: 8rpx; font-size: 24rpx; color: #6b7280; }
 
 .sug { font-size: 27rpx; line-height: 1.75; color: #3a3f47; }
 

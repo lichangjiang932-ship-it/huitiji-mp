@@ -1,7 +1,7 @@
 <view class="page">
   <!-- 顶部 -->
   <view class="top">
-    <view class="brand" bindtap="openDrawer">
+    <view class="brand" bindtap="openDrawer" aria-role="button" aria-label="错题匠">
       <text class="brand-name">错题匠</text>
       <text class="brand-caret">⌄</text>
     </view>
@@ -26,23 +26,23 @@
     </view>
   </view>
 
-  <!-- ★ 离线提示：云端拉取失败时提示当前为本地缓存，提供重新同步 -->
+  <!-- 离线提示：云端拉取失败时提示当前为本地缓存，提供重新同步 -->
   <view wx:if="{{offline}}" class="offline-banner">
     <text class="offline-text">当前为离线模式，展示本地缓存，数据可能未同步</text>
     <text class="offline-retry" bindtap="retrySync">重新同步</text>
   </view>
 
-  <!-- ★ 试用/会员横幅：试用中倒计时；试用结束引导开通（VIP 不显示） -->
+  <!-- 试用/会员横幅：试用中倒计时；试用结束引导开通（VIP 不显示） -->
   <view wx:if="{{accessBanner === 'trial'}}" class="access-banner" bindtap="goVip">
     <text class="access-text">免费试用全部功能中 · 还剩 {{accessDaysLeft}} 天</text>
     <text class="access-link">开通会员</text>
   </view>
-  <view wx:elif="{{accessBanner === 'expired'}}" class="access-banner expired" bindtap="goVip">
+  <view wx:elif="{{accessBanner === 'expired'}}" class="access-banner expired" bindtap="goVip" aria-role="button" aria-label="免费试用已结束，开通会员继续使用全部功能">
     <text class="access-text">免费试用已结束，开通会员继续使用全部功能</text>
     <text class="access-link expired">去开通</text>
   </view>
 
-  <!-- ★ 智能教练：复习提醒横幅（可关闭：点 × 收起，待复习数再增多时才重新出现）-->
+  <!-- 智能教练：复习提醒横幅（可关闭：点 × 收起，待复习数再增多时才重新出现）-->
   <view wx:if="{{reviewOverdue > 0 && !reviewBannerDismissed}}" class="review-banner" bindtap="goAllWrong">
     <view class="rb-body">
       <view class="rb-title">{{reviewOverdue}} 道错题待复习</view>
@@ -142,7 +142,7 @@
           <view class="step-text">3 打印/批改</view>
         </view>
       </view>
-      <view class="btn-primary compose-btn" bindtap="goCompose">立即组卷</view>
+      <view class="btn-primary compose-btn" bindtap="goCompose" aria-role="button" aria-label="立即组卷">立即组卷</view>
     </view>
   </block>
   <block wx:else>
@@ -157,11 +157,11 @@
         </view>
         <text class="arrow">›</text>
       </view>
-      <view class="btn-primary compose-btn" bindtap="goCompose">再组一卷</view>
+      <view class="btn-primary compose-btn" bindtap="goCompose" aria-role="button" aria-label="再组一卷">再组一卷</view>
     </view>
   </block>
 
-  <!-- ★ 学习激励：打卡条（移到页面底部，不打扰拍题/组卷主操作） -->
+  <!-- 学习激励：打卡条（移到页面底部，不打扰拍题/组卷主操作） -->
   <view class="streak-bar">
     <view class="sb-item">
       <view class="sb-ico icon icon-flash sb-c1"/>

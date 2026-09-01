@@ -3,6 +3,7 @@ const ProfileSync = require('../../utils/profile-sync.js');
 const VipCache = require('../../utils/vip-cache.js');
 const Streak = require('../../utils/streak.js');
 const R = require('../../utils/routes.js');
+const Log = require('../../utils/log.js');
 
 // 会员到期时间格式化：YYYY-MM-DD HH:mm（精确到分，满足「日期与时间」展示）
 function fmtDateTime(v) {
@@ -60,7 +61,7 @@ Page({
         allBadges,
         totalBadges: allBadges.length,
       });
-    } catch (_) {}
+    } catch (e) { Log.warn('[profile] _vipSeq 失败', e); }
   },
   // ★ 我的成就：点卡片打开浮层，展示全部成就与解锁条件
   openAchievements() {
@@ -102,7 +103,7 @@ Page({
         cancelText: '以访客身份浏览',
         success: async (r) => {
           if (r.confirm) {
-            try { await Auth.wxLogin(); } catch (e) {}
+            try { await Auth.wxLogin(); } catch (e) { Log.warn('[profile] 重新登录失败', e); }
             return;
           }
           // 访客身份：标记 visitor=true，oid 不写（为空串）
@@ -175,7 +176,7 @@ Page({
   goVip() { wx.navigateTo({ url: R.vip() }); },
   tapMenu(e) {
     const k = e.currentTarget.dataset.k;
-    if (k === 'settings') { wx.navigateTo({ url: '/pages/settings/settings' }); return; }
+    if (k === 'settings') { wx.navigateTo({ url: R.settings() }); return; }
     if (k === 'share') {
       // P2-4: minor 拦截 share
       if (this.data.isMinor) { wx.showToast({ title: '未成年人账号已禁用分享', icon: 'none' }); return; }

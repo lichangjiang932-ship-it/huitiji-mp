@@ -87,27 +87,34 @@ Page({
         });
         return;
       }
-      if ((!q.bookId) && draft && draft.bookId) this.setData({ bookId: draft.bookId });
-      if ((!q.flow) && draft && draft.flow) this.setData({ flow: draft.flow });
+      if ((!q.bookId) && draft && draft.bookId) this._pendPatch = { ...(this._pendPatch || {}), bookId: draft.bookId };
+      if ((!q.flow) && draft && draft.flow) this._pendPatch = { ...(this._pendPatch || {}), flow: draft.flow };
     } else if (q && q.src) {
       const s = decodeURIComponent(q.src);
       // 单张录题：直接进框选模式（避免初始 'crop' 态闪一下提示），裁剪框由 onImgLoad 居中预置
       this.setData({ imgSrc: s, originalSrc: s, mode: 'select' });
     }
-    if (q && q.bookId) this.setData({ bookId: q.bookId });
-    if (q && q.flow) this.setData({ flow: q.flow });
-    // 初始化 picker：有 bookId 优先拿 book 的 subject/grade/term，否则用全局年级
-    this.initPickerDefaults(q && q.bookId);
-    const sys = wx.getSystemInfoSync();
+    // 合并同步态：bookId/flow/canvas 一次性 setData，减少 onLoad 首屏桥通信次数
+    const patch = this._pendPatch || {};
+    this._pendPatch = null;
+    if (q && q.bookId) patch.bookId = q.bookId;
+    if (q && q.flow) patch.flow = q.flow;
+    // getWindowInfo 新 API（基础库 2.20.1+）拿 windowWidth，老版本回退已废弃的 getSystemInfoSync
+    const sys = (typeof wx.getWindowInfo === 'function') ? wx.getWindowInfo() : wx.getSystemInfoSync();
     const sideGap = Math.round(sys.windowWidth * 48 / 750);
     const cw = sys.windowWidth - sideGap;
-    this.setData({ canvasW: cw, canvasH: Math.round(cw * 4 / 3) });
+    patch.canvasW = cw;
+    patch.canvasH = Math.round(cw * 4 / 3);
+    this.setData(patch);
+    // 初始化 picker：有 bookId 优先拿 book 的 subject/grade/term，否则用全局年级
+    this.initPickerDefaults(q && q.bookId);
     setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
 
   onReady() {
     // 触摸层位置量一次：用于把 touch 的 clientX/Y（视口坐标）换算成层内坐标
     this._measureTouchLayer();
+    this._initAnnoCanvas();
   },
 
   onHide() {
@@ -186,7 +193,10 @@ Page({
       ...H.restorePageState(cache[i], pages[i]),
       multiPages: pages,
       multiPageRects: cache
-    }, () => this._saveMultiDraft());
+    }, () => {
+      this._saveMultiDraft();
+      this._drawAnnoCanvas();
+    });
   },
 
   back() {
@@ -253,6 +263,7 @@ Page({
         crop: null,
         erasedSrc: ''
       });
+      this._drawAnnoCanvas([]);
     } catch (e) {
       wx.showToast({ title: '旋转失败', icon: 'none' });
     } finally {
@@ -266,6 +277,7 @@ Page({
       rotation: 0, rects: [], annotations: [], crop: null,
       erasedSrc: ''
     });
+    this._drawAnnoCanvas([]);
   },
 
   // 裁剪应用：在 canvas 上重绘并导出新图路径
@@ -377,6 +389,7 @@ Page({
     this.setData(patch, () => {
       this._saveMultiDraft();
       this._measureTouchLayer();
+      this._initAnnoCanvas();
       if (autoSaveNow) this._goSaveWholeImage();
     });
     if (openingNative) {
@@ -465,16 +478,16 @@ Page({
     const cw = this.data.canvasW, ch = this.data.canvasH;
     if (!cw || !ch) return;
     const full = { x: 0, y: 0, w: cw, h: ch, label: '' };
-    this.setData({ rects: [full], pendingRect: null, pendingIsFull: false, skipFraming: true }, () => {
-      this.setData({ showPicker: true });
-    });
+    // 合并为单次 setData：showPicker 与 rects 同批下发即可（setData 本身是原子的，
+    // 不需要等回调再开弹窗），少一次 setData 往返。
+    this.setData({ rects: [full], pendingRect: null, pendingIsFull: false, skipFraming: true, showPicker: true });
   },
 
   // 触摸层是普通 <view>，touch 事件只有 clientX/Y（视口坐标），没有 canvas 的 x/y。
   // 量一次触摸层左上角，clientX/Y 减去它即得层内坐标（与矩形/涂鸦渲染同一坐标系）。
   _measureTouchLayer() {
     try {
-      wx.createSelectorQuery().in(this).select('.touch-layer').boundingClientRect((r) => {
+      wx.createSelectorQuery().select('.touch-layer').boundingClientRect((r) => {
         if (r) { this._layerLeft = r.left; this._layerTop = r.top; }
       }).exec();
     } catch (e) { /* 量不到就退化为视口坐标，不致崩 */ }
@@ -488,6 +501,75 @@ Page({
     if (cx == null || cy == null) return null;
     return { x: cx - (this._layerLeft || 0), y: cy - (this._layerTop || 0) };
   },
+
+  // ===== Canvas 2D 涂鸦渲染：替代 wx:for 嵌套 view 节点，避免长笔触 DOM 暴涨 =====
+  _initAnnoCanvas() {
+    wx.createSelectorQuery()
+      .select('#annoCanvas')
+      // NodesRef.node 的参数是回调，不接受配置对象；错误传对象会在部分开发者工具触发
+      // 渲染层 `this._getData is not a function`。fields 是获取 Canvas 2D 节点的兼容写法。
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        if (!res || !res[0] || !res[0].node) return;
+        const canvas = res[0].node;
+        const ctx = canvas.getContext('2d');
+        const sys = (typeof wx.getWindowInfo === 'function')
+          ? wx.getWindowInfo()
+          : wx.getSystemInfoSync();
+        const dpr = sys.pixelRatio || 1;
+        const w = this.data.canvasW || 300;
+        const h = this.data.canvasH || 400;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this._annoCanvas = canvas;
+        this._annoCtx = ctx;
+        // 笔触线宽 ≈ 8rpx（与旧 anno-dot 视觉一致）
+        this._annoLineWidth = Math.max(2, Math.round(8 * sys.windowWidth / 750));
+        this._drawAnnoCanvas();
+      });
+  },
+  _drawAnnoCanvas(overrideAnnotations) {
+    const ctx = this._annoCtx;
+    if (!ctx) return;
+    const w = this.data.canvasW;
+    const h = this.data.canvasH;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#ff5252';
+    ctx.lineWidth = this._annoLineWidth || 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // 已完成的笔触
+    const strokes = overrideAnnotations || this.data.annotations || [];
+    for (const s of strokes) {
+      this._drawStroke(ctx, s);
+    }
+    // 正在画的笔触：直接从累积点数组绘制，不经 setData
+    const pts = this._curStrokePoints;
+    if (pts && pts.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+      ctx.stroke();
+    }
+  },
+  _drawStroke(ctx, stroke) {
+    if (!stroke || !stroke.points || !stroke.points.length) return;
+    const pts = stroke.points;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    if (pts.length === 1) {
+      ctx.lineTo(pts[0][0] + 0.1, pts[0][1] + 0.1); // 单点也要可见
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+    }
+    ctx.stroke();
+  },
+
   // 触摸逻辑 (根据 mode 走不同分支)
   tStart(e) {
     const t = this._touchPoint(e);
@@ -497,10 +579,8 @@ Page({
     if (this.data.mode === 'annotate') {
       // M5: 轨迹点累积到挂 this 的数组，tMove 每帧 push、避免每帧拷贝整条 points
       this._curStrokePoints = [[t.x, t.y]];
-      this.setData({
-        drawing: true,
-        curStroke: { type: 'pen', points: [[t.x, t.y]] }
-      });
+      this.setData({ drawing: true });
+      this._drawAnnoCanvas();
       return;
     }
     if (this.data.mode !== 'crop' && this.data.mode !== 'select') return;
@@ -533,7 +613,8 @@ Page({
       this._curStrokePoints.push([t.x, t.y]);
       if (now - (this._lastMoveTs || 0) < 33) return;
       this._lastMoveTs = now;
-      this.setData({ curStroke: { ...this.data.curStroke, points: this._curStrokePoints.slice() } });
+      // Canvas 2D 直接绘制，不经 setData（消除每帧 wx:for 重建 DOM 节点）
+      this._drawAnnoCanvas();
       return;
     }
     // select 模式调整已有框：拖角拉伸 / 框内整体平移
@@ -555,19 +636,16 @@ Page({
   },
   tEnd() {
     if (this.data.mode === 'annotate') {
-      // M5: 节流可能跳过最后几帧 setData，落笔用累积的 _curStrokePoints 还原完整轨迹（最后一段不丢）
+      // M5: 节流可能跳过最后几帧，落笔用累积的 _curStrokePoints 还原完整轨迹（最后一段不丢）
       const pts = this._curStrokePoints || [];
-      const s = (this.data.curStroke && pts.length)
-        ? { ...this.data.curStroke, points: pts.slice() }
-        : this.data.curStroke;
       this._curStrokePoints = []; // 落库后清空
-      if (s && s.points && s.points.length > 2) {
-        this.setData({
-          annotations: [...this.data.annotations, s],
-          curStroke: null, drawing: false
-        });
+      if (pts.length > 2) {
+        const newAnnotations = [...this.data.annotations, { type: 'pen', points: pts.slice() }];
+        this.setData({ annotations: newAnnotations, drawing: false });
+        this._drawAnnoCanvas(newAnnotations);
       } else {
-        this.setData({ curStroke: null, drawing: false });
+        this.setData({ drawing: false });
+        this._drawAnnoCanvas();
       }
       return;
     }
@@ -672,6 +750,7 @@ Page({
     const a = [...this.data.annotations];
     a.pop();
     this.setData({ annotations: a });
+    this._drawAnnoCanvas(a);
   },
 
   addMore() {
@@ -686,9 +765,7 @@ Page({
       if (this.data.rects.length) { this.setData({ showPicker: true }); return; }
       if (this.data.canvasW && this.data.canvasH) {
         const full = { x: 0, y: 0, w: this.data.canvasW, h: this.data.canvasH, label: this.data.labelText || '' };
-        this.setData({ rects: [full], labelText: '', pendingIsFull: false }, () => {
-          this.setData({ showPicker: true });
-        });
+        this.setData({ rects: [full], labelText: '', pendingIsFull: false, showPicker: true });
       } else {
         // 此分支命中条件：没 pendingRect、rects 空、且 canvasW/canvasH 还没就绪
         // —— 说明底图还没加载完，用户点了"下一步"。
@@ -701,9 +778,7 @@ Page({
       ...this.data.rects,
       { ...this.data.pendingRect, label: this.data.labelText || '' }
     ];
-    this.setData({ rects, pendingRect: null, labelText: '' }, () => {
-      this.setData({ showPicker: true });
-    });
+    this.setData({ rects, pendingRect: null, labelText: '', showPicker: true });
   },
 
   // strokes 转 SVG path d 属性

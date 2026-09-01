@@ -1,27 +1,40 @@
-// quota.js: 配额原子化工具（云函数共享版本）
+// quota.js: 配额原子化工具（云函数共享版本 —— 全仓唯一实现）
 //
-// 当前 aiAnalyzeWrong 内嵌的 chargeQuota 已经走原子化（事务 + 条件 update 双路径），
-// 这里抽出来给将来 eraseHandwriting / composeAndSave 等也想限额的云函数复用。
+// 2026-07 合并：aiAnalyzeWrong 曾内嵌一份逐字重复的 chargeQuota（事务 + 条件 update 双路径），
+// 两份实现漂移风险高（改一处漏一处）。现在 aiAnalyzeWrong.chargeQuota 只负责算 tier/limit，
+// 原子扣减一律走本函数。为兼容既有数据，AI 桶通过 docId/dateKey 保留原来的 key 命名（无需迁移）。
 //
 // 用法：
 //   const { chargeDailyQuota } = require('./_shared/quota');
 //   const r = await chargeDailyQuota(db, { openid, key: 'ai', limit: isVip ? 200 : 20 });
 //   if (!r.ok) return { ok: false, msg: r.msg };
+//
+// 可选覆盖（AI 桶用）：
+//   docId        自定义文档 _id（默认 `${openid}_${key}_${today}`）
+//   dateKey      自定义 date 字段值（默认 `${key}_${today}`）
+//   overLimitMsg 自定义超额文案
 
-async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota' }) {
+const Log = require('./log');
+const EL = require('./error-log');
+
+async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota',
+  docId, dateKey: dateKeyOverride, overLimitMsg }) {
   if (!openid) return { ok: false, msg: '未登录' };
   if (!key || !Number.isFinite(limit) || limit <= 0) {
     return { ok: false, msg: 'quota_config_invalid' };
   }
   const today = new Date().toISOString().slice(0, 10);
-  const quotaKey = `${openid}_${key}_${today}`;
+  const quotaKey = docId || `${openid}_${key}_${today}`;
   // ai_quota 有 UNIQUE 索引 (_openid, date)。若多个配额桶(ai/erase/quark…)同日都写 date=today，
   // 第二个起会撞唯一索引 → 事务/set 失败 → quota_busy。故按 key 给 date 命名空间：各桶各一条、不相撞，
   // 且仍保「每桶每日一条」的去重语义。（aiAnalyzeWrong 内置 chargeQuota 走自己的 date=today，互不影响）
-  const dateKey = `${key}_${today}`;
+  const dateKey = dateKeyOverride || `${key}_${today}`;
   const _ = db.command;
   // 错误码必须设 quota_exhausted，前端 err-msg.js 才能映射到友好文案。
-  const overLimit = () => ({ ok: false, code: 'quota_exhausted', msg: `今日额度已用完 (${limit})` });
+  const overLimit = () => ({
+    ok: false, code: 'quota_exhausted',
+    msg: overLimitMsg || `今日额度已用完 (${limit})`
+  });
 
   if (typeof db.runTransaction === 'function') {
     try {
@@ -42,18 +55,9 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
         return { ok: true, limit, used: used + 1 };
       });
     } catch (txErr) {
-      try {
-        await db.collection('error_log').add({ data: {
-          _openid: openid,
-          type: 'quota_tx_failed',
-          key,
-          msg: String(txErr && (txErr.errMsg || txErr.message) || txErr).slice(0, 200),
-          at: db.serverDate()
-        }});
-      } catch (logErr) {
-        console.error('[chargeDailyQuota] tx failed + error_log failed:', txErr, logErr);
-      }
-      return { ok: false, msg: 'quota_busy' };
+      const logged = await EL.write(db, { openid, type: 'quota_tx_failed', error: txErr, extra: { key } });
+      if (!logged) Log.error('[chargeDailyQuota] tx failed + error_log failed:', txErr);
+      return { ok: false, code: 'quota_busy', msg: 'quota_busy' };
     }
   }
 
@@ -94,18 +98,9 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
       return overLimit();
     }
   } catch (e) {
-    try {
-      await db.collection('error_log').add({ data: {
-        _openid: openid,
-        type: 'quota_atomic_failed',
-        key,
-        msg: String(e && (e.errMsg || e.message) || e).slice(0, 200),
-        at: db.serverDate()
-      }});
-    } catch (logErr) {
-      console.error('[chargeDailyQuota] atomic failed + error_log failed:', e, logErr);
-    }
-    return { ok: false, msg: 'quota_busy' };
+    const logged = await EL.write(db, { openid, type: 'quota_atomic_failed', error: e, extra: { key } });
+    if (!logged) Log.error('[chargeDailyQuota] atomic failed + error_log failed:', e);
+    return { ok: false, code: 'quota_busy', msg: 'quota_busy' };
   }
 }
 

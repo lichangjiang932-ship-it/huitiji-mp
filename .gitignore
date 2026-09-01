@@ -20,3 +20,7 @@ bench-report.json
 .review/
 .batch-report.md
 .cc-prompt-p1.md
+
+# 本地工具会话产物（不属项目史）
+.codex-snapshots/
+.workbuddy/

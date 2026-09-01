@@ -1,75 +1,17 @@
 const C = require('../../utils/cloud.js');
+const AISolve = require('../../utils/ai-solve.js');
 const Log = require('../../utils/log.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Streak = require('../../utils/streak.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const Access = require('../../utils/access.js');
 
-// 组卷预览只显题干：剔除早期提取被并入 ocrText 的学生手写解答
-// （如「你的解题过程(部分识别)」），与 generatePaper.stripStudentWork 同口径。
-function stripStudentWork(text) {
-  const s = String(text || '');
-  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[（(]\s*部分识别/);
-  return (i > 0 ? s.slice(0, i) : s).trim();
-}
+// 拆题核心函数（与 generatePaper 共享单一真源，随本分包就近存放 question-split.js）
+const { stripStudentWork, scanQuestionMarkers, sliceByMarkers, splitInlineNumbered } = require('./question-split.js');
 
-// ★ 一张多题照片拆题：与 generatePaper 的 scanQuestionMarkers / sliceByMarkers /
-// splitRecordIntoQuestions 【字节一致】(mp 无法 require 云代码，只能复制；改一处要同步改另一处，
-// picker-aitext-paper 风格的源码一致性测试会守)。预览按拆出的子题逐个显示，和 PDF 输出对齐。
-function scanQuestionMarkers(text) {
-  const s = String(text || '');
-  const marks = [];
-  const reBracket = /【\s*(\d{1,4})\s*】/g;
-  let m;
-  while ((m = reBracket.exec(s)) !== null) {
-    marks.push({ idx: m.index, end: m.index + m[0].length, no: parseInt(m[1], 10), kind: 'bracket' });
-  }
-  const reNum = /(?:^|\n)\s*(\d{1,3})\s*[.．、](?!\d)/g;
-  while ((m = reNum.exec(s)) !== null) {
-    const numStart = m.index + m[0].indexOf(m[1]);
-    marks.push({ idx: numStart, end: numStart + (m[0].length - (numStart - m.index)), no: parseInt(m[1], 10), kind: 'num' });
-  }
-  marks.sort((a, b) => a.idx - b.idx);
-  return marks;
-}
-function sliceByMarkers(text, marks) {
-  const s = String(text || '');
-  if (!marks || marks.length < 2) return [{ no: '', text: s.trim() }];
-  const out = [];
-  for (let i = 0; i < marks.length; i++) {
-    const cur = marks[i];
-    const next = marks[i + 1];
-    const seg = s.slice(cur.end, next ? next.idx : s.length).trim();
-    out.push({ no: String(cur.no), text: seg });
-  }
-  return out;
-}
-// 答案行内数字链拆段（与 generatePaper.splitInlineNumbered 字节一致）
-function splitInlineNumbered(text) {
-  const s = String(text || '').trim();
-  if (!s) return [];
-  const re = /(?:^|[\n\r。！？!?；;：:，,）)]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
-  const hits = [];
-  let m;
-  while ((m = re.exec(s)) !== null) {
-    hits.push({ idx: m.index + m[0].indexOf(m[1]), end: m.index + m[0].length, no: parseInt(m[1], 10) });
-  }
-  const chain = [];
-  for (const h of hits) {
-    if (chain.length === 0) { if (h.no === 1) chain.push(h); }
-    else if (h.no === chain[chain.length - 1].no + 1) chain.push(h);
-  }
-  if (chain.length < 2) return [s];
-  const out = [];
-  for (let i = 0; i < chain.length; i++) {
-    const cur = chain[i];
-    const next = chain[i + 1];
-    out.push(s.slice(cur.end, next ? next.idx : s.length).trim());
-  }
-  return out;
-}
 // 一条记录拆成子题 [{ qText, answer }]（长度 ≥1）。闸门同云端：aiQuestionCount===1 强制单题；
 // >1 才拆；缺失时要求 ≥2 个【N】方括号。答案按行内数字链切、按序 zip。
+// 注意：前端版只返回 {qText, answer}（无 explain），与 generatePaper 版不同，各自保留。
 function splitRecordIntoQuestions(w) {
   const single = () => [{ qText: stripStudentWork((w && w.ocrText) || '') || (w && w.title) || '', answer: (w && (w.aiAnswer || w.answer)) || '' }];
   if (!w) return single();
@@ -344,7 +286,7 @@ Page({
           const useErased = !!(w.erasedFileID);
           const fileID = useErased ? w.erasedFileID : previewImageFileID(w);
           const figureSource = useErased ? 'erased' : 'original';
-          const r = await C.call('aiAnalyzeWrong', { fileID, userGrade: w.grade || '' });
+          const r = await AISolve.analyze(C, { fileID, userGrade: w.grade || '' });
           if (r && r.ok) {
             const patch = {};
             const ocr = (r.ocrText && String(r.ocrText).trim()) || '';
@@ -363,7 +305,7 @@ Page({
               patch.knowledge = r.knowledge; patch.knowledgePoints = r.knowledge.slice(0, 5);
             }
             if (Object.keys(patch).length) {
-              try { await C.call('updateWrong', { id: w._id, patch }); } catch (_) {}
+              try { await C.call('updateWrong', { id: w._id, patch }); } catch (e) { Log.warn('[print] ocr 失败', e); }
             }
             // 成败判定：补出了题干、或补出了图形，都算这道成功
             const gotSomething = (ocr && !hasOcrBefore) || r.figureRect;
@@ -380,15 +322,16 @@ Page({
           if (/额度|配额|quota/i.test(lastErr)) aborted = true;
         }
         done++;
-        this.setData({ aiDone: done });
+        // 进度节流：每 5 题 或 最后一题 才 setData，避免 30-50 道题密集过桥（两 worker 频率翻倍）
+        if (done % 5 === 0 || done === targets.length) this.setData({ aiDone: done });
       }
     };
     const pool = Math.min(2, targets.length);
     await Promise.all(Array.from({ length: pool }, worker));
 
-    this.setData({ aiRecognizing: false });
+    this.setData({ aiRecognizing: false, aiDone: targets.length });
     // 先存当前设置，再重新拉取 wrongs（已写入 ocrText）→ 预览与 aiPending 刷新，且不丢用户已调的设置
-    try { await this.persistSettings(); } catch (_) {}
+    try { await this.persistSettings(); } catch (e) { Log.warn('[print] gotSomething 失败', e); }
     await this.loadPaper();
     if (aborted && failed >= done) {
       wx.showModal({ title: '识别未完成', content: lastErr || 'AI 额度可能已用完，请稍后再试', showCancel: false });
@@ -528,7 +471,7 @@ Page({
     }
     PaperCache.update(this.data.paperId, { exportFileID: r.fileID });
     // ★ 组卷达人徽章：成功生成一次试卷即解锁（幂等）
-    try { Streak.recordCompose(); } catch (_) {}
+    try { Streak.recordCompose(); } catch (e) { Log.warn('[print] exportAndAct 失败', e); }
 
     // 下载到本地 + wx.openDocument 直接打开。
     // 网络类失败（TLS 握手断开 / socket disconnected）多为瞬时抖动，自动重试一次再报错。

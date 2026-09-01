@@ -13,7 +13,7 @@ function hmac(key, data) { return crypto.createHmac('sha256', key).update(data, 
 // —— ① xpay.js 纯函数 ——
 // 先清环境再 require（验证未配置态）
 ['XPAY_OFFER_ID', 'XPAY_APPKEY', 'XPAY_APPKEY_SANDBOX', 'XPAY_ENV', 'WX_APPSECRET',
-  'XPAY_PRICE_EIGHTEEN', 'XPAY_PRICE_YEAR', 'XPAY_PRICE_SEASON'].forEach(k => delete process.env[k]);
+  'XPAY_PRICE_MONTH', 'XPAY_PRICE_SEASON', 'XPAY_PRICE_YEAR'].forEach(k => delete process.env[k]);
 const XPay = require('../cloudfunctions/vipOrder/xpay.js');
 
 assert.strictEqual(XPay.getConfig().configured, false, '无环境变量时 configured 必须为 false（回落体验版）');
@@ -23,9 +23,9 @@ process.env.XPAY_OFFER_ID = 'offer123';
 process.env.XPAY_APPKEY = 'prodKey';
 process.env.XPAY_APPKEY_SANDBOX = 'sandboxKey';
 process.env.WX_APPSECRET = 'secretX';
-process.env.XPAY_PRICE_EIGHTEEN = '12800';
-process.env.XPAY_PRICE_YEAR = '9800';
-process.env.XPAY_PRICE_SEASON = '3800';
+process.env.XPAY_PRICE_MONTH = '2800';
+process.env.XPAY_PRICE_SEASON = '6800';
+process.env.XPAY_PRICE_YEAR = '24800';
 let cfg = XPay.getConfig();
 assert.strictEqual(cfg.configured, true, '环境变量配齐后 configured 应为 true');
 assert.strictEqual(cfg.env, 0, '默认现网 env=0');
@@ -116,6 +116,6 @@ assert.ok(/status: 'refunded'/.test(idx) && /vipRevokedAt/.test(idx),
 
 // 清理（防御性：run-node-tests 若同进程跑其他文件不受污染）
 ['XPAY_OFFER_ID', 'XPAY_APPKEY', 'XPAY_APPKEY_SANDBOX', 'XPAY_ENV', 'WX_APPSECRET',
-  'XPAY_PRICE_EIGHTEEN', 'XPAY_PRICE_YEAR', 'XPAY_PRICE_SEASON'].forEach(k => delete process.env[k]);
+  'XPAY_PRICE_MONTH', 'XPAY_PRICE_SEASON', 'XPAY_PRICE_YEAR'].forEach(k => delete process.env[k]);
 
 console.log('xpay virtual payment ok');

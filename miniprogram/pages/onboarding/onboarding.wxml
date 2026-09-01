@@ -9,7 +9,7 @@
     </swiper-item>
   </swiper>
 
-  <view class="skip" bindtap="skip">跳过</view>
+  <view class="skip" bindtap="skip" aria-role="button" aria-label="跳过">跳过</view>
 
   <view class="dots">
     <view wx:for="{{slides}}" wx:key="title" class="dot {{current===index?'on':''}}"/>

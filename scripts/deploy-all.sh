@@ -4,7 +4,7 @@
 # 做的事 (按序):
 #   1. 预检   : env.local.js 存在 / npm test 通过 / sync 已跑
 #   2. 同步   : npm run sync 把 cloudfunctions/common/lib/* 推到 _shared/
-#   3. 部署   : tcb fn deploy 推全部云函数 (数量见 CLOUD_FUNCTIONS 数组, 当前 22 个)
+#   3. 部署   : tcb fn deploy 推全部云函数 (数量见 CLOUD_FUNCTIONS 数组)
 #   4. 后置清单: 列出仍需到云开发控制台 + 公众平台手动做的 6 件事
 #
 # 用法:
@@ -67,10 +67,12 @@ CLOUD_FUNCTIONS=(
   # 读路径
   listMine
   searchWrongs
+  questionBank
 
   # 增强
   aiAnalyzeWrong
   eraseHandwriting
+  quarkRecognize
 
   # VIP / 注销
   vipOrder
@@ -87,7 +89,10 @@ NEW_COLLECTIONS=(
   "rate_limit    · 多实例可靠限频桶 (audit2-p1.2新增)          · 仅云函数可写"
   "papers_quota  · 组卷原子上限 (audit2-p0.6新增)              · 仅云函数可写"
   "vipOrders     · 订单流水 (SCHEMA 已有, 没建过的需补)         · 仅创建者可写"
-  "consent_tombstones · minor 注销墓碑 (P0-A新增, 防绕过未成年锁) · 仅云函数可写"
+  "consent_tombstones · 注销试用墓碑 (防注销重建刷新试用)         · 仅云函数可写"
+  "ai_jobs      · 历史 AI 临时任务兼容集合 (30 分钟过期)       · 仅云函数可写"
+  "question_bank · 校验后的共享题库                             · 仅云函数可写"
+  "paperAnalyses · 单次试卷分析报告                             · 仅云函数可写"
 )
 
 # 必建索引
@@ -108,15 +113,22 @@ INDEXES=(
   "users        _openid:1"
   "vipOrders    _openid:1, status:1, createdAt:-1"
   "ai_quota     _openid:1, date:1"
+  "ai_jobs      _openid:1, status:1, createdAt:-1"
+  "ai_jobs      _openid:1, expiresAt:1"
+  "ai_jobs      expiresAt:1"
+  "rate_limit   exp:1"
   "error_log    _openid:1, at:-1"
   "error_log    type:1, at:-1"
   "papers_quota _openid:1"
   "consent_tombstones _openid:1"
+  "question_bank hash:1 (UNIQUE)"
+  "question_bank subject:1, verifiedCount:-1, createdAt:-1"
+  "paperAnalyses _openid:1, createdAt:-1"
 )
 
 # 环境变量 (云函数控制台配)
 CF_ENVS=(
-  "aiAnalyzeWrong   XIAOMI_MIMO_API_KEY / XIAOMI_MIMO_BASE_URL / XIAOMI_MIMO_MODEL"
+  "aiAnalyzeWrong   CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL / DEEPSEEK_PROVIDER"
   "migrateGrade     ADMIN_OPENIDS (逗号分隔, 不填则任何人不能跑)"
   "eraseHandwriting (可选) ERASE_PROVIDER=baidu + BAIDU_API_KEY + BAIDU_SECRET_KEY"
 )
@@ -131,7 +143,8 @@ step "1/4 预检"
 # 防“加了云函数忘了登记部署” (syncStreak 曾漏部署导致打卡 FunctionNotFound)
 ACTUAL_FNS=()
 while IFS= read -r d; do ACTUAL_FNS+=("$d"); done < <(
-  find cloudfunctions -maxdepth 1 -mindepth 1 -type d ! -name common -exec basename {} \; | sort
+  # aiDeepSeekSolve 是已停用的兼容源码；同步链路全由 aiAnalyzeWrong 完成，不再部署旧 worker。
+  find cloudfunctions -maxdepth 1 -mindepth 1 -type d ! -name common ! -name aiDeepSeekSolve -exec basename {} \; | sort
 )
 DECLARED_FNS=()
 while IFS= read -r d; do DECLARED_FNS+=("$d"); done < <(printf '%s\n' "${CLOUD_FUNCTIONS[@]}" | sort)
@@ -151,13 +164,11 @@ if [[ ! -f miniprogram/env.local.js ]]; then
 fi
 ok "env.local.js 存在"
 
-# 1.2 sync 是否最新
-if [[ -x scripts/check-sync.sh ]]; then
-  if bash scripts/check-sync.sh > /dev/null 2>&1; then
-    ok "_shared/ 已同步 (check-sync.sh PASS)"
-  else
-    warn "_shared/ 检测漂移, 将自动 npm run sync 修复"
-  fi
+# 1.2 sync 是否最新（npm 脚本为跨平台 Node 实现）
+if npm run check-sync --silent > /dev/null 2>&1; then
+  ok "_shared/ 已同步 (npm run check-sync PASS)"
+else
+  warn "_shared/ 检测漂移, 将自动 npm run sync 修复"
 fi
 
 # 1.3 npm test (可跳)
@@ -306,6 +317,7 @@ echo "${BOLD}C. 云开发控制台 → 云函数 → 环境变量${NC}"
 for e in "${CF_ENVS[@]}"; do
   echo "  □ $e"
 done
+echo "  □ aiAnalyzeWrong  仅使用 deepseek-v4-flash-vision-exp；删除旧 MiMo/OpenAI 环境变量"
 
 echo
 echo "${BOLD}D. 微信公众平台 → 开发管理 → 接口设置${NC}"
@@ -314,7 +326,9 @@ echo "  □ 申请 cloud.openapi.security.imgSecCheck  (图片内容安全)"
 
 echo
 echo "${BOLD}E. 上架前红线 (生产环境不能开)${NC}"
+echo "  □ aiAnalyzeWrong  TEXT_SEC_ALLOW_RISKY 必须未设或 != 1"
 echo "  □ vipOrder        ALLOW_MOCK_CONFIRM   必须未设或 != 1"
+echo "  □ 业务云函数      VIP_GATE_DISABLED    必须未设或 != 1"
 echo "  □ generatePaper   ALLOW_TEMP_URL       必须未设或 != 1"
 
 echo

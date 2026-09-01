@@ -53,7 +53,7 @@ graph TB
   subgraph External["外部依赖"]
     DB[("云数据库<br/>books / wrongs / users<br/>papers / orders / reports")]
     Storage[("云存储<br/>wrong/* erase/* paper/*")]
-    LLM["AI Vision API<br/>XIAOMI MiMo / OpenAI"]
+    LLM["DeepSeek Vision API<br/>deepseek-v4-flash-vision-exp"]
     WxSec["微信内容安全"]
     Pay["微信支付（mock → 真）"]
   end

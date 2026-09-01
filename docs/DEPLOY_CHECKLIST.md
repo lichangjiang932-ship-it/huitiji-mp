@@ -17,15 +17,22 @@
 
 - [ ] `miniprogram/env.local.js` = prod（运行 `node scripts/set-env.js prod`）
 - [ ] `cloudfunctions/aiAnalyzeWrong/config.json` 环境变量配置完整：
-  - `XIAOMI_MIMO_API_KEY` 或 `OPENAI_API_KEY`
-  - `XIAOMI_MIMO_BASE_URL` 在 whitelist
-  - `XIAOMI_MIMO_MODEL`
-- [ ] `cloudfunctions/secCheck/config.json` 已配 contentSecurity 权限
+  - `DEEPSEEK_API_KEY`（或腾讯云 TokenHub 环境凭证）
+  - `DEEPSEEK_BASE_URL` 在 whitelist
+  - `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp`
+  - `DEEPSEEK_PROVIDER=deepseek`
+- [ ] `aiAnalyzeWrong` 已删除 `XIAOMI_MIMO_*`、`OPENAI_*` 等旧答题模型环境变量
+- [ ] 微信公众平台已开通 `security.imgSecCheck` + `security.msgSecCheck`，相关云函数 `config.json` 已随部署生效
+- [ ] `AUTO_SHARE_QUESTION_BANK` 未设置（默认关闭）；如需启用，已先完成用户告知与合规复核
 - [ ] `cloudfunctions/vipOrder/config.json`：mock 关闭 / 真支付证书已上传
 - [ ] `miniprogram/utils/contact.js`：`ENTITY_NAME / CONTACT_EMAIL / ICP_NUMBER` 不再是占位
 - [ ] `EFFECTIVE_DATE` 已更新
 
 ### 3. 数据库索引
+
+- [ ] 已重新运行 `npm run init-db`，`ai_jobs` 及全局 `expiresAt`、`rate_limit.exp` 清理索引已创建
+- [ ] ACL 已核对：业务数据集合为 `PRIVATE`；`users`、配额、订单、限频、AI 任务等内部集合为 `ADMINONLY`
+- [ ] `cleanupExpiredExports` 每日定时触发器已在控制台生效，并先以 `dryRun:true` 验证
 
 - [ ] `wrongs` 上：`_openid`, `bookId`, `createdAt`
 - [ ] `books` 上：`_openid`, `sort`

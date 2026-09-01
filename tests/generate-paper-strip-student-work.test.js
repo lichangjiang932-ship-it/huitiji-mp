@@ -1,6 +1,6 @@
 // tests/generate-paper-strip-student-work.test.js
 // 组卷题干只留题目：早期 AI 提取无禁令，把学生手写解答也并入了 ocrText
-// （MiMo 标注「你的解题过程(部分识别)」），组卷复习会把答案直接印给学生。
+// （视觉模型可能标注「你的解题过程(部分识别)」），组卷复习会把答案直接印给学生。
 // generatePaper.stripStudentWork 命中明确的「学生作答」起始标记 → 截断其后全部；标记保守，不误删正文。
 const assert = require('assert');
 const Module = require('module');

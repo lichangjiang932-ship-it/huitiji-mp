@@ -2,7 +2,7 @@
   <view class="topbar">
     <view class="back" bindtap="back" aria-label="返回">‹</view>
     <view class="title">消息中心</view>
-    <view class="act" bindtap="markAllRead">全部已读</view>
+    <view class="act" bindtap="markAllRead" aria-role="button" aria-label="全部已读">全部已读</view>
   </view>
 
   <view class="tabs">
@@ -31,6 +31,6 @@
         <view wx:if="{{!item.read}}" class="red-dot"/>
       </view>
     </view>
-    <view class="clear-all" bindtap="clearAll">全部标记已读</view>
+    <view class="clear-all" bindtap="clearAll" aria-role="button" aria-label="全部标记已读">全部标记已读</view>
   </block>
 </view>

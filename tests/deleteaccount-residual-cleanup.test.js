@@ -118,20 +118,27 @@ function makeDb(state, opts = {}) {
   };
 }
 
-function load(db, openid) {
+function load(db, openid, opts = {}) {
+  const deletedFiles = [];
   const restore = patchRequire({
     'wx-server-sdk': {
       DYNAMIC_CURRENT_ENV: 'test',
       init() {},
       getWXContext() { return { OPENID: openid }; },
       database() { return db; },
-      async deleteFile() { return { fileList: [] }; }
+      async deleteFile({ fileList }) {
+        deletedFiles.push(...fileList);
+        if (opts.deleteFile) return opts.deleteFile(fileList);
+        return { fileList: fileList.map(fileID => ({ fileID, status: 0 })) };
+      }
     },
-    './_shared/account-guard': { assertNotDeleting: async () => {} }
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
+    './_shared/rate-limit': { allow: async () => true },
+    './_shared/log': { info() {}, warn() {}, error() {} }
   });
   delete require.cache[require.resolve('../cloudfunctions/deleteAccount/index.js')];
   const fn = require('../cloudfunctions/deleteAccount/index.js');
-  return { fn, restore };
+  return { fn, restore, deletedFiles };
 }
 
 async function testCleansAllResidualCollections() {
@@ -218,9 +225,58 @@ async function testMissingCollectionDoesNotBlock() {
   } finally { restore(); }
 }
 
+async function testStorageFailurePreservesDatabaseForRetry() {
+  const openid = 'oFAIL';
+  const fileID = `cloud://env/wrongs/${openid}/a.jpg`;
+  const state = {
+    users: { u1: { _id: 'u1', _openid: openid } },
+    wrongs: { w1: { _id: 'w1', _openid: openid, imageFileID: fileID } }
+  };
+  const { fn, restore } = load(makeDb(state), openid, {
+    deleteFile: async (fileList) => ({ fileList: fileList.map(id => ({ fileID: id, status: -1 })) })
+  });
+  try {
+    const r = await fn.main();
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.code, 'delete_file_failed');
+    assert.ok(state.wrongs.w1, 'storage failure must preserve DB reference for retry');
+    assert.strictEqual(state.users.u1.deleting, false, 'failed first phase should release delete lock');
+  } finally { restore(); }
+}
+
+async function testPaperAnalysisAndAllImageFieldsAreDeleted() {
+  const openid = 'oFILES';
+  const files = [
+    `cloud://env/wrongs/${openid}/raw.jpg`,
+    `cloud://env/erased/${openid}/clean.jpg`,
+    `cloud://env/quark-figure/${openid}/figure.jpg`,
+    `cloud://env/answer/${openid}/answer.jpg`,
+    `cloud://env/paper-analysis/${openid}/page.jpg`
+  ];
+  const state = {
+    users: { u1: { _id: 'u1', _openid: openid } },
+    wrongs: { w1: {
+      _id: 'w1', _openid: openid,
+      imageFileID: files[0], erasedFileID: files[1], figureFileID: files[2], answerImageFileID: files[3]
+    } },
+    paperAnalyses: { pa1: { _id: 'pa1', _openid: openid, fileIDs: [files[4]] } }
+  };
+  const { fn, restore, deletedFiles } = load(makeDb(state), openid);
+  try {
+    const r = await fn.main();
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.deleted.paperAnalyses, 1);
+    assert.deepStrictEqual(new Set(deletedFiles), new Set(files));
+    assert.strictEqual(state.wrongs.w1, undefined);
+    assert.strictEqual(state.paperAnalyses.pa1, undefined);
+  } finally { restore(); }
+}
+
 (async () => {
   await testCleansAllResidualCollections();
   await testSecondPassRemovesLateUsersDoc();
   await testMissingCollectionDoesNotBlock();
+  await testStorageFailurePreservesDatabaseForRetry();
+  await testPaperAnalysisAndAllImageFieldsAreDeleted();
   console.log('deleteAccount residual cleanup ok');
 })().catch(e => { console.error(e); process.exit(1); });

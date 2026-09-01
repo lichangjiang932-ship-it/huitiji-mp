@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const PaperCache = require('../../utils/paper-cache.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -56,7 +57,7 @@ Page({
   open(e) {
     const id = e.currentTarget.dataset.id;
     if (!id) return;
-    wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
+    wx.navigateTo({ url: R.printPaper(id) });
   },
   longpressItem(e) {
     const { id, title } = e.currentTarget.dataset || {};
@@ -85,7 +86,7 @@ Page({
       }
     });
   },
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=compose' }); },
+  goShoot() { wx.navigateTo({ url: R.shootCompose() }); },
   onShareAppMessage() {
     return { title: '我用错题匠一键组了一套错题卷', path: '/packageTool/papers/papers' };
   }

@@ -21,9 +21,11 @@ const command = {
   gte: (v) => ({ __op: 'gte', v }),
   gt: (v) => ({ __op: 'gt', v }),
   lt: (v) => ({ __op: 'lt', v }),
+  or: (queries) => ({ __op: 'or', queries }),
 };
 
 function matches(doc, query) {
+  if (query && query.__op === 'or') return query.queries.some(q => matches(doc, q));
   for (const k in query) {
     const q = query[k];
     if (q && q.__op === 'in') { if (!q.arr.includes(doc[k])) return false; }
@@ -113,20 +115,24 @@ function makeDb(state) {
 
 async function loadDelWrong(state) {
   const db = makeDb(state);
+  const deletedFiles = [];
   const cloudStub = {
     DYNAMIC_CURRENT_ENV: 'test',
     init() {},
     getWXContext() { return { OPENID: 'oTEST' }; },
     database() { return db; },
-    deleteFile: async ({ fileList }) => ({ fileList: fileList.map(fileID => ({ fileID, status: 0 })) }),
+    deleteFile: async ({ fileList }) => {
+      deletedFiles.push(...fileList);
+      return { fileList: fileList.map(fileID => ({ fileID, status: 0 })) };
+    },
   };
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
   });
   delete require.cache[require.resolve('../cloudfunctions/delWrong/index.js')];
   const fn = require('../cloudfunctions/delWrong/index.js');
-  return { fn, restore };
+  return { fn, restore, deletedFiles };
 }
 
 async function testPullsDeletedIdFromPapers() {
@@ -180,8 +186,33 @@ async function testBatchDeleteCleansAllRefs() {
   } finally { restore(); }
 }
 
+async function testSharedAndForeignFilesAreNeverDeleted() {
+  const shared = 'cloud://x/wrongs/oTEST/page.jpg';
+  const foreign = 'cloud://x/wrongs/oOTHER/private.jpg';
+  const state = {
+    wrongs: {
+      w1: { _id: 'w1', _openid: 'oTEST', imageFileID: shared },
+      w2: { _id: 'w2', _openid: 'oTEST', imageFileID: shared },
+      w3: { _id: 'w3', _openid: 'oTEST', imageFileID: foreign }
+    },
+    papers: {}, books: {}
+  };
+  const { fn, restore, deletedFiles } = await loadDelWrong(state);
+  try {
+    const r1 = await fn.main({ id: 'w1' });
+    assert.strictEqual(r1.ok, true);
+    assert.ok(state.wrongs.w2, 'sharing sibling should remain');
+    assert.ok(!deletedFiles.includes(shared), 'file still referenced by sibling must not be deleted');
+
+    const r2 = await fn.main({ id: 'w3' });
+    assert.strictEqual(r2.ok, true);
+    assert.ok(!deletedFiles.includes(foreign), 'polluted foreign fileID must never reach deleteFile');
+  } finally { restore(); }
+}
+
 (async () => {
   await testPullsDeletedIdFromPapers();
   await testBatchDeleteCleansAllRefs();
+  await testSharedAndForeignFilesAreNeverDeleted();
   console.log('del-wrong-cleans-paper-refs ok');
 })().catch(e => { console.error(e); process.exit(1); });

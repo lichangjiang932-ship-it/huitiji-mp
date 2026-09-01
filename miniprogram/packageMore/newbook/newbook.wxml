@@ -35,7 +35,7 @@
     <view class="f-label">错题本名称</view>
     <view class="f-input-row">
       <input class="f-input" value="{{name}}" bindinput="onName" maxlength="20" placeholder="例：数学错题本 / 月考错题"/>
-      <view class="f-btn" bindtap="finish">完成</view>
+      <view class="f-btn" bindtap="finish" aria-role="button" aria-label="完成">完成</view>
     </view>
   </view>
 
@@ -81,12 +81,12 @@
             <view class="si-sub muted">{{item.count||0}} 道题</view>
           </view>
           <view class="si-actions">
-            <view class="si-arrow" data-i="{{index}}" bindtap="moveUp">▲</view>
-            <view class="si-arrow" data-i="{{index}}" bindtap="moveDown">▼</view>
+            <view class="si-arrow" data-i="{{index}}" bindtap="moveUp" aria-role="button" aria-label="▲">▲</view>
+            <view class="si-arrow" data-i="{{index}}" bindtap="moveDown" aria-role="button" aria-label="▼">▼</view>
           </view>
         </view>
       </scroll-view>
-      <view class="btn-primary sort-ok" bindtap="confirmSort">确定</view>
+      <view class="btn-primary sort-ok" bindtap="confirmSort" aria-role="button" aria-label="确定">确定</view>
     </view>
   </view>
 </view>

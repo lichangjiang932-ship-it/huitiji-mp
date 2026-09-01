@@ -2,19 +2,37 @@
   <!-- 闸门占位：未登录 / 试用过期 -->
   <view wx:if="{{blocked}}" class="gate-mask" catchtap="noop">
     <view class="gate-card">
-      <view class="gate-icon">{{blockReason === 'vip' ? '🔒' : '👤'}}</view>
+      <view class="gate-icon">{{blockReason === 'vip' ? 'VIP' : '账户'}}</view>
       <view class="gate-title">{{blockReason === 'vip' ? '免费试用已结束' : '请先登录'}}</view>
       <view class="gate-desc">{{blockReason === 'vip' ? '开通会员后可继续使用拍照解题、AI 讲题等全部功能' : '请完成登录才能使用拍照解题'}}</view>
       <view class="gate-btn" bindtap="gateAction">{{blockReason === 'vip' ? '去开通' : '去登录'}}</view>
     </view>
   </view>
 
-  <!-- 引导页：蓝底 + 大相机按钮。点了 navigateTo 进全屏拍照页 -->
-  <view wx:else class="landing" bindtap="enterCamera">
-    <view class="landing-big" catchtap="enterCamera">
-      <view class="lb-circle"><view class="icon icon-camera"/></view>
-      <view class="lb-text">拍照解题</view>
+  <!-- 引导页：品牌色学习入口。只让明确的主卡可点击，避免整屏误触。 -->
+  <view wx:else class="landing">
+    <view class="ambient ambient-a"></view>
+    <view class="ambient ambient-b"></view>
+    <view class="landing-content">
+      <view class="eyebrow"><view class="eyebrow-dot"></view>AI 智能讲题</view>
+      <view class="landing-title">拍清题目，<text>一步步讲懂</text></view>
+      <view class="landing-desc">框选一道题，自动识别题干、答案、详细步骤和知识点</view>
+
+      <view class="landing-big" catchtap="enterCamera" aria-role="button" aria-label="打开相机拍照解题">
+        <view class="lb-circle"><view class="icon icon-camera"/></view>
+        <view class="lb-copy">
+          <view class="lb-text">拍照解题</view>
+          <view class="lb-sub">尽量拍正、拍清，只框一道题</view>
+        </view>
+        <view class="lb-arrow">›</view>
+      </view>
+
+      <view class="benefits">
+        <view class="benefit"><view class="benefit-dot"></view>自动读题</view>
+        <view class="benefit"><view class="benefit-dot"></view>分步讲解</view>
+        <view class="benefit"><view class="benefit-dot"></view>知识点归纳</view>
+      </view>
+      <view class="landing-tip">AI 也会出错，关键计算请结合步骤核对</view>
     </view>
-    <view class="landing-tip">拍一道题，AI 帮你出答案和解析</view>
   </view>
 </view>

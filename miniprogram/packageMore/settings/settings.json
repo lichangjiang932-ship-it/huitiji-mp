@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "设置",
+  "usingComponents": {
+    "service-sheet": "/components/service-sheet/index"
+  },
+  "componentPlaceholder": {
+    "service-sheet": "view"
+  }
+}

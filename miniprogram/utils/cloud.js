@@ -16,7 +16,7 @@ function assertPrivacy() {
   if (!hasPrivacyConsent()) throw privacyError();
 }
 
-// ⚠️ 契约：超时**静默 resolve falsy，绝不 reject**（仅隐私未同意才 reject）。
+// 契约：超时静默 resolve falsy，绝不 reject（仅隐私未同意才 reject）。
 // 全项目 ~10 处「裸 await C.ready()」（wrong/book/detail/print/method/analysis/search/
 // subject-list/change-cover…）写在 try 之外，靠后续云查询各自的 catch 走本地降级；
 // 若此处超时改抛错，这些页面会在弱网下卡死 loading、本地降级永不执行，
@@ -36,6 +36,47 @@ function ready() {
       }
     }, 100);
   });
+}
+
+// ===== 三态云可用性（audit: C.ready 三态契约） =====
+// ready() 的 boolean 返回丢失了「为什么不可用」：调用方拿到 falsy 后无法区分
+// 「超时/离线」与「隐私未同意」，只能盲目继续走 DB 调用，拿到的是 SDK 层错误，
+// 各页降级文案因此不一致。
+//
+// 这里**不改** ready() 的既有契约（超时静默 resolve falsy，绝不 reject —— 见上方
+// 注释与 tests/cloud-ready-contract.test.js，2026-06-11 改抛错导致过卡死回归），
+// 而是**新增** readyState() / withCloud() 供调用方渐进迁移。
+const CLOUD_READY = 'ready';
+const CLOUD_OFFLINE = 'offline';
+const CLOUD_PRIVACY_DENIED = 'privacy-denied';
+
+// 三态版 ready：永不 reject，永不抛。返回 'ready' | 'offline' | 'privacy-denied'。
+function readyState() {
+  if (!hasPrivacyConsent()) return Promise.resolve(CLOUD_PRIVACY_DENIED);
+  return ready().then(
+    (ok) => (ok ? CLOUD_READY : CLOUD_OFFLINE),
+    () => CLOUD_OFFLINE
+  );
+}
+
+// 统一包装：云可用则跑 fn()，否则（或 fn 抛错）跑 localFallback(reason)。
+// 契约要点——**绝不向调用方抛错**，因此不会让任何页面卡在 loading：
+//   - 云不可用       → localFallback('offline' | 'privacy-denied')
+//   - fn() 自身抛错  → localFallback('error', err)
+//   - 无 localFallback → resolve(undefined)，调用方 finally 仍会执行
+async function withCloud(fn, localFallback) {
+  const fallback = (reason, err) => {
+    if (typeof localFallback !== 'function') return undefined;
+    return localFallback(reason, err);
+  };
+  const state = await readyState();
+  if (state !== CLOUD_READY) return fallback(state);
+  try {
+    return await fn();
+  } catch (e) {
+    reportLocal('withCloud', e);
+    return fallback('error', e);
+  }
 }
 
 // 等 openid 拉到（quickstart 的异步），最多 3s。
@@ -87,6 +128,27 @@ async function callRaw(name, data = {}) {
     reportLocal('call:' + name, e);
     throw e;
   }
+}
+
+// 启动异步事件工作函数但不等待业务结果。目标函数必须配置 asyncRunEnable=true；
+// -504003 仅兼容云端异步配置尚未生效时的客户端断连，真正结果由短轮询接口读取。
+async function callDetached(name, data = {}) {
+  assertPrivacy();
+  await ready();
+  const currentApp = getApp();
+  const oid = (currentApp && currentApp.globalData && currentApp.globalData.openid) || '';
+  if (oid && /^local_/.test(oid)) {
+    const error = new Error('访客身份不能执行此操作，请重新登录');
+    error.code = 'guest_blocked';
+    throw error;
+  }
+  wx.cloud.callFunction({ name, data }).catch((error) => {
+    const raw = String(error && (error.errMsg || error.message) || '');
+    if (!/-504003|timed out after 60 seconds/i.test(raw)) {
+      reportLocal('detached:' + name, error);
+    }
+  });
+  return true;
 }
 
 async function uploadImage(tempFilePath, prefix = 'wrong') {
@@ -151,6 +213,7 @@ function fmtDate(v) {
 }
 
 module.exports = {
-  ready, readyOpenid, db, _, call, callRaw, uploadImage, getAll, fmtDate,
-  hasPrivacyConsent, privacyError
+  ready, readyOpenid, db, _, call, callRaw, callDetached, uploadImage, getAll, fmtDate,
+  hasPrivacyConsent, privacyError,
+  readyState, withCloud, CLOUD_READY, CLOUD_OFFLINE, CLOUD_PRIVACY_DENIED
 };

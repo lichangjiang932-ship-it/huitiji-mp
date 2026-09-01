@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const PaperCache = require('../../utils/paper-cache.js');
+const R = require('../../utils/routes.js');
 Page({
   data: {
     subject: '',
@@ -65,14 +66,14 @@ Page({
     this.refresh();
   },
   onGradeClose() { this.setData({ gpVisible: false }); },
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot' }); },
+  goShoot() { wx.navigateTo({ url: R.shoot() }); },
   open(e) {
     const id = e.currentTarget.dataset.id;
     // 试卷打开 print 页, 错题打开 detail 页
     if (this.data.type === 'paper') {
-      wx.navigateTo({ url: '/packageTool/print/print?paperId=' + id });
+      wx.navigateTo({ url: R.printPaper(id) });
     } else {
-      wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+      wx.navigateTo({ url: R.detail(id) });
     }
   },
   longpressItem(e) {

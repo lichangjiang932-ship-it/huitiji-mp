@@ -7,11 +7,12 @@
     "test": "tests"
   },
   "scripts": {
-    "sync": "bash scripts/sync-common.sh",
-    "check-sync": "bash scripts/check-sync.sh",
-    "check-cf-deps": "bash scripts/check-cf-deps.sh",
+    "sync": "node scripts/sync-common.js",
+    "check-sync": "node scripts/check-sync.js",
+    "check-cf-deps": "node scripts/check-cf-deps.js",
     "lint": "eslint --max-warnings 0 miniprogram cloudfunctions tests scripts",
-    "test": "npm run check-sync && npm run check-cf-deps && npm run lint && node tests/run-node-tests.js",
+    "lint:conventions": "node tests/run-conventions.js",
+    "test": "npm run check-sync && npm run check-cf-deps && npm run lint && npm run lint:conventions && node tests/run-node-tests.js",
     "deploy": "bash scripts/deploy-all.sh",
     "deploy:list": "bash scripts/deploy-all.sh --list-only",
     "init-db": "node scripts/init-db.js",

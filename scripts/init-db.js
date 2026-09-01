@@ -4,7 +4,7 @@
 // 自动化范围:
 //   ✓ 创建全部集合 (核心: wrongs/books/papers/users/messages/reports + 内部集合, 清单见 db-schema.js)
 //   ✓ 创建全部性能索引 (清单见 db-schema.js INDEXES)
-//   ✓ 集合权限统一设为「仅创建者可读写」(PRIVATE, 即 DEPLOY.md 要求的权限档)
+//   ✓ 集合权限分级：业务数据 PRIVATE，敏感/内部状态 ADMINONLY
 //   ✓ 幂等: 已存在的集合 / 索引会跳过, 不会重复建也不会出错; 权限重复设无副作用
 //
 // 注意:
@@ -35,7 +35,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { COLLECTIONS, INDEXES } = require('./db-schema');
+const { COLLECTIONS, INDEXES, COLLECTION_ACL } = require('./db-schema');
 
 // ---------- 配置 ----------
 
@@ -209,22 +209,25 @@ async function ensureIndexes() {
   return failed;
 }
 
-// 集合权限统一设为「仅创建者可读写」(PRIVATE)。
+// 用户业务集合保留「仅创建者可读写」(PRIVATE)；VIP、配额、订单、限频等内部集合
+// 必须是「仅管理员/云函数」(ADMINONLY)，否则客户端可直改 users.vip 或重置配额。
 // 用 TCB 原始 API ModifyDatabaseACL (即控制台权限设置背后的接口, manager-node 无封装方法)。
 // 单个失败不阻塞其他集合, 失败的到控制台手动设即可。
 async function ensureAcl() {
-  console.log('\n\x1b[1;36m==> 3/3 设置集合权限 (仅创建者可读写)\x1b[0m');
+  console.log('\n\x1b[1;36m==> 3/3 设置集合权限 (业务数据 PRIVATE / 内部状态 ADMINONLY)\x1b[0m');
   const svc = manager.commonService('tcb');
   let failed = 0;
   for (const name of COLLECTIONS) {
+    const aclTag = COLLECTION_ACL[name] || 'ADMINONLY';
+    const aclLabel = aclTag === 'PRIVATE' ? '仅创建者可读写' : '仅管理员/云函数';
     try {
       await svc.call({
         Action: 'ModifyDatabaseACL',
-        Param: { EnvId: envId, CollectionName: name, AclTag: 'PRIVATE' }
+        Param: { EnvId: envId, CollectionName: name, AclTag: aclTag }
       });
-      ok(`${name} → 仅创建者可读写`);
+      ok(`${name} → ${aclLabel}`);
     } catch (e) {
-      fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台手动设为「仅创建者可读写」`);
+      fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台手动设为「${aclLabel}」`);
       failed++;
     }
   }

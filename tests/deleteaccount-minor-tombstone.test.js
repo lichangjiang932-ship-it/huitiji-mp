@@ -1,8 +1,6 @@
 // tests/deleteaccount-minor-tombstone.test.js
-// 注销侧仍保留 minor 墓碑链：注销 minor → 写 consent_tombstones → quickstart 冷启重建恢复 minor。
-// 产品决策变更：用户使用 AI 零打扰，前端已无 ageGroup 翻转入口，setProfile 不再做 minor_locked
-// 闸门 —— 故 setProfile(adult) 现在会成功（不再被拒）。墓碑/恢复仅作历史合规留痕，不再阻断写入。
-// 反例：非 minor 用户注销不写墓碑。
+// 零打扰决策下 ageGroup/aiConsent 是遗留字段，不再控制权限，也不应在注销后保留。
+// consent_tombstones 只为一次性试用保留最小 trialEndAt 反滥用记录。
 const assert = require('assert');
 const Module = require('module');
 
@@ -147,14 +145,14 @@ function makeCloud(db, openid) {
 function load(modPath, db, openid, extraStubs) {
   const restore = patchRequire(Object.assign({
     'wx-server-sdk': makeCloud(db, openid),
-    './_shared/account-guard': { assertNotDeleting: async () => {} }
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} }
   }, extraStubs || {}));
   delete require.cache[require.resolve(modPath)];
   const fn = require(modPath);
   return { fn, restore };
 }
 
-async function testMinorBypassChainBlocked() {
+async function testMinorProfileIsNotRetained() {
   const openid = 'oMINOR';
   const state = {
     users: { u1: { _id: 'u1', _openid: openid, ageGroup: 'minor', aiConsent: false } },
@@ -162,42 +160,14 @@ async function testMinorBypassChainBlocked() {
   };
   const db = makeDb(state);
 
-  // 1. 注销 minor → 应写墓碑
-  {
-    const { fn, restore } = load('../cloudfunctions/deleteAccount/index.js', db, openid);
-    try {
-      const r = await fn.main();
-      assert.strictEqual(r.ok, true, 'deleteAccount should succeed');
-      assert.strictEqual(state.users.u1, undefined, 'users doc removed after delete');
-      const tombs = Object.values(state.consent_tombstones);
-      assert.strictEqual(tombs.length, 1, 'minor delete must write exactly one tombstone');
-      assert.strictEqual(tombs[0].ageGroup, 'minor', 'tombstone records minor');
-      assert.strictEqual(tombs[0]._openid, openid, 'tombstone keyed by _openid');
-    } finally { restore(); }
-  }
-
-  // 2. quickstart 冷启重建 users doc → 应恢复 minor
-  {
-    const { fn, restore } = load('../cloudfunctions/quickstart/index.js', db, openid);
-    try {
-      const r = await fn.main();
-      assert.strictEqual(r.openid, openid);
-      const rebuilt = Object.values(state.users);
-      assert.strictEqual(rebuilt.length, 1, 'quickstart rebuilds exactly one users doc');
-      assert.strictEqual(rebuilt[0].ageGroup, 'minor', 'quickstart must restore minor lock from tombstone');
-    } finally { restore(); }
-  }
-
-  // 3. setProfile(adult) → 零打扰决策下不再拒绝（minor_locked 闸门已移除），写入成功
-  {
-    const { fn, restore } = load('../cloudfunctions/setProfile/index.js', db, openid);
-    try {
-      const r = await fn.main({ ageGroup: 'adult' });
-      assert.strictEqual(r.ok, true, 'setProfile(adult) now succeeds (no minor_locked gate)');
-      const doc = Object.values(state.users)[0];
-      assert.strictEqual(doc.ageGroup, 'adult', 'ageGroup updated to adult');
-    } finally { restore(); }
-  }
+  const { fn, restore } = load('../cloudfunctions/deleteAccount/index.js', db, openid);
+  try {
+    const r = await fn.main();
+    assert.strictEqual(r.ok, true, 'deleteAccount should succeed');
+    assert.strictEqual(state.users.u1, undefined, 'users doc removed after delete');
+    assert.strictEqual(Object.keys(state.consent_tombstones).length, 0,
+      'minor profile without trial state must not leave a tombstone');
+  } finally { restore(); }
 }
 
 async function testNonMinorDeleteWritesNoTombstone() {
@@ -233,7 +203,7 @@ async function testSetProfileTombstoneFallback() {
 }
 
 (async () => {
-  await testMinorBypassChainBlocked();
+  await testMinorProfileIsNotRetained();
   await testNonMinorDeleteWritesNoTombstone();
   await testSetProfileTombstoneFallback();
   console.log('deleteAccount minor tombstone ok');

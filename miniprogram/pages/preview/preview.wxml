@@ -4,7 +4,7 @@
     <view class="title">{{mode === 'select' && !skipFraming ? '框选错题' : ''}}</view>
     <view wx:if="{{mode === 'select'}}" class="top-spacer"></view>
     <view wx:elif="{{mode === 'crop'}}" class="top-spacer"></view>
-    <view wx:else class="save" bindtap="openExport">保存</view>
+    <view wx:else class="save" bindtap="openExport" aria-role="button" aria-label="保存">保存</view>
   </view>
 
   <!-- 框选错题：拖动框选每道题，可框多道。原生裁剪后直接保存时不显示 -->
@@ -61,16 +61,9 @@
       <view wx:if="{{curRect}}" class="drawing-rect"
             style="left:{{curRect.x}}px;top:{{curRect.y}}px;width:{{curRect.w}}px;height:{{curRect.h}}px"/>
 
-      <view wx:if="{{mode === 'annotate' || annotations.length}}" class="anno-layer">
-        <view wx:for="{{annotations}}" wx:for-item="stroke" wx:key="*this">
-          <view wx:for="{{stroke.points}}" wx:for-item="p" wx:key="*this"
-                class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
-        </view>
-        <view wx:if="{{curStroke}}">
-          <view wx:for="{{curStroke.points}}" wx:for-item="p" wx:key="*this"
-                class="anno-dot" style="left:{{p[0]}}px;top:{{p[1]}}px"/>
-        </view>
-      </view>
+      <!-- 涂鸦标注：Canvas 2D 绘制路径，替代 wx:for 嵌套 view（避免长笔触 DOM 节点暴涨） -->
+      <canvas type="2d" id="annoCanvas" class="anno-canvas"
+              style="width:{{canvasW}}px;height:{{canvasH}}px"/>
 
       <view class="touch-layer"
             bindtouchstart="tStart" bindtouchmove="tMove" bindtouchend="tEnd"/>
@@ -110,7 +103,7 @@
       <view class="ti"><view class="icon icon-close"/></view><view class="tn">删除</view>
     </view>
     <view class="export-wrap">
-      <view class="export-btn" bindtap="openExport">导出</view>
+      <view class="export-btn" bindtap="openExport" aria-role="button" aria-label="导出">导出</view>
     </view>
   </view>
 
@@ -119,7 +112,7 @@
       <view class="plus">＋</view>
       <input class="label-input" placeholder="错题标签（选填）" value="{{labelText}}" bindinput="onLabel"/>
     </view>
-    <view class="next-btn" bindtap="commitAndSave">下一步</view>
+    <view class="next-btn" bindtap="commitAndSave" aria-role="button" aria-label="下一步">下一步</view>
   </view>
 
   <!-- 已经有积累的框但当前没在框选 → 露一个浮动保存按钮,避免锁死无入口 -->
@@ -127,13 +120,13 @@
     保存({{rects.length}})
   </view>
 
-  <view wx:if="{{mode === 'crop'}}" class="crop-done" bindtap="finishCrop">完成</view>
+  <view wx:if="{{mode === 'crop'}}" class="crop-done" bindtap="finishCrop" aria-role="button" aria-label="完成">完成</view>
 
   <view wx:if="{{showExportSheet}}" class="mask" bindtap="closeExport">
     <view class="export-sheet" catchtap="">
       <view class="export-head">
         <view class="export-title">导出 / 收集</view>
-        <view class="preview-pdf" bindtap="exportPdf">预览 PDF</view>
+        <view class="preview-pdf" bindtap="exportPdf" aria-role="button" aria-label="预览 PDF">预览 PDF</view>
       </view>
 
       <view class="thumb-row">

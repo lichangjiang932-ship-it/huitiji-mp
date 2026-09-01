@@ -20,35 +20,36 @@
       </picker>
       <text class="time muted">{{item.dateStr}}</text>
     </view>
-    <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
-    <view wx:if="{{item.verified}}" class="verified-chip">✓ 已验证</view>
+    <!-- 主卡：标题 + 已验证 + 掌握度进度合并成一张悬浮白卡（浅蓝背景上更聚焦、更舒服） -->
+    <view class="hero-card">
+      <view wx:if="{{item.title}}" class="title-text">{{item.title}}</view>
+      <view wx:if="{{item.verified}}" class="verified-chip">已验证</view>
+      <view class="mastery-inline">
+        <view class="mb-head">
+          <text class="mb-label" style="color:{{masteryLabel.color}}">{{masteryLabel.label || '未评估'}}</text>
+          <text class="mb-score">{{masteryLabel.percent || 0}}%</text>
+        </view>
+        <view class="mb-track">
+          <view class="mb-fill" style="width:{{masteryLabel.percent || 0}}%;background:{{masteryLabel.color}}"></view>
+        </view>
+      </view>
+    </view>
 
-    <!-- 分类归档：仅「快速记录」(source='试题提取') 的题显示。快速记录是连拍暂存本，
-         题目没有科目/年级，这里补选后归入对应错题本；不点则原样留在快速记录本。 -->
-    <view wx:if="{{item.source === '试题提取'}}" class="classify-card" bindtap="openClassify">
+    <!-- 分类归档：「快速记录」(试题提取) 和「拍照解题」的题都显示。这两类是暂存本、题目没绑科目/年级，
+         这里补选后归入对应错题本；不点则原样留在原暂存本。 -->
+    <view wx:if="{{item.source === '试题提取' || item.source === '拍照解题'}}" class="classify-card" bindtap="openClassify">
       <view class="cc-body">
         <text class="cc-title">给这道题分类归档</text>
-        <text class="cc-desc muted">选好科目和年级，这道题会移入对应的错题本；不分类就一直留在「快速记录」里</text>
+        <text class="cc-desc muted">选好科目和年级，这道题会移入对应的错题本；不分类就一直留在当前本里</text>
       </view>
       <text class="cc-arrow">›</text>
     </view>
 
-    <!-- ★ 智能教练：掌握度进度条 -->
-    <view class="mastery-bar">
-      <view class="mb-head">
-        <text class="mb-label" style="color:{{masteryLabel.color}}">{{masteryLabel.label || '未评估'}}</text>
-        <text class="mb-score">{{masteryLabel.percent || 0}}%</text>
-      </view>
-      <view class="mb-track">
-        <view class="mb-fill" style="width:{{masteryLabel.percent || 0}}%;background:{{masteryLabel.color}}"></view>
-      </view>
-    </view>
-
-    <!-- ★ 知识点标签（AI 讲题自动标记，只读） -->
+    <!-- 知识点标签（AI 讲题自动标记，只读） -->
     <view class="tag-section">
       <view class="tag-head">
         <text class="tag-title">知识点</text>
-        <text wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}" class="tag-edit muted">AI 标记</text>
+        <view class="ai-pill" bindtap="aiAnalyze"><view class="icon icon-flash"/>{{analyzing ? 'AI 解析中' : 'AI 讲题'}}</view>
       </view>
       <view class="tag-list">
         <view wx:if="{{item.knowledgePoints && item.knowledgePoints.length}}">
@@ -58,19 +59,28 @@
       </view>
     </view>
 
-    <!-- ★ 错因 + 难度行 -->
+    <!-- 错因 + 难度行 -->
     <view class="meta-row">
       <view class="meta-item" bindtap="openErrorSheet">
-        <text class="mi-label">错因</text>
-        <text class="{{item.errorType ? 'mi-val' : 'mi-empty'}}">{{item.errorType ? (item.errorTypeName || item.errorType) : '未设置'}}</text>
+        <view class="mi-icon err"><view class="icon icon-edit"/></view>
+        <view class="mi-col">
+          <text class="mi-label">错误原因</text>
+          <text class="{{item.errorType ? 'mi-val' : 'mi-empty'}}">{{item.errorType ? (item.errorTypeName || item.errorType) : '未设置'}}</text>
+        </view>
       </view>
       <view class="meta-item" bindtap="openDiffSheet">
-        <text class="mi-label">难度</text>
-        <text class="{{item.difficulty ? 'mi-val' : 'mi-empty'}}">{{item.difficulty ? item.difficulty + ' / 5' : '未评'}}</text>
+        <view class="mi-icon diff">◆</view>
+        <view class="mi-col">
+          <text class="mi-label">难度</text>
+          <view wx:if="{{item.difficulty}}" class="mi-stars">
+            <view wx:for="{{[1,2,3,4,5]}}" wx:key="*this" class="star {{item.difficulty >= index+1 ? 'on' : ''}}"/>
+          </view>
+          <text wx:else class="mi-empty">未评</text>
+        </view>
       </view>
     </view>
 
-    <!-- ★ 下次复习提醒 -->
+    <!-- 下次复习提醒 -->
     <view wx:if="{{item.nextReviewAt}}" class="review-hint">
       <text class="rh-text">{{masteryLabel.index >= 4 ? '熟练度较高，可放缓复习' : '建议尽快复习'}}</text>
     </view>
@@ -78,7 +88,7 @@
       <image wx:if="{{item.localImg}}" src="{{item.localImg}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
       <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="widthFix" class="img" lazy-load="{{true}}" binderror="onImgErr" bindload="onImgLoad" bindtap="previewImage"/>
-      <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap">图片加载失败 · 点击重试</view>
+      <view wx:if="{{imgLoadErr}}" class="img-err muted" bindtap="onImgErrTap" aria-role="button" aria-label="图片加载失败 · 点击重试">图片加载失败 · 点击重试</view>
       <view wx:elif="{{!item.localImg && !item.imageFileID && !item.tempPath}}" class="no-img muted">无图片</view>
       <!-- 左上角旋转：与右上「去手写」对称。横躺的题图点这里顺时针转 90°、自动保存，歪了多点几下 -->
       <view class="img-actions-left">
@@ -91,7 +101,7 @@
     </view>
     <!-- 未去手写提示：引导生成干净题图（组卷会更清晰）。点提示即去手写。 -->
     <view wx:if="{{item.imageFileID && !erasedLocal && !erasing}}" class="erase-hint" bindtap="doErase">
-      <text class="eh-icon">✨</text>
+      <view class="eh-icon icon icon-flash"/>
       <text class="eh-text">这道题还没去手写，点这里抹掉手写、生成干净题图，组卷打印更清晰</text>
       <text class="eh-arrow">›</text>
     </view>
@@ -109,11 +119,12 @@
     <view class="ans-card">
       <view class="ac-head" bindtap="toggleAns">
         <text>{{showAnswer ? '隐藏答案' : '查看答案'}}</text>
-        <text wx:if="{{item.aiAnswer && showAnswer}}" class="copy-btn" catchtap="copyAnswer">复制</text>
+        <text wx:if="{{ai.answer && showAnswer}}" class="copy-btn" catchtap="copyAnswer">复制</text>
         <text class="arrow {{showAnswer?'on':''}}">›</text>
       </view>
       <view wx:if="{{showAnswer}}" class="ac-body">
-        <block wx:if="{{item.aiAnswer}}">
+        <block wx:if="{{ai.answer}}">
+          <view wx:if="{{ai.needsReview}}" class="model-check warn">输出可能不完整，请核对题目条件和关键步骤</view>
           <view wx:if="{{aiMultiCount > 1}}" class="multi-tip">本图共 {{aiMultiCount}} 道题，已逐题讲解</view>
           <!-- 多题：逐题分块卡片；单题：aiBlocks 只有一段、no 为空，等价整段展示 -->
           <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
@@ -121,12 +132,12 @@
             <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案:</text> <rich-text class="rt" nodes="{{blk.answerHtml}}"/></view>
             <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">思路:</text> <rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
           </view>
-          <view wx:if="{{item.aiSteps && item.aiSteps.length}}" class="ans-line">
+          <view wx:if="{{ai.steps && ai.steps.length}}" class="ans-line">
             <text class="k">步骤:</text>
             <view wx:for="{{aiStepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
           </view>
           <!-- 知识点已在顶部「知识点」区统一展示（AI 自动标记），答案卡内不再重复 -->
-          <view wx:if="{{item.aiPlan && item.aiPlan.length}}" class="ans-line">
+          <view wx:if="{{ai.plan && ai.plan.length}}" class="ans-line">
             <text class="k">复习计划:</text>
             <view wx:for="{{aiPlanHtml}}" wx:for-item="ph" wx:key="*this" class="step"><rich-text class="rt" nodes="{{ph}}"/></view>
           </view>
@@ -142,8 +153,8 @@
         <text class="copy-btn" catchtap="shootAnswer">{{item.answerImageFileID ? '重拍' : '＋ 拍答案'}}</text>
       </view>
       <!-- AI 答案比对状态：一致→显示已核对（入库后台静默，不暴露给用户）；不一致→请人工确认；有答案图未比对→引导讲题核对 -->
-      <view wx:if="{{item.verified}}" class="ac-status ok">✓ AI 已核对：与标准答案一致</view>
-      <view wx:elif="{{item.answerMatch === 'mismatch'}}" class="ac-status warn">⚠ AI 答案与你上传的答案不一致，请人工确认后再采信</view>
+      <view wx:if="{{item.verified}}" class="ac-status ok">AI 已核对：与标准答案一致</view>
+      <view wx:elif="{{item.answerMatch === 'mismatch'}}" class="ac-status warn">AI 答案与你上传的答案不一致，请人工确认后再采信</view>
       <view wx:elif="{{item.answerImageFileID}}" class="ac-status muted">点下方「AI 讲题」可自动核对 AI 答案与这张答案是否一致</view>
       <view class="ac-body">
         <image wx:if="{{answerImgLocal}}" src="{{answerImgLocal}}" mode="widthFix" class="answer-photo" bindtap="previewAnswerImg" lazy-load="{{true}}"/>
@@ -151,9 +162,9 @@
       </view>
     </view>
 
-    <view wx:if="{{item.ocrText}}" class="ocr-card">
+    <view wx:if="{{ai.ocrText}}" class="ocr-card">
       <view class="ac-head"><text>题目原文</text></view>
-      <view class="ocr-body">{{item.ocrText}}</view>
+      <view class="ocr-body">{{ai.ocrText}}</view>
     </view>
 
     <!-- 夸克识别裁出的几何图 -->
@@ -163,12 +174,12 @@
     </view>
 
     <!-- AI 出同类型题 · 自测练习：讲解出现后才显示 -->
-    <view wx:if="{{item.aiAnswer || item.aiExplain}}" class="practice-card">
+    <view wx:if="{{ai.answer || ai.explain}}" class="practice-card">
       <view class="ac-head"><text>同类题自测</text></view>
 
       <view wx:if="{{practiceState === 'idle'}}" class="practice-empty">
         <text class="muted">用 AI 出一道同知识点、同题型的新题，做完自己评一评。</text>
-        <view class="practice-btn" bindtap="genPractice">出道同类题测我</view>
+        <view class="practice-btn" bindtap="genPractice" aria-role="button" aria-label="出道同类题测我">出道同类题测我</view>
       </view>
 
       <view wx:elif="{{practiceState === 'loading'}}" class="practice-loading muted">AI 出题中...</view>
@@ -177,8 +188,8 @@
         <view class="practice-q"><rich-text class="rt" nodes="{{practiceQ.questionHtml}}"/></view>
 
         <view wx:if="{{practiceState === 'showing-question'}}" class="practice-actions">
-          <view class="practice-btn" bindtap="revealPracticeAnswer">看答案</view>
-          <view class="practice-btn ghost" bindtap="regenPractice">再来一道</view>
+          <view class="practice-btn" bindtap="revealPracticeAnswer" aria-role="button" aria-label="看答案">看答案</view>
+          <view class="practice-btn ghost" bindtap="regenPractice" aria-role="button" aria-label="再来一道">再来一道</view>
         </view>
 
         <block wx:elif="{{practiceState === 'showing-answer'}}">
@@ -189,12 +200,12 @@
           <view wx:if="{{!practiceSelfDone}}" class="practice-self">
             <text class="practice-self-q">这道题你做对了吗？</text>
             <view class="practice-actions">
-              <view class="practice-btn" bindtap="selfGotIt">我会了</view>
-              <view class="practice-btn ghost" bindtap="selfNotYet">还不会</view>
+              <view class="practice-btn" bindtap="selfGotIt" aria-role="button" aria-label="我会了">我会了</view>
+              <view class="practice-btn ghost" bindtap="selfNotYet" aria-role="button" aria-label="还不会">还不会</view>
             </view>
           </view>
           <view class="practice-actions">
-            <view class="practice-btn ghost" bindtap="regenPractice">再来一道</view>
+            <view class="practice-btn ghost" bindtap="regenPractice" aria-role="button" aria-label="再来一道">再来一道</view>
           </view>
         </block>
       </block>
@@ -210,10 +221,10 @@
     <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
   </view>
 
-  <!-- ★ 错因选择 sheet -->
+<!-- 错因选择 sheet -->
   <view wx:if="{{errorSheetVisible}}" class="mask" bindtap="closeErrorSheet">
     <view class="sheet" catchtap="">
-      <view class="head"><view class="title">为什么做错了？</view><view class="close" bindtap="closeErrorSheet">×</view></view>
+      <view class="head"><view class="title">为什么做错了？</view><view class="close" bindtap="closeErrorSheet" aria-role="button" aria-label="×">×</view></view>
       <view wx:for="{{ERROR_TYPES}}" wx:for-item="et" wx:key="id" class="error-item {{item.errorType === et.id ? 'on' : ''}}" data-id="{{et.id}}" bindtap="onErrorPick">
         <view class="e-body">
           <view class="e-name">{{et.name}}</view>
@@ -221,13 +232,20 @@
         </view>
         <view class="e-strategy muted">{{et.strategy}}</view>
       </view>
+      <!-- 自定义错因：预设不合适就自己写 -->
+      <view class="error-custom">
+        <input class="ec-input" placeholder="其他原因，自己写…" placeholder-class="ec-input-ph"
+          value="{{errorCustom}}" maxlength="30" confirm-type="done"
+          bindinput="onErrorCustomInput" bindconfirm="onErrorCustomSave"/>
+        <view class="ec-btn {{errorCustom ? '' : 'disabled'}}" bindtap="onErrorCustomSave" aria-role="button" aria-label="保存">保存</view>
+      </view>
     </view>
   </view>
 
-  <!-- ★ 难度选择 sheet -->
+<!-- 难度选择 sheet -->
   <view wx:if="{{difficultySheetVisible}}" class="mask" bindtap="closeDiffSheet">
     <view class="sheet diff-sheet" catchtap="">
-      <view class="head"><view class="title">这道题有多难？</view><view class="close" bindtap="closeDiffSheet">×</view></view>
+      <view class="head"><view class="title">这道题有多难？</view><view class="close" bindtap="closeDiffSheet" aria-role="button" aria-label="×">×</view></view>
       <view wx:for="{{DIFFICULTY_LEVELS}}" wx:for-item="lv" wx:key="value" class="diff-item {{item.difficulty === lv.value ? 'on' : ''}}" data-v="{{lv.value}}" bindtap="onDiffPick">
         <view class="d-label">{{lv.label}}</view>
         <view class="d-desc muted">{{lv.desc}}</view>

@@ -17,16 +17,22 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const XPay = require('./xpay.js');
 const { ensureUser } = require('./_shared/ensure-user');
+const RL = require('./_shared/rate-limit');
 
-// 套餐 ID 用「时长描述」命名，避免 `half` 让人误以为是半年（实际是 1.5 年）。
-// 保留 `half` 作为历史别名，老 vipOrders 记录仍可 confirm。
+// 套餐 ID 用「时长描述」命名。在售三档：月度 / 季度 / 年度。
 // productId 必须与虚拟支付后台「道具管理」已发布道具的 ID 一致（错误码 -15010）。
+// eighteen/half 为历史别名（老 1年半 ¥168 订单），保留仅为老 vipOrders 记录仍可 confirm / 退款，
+// 不进在售列表（ACTIVE_PLAN_IDS），也不可再新建 create。
 const PLAN_MAP = {
+  month:  { months: 1,  name: '月度会员', productId: 'vip_month' },
+  season: { months: 3,  name: '季度会员', productId: 'vip_season' },
+  year:   { months: 12, name: '年度会员', productId: 'vip_year' },
+  // —— 历史别名（下线套餐，仅供老订单 confirm/退款）——
   eighteen: { months: 18, name: '1年半会员', productId: 'vip_eighteen' },
-  year:     { months: 12, name: '1年会员',   productId: 'vip_year' },
-  season:   { months: 3,  name: '季度会员',  productId: 'vip_season' },
   half:     { months: 18, name: '1年半会员', productId: 'vip_eighteen' }
 };
+// 在售套餐（页面卡片从左到右顺序）：月度 → 季度 → 年度
+const ACTIVE_PLAN_IDS = ['month', 'season', 'year'];
 
 // 单次试卷分析（按次付费消耗品）：一次购买 = users.paperAnalysisCredits +1，与 VIP 套餐相互独立。
 // productId 必须与虚拟支付后台「道具管理」已发布道具一致（错误码 -15010）。
@@ -64,6 +70,11 @@ async function grantVipForOrder(order, openid, source) {
   let expire = order.grantExpireAt ? new Date(order.grantExpireAt) : null;
   if (!expire || isNaN(expire.getTime())) {
     const plan = PLAN_MAP[order.planId];
+    // 脏订单（planId 缺失/被删套餐/手工改库）过去会在 plan.months 上 TypeError → 500，
+    // 且推送侧会当成「未发货」无限重推。显式拒并让调用方按业务错误处理。
+    if (!plan || !Number.isFinite(plan.months)) {
+      throw { code: 'invalid_plan', msg: '订单套餐无效（planId=' + String(order.planId || '') + '），请联系客服处理' };
+    }
     const now = new Date();
     const baseExpire = (user.vipExpireAt && new Date(user.vipExpireAt) > now)
       ? new Date(user.vipExpireAt)
@@ -233,19 +244,41 @@ async function handleRefund(event, cfg) {
 }
 
 // 微信「xpay_goods_deliver_notify」消息推送（用户支付成功 → 发货）。
-// 入口按报文形状识别（MsgType:'event' 且无业务 op）。伪造推送无利可图：
-// 发货前必经 /xpay/query_order 服务端查单验证，未支付订单不会发权益；
-// 已支付订单即使被人代触发，权益也只发给订单 _openid 本人。
+// 入口按报文形状识别（MsgType:'event' 且无业务 op），且必经三道闸门：
+//   ① 来源校验：推送由微信侧调用，调用方无用户态。带 OPENID 的请求只有配了
+//      XPAY_NOTIFY_ALLOW_OPENIDS 白名单（联调自测用）才放行，普通用户伪造推送直接拒——
+//      堵住「带着自己登录态、绕过 confirm 的限流/账号闸门去触发发货」这条路。
+//   ② 限流：按 outTradeNo 维度限，防重放风暴打爆 query_order 配额。
+//   ③ 归属比对：报文带 OpenId 时必须与订单 _openid 一致；**缺省时不跳过**，
+//      改用订单自身 _openid 查单（查单本就按 openid+outTradeNo 核验，等价于服务端二次确认）。
+// 纵深防御仍在：发货前必经 /xpay/query_order 查单，未支付不发权益；
+// 已支付订单即使被代触发，权益也只发给订单 _openid 本人。
 // 应答 {ErrCode:0} = 发货成功不再重推；{ErrCode:1} = 让微信稍后重推。
-async function handleDeliverNotify(event) {
+async function handleDeliverNotify(event, callerOpenid) {
   try {
+    // ① 来源校验：微信推送不带用户 OPENID。带了就说明是小程序端伪造调用。
+    if (callerOpenid) {
+      const allow = String(process.env.XPAY_NOTIFY_ALLOW_OPENIDS || '')
+        .split(',').map((x) => x.trim()).filter(Boolean);
+      if (!allow.includes(callerOpenid)) {
+        return { ErrCode: 0, ErrMsg: 'ignored: notify entry not callable by client' };
+      }
+    }
+
     const outTradeNo = String(event.OutTradeNo || '');
     if (!outTradeNo) return { ErrCode: 0, ErrMsg: 'ignored: no OutTradeNo' };
+
+    // ② 限流：按订单号维度（推送无用户态）。60s/10 次足够覆盖微信正常重推节奏。
+    // 发货是花钱动作，db 抖动时 fail-closed 让微信稍后重推，比放行重复发货安全。
+    if (!await RL.allow(db, 'vipDeliver:' + outTradeNo, 60000, 10, { failClosed: true })) {
+      return { ErrCode: 1, ErrMsg: 'rate limited, retry later' };
+    }
 
     const q = await db.collection('vipOrders').where({ outTradeNo }).limit(1).get();
     const order = q.data && q.data[0];
     if (!order) return { ErrCode: 0, ErrMsg: 'ignored: order not found' };
     if (order.status === 'paid') return { ErrCode: 0, ErrMsg: 'ok' };
+    // ③ 归属比对：带 OpenId 必须相符。缺省时不放宽——下面查单一律用 order._openid。
     if (event.OpenId && order._openid !== event.OpenId) {
       return { ErrCode: 0, ErrMsg: 'ignored: openid mismatch' };
     }
@@ -258,8 +291,17 @@ async function handleDeliverNotify(event) {
     const odr = await XPay.queryOrder(cfg, token, order._openid, outTradeNo);
     if (!odr.paid) return { ErrCode: 1, ErrMsg: 'order not paid yet, status=' + odr.status };
 
-    if (order.orderType === 'paperAnalysis') await grantPaperCreditForOrder(order, order._openid);
-    else await grantVipForOrder(order, order._openid, 'xpay');
+    if (order.orderType === 'paperAnalysis') {
+      await grantPaperCreditForOrder(order, order._openid);
+    } else {
+      try {
+        await grantVipForOrder(order, order._openid, 'xpay');
+      } catch (e) {
+        // 脏订单（套餐无效）重推多少次都不会成功，应答 0 停止重推并留待人工处理。
+        if (e && e.code === 'invalid_plan') return { ErrCode: 0, ErrMsg: 'ignored: ' + e.code };
+        throw e;
+      }
+    }
     // 应答 ErrCode:0 即完成发货确认；notify_provide_goods 仅作兜底，失败不影响应答
     try { await XPay.notifyProvideGoods(cfg, token, outTradeNo); } catch (e) { /* 推送应答已覆盖 */ }
     return { ErrCode: 0, ErrMsg: 'ok' };
@@ -272,20 +314,21 @@ exports.main = async (event) => {
   const { op, planId, orderId } = event;
   const openid = cloud.getWXContext().OPENID;
 
-  // 消息推送分支（推送调用可能带也可能不带用户 OPENID，按报文形状识别）：必须在 openid 闸门之前
+  // 消息推送分支（推送调用不带用户 OPENID，按报文形状识别）：必须在 openid 闸门之前。
+  // 把调用方 openid 传下去做来源校验——客户端带着登录态打这个入口一律拒（见 handleDeliverNotify）。
   if (event && event.Event === 'xpay_goods_deliver_notify' && event.MsgType === 'event' && !op) {
-    return handleDeliverNotify(event);
+    return handleDeliverNotify(event, openid);
   }
 
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
   // P0-5: deleting 账号闸门（状态查询不拦，仅拦 create/confirm）
   if (op === 'create' || op === 'confirm') {
-    try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-    catch (e) { return { ok: false, code: e.code, msg: '账号正在注销中，请稍后重试' }; }
-    // audit4-D: rate-limit。1s/2 次（防 confirm 刷接口、防刷 vipOrders 表）
-    const RL = require('./_shared/rate-limit');
-    if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2)) {
+    const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+    if (_agBlocked) return _agBlocked;
+    // audit4-D: rate-limit。1s/2 次（防 confirm 刷接口、防刷 vipOrders 表）。
+    // 支付是花钱动作 → fail-closed：db 抖动时拒绝，不放过重复 confirm。
+    if (!await RL.allow(db, 'vipOrder:' + openid, 1000, 2, { failClosed: true })) {
       return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
     }
   }
@@ -312,7 +355,7 @@ exports.main = async (event) => {
       if (op === 'goodsSetup') {
         // 两段式 + 幂等：本次先发起上传、紧接着尝试发布（不内置等待，3 秒默认超时也能跑完）。
         // 上传是异步任务——若 publish 反馈「任务运行中/上传中」，隔 1 分钟再跑一次本 op 即可。
-        const items = ['eighteen', 'year', 'season'].map((k) => ({
+        const items = ACTIVE_PLAN_IDS.map((k) => ({
           id: PLAN_MAP[k].productId,
           name: '错题匠' + PLAN_MAP[k].name,
           price: cfg.prices[k],
@@ -348,7 +391,8 @@ exports.main = async (event) => {
   // 套餐与支付配置（前端据 configured 分流真支付 / 体验版 UI；价格单源在服务端）
   if (op === 'plans') {
     const cfg = XPay.getConfig();
-    const plans = Object.keys(PLAN_MAP).filter((k) => k !== 'half').map((k) => ({
+    // 仅回在售三档（ACTIVE_PLAN_IDS）；eighteen/half 为历史别名，不进列表避免冒出多余卡片
+    const plans = ACTIVE_PLAN_IDS.map((k) => ({
       id: k,
       name: PLAN_MAP[k].name,
       months: PLAN_MAP[k].months,
@@ -408,6 +452,10 @@ exports.main = async (event) => {
     }
     const plan = PLAN_MAP[planId];
     if (!plan) return { ok: false, code: 'invalid_param', msg: '非法套餐' };
+    // 历史别名（eighteen/half）已下线：只保留给老订单 confirm/退款，不可再新建
+    if (ACTIVE_PLAN_IDS.indexOf(planId) < 0) {
+      return { ok: false, code: 'invalid_param', msg: '该套餐已下线' };
+    }
     const cfg = XPay.getConfig();
 
     // —— 体验版：仅建 pending 单，confirm 走 mock ——
@@ -442,7 +490,7 @@ exports.main = async (event) => {
       return { ok: false, code: 'login_failed', msg: '登录态不匹配，请重试' };
     }
 
-    const priceFen = cfg.prices[planId === 'half' ? 'eighteen' : planId];
+    const priceFen = cfg.prices[planId];
     const outTradeNo = XPay.buildOutTradeNo();
     const r = await db.collection('vipOrders').add({
       data: {

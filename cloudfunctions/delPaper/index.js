@@ -5,7 +5,9 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
-const { assertNotDeleting } = require('./_shared/account-guard');
+const { guardNotDeleting } = require('./_shared/account-guard');
+const Log = require('./_shared/log');
+const EL = require('./_shared/error-log');
 
 function cleanString(v, max = 80) {
   if (v == null || typeof v === 'object') return '';
@@ -13,15 +15,14 @@ function cleanString(v, max = 80) {
 }
 
 async function logFileDeleteFailure(openid, fileIDs, err) {
-  try {
-    await db.collection('error_log').add({ data: {
-      _openid: openid,
-      type: 'delPaper_delete_file_failed',
-      fileIDs: (fileIDs || []).join(',').slice(0, 1000),
-      msg: String(err && (err.errMsg || err.message) || err).slice(0, 200),
-      at: db.serverDate()
-    }});
-  } catch (_) {}
+  // fileIDs 含 openid 路径段，交给 EL.write 统一脱敏 + 打 TTL
+  const ok = await EL.write(db, {
+    openid,
+    type: 'delPaper_delete_file_failed',
+    error: err,
+    extra: { fileIDs: (fileIDs || []).join(',').slice(0, 1000) }
+  });
+  if (!ok) Log.warn('delPaper: error_log write failed');
 }
 
 async function deleteExportFiles(openid, fileIDs) {
@@ -48,9 +49,15 @@ exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
 
+  // rate-limit：删试卷 + 清云存储 PDF，2s/3 防狂点
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'delPaper:' + openid, 2000, 3)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+  }
+
   // 注销中拒写
-  try { await assertNotDeleting(db, openid); }
-  catch (e) { return { ok: false, code: e.code || 'already_deleting', msg: '账号正在注销中' }; }
+  const _agBlocked = await guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   const list = Array.isArray(event && event.ids)
     ? event.ids.map(x => cleanString(x)).filter(Boolean)
@@ -103,14 +110,7 @@ exports.main = async (event) => {
       if (r && r.stats && r.stats.updated > 0) freed = removed;
     } catch (e) {
       // 配额释放失败不阻断, papers 已经删了
-      try {
-        await db.collection('error_log').add({ data: {
-          _openid: openid,
-          type: 'delPaper_quota_refund_failed',
-          msg: String(e && (e.errMsg || e.message) || e).slice(0, 200),
-          at: db.serverDate()
-        }});
-      } catch (_) {}
+      await EL.write(db, { openid, type: 'delPaper_quota_refund_failed', error: e });
     }
   }
 

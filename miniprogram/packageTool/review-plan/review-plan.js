@@ -11,6 +11,16 @@ const VipCache = require('../../utils/vip-cache.js');
 const Mastery = require('../../utils/mastery.js');
 const R = require('../../utils/routes.js');
 const Access = require('../../utils/access.js');
+const Log = require('../../utils/log.js');
+
+// _buildInsight 只用 subject/practiced/lastPracticeAt + mastery 判定所需字段，投影掉 AI 大文本
+// （aiAnswer/aiExplain/aiSteps/ocrText 等，单条数十 KB）。与 analysis.js / method.js STATS_FIELDS 同步维护。
+const STATS_FIELDS = {
+  _id: true, subject: true, grade: true, gradeBase: true, term: true,
+  practiced: true, lastCorrect: true, lastPracticeAt: true,
+  errorType: true, difficulty: true, nextReviewAt: true, mastery: true,
+  createdAt: true
+};
 
 // 缓存分桶：按年级独立 key，避免初中↔高中切换看到 stale 提示或错位方案
 // 旧统一 key '__review_plan_cache' 历史数据会被 _readCache(grade) 视作"非当前年级"自然过期；
@@ -57,7 +67,7 @@ Page({
     await C.ready();
     let wrongs = [];
     try {
-      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc'), 1000);
+      wrongs = await C.getAll(C.db().collection('wrongs').orderBy('createdAt', 'desc').field(STATS_FIELDS), 1000);
     } catch (e) {
       wrongs = wx.getStorageSync('wrongList') || [];
     }
@@ -124,7 +134,7 @@ Page({
           stale: typeof cached.total === 'number' && cached.total !== total
         };
       }
-    } catch (_) {}
+    } catch (e) { Log.warn('[review-plan] c 失败', e); }
     return { state: 'idle', plan: null, savedLabel: '', stale: false };
   },
 
@@ -183,9 +193,7 @@ Page({
 
     this.setData({ state: 'loading', err: '' });
     try {
-      const u = wx.getStorageSync('user') || {};
-      const g = G.getGrade();
-      const userGrade = u.studentGrade || (g && g !== '不限年级' ? g : '');
+      const userGrade = G.currentUserGrade();
       const r = await C.call('aiAnalyzeWrong', { op: 'reviewPlan', userGrade });
       if (!r || !r.ok) {
         this.setData({ state: 'error', err: friendly(r || 'AI 生成失败') });
@@ -207,7 +215,7 @@ Page({
           total,
           plan: r
         });
-      } catch (_) {}
+      } catch (e) { Log.warn('[review-plan] total 失败', e); }
     } catch (e) {
       this.setData({ state: 'error', err: friendly(e) });
     }

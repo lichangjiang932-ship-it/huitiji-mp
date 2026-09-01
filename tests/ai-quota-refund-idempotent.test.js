@@ -1,0 +1,270 @@
+// tests/ai-quota-refund-idempotent.test.js
+// 行为测试：AI 讲题额度的幂等退款 + 卡死 job 清扫。
+// 两个问题：
+//   1. refundQuota 原来只做 count -1，没有幂等键 —— 同一 job 的失败路径被重试/多个分支
+//      各退一次，用户额度越退越多（白嫖）。现在按 jobId 写 quota_refunds 占位 doc 去重。
+//   2. job 卡在 status:'solving'（进程挂了/超时）时 quotaState 永远停在 'charged'，
+//      额度被永久扣着没人退。现在由 cleanupExpiredExports 定时清扫超时 job 并退款。
+const assert = require('assert');
+const Module = require('module');
+const path = require('path');
+
+const AI = path.join(__dirname, '..', 'cloudfunctions', 'aiAnalyzeWrong', 'index.js');
+const CLEANUP = path.join(__dirname, '..', 'cloudfunctions', 'cleanupExpiredExports', 'index.js');
+
+function patchRequire(stubMap) {
+  const original = Module.prototype.require;
+  Module.prototype.require = function (id) {
+    if (Object.prototype.hasOwnProperty.call(stubMap, id)) return stubMap[id];
+    return original.apply(this, arguments);
+  };
+  return () => { Module.prototype.require = original; };
+}
+
+// 共享的内存 db：quota_refunds 按 _id 去重（模拟真实唯一键），ai_quota 记 count
+function makeDb(state) {
+  const _ = {
+    inc: (n) => ({ __op: 'inc', n }),
+    gt: (n) => ({ __op: 'gt', n }),
+    lt: (v) => ({ __op: 'lt', v }),
+    eq: (v) => ({ __op: 'eq', v })
+  };
+  return {
+    command: _,
+    serverDate: () => new Date(),
+    collection(name) {
+      return {
+        add: ({ data }) => {
+          if (name === 'quota_refunds') {
+            if (state.refunds[data._id]) return Promise.reject(new Error('duplicate key _id'));
+            state.refunds[data._id] = data;
+            return Promise.resolve({ _id: data._id });
+          }
+          if (name === 'error_log') state.errorLogs.push(data);
+          return Promise.resolve({ _id: 'x' });
+        },
+        doc: (id) => ({
+          get: () => Promise.resolve({ data: state.quota[id] || null }),
+          where: (w) => ({
+            update: ({ data }) => {
+              const q = state.quota[id];
+              if (!q) return Promise.resolve({ stats: { updated: 0 } });
+              if (w.count && w.count.__op === 'gt' && !(q.count > w.count.n)) {
+                return Promise.resolve({ stats: { updated: 0 } });
+              }
+              if (data.count && data.count.__op === 'inc') q.count += data.count.n;
+              return Promise.resolve({ stats: { updated: 1 } });
+            }
+          }),
+          update: ({ data }) => {
+            if (name === 'ai_quota' && state.quota[id] && data.count && data.count.__op === 'inc') {
+              state.quota[id].count += data.count.n;
+            }
+            return Promise.resolve({ stats: { updated: 1 } });
+          },
+          set: () => Promise.resolve({}),
+          remove: () => Promise.resolve({})
+        }),
+        where: (w) => ({
+          field: () => ({ limit: () => ({ get: () => Promise.resolve({ data: query(state, name, w) }) }) }),
+          limit: () => ({ get: () => Promise.resolve({ data: query(state, name, w) }) }),
+          orderBy: () => ({ limit: () => ({ get: () => Promise.resolve({ data: query(state, name, w) }) }) }),
+          get: () => Promise.resolve({ data: query(state, name, w) }),
+          count: () => Promise.resolve({ total: query(state, name, w).length }),
+          update: ({ data }) => {
+            const hits = query(state, name, w);
+            hits.forEach(d => Object.assign(d, data));
+            return Promise.resolve({ stats: { updated: hits.length } });
+          },
+          remove: () => {
+            const hits = query(state, name, w);
+            state[name] = (state[name] || []).filter(d => !hits.includes(d));
+            return Promise.resolve({ stats: { removed: hits.length } });
+          }
+        })
+      };
+    }
+  };
+}
+
+function query(state, name, w) {
+  const rows = state[name] || [];
+  return rows.filter(row => Object.keys(w || {}).every(k => {
+    const cond = w[k];
+    if (cond && cond.__op === 'lt') return new Date(row[k]) < new Date(cond.v);
+    if (cond && cond.__op === 'gt') return row[k] > cond.n;
+    return row[k] === cond;
+  }));
+}
+
+function freshState() {
+  return { refunds: {}, quota: {}, errorLogs: [], ai_jobs: [], error_log: [], quota_refunds: [] };
+}
+
+// ---- refundQuota 幂等 ----
+async function testRefundIdempotent() {
+  const state = freshState();
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 5 };
+  const db = makeDb(state);
+  const restore = patchRequire({
+    'wx-server-sdk': {
+      DYNAMIC_CURRENT_ENV: 'test', init() {},
+      getWXContext() { return { OPENID: 'oA' }; }, database() { return db; }
+    },
+    'node-fetch': () => Promise.reject(new Error('no net'))
+  });
+  delete require.cache[require.resolve(AI)];
+  const ai = require(AI);
+  restore();
+
+  const refundQuota = ai._refundQuota;
+  assert.strictEqual(typeof refundQuota, 'function', 'refundQuota 需导出以便行为测试');
+
+  const r1 = await refundQuota('oA', '2026-07-26', 'JOB1');
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.refunded, true);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 4, '首次退款应 -1');
+
+  // 同一 jobId 重复退（重试 / 多个失败分支各调一次）
+  for (let i = 0; i < 5; i++) {
+    const r = await refundQuota('oA', '2026-07-26', 'JOB1');
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.alreadyRefunded, true, '重复退款应识别为幂等命中，而不是又退一次');
+  }
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 4, '重复调用不得把额度越退越多');
+
+  // 不同 job 各退各的
+  await refundQuota('oA', '2026-07-26', 'JOB2');
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 3, '不同 job 是独立的退款');
+
+  // count 已为 0 时不得退成负数
+  state.quota['oA_2026-07-26'].count = 0;
+  await refundQuota('oA', '2026-07-26', 'JOB3');
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 0, '额度不得退成负数');
+
+  // 退款标记必须带 TTL，否则 quota_refunds 只涨不落
+  assert.ok(state.refunds['refund:JOB1'].exp > Date.now(), '退款标记需带 exp 供 TTL 清理');
+  assert.strictEqual(state.refunds['refund:JOB1']._openid, 'oA', '需带 _openid 供注销清理');
+
+  assert.strictEqual((await refundQuota('', '2026-07-26', 'X')).ok, false, '无 openid 直接失败');
+}
+
+// ---- 卡死 solving job 清扫 ----
+function loadCleanup(state) {
+  const db = makeDb(state);
+  const restore = patchRequire({
+    'wx-server-sdk': {
+      DYNAMIC_CURRENT_ENV: 'test', init() {},
+      getWXContext() { return { OPENID: 'oA' }; },
+      database() { return db; },
+      deleteFile: async () => ({ fileList: [] })
+    }
+  });
+  delete require.cache[require.resolve(CLEANUP)];
+  const mod = require(CLEANUP);
+  restore();
+  return mod;
+}
+
+async function testSweepStuckJobs() {
+  const state = freshState();
+  const long = new Date(Date.now() - 60 * 60 * 1000);   // 1 小时前 = 卡死
+  const fresh = new Date(Date.now() - 60 * 1000);       // 1 分钟前 = 正在跑
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 3 };
+  state.ai_jobs = [
+    { _id: 'J_STUCK', _openid: 'oA', status: 'solving', quotaState: 'charged', quotaDate: '2026-07-26', updatedAt: long },
+    { _id: 'J_RUNNING', _openid: 'oA', status: 'solving', quotaState: 'charged', quotaDate: '2026-07-26', updatedAt: fresh },
+    { _id: 'J_DONE', _openid: 'oA', status: 'done', quotaState: 'charged', quotaDate: '2026-07-26', updatedAt: long },
+    { _id: 'J_UNCHARGED', _openid: 'oA', status: 'solving', quotaState: 'none', quotaDate: '2026-07-26', updatedAt: long }
+  ];
+
+  const cleanup = loadCleanup(state);
+  const T = cleanup._test;
+  assert.ok(T && typeof T.sweepStuckSolvingJobs === 'function', 'sweep 需导出以便行为测试');
+
+  const r = await T.sweepStuckSolvingJobs(100);
+  assert.strictEqual(r.scanned, 1, '只应扫到超时且 quotaState=charged 的 solving job');
+  assert.strictEqual(r.refunded, 1);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 2, '卡死 job 的额度应被退回');
+
+  const stuck = state.ai_jobs.find(j => j._id === 'J_STUCK');
+  assert.strictEqual(stuck.status, 'failed', '卡死 job 应标 failed，前端才不会一直转圈');
+  assert.strictEqual(stuck.quotaState, 'refunded', 'quotaState 必须推进，避免下次重复退');
+
+  // 正在跑的 / 已完成的 / 没扣费的都不许动
+  assert.strictEqual(state.ai_jobs.find(j => j._id === 'J_RUNNING').status, 'solving',
+    `未超过 ${T.SOLVING_STUCK_MIN} 分钟的任务不得被误杀`);
+  assert.strictEqual(state.ai_jobs.find(j => j._id === 'J_DONE').quotaState, 'charged');
+  assert.strictEqual(state.ai_jobs.find(j => j._id === 'J_UNCHARGED').status, 'solving');
+
+  // 再扫一次：J_STUCK 已不满足条件，额度不会二次退
+  const r2 = await T.sweepStuckSolvingJobs(100);
+  assert.strictEqual(r2.scanned, 0);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 2, '重复清扫不得二次退款');
+}
+
+// 清扫与用户侧链路共用同一幂等键 → 两边各退一次也只扣减一次
+async function testSweepSharesIdempotencyKeyWithUserPath() {
+  const state = freshState();
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 3 };
+  // 用户侧链路已经退过 J_X
+  state.refunds['refund:J_X'] = { _id: 'refund:J_X', _openid: 'oA' };
+  state.ai_jobs = [{
+    _id: 'J_X', _openid: 'oA', status: 'solving', quotaState: 'charged',
+    quotaDate: '2026-07-26', updatedAt: new Date(Date.now() - 3600000)
+  }];
+
+  const cleanup = loadCleanup(state);
+  const r = await cleanup._test.sweepStuckSolvingJobs(100);
+  assert.strictEqual(r.alreadyRefunded, 1, '应识别为已退过');
+  assert.strictEqual(r.refunded, 0);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 3, '清扫不得在用户侧已退的基础上再退一次');
+  assert.strictEqual(state.ai_jobs[0].quotaState, 'refunded', '仍需把状态推进，终结卡死态');
+}
+
+async function testSweepExpiredReadyJobs() {
+  const state = freshState();
+  const now = new Date();
+  const expired = new Date(now.getTime() - 60 * 60 * 1000);
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 1 };
+  state.ai_jobs = [
+    {
+      _id: 'J_READY_EXPIRED', _openid: 'oA', status: 'vision_ready', quotaState: 'charged',
+      quotaDate: '2026-07-26', updatedAt: expired, expiresAt: expired
+    },
+    {
+      _id: 'J_DONE_EXPIRED', _openid: 'oA', status: 'completed', quotaState: 'consumed',
+      quotaDate: '2026-07-26', updatedAt: expired, expiresAt: expired
+    },
+    {
+      _id: 'J_NO_OWNER', _openid: '', status: 'vision_ready', quotaState: 'charged',
+      quotaDate: '2026-07-26', updatedAt: expired, expiresAt: expired
+    }
+  ];
+
+  const cleanup = loadCleanup(state);
+  const result = await cleanup._test.sweepExpiredChargedJobs(state.ai_jobs.slice(), now);
+  assert.strictEqual(result.scanned, 2, '只处理过期且仍处于 charged 的任务');
+  assert.strictEqual(result.refunded, 1, '未启动的过期任务必须退回额度');
+  assert.strictEqual(result.failed, 1, '无法确认用户的任务必须保留并报告失败');
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 0);
+
+  const ready = state.ai_jobs.find(job => job._id === 'J_READY_EXPIRED');
+  assert.strictEqual(ready.status, 'failed');
+  assert.strictEqual(ready.quotaState, 'refunded');
+  assert.ok(result.safeRows.some(job => job._id === 'J_READY_EXPIRED'));
+  assert.ok(result.safeRows.some(job => job._id === 'J_DONE_EXPIRED'));
+
+  const noOwner = state.ai_jobs.find(job => job._id === 'J_NO_OWNER');
+  assert.strictEqual(noOwner.status, 'vision_ready', '退款失败必须恢复原状态供下次重试');
+  assert.strictEqual(noOwner.quotaState, 'charged');
+  assert.ok(!result.safeRows.some(job => job._id === 'J_NO_OWNER'), '退款失败的任务不得删除');
+}
+
+(async () => {
+  await testRefundIdempotent();
+  await testSweepStuckJobs();
+  await testSweepSharesIdempotencyKeyWithUserPath();
+  await testSweepExpiredReadyJobs();
+  console.log('ai quota refund idempotent + stuck sweep ok');
+})().catch(e => { console.error(e); process.exit(1); });

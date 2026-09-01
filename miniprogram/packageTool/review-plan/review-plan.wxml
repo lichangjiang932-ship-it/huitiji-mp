@@ -128,7 +128,7 @@
       <view wx:if="{{plan.tips.length}}" class="card tips-card">
         <view class="card-h-t">学习建议</view>
         <view wx:for="{{plan.tips}}" wx:key="*this" class="tip-row">
-          <view class="tip-check">✓</view>
+          <view class="tip-check"><view class="icon icon-check"/></view>
           <view class="tip-text">{{item}}</view>
         </view>
       </view>
@@ -138,7 +138,7 @@
 
     <!-- 未生成 idle 态：引导卡 -->
     <view wx:if="{{state === 'idle'}}" class="card cta-card">
-      <view class="cta-icon">★</view>
+      <view class="cta-icon"><view class="icon icon-flash"/></view>
       <view class="cta-t">为你定制专属复习计划</view>
       <view class="cta-sub muted">综合错题、掌握度、遗忘曲线，给出具体到每天的执行安排</view>
       <view wx:if="{{requireVip && !isVip}}" class="cta-vip-tip muted">VIP 专属功能，开通后可用</view>
@@ -152,7 +152,7 @@
       </button>
       <button wx:if="{{state === 'done'}}" class="btn-primary foot-btn" bindtap="goCompose">一键组卷复习</button>
     </view>
-    <view wx:if="{{state === 'done'}}" class="foot-all" bindtap="goAll">查看全部错题</view>
+    <view wx:if="{{state === 'done'}}" class="foot-all" bindtap="goAll" aria-role="button" aria-label="查看全部错题">查看全部错题</view>
   </block>
 
 </view>

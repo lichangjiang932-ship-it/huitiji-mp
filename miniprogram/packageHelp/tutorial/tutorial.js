@@ -174,12 +174,11 @@ Page({
   },
 
   toggleSection(e) {
-    const id = e.currentTarget.dataset.id
-    const sections = this.data.sections.map(s => ({
-      ...s,
-      open: s.id === id ? !s.open : s.open
-    }))
-    this.setData({ sections })
+    const id = e.currentTarget.dataset.id;
+    const idx = this.data.sections.findIndex(s => s.id === id);
+    if (idx < 0) return;
+    // 路径表达式只传变化的字段，避免全量替换大数组过 IPC
+    this.setData({ ['sections[' + idx + '].open']: !this.data.sections[idx].open });
   },
 
   back() { wx.navigateBack(); }

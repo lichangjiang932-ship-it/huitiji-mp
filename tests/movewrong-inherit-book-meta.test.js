@@ -94,7 +94,7 @@ function makeCloud(state) {
 function loadMoveWrong(state) {
   const restore = patchRequire({
     'wx-server-sdk': makeCloud(state),
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
     './_shared/rate-limit': { allow: async () => true },
     './_shared/vip-gate': { requireVipOrTrial: async () => null },
   });

@@ -5,7 +5,7 @@
   </view>
 
   <view class="form">
-    <view class="row" bindtap="pickAvatar">
+    <view class="row" bindtap="pickAvatar" aria-role="button" aria-label="头像">
       <text class="lab">头像</text>
       <view class="avatar">
         <image wx:if="{{edit.avatar}}" src="{{edit.avatar}}" class="ai"/>
@@ -17,12 +17,12 @@
       <text class="lab">昵称</text>
       <input class="ipt" value="{{edit.nickname}}" bindinput="onName" placeholder="请输入昵称"/>
     </view>
-    <view class="row" bindtap="pickGender">
+    <view class="row" bindtap="pickGender" aria-role="button" aria-label="性别">
       <text class="lab">性别</text>
       <text class="val">{{edit.gender || '未设置'}}</text>
       <text class="arrow">›</text>
     </view>
-    <view class="row" bindtap="pickStudentGrade">
+    <view class="row" bindtap="pickStudentGrade" aria-role="button" aria-label="就读年级">
       <text class="lab">就读年级</text>
       <text class="val">{{edit.studentGrade || '未设置'}}</text>
       <text class="arrow">›</text>
@@ -42,7 +42,7 @@
   </view>
 
   <view class="bar">
-    <view class="btn-primary save" bindtap="save">保存</view>
+    <view class="btn-primary save" bindtap="save" aria-role="button" aria-label="保存">保存</view>
   </view>
 
   <grade-picker visible="{{gpVisible}}" current="{{edit.studentGrade}}"

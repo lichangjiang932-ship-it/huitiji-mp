@@ -74,7 +74,7 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 功能架构（31 页 + 8 组件 + 21 云函数）
+## 功能架构（35 页 + 10 组件 + 25 云函数）
 
 ### 一级 Tab
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -130,8 +130,8 @@ node scripts/set-env.js status  # 查看当前环境
 | 图片本地缓存 | `utils/image-cache.js` (LRU 200 项) |
 
 ### 云端 (B 档)
-- **集合**：`books` / `wrongs` / `papers` / `users`
-- **云函数**：`quickstart` / `addWrong` / `listMine`（依赖 `wx-server-sdk ~2.6.3`）
+- **集合**：15 个，完整清单以 `scripts/db-schema.js` 为准
+- **云函数**：25 个，完整清单以 `scripts/deploy-all.sh` 为准（依赖 `wx-server-sdk ~2.6.3`）
 - **降级策略**：所有云调用 try/catch → 回退 `wx.setStorageSync`
 
 ---
@@ -147,15 +147,15 @@ node scripts/set-env.js status  # 查看当前环境
 
 ### 云开发
 - [ ] 开发者工具 → 云开发 → 开通环境（基础版 ¥19/月起）
-- [ ] 拿到 envId，填进 `app.js` 的 `env: '__ENV_ID__'`
-- [ ] 右键 `cloudfunctions/` 三个函数 → 上传并部署：云端安装依赖
-- [ ] 云控制台 → 数据库 → 新建集合 `books/wrongs/papers/users`
-- [ ] 集合权限：所有集合设为「仅创建者可读写」
-- [ ] 云存储 → 权限：仅创建者可读写
+- [ ] 拿到 envId，运行 `node scripts/set-env.js prod` 生成本地环境配置
+- [ ] 部署 `cloudfunctions/` 下除 `common` 外的 25 个函数
+- [ ] 运行 `npm run init-db` 创建 15 个集合、索引和分级 ACL
+- [ ] `wrongs/books/papers/messages/reports` 为「仅创建者可读写」；其余集合为「仅管理员/云函数」
+- [ ] 云存储权限按 `DEPLOY.md` 核对（预设封面需所有用户可读）
 
 ### 代码自检
 - [x] tabBar 配置完整（3 tab + icon）
-- [x] sitemap.json 允许全部页面
+- [x] sitemap.json 排除会员、资料、设置、消息等不应被索引的页面
 - [x] 首启隐私弹窗 + `requirePrivacyAuthorize`
 - [x] 全局 onError / onUnhandledRejection
 - [x] 权限请求拒绝后引导 openSetting

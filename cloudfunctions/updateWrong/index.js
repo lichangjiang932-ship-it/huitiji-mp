@@ -5,6 +5,7 @@ const db = cloud.database();
 const _ = db.command;
 const TS = require('./_shared/text-sec');
 const C = require('./_shared/clamp');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 
 // 注意 (audit C2)：bookId / subject / grade / gradeBase / term 这类“归属类”字段
 // 不走 updateWrong，请调 moveWrong（跨本子）。 detail 页的 AI 识别学科不会覆盖原 subject。
@@ -12,6 +13,7 @@ const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan', 'aiQuestionCount',
+  'aiModelAgreement', 'aiVisionAnswer', 'aiComparisonNote', 'aiNeedsReview',
   'questionType', 'questionTypeUserSet',
   // ★ 智能教练新增字段
   'knowledgePoints', 'errorType', 'difficulty',
@@ -38,6 +40,7 @@ const REVIEW_ONLY_FIELDS = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex'
 ];
+const FILE_ID_FIELDS = new Set(['figureFileID', 'erasedFileID', 'answerImageFileID', 'imageFileID']);
 
 function cleanString(v, max = 1000) {
   if (v == null) return '';
@@ -66,6 +69,8 @@ function cleanField(k, v) {
   if (['lastReviewedAt', 'nextReviewAt'].includes(k)) return cleanString(v, 40);
   if (k === 'reviewIntervalIndex') return C.clampField(k, v); // 0-5
   if (k === 'aiQuestionCount') return Math.max(0, Math.min(20, parseInt(v, 10) || 0)); // 图中题数（前端分题渲染用）
+  if (k === 'aiModelAgreement') return ['match', 'mismatch', 'unsure'].includes(v) ? v : 'unsure';
+  if (k === 'aiNeedsReview') return !!v;
   // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });
@@ -76,7 +81,7 @@ function cleanField(k, v) {
   if (k === 'questionTypeUserSet') {
     return !!v;
   }
-  if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain'].includes(k)) {
+  if (['aiHint', 'ocrText', 'answer', 'aiAnswer', 'aiExplain', 'aiVisionAnswer', 'aiComparisonNote'].includes(k)) {
     return TS.sanitize(v, { max: 12000 });
   }
   if (k === 'figureFileID' || k === 'erasedFileID' || k === 'answerImageFileID' || k === 'imageFileID') {
@@ -119,8 +124,8 @@ exports.main = async (event) => {
     if (vipGate) return vipGate;
   }
   // P0-5: 抽 _shared/account-guard
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit。1s/5 次（高频改 mastery/practiced 正常，但限制诡异狂点）
   const RL = require('./_shared/rate-limit');
   if (!await RL.allow(db, 'updateWrong:' + openid, 1000, 5)) {
@@ -132,11 +137,17 @@ exports.main = async (event) => {
   for (const k of Object.keys(patch)) {
     if (!ALLOWED.includes(k)) continue;
     const val = cleanField(k, patch[k]);
+    // fileID 不是“知道字符串即可访问”的秘密。持久化前必须验证路径确属调用者，
+    // 否则可先把他人 fileID 挂到自己的 wrong，再借 delWrong 的服务端权限删除他人文件。
+    if (FILE_ID_FIELDS.has(k) && val && !isOwnedPathStrict(val, openid)) {
+      return { ok: false, code: 'path_not_owned', msg: 'fileID 不属于当前用户' };
+    }
     if (val !== undefined) data[k] = val;
   }
   if (inc && typeof inc === 'object') {
     for (const k of Object.keys(inc)) {
-      if (!ALLOWED.includes(k)) continue;
+      // 增量只允许真正的数值计数字段，禁止对 fileID/文本/布尔字段构造 _.inc 脏数据。
+      if (!['practiced', 'mastery'].includes(k)) continue;
       if (C.isIncBlocked(k)) continue; // P1-6: 禁止 inc 时间戳类字段
       // P1-6: 增量也限范围，不能单次 inc 出超过上限的量
       const delta = Number(inc[k]) || 0;
@@ -149,7 +160,7 @@ exports.main = async (event) => {
 
   // P1-4: 用户写入路径 msgSecCheck。knowledgePoints/tags 是用户可自由输入的文本
   // （知识点选择器支持自定义），同样要送审——上线审查发现旧版漏了这两个数组字段。
-  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain','knowledgePoints','tags']
+  const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain','aiVisionAnswer','aiComparisonNote','knowledgePoints','tags']
     .map(k => {
       const v = data[k];
       if (typeof v === 'string') return v;
@@ -157,8 +168,9 @@ exports.main = async (event) => {
       return '';
     })
     .filter(Boolean).join('\n').slice(0, 2500);
+  // 2026-07: 写入路径改 fail-closed —— 漏审即拒，不放未审文本覆盖已有记录。
   if (checkBlob) {
-    const sec = await TS.check(cloud, openid, checkBlob);
+    const sec = await TS.check(cloud, openid, checkBlob, { failClosed: true });
     if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '内容含有违规信息' };
   }
 

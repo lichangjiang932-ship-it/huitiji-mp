@@ -32,4 +32,4 @@
 }
 .d-item:not(.on) .d-icon { background: #f4f6f8; color: #5a606b; }
 .d-name { font-size: 28rpx; font-weight: 600; color: #1f2328; }
-.d-desc { font-size: 22rpx; color: #8a8f99; margin-top: 4rpx; }
+.d-desc { font-size: 22rpx; color: #6b7280; margin-top: 4rpx; }

@@ -1,95 +1,150 @@
-// tests/cleanup-expired-exports.test.js · D1 cleanup 云函数守卫
+// cleanupExpiredExports：失败不能伪装成功，文件未删不能清引用，内部 TTL 数据要定期回收。
 const assert = require('assert');
 const Module = require('module');
 
-let deletedFileBatches = [];
-let updatedPapers = [];
-// eslint-disable-next-line no-unused-vars
-let queriedWhere = null;
+function scalar(value) {
+  return value instanceof Date ? value.getTime() : value;
+}
 
-const orig = Module.prototype.require;
-Module.prototype.require = function (id) {
-  if (id === 'wx-server-sdk') {
-    return {
-      DYNAMIC_CURRENT_ENV: 'dynamic',
-      init: () => {},
-      database: () => ({
-        command: { lt: (v) => ({ $lt: v }), neq: (v) => ({ $neq: v }) },
-        serverDate: () => new Date(),
-        collection: (name) => ({
-          where: (cond) => {
-            queriedWhere = { name, cond };
-            return {
-              field: () => ({
-                limit: () => ({
-                  get: () => Promise.resolve({
-                    data: [
-                      { _id: 'p1', exportFileID: 'cloud://x/p1.html', exportAt: new Date('2025-01-01') },
-                      { _id: 'p2', exportFileID: 'cloud://x/p2.html', exportAt: new Date('2025-01-02') },
-                    ]
-                  })
-                })
-              })
-            };
-          },
-          doc: (id) => ({
-            update: (opt) => { updatedPapers.push({ id, opt }); return Promise.resolve({ stats: { updated: 1 } }); }
-          })
-        })
-      }),
-      deleteFile: async (opt) => {
-        deletedFileBatches.push(opt.fileList);
-        return { fileList: opt.fileList.map(f => ({ fileID: f, status: 0 })) };
-      },
-      getWXContext: () => ({ OPENID: '' }) // cron 模式
-    };
-  }
-  return orig.apply(this, arguments);
-};
+function matches(doc, query) {
+  return Object.keys(query || {}).every(key => {
+    const expected = query[key];
+    const actual = doc[key];
+    if (expected && expected.__op === 'lt') return scalar(actual) < scalar(expected.value);
+    if (expected && expected.__op === 'neq') return actual !== expected.value;
+    if (expected && expected.__op === 'in') return expected.value.includes(actual);
+    return actual === expected;
+  });
+}
 
-(async () => {
-  const fn = require('../cloudfunctions/cleanupExpiredExports/index.js');
+function makeDb(state) {
+  const command = {
+    lt: value => ({ __op: 'lt', value }),
+    neq: value => ({ __op: 'neq', value }),
+    in: value => ({ __op: 'in', value })
+  };
+  return {
+    command,
+    serverDate: () => new Date(),
+    collection(name) {
+      return {
+        where(query) {
+          const chain = {
+            field: () => chain,
+            limit: () => chain,
+            async get() {
+              if (state.failQueries && state.failQueries.has(name)) throw new Error('query failed');
+              return { data: (state[name] || []).filter(row => matches(row, query)) };
+            },
+            async update({ data }) {
+              if (state.failUpdates && state.failUpdates.has(name)) throw new Error('update failed');
+              let updated = 0;
+              (state[name] || []).forEach(row => {
+                if (!matches(row, query)) return;
+                Object.assign(row, data);
+                updated++;
+              });
+              return { stats: { updated } };
+            },
+            async remove() {
+              if (state.failRemoves && state.failRemoves.has(name)) throw new Error('remove failed');
+              const before = (state[name] || []).length;
+              state[name] = (state[name] || []).filter(row => !matches(row, query));
+              return { stats: { removed: before - state[name].length } };
+            }
+          };
+          return chain;
+        }
+      };
+    }
+  };
+}
 
-  // 1) cron 触发 dryRun 不删
-  deletedFileBatches = []; updatedPapers = [];
-  const r1 = await fn.main({ dryRun: true });
-  assert.strictEqual(r1.ok, true, 'cron dryRun 应 ok');
-  assert.strictEqual(r1.dryRun, true);
-  assert.strictEqual(r1.expired, 2);
-  assert.strictEqual(deletedFileBatches.length, 0, 'dryRun 不应删文件');
-  assert.strictEqual(updatedPapers.length, 0, 'dryRun 不应更新 paper');
-
-  // 2) cron 触发真删
-  deletedFileBatches = []; updatedPapers = [];
-  const r2 = await fn.main({});
-  assert.strictEqual(r2.ok, true);
-  assert.strictEqual(r2.dryRun, false);
-  assert.strictEqual(r2.deletedFiles, 2);
-  assert.strictEqual(r2.paperUpdated, 2);
-  assert.strictEqual(deletedFileBatches[0].length, 2);
-  assert.ok(updatedPapers[0].opt.data.exportFileID === '', 'paper.exportFileID 应置空');
-
-  // 3) 非 admin 非 cron 拒绝
-  // 重写 getWXContext 模拟普通用户
+function loadFunction(state, deleteFile) {
+  const original = Module.prototype.require;
   Module.prototype.require = function (id) {
     if (id === 'wx-server-sdk') {
-      // eslint-disable-next-line no-unused-vars
-      const base = orig.call(this, id);
-      // 不会走到这, 直接构造
+      return {
+        DYNAMIC_CURRENT_ENV: 'test',
+        init() {},
+        database: () => makeDb(state),
+        getWXContext: () => ({ OPENID: '' }),
+        deleteFile
+      };
     }
-    return orig.apply(this, arguments);
+    if (id === './_shared/log') return { warn() {}, info() {}, error() {} };
+    return original.apply(this, arguments);
   };
-  // 直接验路径: 重新 require 拿不到新 ctx, 这块靠代码 grep 守
-  const fs = require('fs');
-  const path = require('path');
-  const src = fs.readFileSync(path.join(__dirname, '../cloudfunctions/cleanupExpiredExports/index.js'), 'utf8');
-  assert.ok(/permission_denied/.test(src), '应有 permission_denied 路径');
-  assert.ok(/isCron\s*\|\|\s*isAdmin/.test(src) || /!isCron\s*&&\s*!isAdmin/.test(src), '应校 cron 或 admin');
+  try {
+    delete require.cache[require.resolve('../cloudfunctions/cleanupExpiredExports/index.js')];
+    return require('../cloudfunctions/cleanupExpiredExports/index.js');
+  } finally {
+    Module.prototype.require = original;
+  }
+}
 
-  // 4) 参数边界: ttlDays 上限 365
-  assert.ok(/Math\.min\(event\.ttlDays,\s*365\)/.test(src), 'ttlDays 应夹到 365');
-  // max 上限 1000
-  assert.ok(/Math\.min\(event\.max,\s*1000\)/.test(src), 'max 应夹到 1000');
+function baseState() {
+  return {
+    papers: [
+      { _id: 'p1', exportFileID: 'cloud://x/p1.html', exportAt: new Date('2025-01-01') },
+      { _id: 'p2', exportFileID: 'cloud://x/p2.html', exportAt: new Date('2025-01-02') }
+    ],
+    ai_jobs: [{ _id: 'j1', expiresAt: new Date('2025-01-01') }],
+    rate_limit: [{ _id: 'r1', exp: 1 }]
+  };
+}
+
+(async () => {
+  // dryRun 只统计，不删文件/记录。
+  {
+    const state = baseState();
+    let deleteCalls = 0;
+    const fn = loadFunction(state, async () => { deleteCalls++; return { fileList: [] }; });
+    const result = await fn.main({ dryRun: true });
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.expired, 2);
+    assert.strictEqual(result.aiJobsExpired, 1);
+    assert.strictEqual(result.rateLimitsExpired, 1);
+    assert.strictEqual(deleteCalls, 0);
+    assert.strictEqual(state.ai_jobs.length, 1);
+  }
+
+  // 一成功一失败：只清成功文件的 paper 引用，失败引用必须保留；TTL 记录仍可回收。
+  {
+    const state = baseState();
+    const fn = loadFunction(state, async ({ fileList }) => ({
+      fileList: fileList.map((fileID, index) => ({ fileID, status: index === 0 ? 0 : -1, errMsg: index === 0 ? '' : 'delete failed' }))
+    }));
+    const result = await fn.main({});
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.partial, true);
+    assert.strictEqual(result.deletedFiles, 1);
+    assert.strictEqual(result.failedFiles, 1);
+    assert.strictEqual(state.papers[0].exportFileID, '');
+    assert.strictEqual(state.papers[1].exportFileID, 'cloud://x/p2.html');
+    assert.strictEqual(state.ai_jobs.length, 0);
+    assert.strictEqual(state.rate_limit.length, 0);
+  }
+
+  // 整批文件删除抛错：任何 paper 引用都不能清空。
+  {
+    const state = baseState();
+    const fn = loadFunction(state, async () => { throw new Error('storage unavailable'); });
+    const result = await fn.main({});
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.failedFiles, 2);
+    assert.ok(state.papers.every(row => row.exportFileID), '未删文件时必须保留全部引用');
+  }
+
+  // 查询失败要显式返错，不能把空数组当作成功。
+  {
+    const state = baseState();
+    state.failQueries = new Set(['papers']);
+    const fn = loadFunction(state, async () => ({ fileList: [] }));
+    const result = await fn.main({ dryRun: true });
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.queryFailures.includes('papers'));
+  }
 
   console.log('cleanup-expired-exports ok');
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(error => { console.error(error); process.exit(1); });

@@ -1,6 +1,7 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const Access = require('../../utils/access.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -53,6 +54,6 @@ Page({
   },
   openItem(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+    wx.navigateTo({ url: R.detail(id) });
   }
 });

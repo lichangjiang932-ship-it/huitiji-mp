@@ -1,229 +1,152 @@
 // tests/quota-atomic.test.js
-// 验证 chargeQuota 在并发下不超卖：
-//   - 事务路径：mock 并发 50 调用，最终 count <= limit (20)
-//   - 事务失败 → 返回 quota_busy 且写 error_log，不降级到 inc+rollback
+// 真行为测试：直接执行 cloudfunctions/common/lib/quota.js（全仓唯一的原子扣减实现），
+// 而不是从 aiAnalyzeWrong 源码里正则抠函数再 eval —— 后者随实现搬家就断，且测的是字符串不是行为。
+// 覆盖：
+//   1. 事务路径并发 50 次 → 最多扣满 limit(20)，不超卖
+//   2. 事务抛错 → { ok:false, code:'quota_busy' } 且落 error_log(quota_tx_failed)，不降级 inc+rollback
+//   3. 无事务降级路径下，已达上限不得被 doc.set 覆盖回 count=1
+//   4. aiAnalyzeWrong 传入的 docId/dateKey 覆盖生效（保证存量 AI 配额数据不需要迁移）
 const assert = require('assert');
-const Module = require('module');
 const path = require('path');
 
-const ai = path.join(__dirname, '..', 'cloudfunctions', 'aiAnalyzeWrong', 'index.js');
+const { chargeDailyQuota } = require(path.join(
+  __dirname, '..', 'cloudfunctions', 'common', 'lib', 'quota.js'
+));
 
-// ---- Mock wx-server-sdk ----
-function makeCloudStub(dbStub) {
-  return {
-    DYNAMIC_CURRENT_ENV: 'test',
-    init() {},
-    getWXContext() { return { OPENID: 'oTEST' }; },
-    database() { return dbStub; },
-    openapi: undefined,
-    downloadFile() { return Promise.resolve({ fileContent: Buffer.from('x') }); },
-  };
-}
+const CMD = {
+  inc: (n) => ({ __op: 'inc', n }),
+  lt: (n) => ({ __op: 'lt', n })
+};
 
-function patchRequire(stubMap) {
-  const original = Module.prototype.require;
-  Module.prototype.require = function (id) {
-    if (Object.prototype.hasOwnProperty.call(stubMap, id)) {
-      return stubMap[id];
-    }
-    return original.apply(this, arguments);
-  };
-  return () => { Module.prototype.require = original; };
-}
-
-// ---- 场景 1：事务路径 + 并发 50 → count 应 <= 20 ----
-function scenarioTxConcurrent() {
+// ---- 场景 1：事务路径 + 并发 50 → 正好 20 成功 ----
+async function scenarioTxConcurrent() {
   let storedCount = 0;
   let serial = Promise.resolve();
-  const _cmd = {
-    inc: (n) => ({ __op: 'inc', n }),
-    lt: (n) => ({ __op: 'lt', n }),
-  };
-  const dbStub = {
-    command: _cmd,
-    serverDate() { return new Date(); },
-    collection(name) {
-      return {
-        doc(_id) {
-          return {
-            get: () => Promise.resolve({ data: name === 'users' ? null : null }),
-            update() { return Promise.resolve({ stats: { updated: 0 } }); },
-            set() { return Promise.resolve({}); },
-            where() { return { update: () => Promise.resolve({ stats: { updated: 0 } }) }; }
-          };
-        },
-        where() {
-          return {
-            limit: () => ({ get: () => Promise.resolve({ data: [] }) }),
-            update: () => Promise.resolve({ stats: { updated: 0 } }),
-          };
-        },
-        add() { return Promise.resolve({ _id: 'x' }); },
-      };
-    },
-    // 事务串行化（模拟 db 锁），保证并发不超卖
+  const db = {
+    command: CMD,
+    serverDate: () => new Date(),
+    collection: () => ({ add: () => Promise.resolve({}) }),
+    // 事务串行化（模拟 db 锁），保证并发下不超卖
     runTransaction(fn) {
-      const job = serial.then(async () => {
-        const transaction = {
-          collection(_coll) {
-            return {
-              doc(_id) {
-                return {
-                  get: () => Promise.resolve(storedCount > 0 ? { data: { count: storedCount } } : null),
-                  update: () => { storedCount += 1; return Promise.resolve({}); },
-                  set: () => { storedCount = 1; return Promise.resolve({}); },
-                };
-              },
-            };
-          },
-        };
-        return await fn(transaction);
-      });
+      const job = serial.then(() => fn({
+        collection: () => ({
+          doc: () => ({
+            get: () => Promise.resolve(storedCount > 0 ? { data: { count: storedCount } } : null),
+            update: () => { storedCount += 1; return Promise.resolve({}); },
+            set: () => { storedCount = 1; return Promise.resolve({}); }
+          })
+        })
+      }));
       serial = job.catch(() => {});
       return job;
-    },
+    }
   };
 
-  const cloudStub = makeCloudStub(dbStub);
-  const restore = patchRequire({
-    'wx-server-sdk': cloudStub,
-    'node-fetch': () => Promise.reject(new Error('no net')),
-  });
-  delete require.cache[require.resolve(ai)];
-  // 我们只需要 chargeQuota 内部行为；直接 require 模块然后取出函数：模块没 export chargeQuota，
-  // 改成"通过反射"——读源码字符串拼装一个 thunk 太脆。换思路：
-  // 用 require + 强行调 main 不实际，因为还要校 path-guard。所以直接读源码后用 eval 把 chargeQuota
-  // 抽出来跑。
-  const fs = require('fs');
-  const src = fs.readFileSync(ai, 'utf8');
-  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
-  assert.ok(m, '抽不出 chargeQuota 源码');
-  const fn = new Function('db', 'cloud', `${m[0]}\nreturn chargeQuota;`)(dbStub, cloudStub);
+  const results = await Promise.all(Array.from({ length: 50 },
+    () => chargeDailyQuota(db, { openid: 'oTEST', key: 'ai', limit: 20 })));
 
-  restore();
-
-  return Promise.all(Array.from({ length: 50 }, () => fn('oTEST'))).then(results => {
-    let okCount = 0, overCount = 0;
-    for (const r of results) {
-      if (r.ok) okCount++;
-      else if (/已用完|额度/.test(r.msg || '')) overCount++;
-    }
-    assert.ok(storedCount <= 20, `count 必须 <= 20, 实际 ${storedCount}`);
-    assert.ok(okCount === 20, `成功扣减必须正好 20, 实际 ${okCount}`);
-    assert.ok(overCount === 30, `超额拒绝必须 30, 实际 ${overCount}`);
-  });
+  const okCount = results.filter(r => r.ok).length;
+  const overCount = results.filter(r => !r.ok && r.code === 'quota_exhausted').length;
+  assert.strictEqual(storedCount, 20, `count 必须正好 20, 实际 ${storedCount}`);
+  assert.strictEqual(okCount, 20, `成功扣减必须正好 20, 实际 ${okCount}`);
+  assert.strictEqual(overCount, 30, `超额拒绝必须 30, 实际 ${overCount}`);
+  assert.ok(/已用完|额度/.test(results.find(r => !r.ok).msg || ''), '超额需给用户可读文案');
 }
 
-// ---- 场景 2：事务抛错 → quota_busy + error_log 落 ----
+// ---- 场景 2：事务抛错 → quota_busy + error_log ----
 async function scenarioTxFail() {
   const logged = [];
-  const dbStub = {
-    command: { inc: () => ({}), lt: () => ({}) },
-    serverDate() { return new Date(); },
-    collection(name) {
-      return {
-        doc() {
-          return {
-            get: () => Promise.resolve(null),
-            update: () => Promise.resolve({ stats: { updated: 0 } }),
-            set: () => Promise.resolve({}),
-            where() { return { update: () => Promise.resolve({ stats: { updated: 0 } }) }; }
-          };
-        },
-        where() {
-          return {
-            limit: () => ({ get: () => Promise.resolve({ data: [] }) }),
-            update: () => Promise.resolve({ stats: { updated: 0 } }),
-          };
-        },
-        add(payload) { if (name === 'error_log') logged.push(payload); return Promise.resolve({}); },
-      };
-    },
-    runTransaction() { return Promise.reject(new Error('集合不存在')); },
+  const db = {
+    command: CMD,
+    serverDate: () => new Date(),
+    collection: (name) => ({
+      add: (payload) => { if (name === 'error_log') logged.push(payload); return Promise.resolve({}); }
+    }),
+    runTransaction: () => Promise.reject(new Error('集合不存在'))
   };
 
-  const fs = require('fs');
-  const src = fs.readFileSync(ai, 'utf8');
-  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
-  const fn = new Function('db', `${m[0]}\nreturn chargeQuota;`)(dbStub);
-
-  const r = await fn('oTEST');
+  const r = await chargeDailyQuota(db, { openid: 'oTEST', key: 'ai', limit: 20 });
   assert.strictEqual(r.ok, false, '事务失败时必须返回 ok:false');
+  assert.strictEqual(r.code, 'quota_busy', '事务失败时 code=quota_busy');
   assert.strictEqual(r.msg, 'quota_busy', '事务失败时 msg=quota_busy');
   assert.ok(logged.length >= 1, '必须写 error_log');
   assert.strictEqual(logged[0].data.type, 'quota_tx_failed');
+  assert.ok(logged[0].data.exp > Date.now(), 'error_log 必须带 TTL(exp) 供清理任务回收');
 }
 
-// ---- 场景 3：无事务 fallback 下，已达上限不能 set 覆盖为 1 ----
+// ---- 场景 3：无事务 fallback，已达上限不得被 set 覆盖成 1 ----
 async function scenarioFallbackOverLimitDoesNotReset() {
-  let quotaDoc = { _id: 'oTEST_2099-01-01', _openid: 'oTEST', date: '2099-01-01', count: 20 };
-  const dbStub = {
-    command: {
-      inc: (n) => ({ __op: 'inc', n }),
-      lt: (n) => ({ __op: 'lt', n })
-    },
-    serverDate() { return new Date('2099-01-01T00:00:00Z'); },
-    collection(name) {
-      return {
-        doc() {
-          return {
-            get: () => Promise.resolve({ data: name === 'ai_quota' ? quotaDoc : null }),
-            where(cond) {
-              return {
-                update: ({ data }) => {
-                  if (name !== 'ai_quota') return Promise.resolve({ stats: { updated: 0 } });
-                  const lt = cond.count && cond.count.__op === 'lt' ? cond.count.n : undefined;
-                  if (typeof lt === 'number' && !(quotaDoc.count < lt)) {
-                    return Promise.resolve({ stats: { updated: 0 } });
-                  }
-                  if (data.count && data.count.__op === 'inc') quotaDoc.count += data.count.n;
-                  return Promise.resolve({ stats: { updated: 1 } });
-                }
-              };
-            },
-            set: ({ data }) => {
-              quotaDoc = { _id: quotaDoc._id, ...data };
-              return Promise.resolve({});
+  let quotaDoc = { _id: 'k', _openid: 'oTEST', date: 'ai_2099-01-01', count: 20 };
+  const db = {
+    command: CMD,
+    serverDate: () => new Date('2099-01-01T00:00:00Z'),
+    collection: (name) => ({
+      add: () => Promise.resolve({}),
+      doc: () => ({
+        get: () => Promise.resolve(name === 'ai_quota' ? { data: quotaDoc } : null),
+        where: (cond) => ({
+          update: ({ data }) => {
+            const lt = cond.count && cond.count.__op === 'lt' ? cond.count.n : undefined;
+            if (typeof lt === 'number' && !(quotaDoc.count < lt)) {
+              return Promise.resolve({ stats: { updated: 0 } });
             }
-          };
-        },
-        where() {
-          return {
-            limit: () => ({ get: () => Promise.resolve({ data: [] }) })
-          };
-        },
-        add() { return Promise.resolve({}); }
-      };
-    }
+            if (data.count && data.count.__op === 'inc') quotaDoc.count += data.count.n;
+            return Promise.resolve({ stats: { updated: 1 } });
+          }
+        }),
+        set: ({ data }) => { quotaDoc = { _id: quotaDoc._id, ...data }; return Promise.resolve({}); }
+      })
+    })
+    // 故意不提供 runTransaction，强制走降级分支
   };
 
-  const fs = require('fs');
-  const src = fs.readFileSync(ai, 'utf8');
-  const m = src.match(/async function chargeQuota\(openid\)[\s\S]*?\r?\n\}\r?\n/);
-  const fn = new Function('db', `${m[0]}\nreturn chargeQuota;`)(dbStub);
+  const r = await chargeDailyQuota(db, { openid: 'oTEST', key: 'ai', limit: 20 });
+  assert.strictEqual(r.ok, false, 'over-limit fallback path must reject');
+  assert.strictEqual(r.code, 'quota_exhausted', 'over-limit 需返回 quota_exhausted');
+  assert.strictEqual(quotaDoc.count, 20, 'over-limit fallback path must not reset count to 1');
+}
 
-  const realDate = Date;
-  global.Date = class extends realDate {
-    constructor(...args) {
-      if (args.length) return new realDate(...args);
-      return new realDate('2099-01-01T00:00:00Z');
-    }
-    static now() { return new realDate('2099-01-01T00:00:00Z').getTime(); }
-    static parse(v) { return realDate.parse(v); }
-    static UTC(...args) { return realDate.UTC(...args); }
+// ---- 场景 4：docId / dateKey / overLimitMsg 覆盖生效（AI 桶兼容存量数据）----
+async function scenarioKeyOverrides() {
+  const written = {};
+  const db = {
+    command: CMD,
+    serverDate: () => new Date(),
+    collection: (name) => ({
+      add: () => Promise.resolve({}),
+      doc: (id) => {
+        written.collection = name;
+        written.docId = id;
+        return {
+          get: () => Promise.resolve(null),
+          where: () => ({ update: () => Promise.resolve({ stats: { updated: 0 } }) }),
+          set: ({ data }) => { written.data = data; return Promise.resolve({}); }
+        };
+      }
+    })
   };
-  try {
-    const r = await fn('oTEST');
-    assert.strictEqual(r.ok, false, 'over-limit fallback path must reject');
-    assert.strictEqual(quotaDoc.count, 20, 'over-limit fallback path must not reset count to 1');
-  } finally {
-    global.Date = realDate;
-  }
+
+  const r = await chargeDailyQuota(db, {
+    openid: 'oTEST', key: 'ai', limit: 20, collection: 'ai_quota',
+    docId: 'oTEST_2099-01-01', dateKey: '2099-01-01', overLimitMsg: '今日 AI 讲题额度已用完'
+  });
+  assert.strictEqual(r.ok, true, '首次扣减应成功');
+  assert.strictEqual(written.collection, 'ai_quota');
+  assert.strictEqual(written.docId, 'oTEST_2099-01-01', 'docId 覆盖必须生效（存量 AI 配额 key 不迁移）');
+  assert.strictEqual(written.data.date, '2099-01-01', 'dateKey 覆盖必须生效');
+  assert.strictEqual(written.data.count, 1);
+
+  // 不传覆盖时走默认命名空间（各配额桶 date 不相撞，避开 (_openid,date) 唯一索引）
+  const today = new Date().toISOString().slice(0, 10);
+  await chargeDailyQuota(db, { openid: 'oTEST', key: 'erase', limit: 5 });
+  assert.strictEqual(written.docId, `oTEST_erase_${today}`, '默认 docId 应含 key 命名空间');
+  assert.strictEqual(written.data.date, `erase_${today}`, '默认 date 应含 key 命名空间');
 }
 
 (async () => {
   await scenarioTxConcurrent();
   await scenarioTxFail();
   await scenarioFallbackOverLimitDoesNotReset();
+  await scenarioKeyOverrides();
   console.log('quota-atomic ok');
 })().catch(e => { console.error(e); process.exit(1); });

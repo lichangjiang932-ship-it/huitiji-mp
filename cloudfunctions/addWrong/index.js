@@ -7,6 +7,7 @@ const { normalizeGradeMeta } = require('./_shared/grade');
 const { SUBJECTS, MAX_WRONGS_PER_USER } = require('./_shared/constants');
 const TS = require('./_shared/text-sec');
 const RL = require('./_shared/rate-limit');
+const BC = require('./_shared/book-count');
 
 function normalizeSubject(s) {
   s = String(s || '').trim();
@@ -57,8 +58,8 @@ exports.main = async (event) => {
   const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
   if (vipGate) return vipGate;
   // P0-5: 抽 _shared/account-guard，与其他云函数同源一致
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit。1s/3 次（拍照入库正常节奏 + 2x 裕度）
   if (!await RL.allow(db, 'addWrong:' + openid, 1000, 3)) {
     return { ok:false, code:'rate_limited', msg:'操作过于频繁' };
@@ -105,6 +106,7 @@ exports.main = async (event) => {
     try {
       const b = await db.collection('books').doc(realBookId).get();
       if (!b.data || b.data._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+      if (b.data.deleting) return { ok: false, code: 'book_deleting', msg: '错题本正在删除，请选择其他错题本' };
       // 以 book 为准：防止错题的 subject/grade 与 book 不一致导致“物理题被归入语文本”类的问题
       if (b.data.subject) finalSubject = b.data.subject;
       if (b.data.grade || b.data.gradeBase) {
@@ -119,9 +121,10 @@ exports.main = async (event) => {
     }
   }
 
-  // P1-4: 用户写入路径 msgSecCheck（title 是唯一可控文本，其他为枚举）
+  // P1-4: 用户写入路径 msgSecCheck（title 是唯一可控文本，其他为枚举）。
+  // 2026-07: 改 fail-closed —— 漏审(平台未开通/SDK 抖动)时拒绝入库，而不是放未审文本落库。
   if (title) {
-    const sec = await TS.check(cloud, openid, title);
+    const sec = await TS.check(cloud, openid, title, { failClosed: true });
     if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '标题含有违规信息' };
   }
 
@@ -157,12 +160,9 @@ exports.main = async (event) => {
   // audit4 P1-4: 多加一层 _openid where 守门做防御纵深——上方已有 b.data._openid 校验，
   // 但 .doc().update() 单条原子写本身不带 owner 约束，加 where 让万一上游校验绕过也写不动他人本子。
   if (realBookId) {
-    try {
-      const _ = db.command;
-      await db.collection('books')
-        .where({ _id: realBookId, _openid: openid })
-        .update({ data: { count: _.inc(1) } });
-    } catch (e) { /* 计数同步失败不影响入库本身 */ }
+    // 失败不再静默：applyDelta 会落 error_log(book_count_drift) 并尽力重算自愈，
+    // 但无论如何都不让计数同步失败影响入库本身。
+    await BC.applyDelta(db, { bookId: realBookId, openid, delta: 1, source: 'addWrong' });
   }
 
   return { ok: true, id: r._id };

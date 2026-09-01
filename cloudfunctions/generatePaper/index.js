@@ -9,12 +9,15 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const RL = require('./_shared/rate-limit');
-const { assertNotDeleting } = require('./_shared/account-guard');
+const { guardNotDeleting } = require('./_shared/account-guard');
 // 巨图守门：解码前先 peek 文件头，单边超过 MAX_DECODE_PIXEL 跳过裁剪 → 贴整图，防 jimp 解码 OOM
 const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
+const Log = require('./_shared/log');
+const { QUESTION_TYPES } = require('./_shared/constants');
+const { stripStudentWork, scanQuestionMarkers, sliceByMarkers, splitInlineNumbered } = require('./_shared/question-split');
 
 // === 题型分组（与远程 HTML 版 contract 一致, 供 tests 取 _groupByType/_TYPE_ORDER）===
-const TYPE_ORDER = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
+const TYPE_ORDER = QUESTION_TYPES;
 const TYPE_LABELS = { '单选':'单选题','多选':'多选题','判断':'判断题','填空':'填空题','计算':'计算题','应用':'应用题','解答':'解答题','阅读':'阅读题','作文':'作文题','其他':'其他题' };
 const CN_NUMS = ['一','二','三','四','五','六','七','八','九','十'];
 
@@ -49,16 +52,8 @@ const FONT_BOLD_PATH = path.join(__dirname, 'fonts/NotoSansSC-Bold.ttf');
 const HAS_FONT = fs.existsSync(FONT_PATH);
 const HAS_BOLD = fs.existsSync(FONT_BOLD_PATH);
 
-// 老数据兜底：早期提取无禁令，AI 把学生手写解答也并入了 ocrText
-// （如 MiMo 标注的「你的解题过程(部分识别)」）。组卷是给学生重做的，题干里绝不能带答案。
-// 命中明确的「学生作答」起始标记 → 截断其后全部内容；标记很保守
-// （印刷题干几乎不会出现「你的/我的/学生+解题/解答」或「(部分识别)」），避免误删正文。
-function stripStudentWork(text) {
-  const s = String(text || '');
-  const i = s.search(/(?:你的|我的|学生)\s*解[题答]|解[题答]过程\s*[（(]\s*部分识别/);
-  return (i > 0 ? s.slice(0, i) : s).trim();
-}
-exports._stripStudentWork = stripStudentWork;
+// stripStudentWork 等拆题核心函数已抽取到 ./_shared/question-split（单一真源）
+exports._stripStudentWork = stripStudentWork; // 保留导出供测试
 
 // 题干里 AI 标注的「【图：…】」是把图形转成的文字描述。组卷已经贴了真图时这段就多余，
 // 还会让人误以为「图没出来、只剩一段文字」。故仅在确实贴图时，把它从题干里去掉，只留纯题干文字。
@@ -220,19 +215,19 @@ async function cropBufferByRect(buf, rect) {
   let Jimp;
   try { Jimp = require('jimp'); }
   catch (e) {
-    console.warn('[generatePaper] jimp 未安装（optional），贴整图:', e && e.message);
+    Log.warn('[generatePaper] jimp 未安装（optional），贴整图:', e && e.message);
     return { buffer: buf, cropped: false };
   }
   // 巨图守门：只读文件头，不解码全图。单边 > MAX_DECODE_PIXEL 跳过裁剪贴整图，防 jimp 解码 OOM。
   const dim = peekImageDimensions(buf);
   if (dim && (dim.w > MAX_DECODE_PIXEL || dim.h > MAX_DECODE_PIXEL)) {
-    console.warn('[generatePaper] 图片过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
+    Log.warn('[generatePaper] 图片过大跳过裁剪 (', dim.w, 'x', dim.h, ')');
     return { buffer: buf, cropped: false };
   }
   let img;
   try { img = await Jimp.read(buf); }
   catch (e) {
-    console.warn('[generatePaper] Jimp.read 失败，贴整图:', e && e.message);
+    Log.warn('[generatePaper] Jimp.read 失败，贴整图:', e && e.message);
     return { buffer: buf, cropped: false };
   }
   try {
@@ -245,7 +240,7 @@ async function cropBufferByRect(buf, rect) {
     const out = await img.clone().crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
     return { buffer: out, cropped: true };
   } catch (e) {
-    console.warn('[generatePaper] crop 失败，贴整图:', e && e.message);
+    Log.warn('[generatePaper] crop 失败，贴整图:', e && e.message);
     return { buffer: buf, cropped: false };
   }
 }
@@ -278,71 +273,7 @@ exports._isTextOnlyQuestion = isTextOnlyQuestion;
 // 这里在渲染层把一条记录拆成子题数组，让每道题各自编号、留作答区、图形贴到对应题下。
 // 【偏保守】拿不准一律返回单元素数组（等价现状、零回归）。
 
-// 题干里的「题号标记」：① 方括号【N】(N 为 1-4 位，试卷印刷题号常见形态，如【337】)；
-// ② 行首/换行后的 N. / N、(裸数字题号)。返回 [{ idx, no }]，按出现位置升序。
-function scanQuestionMarkers(text) {
-  const s = String(text || '');
-  const marks = [];
-  // ① 方括号编号【337】【338】——试卷原题号，可任意起点、不必连续
-  const reBracket = /【\s*(\d{1,4})\s*】/g;
-  let m;
-  while ((m = reBracket.exec(s)) !== null) {
-    marks.push({ idx: m.index, end: m.index + m[0].length, no: parseInt(m[1], 10), kind: 'bracket' });
-  }
-  // ② 裸数字题号：行首或换行后的 N[.．、]，点后不跟数字(排除小数 3.14)
-  const reNum = /(?:^|\n)\s*(\d{1,3})\s*[.．、](?!\d)/g;
-  while ((m = reNum.exec(s)) !== null) {
-    const numStart = m.index + m[0].indexOf(m[1]);
-    marks.push({ idx: numStart, end: numStart + (m[0].length - (numStart - m.index)), no: parseInt(m[1], 10), kind: 'num' });
-  }
-  marks.sort((a, b) => a.idx - b.idx);
-  return marks;
-}
-exports._scanQuestionMarkers = scanQuestionMarkers;
-
-// 把一段带题号标记的长文本按标记切成 [{no, text}]。切不动(标记<2)返回单段 no=''。
-function sliceByMarkers(text, marks) {
-  const s = String(text || '');
-  if (!marks || marks.length < 2) return [{ no: '', text: s.trim() }];
-  const out = [];
-  for (let i = 0; i < marks.length; i++) {
-    const cur = marks[i];
-    const next = marks[i + 1];
-    const seg = s.slice(cur.end, next ? next.idx : s.length).trim();
-    out.push({ no: String(cur.no), text: seg });
-  }
-  return out;
-}
-
-// 答案/解析拆段：AI 的答案常写成【行内】「1. D 2. C 3. B」，不像题干那样换行分段，
-// 故这里用「从 1 递增的连续数字链」切（与 utils/format-math.splitQuestions 同口径）。
-// 不足 2 个连续标记 → 整串当一段返回 [str]。返回纯文本数组（调用方按序 zip）。
-function splitInlineNumbered(text) {
-  const s = String(text || '').trim();
-  if (!s) return [];
-  // 行首/句末标点/空白 后的 N[.．、]，点后不跟数字(排除小数 3.14)
-  const re = /(?:^|[\n\r。！？!?；;：:，,）)]\s*|\s)(\d{1,3})\s*[.．、](?!\d)/g;
-  const hits = [];
-  let m;
-  while ((m = re.exec(s)) !== null) {
-    hits.push({ idx: m.index + m[0].indexOf(m[1]), end: m.index + m[0].length, no: parseInt(m[1], 10) });
-  }
-  // 只留从 1 起、逐 +1 的连续链
-  const chain = [];
-  for (const h of hits) {
-    if (chain.length === 0) { if (h.no === 1) chain.push(h); }
-    else if (h.no === chain[chain.length - 1].no + 1) chain.push(h);
-  }
-  if (chain.length < 2) return [s];
-  const out = [];
-  for (let i = 0; i < chain.length; i++) {
-    const cur = chain[i];
-    const next = chain[i + 1];
-    out.push(s.slice(cur.end, next ? next.idx : s.length).trim());
-  }
-  return out;
-}
-exports._splitInlineNumbered = splitInlineNumbered;
+// scanQuestionMarkers / sliceByMarkers / splitInlineNumbered 已抽取到 ./_shared/question-split
 
 // 一条记录拆成多道子题。返回 [{ qText, answer, explain }]（长度 ≥1）。
 // 拆分闸门（保守，防把一道题的 (1)(2) 小问拆散）：
@@ -605,7 +536,7 @@ async function attachQuestionImages(wrongs, openid) {
         }
         // ★ 诊断（组卷贴不出图时看这行）：图形源 / 是否多题 / 有没有裁出图 / 有没有报错。
         //   hasFigureBuffer:false + cropError 含 crop → jimp 没裁出来（多半是云端没装 jimp 可选依赖）。
-        console.log('[generatePaper] figure diag', JSON.stringify({
+        Log.info('[generatePaper] figure diag', JSON.stringify({
           wid: w._id,
           figSrcFileID: (w._figSrc && w._figSrc.fileID) || '',
           crop: (w._figSrc && w._figSrc.crop) || null,
@@ -970,8 +901,8 @@ exports.main = async (event) => {
   if (vipGate) return vipGate;
   if (!paperId) return { ok: false, code: 'missing_param', msg: '缺 paperId' };
 
-  try { await assertNotDeleting(db, openid); }
-  catch (e) { return { ok: false, code: e.code || 'account_deleting', msg: '账号正在注销中，请稍后重试' }; }
+  const _agBlocked = await guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   if (!await RL.allow(db, 'generatePaper:' + openid, 3000, 2)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };

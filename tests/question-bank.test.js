@@ -32,14 +32,25 @@ function mockDb(existing) {
     }
   };
 }
-const cloudNoSec = { openapi: null }; // 无 openapi → text-sec fail-open（视为通过）
+const cloudSec = { openapi: { security: { msgSecCheck: async () => ({}) } } };
 const LONG_Q = '一道足够长的题目原文用于入库测试';
 
 (async () => {
+  // 默认关闭：没有显式环境开关不得自动共享。
+  {
+    delete process.env.AUTO_SHARE_QUESTION_BANK;
+    const db = mockDb(null);
+    const r = await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42' });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.code, 'sharing_disabled');
+    assert.strictEqual(db._calls.added, null);
+  }
+  process.env.AUTO_SHARE_QUESTION_BANK = '1';
+
   // 命中已有 → verifiedCount +1，不再 add
   {
     const db = mockDb({ _id: 'EX1' });
-    const r = await QB.addToBank(db, cloudNoSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42' });
+    const r = await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42' });
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.deduped, true, '命中应 deduped');
     assert.strictEqual(db._calls.added, null, '命中不应再 add');
@@ -48,7 +59,7 @@ const LONG_Q = '一道足够长的题目原文用于入库测试';
   // 未命中 → add 一条（写 hash / subject / verifiedCount:1）
   {
     const db = mockDb(null);
-    const r = await QB.addToBank(db, cloudNoSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42', aiExplain: '因为…' });
+    const r = await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42', aiExplain: '因为…' });
     assert.strictEqual(r.ok, true);
     assert.ok(!r.deduped);
     assert.ok(db._calls.added, '未命中应 add');
@@ -59,9 +70,17 @@ const LONG_Q = '一道足够长的题目原文用于入库测试';
   // 题目过短 / 无答案 → 不入库
   {
     const db = mockDb(null);
-    assert.strictEqual((await QB.addToBank(db, cloudNoSec, { openid: 'o1', questionText: '短', subject: '数学', answer: '1' })).ok, false, '过短应拒');
-    assert.strictEqual((await QB.addToBank(db, cloudNoSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '' })).ok, false, '无答案应拒');
+    assert.strictEqual((await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: '短', subject: '数学', answer: '1' })).ok, false, '过短应拒');
+    assert.strictEqual((await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '' })).ok, false, '无答案应拒');
     assert.strictEqual(db._calls.added, null, '被拒不应入库');
+  }
+
+  // 同一用户重复验证同一题，不重复增加 verifiedCount。
+  {
+    const db = mockDb({ _id: 'EX2', contributor: 'o1', verifiedCount: 3 });
+    const r = await QB.addToBank(db, cloudSec, { openid: 'o1', questionText: LONG_Q, subject: '数学', answer: '42' });
+    assert.strictEqual(r.repeatedVerifier, true);
+    assert.strictEqual(db._calls.updatedId, null);
   }
   // 内容风险（msgSecCheck 抛 risky）→ content_blocked，不入库
   {
@@ -99,6 +118,8 @@ const LONG_Q = '一道足够长的题目原文用于入库测试';
   } finally {
     Module.prototype.require = original;
   }
+
+  delete process.env.AUTO_SHARE_QUESTION_BANK;
 
   console.log('question-bank ok');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -8,6 +8,7 @@ const R = require('../../utils/routes.js');
 const Streak = require('../../utils/streak.js');
 const _kd = require('../../utils/knowledge-data.js');
 const { friendly } = require('../../utils/err-msg.js');
+const Log = require('../../utils/log.js');
 
 // 6 档掌握程度（单一口径，见 utils/mastery.js）
 const MASTERY = Mastery.MASTERY_LABELS;
@@ -263,7 +264,7 @@ Page({
     });
     const total = wrongs.length;
     let streak = 0;
-    try { streak = Streak.getStreak().currentStreak || 0; } catch (_) {}
+    try { streak = Streak.getStreak().currentStreak || 0; } catch (e) { Log.warn('[analysis] knowledgePoints 失败', e); }
     const overview = {
       total,
       masteredPct: total ? Math.round(mastered / total * 100) : 0,
@@ -399,7 +400,9 @@ Page({
       if (!res[0]) return;
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      const dpr = wx.getSystemInfoSync().pixelRatio;
+      // getWindowInfo 新 API（基础库 2.20.1+），老版本回退已废弃的 getSystemInfoSync
+      const winInfo = (typeof wx.getWindowInfo === 'function') ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const dpr = winInfo.pixelRatio;
       canvas.width = res[0].width * dpr;
       canvas.height = res[0].height * dpr;
       ctx.scale(dpr, dpr);

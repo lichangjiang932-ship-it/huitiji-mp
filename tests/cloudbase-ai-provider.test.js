@@ -1,6 +1,6 @@
 // cloudbase-ai-provider.test.js
 // CloudBase AI provider must use @cloudbase/node-sdk generateText, because
-// direct TokenHub chat/completions rejects image_url for deepseek-v4-pro.
+// 未配置 API Key 时，CloudBase AI SDK 仍必须使用唯一的 Vision 模型。
 
 const assert = require('assert');
 const Module = require('module');
@@ -42,7 +42,7 @@ const restore = patchRequire({
               return {
                 async generateText(payload) {
                   calls.push({ type: 'generateText', payload });
-                  return { text: '{"ok":true}', usage: { total_tokens: 7 } };
+                  return { data: { output_text: '{"ok":true}' }, usage: { total_tokens: 7 } };
                 }
               };
             }
@@ -55,7 +55,7 @@ const restore = patchRequire({
 
 const old = {};
 [
-  'AI_PROVIDER', 'CLOUDBASE_ENV',
+  'DEEPSEEK_PROVIDER', 'AI_PROVIDER', 'CLOUDBASE_ENV',
   'DEEPSEEK_API_KEY', 'DEEPSEEK_BASE_URL', 'DEEPSEEK_MODEL',
   'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL',
   'XIAOMI_MIMO_API_KEY', 'XIAOMI_MIMO_BASE_URL', 'XIAOMI_MIMO_MODEL'
@@ -64,9 +64,9 @@ const old = {};
   delete process.env[k];
 });
 
-process.env.AI_PROVIDER = 'cloudbase-ai';
+process.env.DEEPSEEK_PROVIDER = 'cloudbase-ai';
 process.env.CLOUDBASE_ENV = 'cloud1-test';
-process.env.DEEPSEEK_MODEL = 'deepseek-v4-pro';
+process.env.DEEPSEEK_MODEL = 'deepseek-v4-flash-vision-exp';
 
 delete require.cache[require.resolve('../cloudfunctions/aiAnalyzeWrong/index.js')];
 const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
@@ -76,7 +76,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     assert.ok(ai._callChatCompletions, 'callChatCompletions should be exported for provider tests');
     assert.strictEqual(ai._isAIAuthConfigured(), true, 'cloudbase-ai should use env credentials, not require API_KEY');
     const resp = await ai._callChatCompletions({
-      model: 'deepseek-v4-pro',
+      model: 'deepseek-v4-flash-vision-exp',
       messages: [
         {
           role: 'user',
@@ -94,7 +94,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     assert.strictEqual(calls[0].options.env, 'cloud1-test');
     assert.strictEqual(calls.some(c => c.type === 'createModel' && c.name === 'cloudbase'), true);
     const gen = calls.find(c => c.type === 'generateText');
-    assert.strictEqual(gen.payload.model, 'deepseek-v4-pro');
+    assert.strictEqual(gen.payload.model, 'deepseek-v4-flash-vision-exp');
     assert.strictEqual(gen.payload.messages[0].content[0].type, 'image_url');
     console.log('cloudbase ai provider ok');
   } finally {

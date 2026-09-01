@@ -79,7 +79,7 @@ function load(modPath, state, openid) {
   const origLoad = Module._load;
   Module._load = function (request, parent, ...rest) {
     if (request === 'wx-server-sdk') return makeCloud(state, openid);
-    if (/_shared\/account-guard$/.test(request)) return { assertNotDeleting: async () => {} };
+    if (/_shared\/account-guard$/.test(request)) return { guardNotDeleting: async () => null, assertNotDeleting: async () => {} };
     if (/_shared\/rate-limit$/.test(request)) return { allow: async () => true };
     return origLoad.call(this, request, parent, ...rest);
   };

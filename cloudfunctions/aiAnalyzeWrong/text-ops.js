@@ -3,7 +3,7 @@
 // 依赖通过 createTextOps(ctx) 注入，复用 index.js 的底层工具/配置，避免循环 require。
 module.exports = function createTextOps(ctx) {
   const {
-    db, cloud, API_KEY, BASE_URL, MODEL, PROVIDER,
+    db, cloud, API_KEY, BASE_URL, MODEL, PROVIDER, TS,
     callChatCompletions, tryParseAIJson,
     cleanString, cleanStringArray, sanitizeHint, normalizeSubject, normalizeQuestionType,
     chargeDailyQuota, assertNotDeleting, RL, isAllowedBaseUrl, verifyConsent
@@ -127,27 +127,12 @@ async function reviewOutputSecCheck(openid, parsed) {
     Array.isArray(parsed.plan) ? parsed.plan.join('\n') : '',
     Array.isArray(parsed.risks) ? parsed.risks.join('\n') : '',
     Array.isArray(parsed.tips) ? parsed.tips.join('\n') : ''
-  ].filter(Boolean).join('\n').slice(0, 3500);
+  ].filter(Boolean).join('\n');
   if (!text) return null;
-  try {
-    if (cloud.openapi && cloud.openapi.security &&
-        typeof cloud.openapi.security.msgSecCheck === 'function') {
-      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
-      return null;
-    }
-    if (process.env.STRICT_SEC === '1') {
-      await refundReviewQuota(openid);
-      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled' };
-    }
-    return null;
-  } catch (secErr) {
-    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
-    if (/87014|risky|content/i.test(errStr)) {
-      await refundReviewQuota(openid);
-      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'ai_output_risky' };
-    }
-    return null; // SDK 异常 fail-open（教育类无 UGC）
-  }
+  const sec = await TS.check(cloud, openid, text, { failClosed: true });
+  if (sec.ok) return null;
+  await refundReviewQuota(openid);
+  return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
 // 付费闸门：AI 定制复习方案为 VIP 专属。云端权威校验，防前端绕过直接调函数。
@@ -175,7 +160,7 @@ async function verifyReviewVip(openid) {
 async function handleReviewPlan(event, openid) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (PROVIDER !== 'cloudbase-ai' && !API_KEY) {
-    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {
     return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
@@ -338,33 +323,18 @@ async function refundPracticeQuota(openid) {
 
 async function practiceOutputSecCheck(openid, parsed) {
   const text = [parsed.question, parsed.answer, parsed.explain]
-    .filter(Boolean).join('\n').slice(0, 2500);
+    .filter(Boolean).join('\n');
   if (!text) return null;
-  try {
-    if (cloud.openapi && cloud.openapi.security &&
-        typeof cloud.openapi.security.msgSecCheck === 'function') {
-      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
-      return null;
-    }
-    if (process.env.STRICT_SEC === '1') {
-      await refundPracticeQuota(openid);
-      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'sec_not_enabled' };
-    }
-    return null;
-  } catch (secErr) {
-    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
-    if (/87014|risky|content/i.test(errStr)) {
-      await refundPracticeQuota(openid);
-      return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: 'ai_output_risky' };
-    }
-    return null; // SDK 异常 fail-open（教育类无 UGC）
-  }
+  const sec = await TS.check(cloud, openid, text, { failClosed: true });
+  if (sec.ok) return null;
+  await refundPracticeQuota(openid);
+  return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
 async function handlePractice(event, openid) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   if (PROVIDER !== 'cloudbase-ai' && !API_KEY) {
-    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY（或 OPENAI_API_KEY / XIAOMI_MIMO_API_KEY）' };
+    return { ok: false, code: 'ai_not_configured', configured: false, msg: 'AI 未配置，请先配置 DEEPSEEK_API_KEY' };
   }
   if (!isAllowedBaseUrl(BASE_URL)) {
     return { ok: false, code: 'ai_domain_blocked', msg: 'AI 服务域名未授权，请联系管理员' };
@@ -584,20 +554,12 @@ async function reportOutputSecCheck(openid, parsed) {
     parsed.whyWrong,
     Array.isArray(parsed.nextSteps) ? parsed.nextSteps.join('\n') : '',
     parsed.encouragement
-  ].filter(Boolean).join('\n').slice(0, 3000);
+  ].filter(Boolean).join('\n');
   if (!text) return null;
-  try {
-    if (cloud.openapi && cloud.openapi.security && typeof cloud.openapi.security.msgSecCheck === 'function') {
-      await cloud.openapi.security.msgSecCheck({ content: text, version: 2, scene: 1, openid });
-      return null;
-    }
-    if (process.env.STRICT_SEC === '1') { await refundReportQuota(openid); return { ok: false, code: 'content_blocked', msg: 'content_blocked' }; }
-    return null;
-  } catch (secErr) {
-    const errStr = JSON.stringify(secErr) + String(secErr && secErr.message || '');
-    if (/87014|risky|content/i.test(errStr)) { await refundReportQuota(openid); return { ok: false, code: 'content_blocked', msg: 'content_blocked' }; }
-    return null; // SDK 异常 fail-open（教育类无 UGC）
-  }
+  const sec = await TS.check(cloud, openid, text, { failClosed: true });
+  if (sec.ok) return null;
+  await refundReportQuota(openid);
+  return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }
 
 async function handleLearningReport(event, openid) {

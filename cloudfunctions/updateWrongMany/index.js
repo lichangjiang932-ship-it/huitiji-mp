@@ -36,8 +36,8 @@ exports.main = async (event) => {
   const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
   if (vipGate) return vipGate;
   // P0-5: deleting 账号闸门
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit。2s/2 次（批量写重，严些防滥用）
   const RL = require('./_shared/rate-limit');
   if (!await RL.allow(db, 'updateWrongMany:' + openid, 2000, 2)) {

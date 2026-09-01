@@ -112,7 +112,7 @@ async function loadDelPaper(state, deleteFile) {
   };
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
-    './_shared/account-guard': { assertNotDeleting: async () => {} }
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} }
   });
   delete require.cache[require.resolve('../cloudfunctions/delPaper/index.js')];
   const fn = require('../cloudfunctions/delPaper/index.js');

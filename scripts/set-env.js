@@ -10,7 +10,7 @@ const path = require('path');
 
 const ENVS = {
   prod:    { envId: 'cloud1-d1g5fya62f7319918', envType: 'prod',    label: '生产环境（线上小程序）' },
-  staging: { envId: '',                         envType: 'staging', label: '预发环境（提审 / 体验版）——用前需填真 envId' },
+  staging: { envId: process.env.CB_STAGING_ENV_ID || '', envType: 'staging', label: '预发环境（提审 / 体验版）' },
   local:   { envId: '',                         envType: 'local',   label: '本地开发（不连云）' }
 };
 
@@ -43,6 +43,11 @@ if (!ENVS[target]) {
 }
 
 const cfg = ENVS[target];
+if (target === 'staging' && !cfg.envId) {
+  console.error('[set-env] staging 未配置，拒绝回退到默认云环境（可能误连生产）。');
+  console.error('请先设置 CB_STAGING_ENV_ID，或在 scripts/set-env.js 的 ENVS.staging 中填写预发 envId。');
+  process.exit(1);
+}
 const outPath = path.join(__dirname, '..', 'miniprogram', 'env.local.js');
 const banner = `// miniprogram/env.local.js
 // 自动生成 by scripts/set-env.js —— 不要手改，不要 commit。

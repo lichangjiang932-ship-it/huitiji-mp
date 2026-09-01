@@ -14,7 +14,7 @@
 }
 .save-btn.dis { background: #d0d3d8; }
 
-.hint { padding: 12rpx 32rpx 0; font-size: 24rpx; color: #8a8f99; }
+.hint { padding: 12rpx 32rpx 0; font-size: 24rpx; color: #6b7280; }
 
 .preview-wrap {
   display: flex; justify-content: center;
@@ -65,7 +65,7 @@
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  color: #8a8f99;
+  color: #6b7280;
 }
 .cover-upload-plus { font-size: 56rpx; line-height: 1; }
 .cover-upload-txt { font-size: 20rpx; margin-top: 8rpx; }

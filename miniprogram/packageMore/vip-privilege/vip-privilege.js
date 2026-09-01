@@ -1,6 +1,7 @@
 // eslint-disable-next-line no-unused-vars
 const C = require('../../utils/cloud.js');
 const VipCache = require('../../utils/vip-cache.js');
+const R = require('../../utils/routes.js');
 
 Page({
   data: {
@@ -29,6 +30,6 @@ Page({
     this.setData({ user: u });
   },
   back() { wx.navigateBack(); },
-  renew() { wx.navigateTo({ url: '/packageMore/vip/vip' }); },
+  renew() { wx.navigateTo({ url: R.vip() }); },
   share() { wx.showShareMenu(); wx.showToast({ title: '右上角分享', icon: 'none' }); }
 });

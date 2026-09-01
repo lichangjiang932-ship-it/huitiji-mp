@@ -14,6 +14,9 @@
  *   - 全科覆盖：录入过 5 个以上学科的错题
  */
 
+const { debounce } = require('./throttle')
+const Log = require('../utils/log.js');
+
 const STREAK_KEY = 'streak'
 
 // 全站去 emoji：BADGES.icon 字段已删（profile/toast 都不再读 icon，全用 name chip）
@@ -63,11 +66,11 @@ function _flushUnlockQueue() {
   _unlockFlushScheduled = false
   if (!_unlockQueue.length) return
   const names = _unlockQueue.splice(0, _unlockQueue.length)
-  try { wx.vibrateShort && wx.vibrateShort({ type: 'medium' }) } catch (e) {}
+  try { wx.vibrateShort && wx.vibrateShort({ type: 'medium' }) } catch (e) { Log.warn('[streak] _flushUnlockQueue 失败', e); }
   const title = names.length === 1
     ? `解锁成就：${names[0]}`
     : `解锁 ${names.length} 个成就：${names.join('、')}`
-  try { wx.showToast({ title, icon: 'none', duration: 2200 }) } catch (e) {}
+  try { wx.showToast({ title, icon: 'none', duration: 2200 }) } catch (e) { Log.warn('[streak] _flushUnlockQueue 失败', e); }
 }
 
 function _enqueueUnlockToast(name) {
@@ -108,22 +111,20 @@ function saveStreak(streak) {
 // - 服务端再做一次取大并集（防回退/并发覆盖）
 const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice']
 const ARRAY_FIELDS = ['badges', 'subjects']
-let _cloudSyncTimer = null
 let _suspendCloudSync = false   // mergeFromCloud 期间临时暂停，防止「云端→本地→上行」回环
+
+// 防抖 2 秒上行：连续 saveStreak 只在最后一次后批量调一次 syncStreak
+const _scheduleCloudSyncDebounced = debounce(_flushCloudSync, 2000)
 
 function _silentSave(streak) {
   _suspendCloudSync = true
-  try { wx.setStorageSync(STREAK_KEY, streak) } catch (e) {}
+  try { wx.setStorageSync(STREAK_KEY, streak) } catch (e) { Log.warn('[streak] _silentSave 失败', e); }
   _suspendCloudSync = false
 }
 
 function _scheduleCloudSync() {
   if (_suspendCloudSync) return
-  if (_cloudSyncTimer) return
-  _cloudSyncTimer = setTimeout(() => {
-    _cloudSyncTimer = null
-    _flushCloudSync()
-  }, 2000)
+  _scheduleCloudSyncDebounced()
 }
 
 function _flushCloudSync() {
@@ -150,7 +151,7 @@ function _flushCloudSync() {
       success: () => {},
       fail: () => {},  // 失败静默——下次 saveStreak 仍会调度新一次上行
     })
-  } catch (e) {}
+  } catch (e) { Log.warn('[streak] 云端备份连续天数失败', e); }
 }
 
 /**

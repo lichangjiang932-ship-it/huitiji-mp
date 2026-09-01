@@ -22,7 +22,7 @@ assert.strictEqual(inferImageMime(webp), 'image/webp', 'WebP magic → image/web
 
 // 未知 / GIF / BMP → 兜底 image/jpeg（与既有行为一致）
 const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]); // GIF89a
-assert.strictEqual(inferImageMime(gif), 'image/jpeg', '未知格式 → 兜底 jpeg');
+assert.strictEqual(inferImageMime(gif), 'image/gif', 'GIF magic → image/gif');
 
 // RIFF 头但非 WEBP（如 wav）→ 兜底
 const wav = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45]);

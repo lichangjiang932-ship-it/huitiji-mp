@@ -1,3 +1,4 @@
+const Log = require('../utils/log.js');
 // paperList 离线镜像单一入口。
 const STORAGE_KEY = 'paperList';
 const MAX_LEN = 500;
@@ -18,7 +19,7 @@ function get() {
 
 function write(list) {
   const out = Array.isArray(list) ? list.slice(0, MAX_LEN) : [];
-  try { wx.setStorageSync(STORAGE_KEY, out); } catch (e) {}
+  try { wx.setStorageSync(STORAGE_KEY, out); } catch (e) { Log.warn('[paper-cache] write 失败', e); }
   return out;
 }
 

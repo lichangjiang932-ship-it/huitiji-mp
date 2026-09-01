@@ -8,6 +8,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const Mastery = require('../../utils/mastery.js');
 const R = require('../../utils/routes.js');
+const Log = require('../../utils/log.js');
 
 // AI 复习方案本地缓存 key —— 与 review-plan 页共用，按年级分桶（避免跨学段 stale 误报）
 const REVIEW_CACHE_KEY_PREFIX = '__review_plan_cache_';
@@ -175,7 +176,7 @@ Page({
           aiStale: typeof c.total === 'number' && c.total !== total
         };
       }
-    } catch (_) {}
+    } catch (e) { Log.warn('[method] _readAiCacheState 失败', e); }
     return { aiCachedLabel: '', aiStale: false };
   },
   _fmtAt(ts) {

@@ -53,25 +53,26 @@ sequenceDiagram
   participant Cloud as utils/cloud
   participant AI as aiAnalyzeWrong
   participant Sec as secCheck
-  participant LLM as MiMo / OpenAI
+  participant DeepSeek as deepseek-v4-flash-vision-exp
+  participant DB as wrongs
 
   U->>Detail: 点开错题
   alt 缓存命中（DB 已有 AI 解析）
     Detail-->>U: 直接渲染
   else 需要现调 AI
     U->>Detail: 点「AI 讲一遍」
-    Detail->>Cloud: callFunction(aiAnalyzeWrong, {fileID, hint})
+    Detail->>Cloud: callFunction(aiAnalyzeWrong, {fileID})
     Cloud->>AI: main(event)
     AI->>AI: vip-gate（会员/3天试用）/ account-guard / path-guard / quota-tier
     Note over AI: 零打扰：verifyConsent 恒放行，无 <14 岁 aiConsent 闸门（2026-06-04 决策）
     AI->>AI: chargeQuota（runTransaction，超卖防护）
     AI->>Sec: secCheck（图片）
     Sec-->>AI: ok / 阻断
-    AI->>LLM: POST /v1/chat/completions (vision)
-    LLM-->>AI: JSON {title, answer, steps...}
-    AI->>Sec: secCheck（AI 输出文本）
+    AI->>DeepSeek: 题图 + OCR 辅助文本 + 年级（硬截止约 47 秒）
+    DeepSeek-->>AI: 题面识别 + 答案 + 完整步骤 + 复习计划
+    AI->>Sec: secCheck（模型输出）
     AI->>DB: 写回 wrongs.ai
-    AI-->>Detail: {ok, ai:{...}}
+    AI-->>Detail: {ok, model, answer, explain, steps, plan}
     Detail-->>U: 渲染答案/步骤/巩固题
   end
 ```
@@ -80,7 +81,9 @@ sequenceDiagram
 - 配额扣减原子（事务），失败 → `code:quota_busy`，写 `error_log` + `reports`
 - secCheck 失败默认 fail-closed（`code:content_blocked`）
 - AI 输出经二次 secCheck（防 LLM 越界）
-- 网络/JSON 失败时退还配额：`refundQuota`
+- 网络/JSON/模型超时会退回本次讲题配额
+- 从 `DEEPSEEK_MODEL` 读取并强制校验为 `deepseek-v4-flash-vision-exp`，不读取 MiMo/OpenAI 配置
+- 一次云函数调用完成读图与解题，不创建 AI 中间任务、不二次复核
 
 ## 3. 练：组卷 → PDF
 
@@ -119,11 +122,17 @@ sequenceDiagram
 
   U->>S: 「注销账号」+ 双重确认
   S->>DA: main({})
-  DA->>DB: users.update({deletingAt: now})
+  DA->>DB: users.update({deleting:true, deletingAt:now})
   Note over DA: 立即闸门：之后所有写云函数 assertNotDeleting → already_deleting
-  DA->>DB: 异步：删 wrongs / books / papers / orders
-  DA->>Storage: 异步：删 fileIDs
-  DA-->>U: 「正在注销，30 天后彻底删除」
+  DA->>DB: 收集 wrongs / papers / paperAnalyses / reports 的本人 fileIDs
+  DA->>Storage: 同步分批删除本人文件
+  alt 云文件删除失败
+    DA->>DB: 释放 deleting 锁并保留数据库引用
+    DA-->>U: 注销失败，请重试
+  else 文件全部删除
+    DA->>DB: 同步删除业务数据、配额、日志与 users，再做第二轮迟到写清理
+    DA-->>U: 注销成功
+  end
 ```
 
 ## 通用数据约束

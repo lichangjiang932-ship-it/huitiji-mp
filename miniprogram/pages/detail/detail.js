@@ -1,15 +1,34 @@
 const C = require('../../utils/cloud.js');
+const AISolve = require('../../utils/ai-solve.js');
 const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
 const G = require('../../utils/grade-state.js');
 const Log = require('../../utils/log.js');
-const { SUBJECTS: SUBJECTS_WHITELIST } = require('../../utils/constants.js');
+const { SUBJECTS: SUBJECTS_WHITELIST, QUESTION_TYPES } = require('../../utils/constants.js');
 const _kd = require('../../utils/knowledge-data.js');
 const Access = require('../../utils/access.js');
+const R = require('../../utils/routes.js');
 const ERROR_TYPES = _kd.ERROR_TYPES;
 const DIFFICULTY_LEVELS = _kd.DIFFICULTY_LEVELS;
 // audit4 P2-6: errorNameOf 统一从 knowledge-data 取，避免重复定义。
 const errorNameOf = _kd.errorNameOf;
+// AI 长文本单独成支（data.ai），与 data.item（元信息）分开下发。
+// 切题时 item 里的 aiExplain/aiSteps 等数 KB 文本会随整个 item 重复过 IPC，
+// 拆开后：切题只下发 meta，AI 文本按需（讲题返回 / 首屏已有）单独下发。
+function aiBranchOf(it) {
+  if (!it) return { answer: '', explain: '', steps: [], plan: [], modelAgreement: '', needsReview: false, comparisonNote: '', ocrText: '' };
+  return {
+    answer: it.aiAnswer || '',
+    explain: it.aiExplain || '',
+    steps: it.aiSteps || [],
+    plan: it.aiPlan || [],
+    modelAgreement: it.aiModelAgreement || '',
+    needsReview: !!it.aiNeedsReview,
+    comparisonNote: it.aiComparisonNote || '',
+    ocrText: it.ocrText || ''
+  };
+}
+
 const _rs = require('../../utils/review-scheduler.js');
 const refreshReviewPlan = _rs.refreshReviewPlan;
 const Mastery = require('../../utils/mastery.js');
@@ -25,27 +44,8 @@ const { prettyBookName } = require('../../utils/book-name.js');
 // 图片旋转：复用 print-render 的 offscreen canvas 顺时针 90° 旋转（宽高互换、限长边、jpg 重编码）
 const PR = require('../preview/helpers/print-render.js');
 
-const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
-
-// —— 公式论文化（展示层）——
-// FM.format 清洗后的纯文本再过 math-render，上下标转 rich-text（z^(-1)→z⁻¹、b0→b₀）。
-// 云端/DB 仍存纯文本；以下 html 字段只供 <rich-text> 渲染。
-function blocksWithHtml(blocks) {
-  return (blocks || []).map(b => ({
-    ...b,
-    answerHtml: MR.toRichText(b.answer),
-    explainHtml: MR.toRichText(b.explain)
-  }));
-}
-// 步骤行编号在 html 里预拼（多题时 AI 已带「第N题：」前缀则不再叠加，口径同旧 wxs stepfmt）
-function stepsToHtml(steps) {
-  const arr = Array.isArray(steps) ? steps : [];
-  return arr.map((s, i) => MR.toRichText(/^第\d+题/.test(s) ? s : (i + 1) + '. ' + s));
-}
-function planToHtml(plan) {
-  const arr = Array.isArray(plan) ? plan : [];
-  return arr.map((s, i) => MR.toRichText((i + 1) + '. ' + s));
-}
+// 展示层 helpers（纯函数，已提取到 detail-helpers.js）
+const { stepsToHtml, planToHtml, buildAiBlocks } = require('./detail-helpers.js');
 
 Page({
   data: {
@@ -81,57 +81,29 @@ Page({
     classifyTerm: '',
     ERROR_TYPES,
     DIFFICULTY_LEVELS,
+    errorCustom: '', // 自定义错因输入框内容
     masteryLabel: null,
     // AI 出同类题自测：状态机 idle / loading / showing-question / showing-answer
     practiceState: 'idle',
     practiceQ: null,           // { question, answer, explain, questionType }
     practiceSelfDone: false,   // 本题已自评，避免重复落库
+    // AI 长文本分支（见 aiBranchOf）：与 item 元信息分开下发
+    ai: aiBranchOf(null),
     // 多题分块渲染：[{no, answer, explain}]，单题时一段 no 为空
     aiBlocks: [],
     aiMultiCount: 0,           // >1 时前端显示"共 N 题"提示
   },
-  // 把 AI 答案/讲解按题号配对成分块结构，供 wxml 逐题渲染。
-  // 单题（最常见）→ 一段 no 为空，等价旧的整段展示，行为不回归。
-  //
-  // 关键：是否多题【只看 answer 是否拆出 ≥2 道】。一道单题的讲解常被 AI 写成
-  // 「1. 设x 2. 列方程 3. 解得」分步编号，若按 explain 段数判多题会假判成
-  // 「本图共 N 道题」并把答案甩进无题号孤块、与思路脱节（教师视角 R1/R3/R6）。
-  // 真·多题的错题图，answer 本身一定带「第N题」或「1. 2. 3.」分项；故以 answer 为准最稳。
-  // 单题的分步讲解交给下方独立的「步骤」区（aiSteps + stepfmt）渲染，这里不拆。
-  _buildAiBlocks(answer, explain, count) {
-    const ansSegs = FM.splitQuestions(answer || '');
-    const expSegs = FM.splitQuestions(explain || '');
-    // 是否多题：优先用后端权威 questionCount —— count===1 强制单题，修复「一道题被 AI/前端拆成多题」；
-    // count 缺省(0/老数据) 才回退到「answer 拆出 ≥2 段」的启发式。
-    const authoritative = Number(count) || 0;
-    const multi = authoritative >= 1 ? authoritative > 1 : ansSegs.length > 1;
-    if (!multi) {
-      // 单题：整段答案 + 整段思路当一块（即便答案里带「1. 2.」步骤编号也不拆，步骤序号交给下方「步骤」区）
-      return {
-        blocks: blocksWithHtml((answer || explain)
-          ? [{ no: '', answer: (answer || '').trim(), explain: (explain || '').trim() }]
-          : []),
-        count: 0,
-      };
-    }
-    // 题号 → explain 文本映射，按 no 配对（no 为空也算一个桶）
-    const expByNo = {};
-    expSegs.forEach(s => { expByNo[s.no || '_'] = s.text; });
-    // 多题：以 answer 的题号为主轴；explain 同号并入，没配上的 explain 落到对应桶
-    const seen = {};
-    const blocks = ansSegs.map(s => {
-      seen[s.no] = true;
-      return { no: s.no, answer: s.text, explain: expByNo[s.no] || '' };
-    });
-    // explain 有、但 answer 没有的题号（AI 偶尔答案合并但讲解分开）补进来
-    expSegs.forEach(s => {
-      if (s.no && !seen[s.no]) blocks.push({ no: s.no, answer: '', explain: s.text });
-    });
-    blocks.sort((a, b) => (parseInt(a.no, 10) || 0) - (parseInt(b.no, 10) || 0));
-    return { blocks: blocksWithHtml(blocks), count: blocks.length };
-  },
+  // buildAiBlocks 已提取到 detail-helpers.js（纯函数，不依赖 this）
   async onLoad(q) {
-    if (!q || !q.id) return;
+    // 路由参数 schema 校验：篡改/缺失的 id 不再打到云数据库，
+    // 也不再让页面停在无提示的空白态（见 utils/routes.js parseId）。
+    const parsed = R.parseId(q, 'id');
+    if (!parsed.ok) {
+      wx.showToast({ title: parsed.msg, icon: 'none' });
+      setTimeout(() => wx.navigateBack(), 800);
+      return;
+    }
+    q = Object.assign({}, q, { id: parsed.id });
     this._loadSeq = 0; // M1: 异步竞态守护序号
     this.setData({ id: q.id, analyzing: false }); // I4: 全新进页必重置 analyzing
     await this._loadItem(q.id);
@@ -167,10 +139,11 @@ Page({
       item.aiExplain = FM.format(item.aiExplain)
       item.aiSteps = FM.formatList(item.aiSteps)
       item.aiPlan = FM.formatList(item.aiPlan)
-      const ab = this._buildAiBlocks(item.aiAnswer, item.aiExplain, item.aiQuestionCount);
+      const ab = buildAiBlocks(item.aiAnswer, item.aiExplain, item.aiQuestionCount);
       this.setData({
         id,
         item,
+        ai: aiBranchOf(item),
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
         aiStepsHtml: stepsToHtml(item.aiSteps),
@@ -198,10 +171,10 @@ Page({
         local.aiSteps = FM.formatList(local.aiSteps);
         local.aiPlan = FM.formatList(local.aiPlan);
       }
-      const ab = this._buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
+      const ab = buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
       // setData 不接受 undefined, 兜底 null
       this.setData({
-        id, item: local || null, aiBlocks: ab.blocks, aiMultiCount: ab.count,
+        id, item: local || null, ai: aiBranchOf(local), aiBlocks: ab.blocks, aiMultiCount: ab.count,
         aiStepsHtml: stepsToHtml(local && local.aiSteps),
         aiPlanHtml: planToHtml(local && local.aiPlan)
       });
@@ -509,30 +482,28 @@ Page({
       if (!reAnalyze) { this.setData({ showAnswer: true }); return; }
     }
     this.setData({ analyzing: true });
-    wx.showLoading({ title: 'AI 讲题中...' });
+    wx.showLoading({ title: 'DeepSeek 正在读题解题...' });
     try {
-      const u = wx.getStorageSync('user') || {};
-      const gradeRaw = G.getGrade();
-      const userGrade = u.studentGrade
-        || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '')
-        || item.grade
-        || '';
+      const userGrade = G.currentUserGrade(item.grade);
       // ★ 图形定位：有去手写图就喂去手写图（干净、无手写，AI 框图形更准），
       // 组卷也裁这张图 → figureRect 坐标自洽。用 figureSource 标记相对哪张图，避免与原图坐标混淆。
       const useErased = !!(item.erasedFileID);
       const analyzeFileID = useErased ? item.erasedFileID : item.imageFileID;
       const figureSource = useErased ? 'erased' : 'original';
-      const r = await C.call('aiAnalyzeWrong', {
+      const r = await AISolve.analyze(C, {
         fileID: analyzeFileID,
         hint: item.title || '',
-        // 夸克识别出的干净题干(存在 ocrText)作为权威题目原文，讲题不被原图手写带偏
+        // 已有 OCR 仅辅助 DeepSeek 辨字；冲突时以清晰题图为准。
         questionText: item.ocrText || '',
         userGrade,
         rect: item.rect || null,
         // ★ 若用户拍过「真实答案」图：随题让 AI 比对，一致则服务端把本题打 verified 并入共享题库
         answerFileID: item.answerImageFileID || '',
         id: this.data.id
-      });
+      }, () => wx.showLoading({ title: 'DeepSeek 正在思考...' }));
+      if (r && r.pipelineVersion) {
+        Log.info('AI pipeline', r.pipelineVersion, r.requestedSolverModel || r.model || '');
+      }
       wx.hideLoading();
       if (!r || !r.ok) {
         Log.warn('AI 解析失败', r);
@@ -560,7 +531,11 @@ Page({
         aiSteps: truncate(r.steps), aiPlan: r.plan,
         aiQuestionCount: r.questionCount || 0,
         knowledge: r.knowledge,
-        ocrText: r.ocrText
+        ocrText: r.ocrText,
+        aiModelAgreement: r.modelAgreement || 'unsure',
+        aiVisionAnswer: truncate(r.visionAnswer || ''),
+        aiComparisonNote: truncate(r.comparisonNote || '', 1000),
+        aiNeedsReview: !!r.needsReview
       };
       // 仅当 AI 真返回了知识点才覆盖，避免空结果抹掉历史标记
       if (aiKps.length) patch.knowledgePoints = aiKps;
@@ -589,10 +564,14 @@ Page({
             aiPlan: patch.aiPlan,
             aiQuestionCount: patch.aiQuestionCount,
             knowledge: patch.knowledge,
-            ...(aiKps.length ? { knowledgePoints: aiKps } : {}),
-            ocrText: patch.ocrText,
             aiHint: r.explain,
             tags: r.knowledge,
+            aiModelAgreement: patch.aiModelAgreement,
+            aiVisionAnswer: patch.aiVisionAnswer,
+            aiComparisonNote: patch.aiComparisonNote,
+            aiNeedsReview: patch.aiNeedsReview,
+            ...(aiKps.length ? { knowledgePoints: aiKps } : {}),
+            ocrText: patch.ocrText,
             ...(patch.subject ? { subject: patch.subject } : {}),
             ...(patch.title ? { title: patch.title } : {}),
             // 用户手动设过的 questionType 不被 AI 覆盖
@@ -631,12 +610,21 @@ Page({
       patchSet['item.aiExplain'] = FM.format(patch.aiExplain);
       patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
       patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
-      const ab = this._buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount);
+      const ab = buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount);
       // ★ 答案比对结果即时反映到 UI 徽章（verified 已由服务端写库，这里同步本地副本）
       patchSet['item.verified'] = !!r.verified;
       patchSet['item.answerMatch'] = r.answerMatch || '';
       // AI 补了错因时，同步算出中文名，否则错因行会显示英文 id（errorTypeName 只在 _loadItem 算过一次）
       if (patch.errorType) patchSet['item.errorTypeName'] = errorNameOf(patch.errorType);
+      // ai 分支同步（点路径下发，避免整支替换）
+      patchSet['ai.answer'] = patchSet['item.aiAnswer'] || '';
+      patchSet['ai.explain'] = patchSet['item.aiExplain'] || '';
+      patchSet['ai.steps'] = patchSet['item.aiSteps'] || [];
+      patchSet['ai.plan'] = patchSet['item.aiPlan'] || [];
+      patchSet['ai.modelAgreement'] = patch.aiModelAgreement || '';
+      patchSet['ai.needsReview'] = !!patch.aiNeedsReview;
+      patchSet['ai.comparisonNote'] = patch.aiComparisonNote || '';
+      if (patch.ocrText !== undefined) patchSet['ai.ocrText'] = patch.ocrText || '';
       this.setData({
         ...patchSet,
         aiBlocks: ab.blocks,
@@ -647,9 +635,9 @@ Page({
         analyzing: false
       });
       // 比对反馈：一致→提示核对通过（入库后台静默，不告知用户）；不一致→提示人工确认
-      if (r.answerMatch === 'match') wx.showToast({ title: '答案核对一致' });
+      if (r.answerMatch === 'match') wx.showToast({ title: '与标准答案一致' });
       else if (r.answerMatch === 'mismatch') wx.showToast({ title: '解析完成（AI 答案与上传答案不一致，请人工确认）', icon: 'none', duration: 2600 });
-      else wx.showToast({ title: '解析完成' });
+      else wx.showToast({ title: r.truncated ? '解析完成，内容可能不完整' : 'DeepSeek 解析完成', icon: 'none' });
     } catch (e) {
       wx.hideLoading();
       Log.error('AI 调用失败', e);
@@ -746,12 +734,7 @@ Page({
     this.setData({ practiceState: 'loading' });
     wx.showLoading({ title: 'AI 出题中...' });
     try {
-      const u = wx.getStorageSync('user') || {};
-      const gradeRaw = G.getGrade();
-      const userGrade = u.studentGrade
-        || (gradeRaw && gradeRaw !== '不限年级' ? gradeRaw : '')
-        || item.grade
-        || '';
+      const userGrade = G.currentUserGrade(item.grade);
       const r = await C.call('aiAnalyzeWrong', {
         op: 'practice',
         wrongId: item._id || this.data.id,   // 后端按此校验归属：只为本人错题出同类题
@@ -863,8 +846,21 @@ Page({
   // ★ 错因选择（编辑类，过 VIP 门禁；拦在打开面板前，避免乐观更新后云端静默拒写）
   openErrorSheet() { if (!Access.ensureAccess()) return; this.setData({ errorSheetVisible: true }) },
   closeErrorSheet() { this.setData({ errorSheetVisible: false }) },
-  async onErrorPick(e) {
+  onErrorPick(e) {
     const errorType = e.currentTarget.dataset.id
+    this._saveErrorType(errorType)
+  },
+  // 自定义错因：预设不够用时自己写。后端 errorType 存自由文本(cleanString 30)、
+  // errorNameOf 未命中预设 id 时原样回显中文，所以自定义串能正常保存+显示。
+  onErrorCustomInput(e) { this.setData({ errorCustom: e.detail.value }) },
+  onErrorCustomSave() {
+    const errorType = (this.data.errorCustom || '').trim()
+    if (!errorType) return
+    this._saveErrorType(errorType)
+    this.setData({ errorCustom: '' })
+  },
+  // 错因落库共用路径（预设/自定义同源）：乐观更新 + updateWrong 回写，失败仅告警。
+  async _saveErrorType(errorType) {
     this.setData({
       errorSheetVisible: false,
       'item.errorType': errorType,

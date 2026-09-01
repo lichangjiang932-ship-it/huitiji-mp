@@ -1,3 +1,4 @@
+const Log = require('../../../utils/log.js');
 // 多页预览草稿：持久化图片副本、路由上下文和每页编辑快照。
 const STORAGE_KEY = 'multiPagesDraft';
 const FILE_PREFIX = 'multi-draft-';
@@ -34,7 +35,7 @@ function removeManagedPages(pages) {
   const fs = fsManager();
   for (const filePath of pages || []) {
     if (!isManagedPage(filePath)) continue;
-    try { fs.unlinkSync(filePath); } catch (e) {}
+    try { fs.unlinkSync(filePath); } catch (e) { Log.warn('[draft] removeManagedPages 失败', e); }
   }
 }
 
@@ -116,7 +117,7 @@ function loadDraft() {
 
 function clearDraft(draft) {
   const target = draft && typeof draft === 'object' ? draft : readRawDraft();
-  try { wx.removeStorageSync(STORAGE_KEY); } catch (e) {}
+  try { wx.removeStorageSync(STORAGE_KEY); } catch (e) { Log.warn('[draft] clearDraft 失败', e); }
   removeManagedPages((target && target.pages) || []);
 }
 

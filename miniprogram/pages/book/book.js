@@ -1,8 +1,9 @@
 const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
-const { SUBJECTS } = require('../../utils/constants.js');
+const { SUBJECTS, QUESTION_TYPES } = require('../../utils/constants.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 // 本页列表只渲染 标题/学科/日期(dateStr)，不展示 AI 讲解/步骤/原文等大字段。
 // 默认 getAll 会拉全字段(含 aiAnswer/aiExplain/aiSteps/aiPlan/ocrText/knowledge，单条可达数十 KB)，
@@ -13,9 +14,6 @@ const BOOK_LIST_FIELDS = {
   _id: true, id: true, title: true, subject: true, createdAt: true,
   questionType: true, knowledgePoints: true
 };
-
-// 题型固定表（与 detail.js QUESTION_TYPES 同源），筛选面板用。
-const QUESTION_TYPES = ['单选','多选','判断','填空','计算','应用','解答','阅读','作文','其他'];
 
 Page({
   data: {
@@ -161,11 +159,16 @@ Page({
       success: async (r) => {
         if (!r.confirm) return;
         try {
-          await C.call('bookOps', { op: 'del', id: this.data.bookId });
+          const result = await C.call('bookOps', { op: 'del', id: this.data.bookId });
+          if (!result || result.ok !== true) {
+            const error = new Error((result && result.msg) || 'book_delete_failed');
+            error.code = result && result.code;
+            throw error;
+          }
           wx.showToast({ title: '已删除' });
           setTimeout(() => wx.navigateBack(), 500);
         } catch (e) {
-          wx.showToast({ title: '删除失败', icon: 'none' });
+          wx.showToast({ title: friendly(e), icon: 'none' });
         }
       }
     });
@@ -178,7 +181,7 @@ Page({
   openItem(e) {
     if (this.data.manageMode) { this.toggleSel(e); return; }
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/detail/detail?id=' + id + '&bookId=' + (this.data.bookId || '') });
+    wx.navigateTo({ url: R.detail(id, this.data.bookId || '') });
   },
   enterManage() {
     this.setData({ manageMode: true, selected: {}, selCount: 0 });
@@ -270,7 +273,7 @@ Page({
     this.exitManage();
     this.onShow();
   },
-  goShoot() { wx.navigateTo({ url: '/pages/shoot/shoot?mode=wrong&bookId=' + this.data.bookId }); },
+  goShoot() { wx.navigateTo({ url: R.shootWrong(this.data.bookId) }); },
 
   // ===== 筛选：题型 + 知识点 =====
   // 打开面板时动态拉当前本子（+学科+年级）内出现过的知识点，供选择。

@@ -9,6 +9,7 @@ const db = cloud.database();
 const _ = db.command;
 const RL = require('./_shared/rate-limit');
 const QB = require('./_shared/question-bank');
+const Log = require('./_shared/log');
 
 const COLL = QB.COLL;
 const ANY_SUBJECT = new Set(['', '全部', '全部科目', '科目']);
@@ -27,8 +28,7 @@ async function pageQuery(where, page, size) {
     .orderBy('createdAt', 'desc')
     .skip((page - 1) * size)
     .limit(size + 1)
-    .get()
-    .catch(() => ({ data: [] }));
+    .get();
   const docs = r.data || [];
   const hasMore = docs.length > size;
   return { list: (hasMore ? docs.slice(0, size) : docs).map(QB.shapeBankDoc), hasMore };
@@ -72,6 +72,7 @@ exports.main = async (event) => {
     if (op === 'list') return await opList(event);
     return { ok: false, code: 'invalid_param', msg: '未知 op' };
   } catch (e) {
-    return { ok: false, code: 'internal', msg: (e && e.message) || 'question_bank failed' };
+    Log.warn('questionBank query failed', e);
+    return { ok: false, code: 'db_unavailable', msg: '题库暂时不可用，请稍后重试' };
   }
 };

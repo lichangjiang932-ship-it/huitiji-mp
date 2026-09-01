@@ -26,9 +26,11 @@ const command = {
   gte: (v) => ({ __op: 'gte', v }),
   gt: (v) => ({ __op: 'gt', v }),
   lt: (v) => ({ __op: 'lt', v }),
+  or: (queries) => ({ __op: 'or', queries }),
 };
 
 function matches(doc, query) {
+  if (query && query.__op === 'or') return query.queries.some(q => matches(doc, q));
   for (const k in query) {
     const q = query[k];
     if (q && q.__op === 'in') { if (!q.arr.includes(doc[k])) return false; }
@@ -132,7 +134,7 @@ async function loadDelWrong(state, callLog) {
   };
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
   });
   delete require.cache[require.resolve('../cloudfunctions/delWrong/index.js')];
   const fn = require('../cloudfunctions/delWrong/index.js');
@@ -149,7 +151,7 @@ async function loadAddWrong(state, callLog) {
   };
   const restore = patchRequire({
     'wx-server-sdk': cloudStub,
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
     './_shared/path-guard': { isOwnedPath: () => true, isOwnedPathStrict: () => true },
     './_shared/grade': { normalizeGradeMeta: () => ({ grade: '', gradeBase: '', term: '' }) },
     './_shared/constants': { SUBJECTS: ['数学', '其他'], MAX_WRONGS_PER_USER: 100000 },

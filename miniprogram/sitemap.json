@@ -1,12 +1,12 @@
 {
   "desc": "关于本文件的更多信息，请参考文档 https://developers.weixin.qq.com/miniprogram/dev/reference/configuration/sitemap.html",
   "rules": [
-    { "action": "allow", "page": "*" },
     { "action": "disallow", "page": "packageMore/vip/vip" },
     { "action": "disallow", "page": "packageMore/vip-privilege/vip-privilege" },
     { "action": "disallow", "page": "packageMore/profile-edit/profile-edit" },
-    { "action": "disallow", "page": "pages/settings/settings" },
+    { "action": "disallow", "page": "packageMore/settings/settings" },
     { "action": "disallow", "page": "packageHelp/agreement/agreement" },
-    { "action": "disallow", "page": "packageMore/messages/messages" }
+    { "action": "disallow", "page": "packageMore/messages/messages" },
+    { "action": "allow", "page": "*" }
   ]
 }

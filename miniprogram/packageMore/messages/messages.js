@@ -1,4 +1,5 @@
 const C = require('../../utils/cloud.js');
+const Log = require('../../utils/log.js');
 
 Page({
   data: {
@@ -61,13 +62,13 @@ Page({
     const rawList = this.data.rawList.map(x => x.id === id ? { ...x, read: true } : x);
     this.setData({ rawList }, () => this._applyTab());
     wx.setStorageSync('messages', rawList);
-    try { await C.call('markRead', { id }); } catch (e) {}
+    try { await C.call('markRead', { id }); } catch (e) { Log.warn('[messages] read 失败', e); }
   },
   async markAllRead() {
     const rawList = this.data.rawList.map(x => ({ ...x, read: true }));
     this.setData({ rawList }, () => this._applyTab());
     wx.setStorageSync('messages', rawList);
-    try { await C.call('markRead', { all: true }); } catch (e) {}
+    try { await C.call('markRead', { all: true }); } catch (e) { Log.warn('[messages] markAllRead 失败', e); }
     wx.showToast({ title: '已全部标记已读' });
   },
   // 「清空全部」：云端无删除能力，改为全部标记已读并持久化到云端，

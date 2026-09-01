@@ -46,7 +46,7 @@ function isCanonicalPath(filePath, openid) {
 // 单数 wrong/avatar 是 utils/cloud.js#uploadImage 现网用的前缀；保留复数兼容历史与未来规范。
 const ALLOWED_PARENT_DIRS = new Set([
   'wrongs', 'wrong',
-  'users',
+  'users', 'user',
   'papers', 'paper',
   'books', 'book',
   'messages', 'message',
@@ -58,14 +58,23 @@ const ALLOWED_PARENT_DIRS = new Set([
   // report.js uploadImage(..., 'report') 用户反馈截图
   'report', 'reports',
   // detail.js shootAnswer uploadImage(..., 'answer') 用户拍的「真实答案」图（Phase 2 AI 答案比对要读它）
-  'answer', 'answers'
+  'answer', 'answers',
+  // 单次试卷分析前端上传前缀（packageTool/paper-analysis）
+  'paper-analysis',
+  // 夸克识别裁出的图形文件（quarkRecognize 云函数输出）
+  'quark-figure'
 ]);
 function isOwnedPathStrict(filePath, openid) {
   if (!filePath || !openid) return false;
   const s = String(filePath);
+  // 严格模式只接受真实云存储 fileID，避免把相对路径/临时路径持久化后交给服务端高权限 API。
+  if (!/^cloud:\/\/[^/]+\//.test(s)) return false;
   const m = s.match(/^cloud:\/\/[^/]+\/(.+)$/);
-  const rest = m ? m[1] : s;
+  if (!m) return false;
+  const rest = m[1];
   const parts = rest.split('/');
+  // 禁止空段与路径跳转写法；即使云存储当前不解析 ..，守卫也不依赖该实现细节。
+  if (parts.some(p => !p || p === '.' || p === '..')) return false;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
     if (p === openid) {

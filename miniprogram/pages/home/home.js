@@ -14,6 +14,7 @@ const R = require('../../utils/routes.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const { defaultCoverId } = require('../../utils/cloud-assets.js');
 const Access = require('../../utils/access.js');
+const Log = require('../../utils/log.js');
 
 // 错题本默认封面：每本优先用自己选的 coverImage，没设过的本子（及虚拟「全科错题本」）回退这张默认图。
 // 用户可在「新建错题本」/「更换封面」里改成别的，自选的会覆盖默认。
@@ -60,19 +61,14 @@ Page({
   },
   onUnload() { this._unloaded = true; },
   async onPrivacyAgreed() {
-    const u = wx.getStorageSync('user') || {};
-    u.ageGroup = 'adult';
-    wx.setStorageSync('user', u);
     this.setData({ privacyVisible: false });
     // 隐私同意后才放开云端会话与数据拉取（C: 隐私同意作为真闸门）
     const app2 = getApp();
     if (app2.enableCloudAfterPrivacy) {
       await app2.enableCloudAfterPrivacy().catch(() => false);
     }
-    // 同步 policyVersion / adult / aiConsent 到云端（U 段决策推独立 PR 再砍 ageGroup/aiConsent）
+    // 年龄与 AI 同意是遗留字段，不再伪造；只同步用户真实确认过的协议版本。
     C.call('setProfile', {
-      ageGroup: 'adult',
-      aiConsent: true,
       policyVersion: CONTACT.POLICY_VERSION
     }).catch(() => {/* 失败不阻断主流程 */});
     // 同意后重新加载首页云端数据
@@ -228,7 +224,7 @@ Page({
       wrongCount = cnt.total || 0;
       offline = false; // 恢复在线
       // E: 云端成功后回写本地 books 缓存（离线降级读的就是它），避免缓存永远是旧的。
-      try { wx.setStorageSync('books', books); } catch (_) {}
+      try { wx.setStorageSync('books', books); } catch (e) { Log.warn('[home] _loadBooks 失败', e); }
     } catch (e) {
       books = wx.getStorageSync('books') || [];
       books.sort((a,b) => (a.sort||0) - (b.sort||0));
@@ -455,7 +451,12 @@ Page({
       success: async (r) => {
         if (!r.confirm) return;
         try {
-          await C.call('bookOps', { op: 'del', id });
+          const result = await C.call('bookOps', { op: 'del', id });
+          if (!result || result.ok !== true) {
+            const error = new Error((result && result.msg) || 'book_delete_failed');
+            error.code = result && result.code;
+            throw error;
+          }
           wx.showToast({ title: '已删除' });
           this._scheduleRefresh();
         } catch (e) {
@@ -480,14 +481,11 @@ Page({
     // P4-3/D7: 同步到云端，跨设备不重复看到
     C.call('setProfile', { hintDismissed: true }).catch(() => {/* 不阻断 UI */});
   },
-  // P4-3/D7: 从云端拉 hintDismissed，并做老用户迁移
+  // P4-3/D7: 从云端安全资料投影拉 hintDismissed，并做老用户迁移
   async _syncHintDismissed() {
     try {
-      // 显式按 _openid 过滤，不靠 DB 安全规则隐式兜底，规则失配也不会读到别人的资料
-      const openid = (app && app.globalData && app.globalData.openid) || '';
-      if (!openid) return;
-      const r = await C.db().collection('users').where({ _openid: openid }).field({ hintDismissed: true }).limit(1).get();
-      const cloudVal = r && r.data && r.data[0] && r.data[0].hintDismissed;
+      const r = await C.call('setProfile', { op: 'get' });
+      const cloudVal = r && r.ok && r.profile && r.profile.hintDismissed;
       const localVal = !!wx.getStorageSync('homeHintDismissed');
       if (typeof cloudVal === 'boolean') {
         // 云端为准
@@ -526,10 +524,11 @@ Page({
 
   // ★ 订阅消息：提醒用户开启复习提醒
   _maybeAskSubscribe() {
-    // 申请到微信订阅消息模板后，把模板 ID 填入 TMPL_IDS，并补后端 sendSubscribeMessage 下发逻辑。
-    // 未配置（空）时直接 return：否则用户点「去开启」会因 tmplIds 为空而静默失败、毫无反应。
-    const TMPL_IDS = []
-    if (!TMPL_IDS.length) return
+    // 模板 ID 已配置化到 utils/feature-flags.js（REVIEW_REMIND_TMPL_IDS，含申请指引）。
+    // 未配置时**不在这里弹窗**（主动弹「未开放」很打扰），而是由设置页的复习提醒项
+    // 显式展示「提醒功能未开放」灰态说明，用户主动去点才有反馈。
+    const TMPL_IDS = FLAGS.REVIEW_REMIND_TMPL_IDS
+    if (!FLAGS.reviewRemindEnabled()) return
     if (!this.data.reviewOverdue || this.data.reviewOverdue === 0) return
     const asked = wx.getStorageSync('subscribeAsked')
     if (asked && Date.now() - asked < 7 * 86400000) return

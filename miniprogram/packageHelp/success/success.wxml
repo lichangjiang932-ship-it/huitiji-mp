@@ -25,11 +25,11 @@
   <view class="ph-card">
     <view class="ph-num">{{count}}</view>
     <view class="ph-text">本试卷已收录 {{count}} 道错题</view>
-    <view class="ph-go" bindtap="goShoot">继续收集错题 ›</view>
+    <view class="ph-go" bindtap="goShoot" aria-role="button" aria-label="继续收集错题 ›">继续收集错题 ›</view>
   </view>
 
   <view class="actions">
-    <view wx:if="{{canPrint}}" class="btn-print" bindtap="goPrint">组卷打印</view>
-    <view class="btn-more" bindtap="goBook">查看错题本 ›</view>
+    <view wx:if="{{canPrint}}" class="btn-print" bindtap="goPrint" aria-role="button" aria-label="组卷打印">组卷打印</view>
+    <view class="btn-more" bindtap="goBook" aria-role="button" aria-label="查看错题本 ›">查看错题本 ›</view>
   </view>
 </view>

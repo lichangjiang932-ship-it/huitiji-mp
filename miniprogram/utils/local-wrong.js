@@ -1,3 +1,4 @@
+const Log = require('../utils/log.js');
 // miniprogram/utils/local-wrong.js
 // 本地 wrongList 缓存的统一读写，替换 detail.js 中重复的 getStorageSync/setStorageSync 样板。
 // 行为与原代码完全一致：读失败返回 []，写失败静默吞（try/catch）。
@@ -7,7 +8,7 @@ function readAll() {
 }
 
 function writeAll(list) {
-  try { wx.setStorageSync('wrongList', list); } catch (_) {}
+  try { wx.setStorageSync('wrongList', list); } catch (e) { Log.warn('[local-wrong] writeAll 失败', e); }
 }
 
 function findById(id) {

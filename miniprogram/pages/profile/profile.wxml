@@ -36,8 +36,8 @@
         </view>
 
         <view class="login-row">
-          <view class="login-row-btn outline" bindtap="cancelLogin">返回</view>
-          <view class="login-row-btn primary" bindtap="finishLogin">完成登录</view>
+          <view class="login-row-btn outline" bindtap="cancelLogin" aria-role="button" aria-label="返回">返回</view>
+          <view class="login-row-btn primary" bindtap="finishLogin" aria-role="button" aria-label="完成登录">完成登录</view>
         </view>
       </block>
     </view>
@@ -87,7 +87,7 @@
   <share-sheet visible="{{shareVisible}}" bind:close="closeShare"/>
   <service-sheet visible="{{serviceVisible}}" bind:close="closeService"/>
 
-  <!-- ★ 我的成就浮层：全部成就 + 解锁条件 + 已获得/未解锁状态 -->
+  <!-- 我的成就浮层：全部成就 + 解锁条件 + 已获得/未解锁状态 -->
   <view wx:if="{{achVisible}}" class="ach-mask" bindtap="closeAchievements">
     <view class="ach-sheet" catchtap="noop">
       <view class="ach-sheet-head">
@@ -103,7 +103,7 @@
           <text class="ach-state">{{item.earned ? '已获得' : '未解锁'}}</text>
         </view>
       </scroll-view>
-      <view class="ach-close" bindtap="closeAchievements">关闭</view>
+      <view class="ach-close" bindtap="closeAchievements" aria-role="button" aria-label="关闭">关闭</view>
     </view>
   </view>
 

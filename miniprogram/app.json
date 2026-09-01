@@ -8,11 +8,11 @@
     "pages/search-camera/search-camera",
     "pages/docs/docs",
     "pages/profile/profile",
-    "pages/settings/settings",
     "pages/shoot/shoot",
     "pages/book/book",
     "pages/preview/preview",
-    "pages/detail/detail"
+    "pages/detail/detail",
+    "pages/settings/settings"
   ],
   "subPackages": [
     {
@@ -49,7 +49,8 @@
         "profile-edit/profile-edit",
         "change-cover/change-cover",
         "messages/messages",
-        "newbook/newbook"
+        "newbook/newbook",
+        "settings/settings"
       ]
     }
   ],

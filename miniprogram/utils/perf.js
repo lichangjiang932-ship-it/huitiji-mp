@@ -7,12 +7,14 @@
 //   wx.getStorageSync('__perf') 拿到最近 N 条
 //   或在 settings 加按钮跳 perf 报表页（本批未做 UI，先收集）
 
+const { debounce } = require('./throttle');
+const Log = require('../utils/log.js');
+
 const KEY = '__perf';
 const MAX = 200; // 环形缓冲
 
 let _installed = false;
 let _buf = [];
-let _flushTimer = null;
 
 function flush() {
   if (!_buf.length) return;
@@ -20,15 +22,17 @@ function flush() {
     const old = wx.getStorageSync(KEY) || [];
     const merged = old.concat(_buf).slice(-MAX);
     wx.setStorage({ key: KEY, data: merged });
-  } catch (e) {}
+  } catch (e) { Log.warn('[perf] flush 失败', e); }
   _buf = [];
 }
+
+// 尾随防抖 1 秒 flush；连续 record 只在最后一次后批量落库一次
+const _scheduleFlush = debounce(flush, 1000);
 
 function record(kind, name, ms, extra) {
   _buf.push({ t: Date.now(), kind, name, ms: Math.round(ms), extra });
   if (_buf.length >= 20) flush();
-  if (_flushTimer) return;
-  _flushTimer = setTimeout(() => { _flushTimer = null; flush(); }, 1000);
+  _scheduleFlush();
 }
 
 function isDev() {
@@ -97,8 +101,8 @@ function report() {
 }
 
 function clear() {
-  _buf = []; if (_flushTimer) clearTimeout(_flushTimer); _flushTimer = null;
-  try { wx.removeStorageSync(KEY); } catch (e) {}
+  _buf = []; _scheduleFlush.cancel();
+  try { wx.removeStorageSync(KEY); } catch (e) { Log.warn('[perf] clear 失败', e); }
 }
 
 module.exports = { install, mark, report, clear };

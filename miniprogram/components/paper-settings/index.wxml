@@ -6,26 +6,26 @@
     <view class="ps-row">
       <view class="ps-label">每页列数</view>
       <view class="ps-seg">
-        <view class="seg-btn {{cols===1?'on':''}}" data-v="1" bindtap="setCols">1 列</view>
-        <view class="seg-btn {{cols===2?'on':''}}" data-v="2" bindtap="setCols">2 列</view>
+        <view class="seg-btn {{cols===1?'on':''}}" data-v="1" bindtap="setCols" aria-role="button" aria-label="1 列">1 列</view>
+        <view class="seg-btn {{cols===2?'on':''}}" data-v="2" bindtap="setCols" aria-role="button" aria-label="2 列">2 列</view>
       </view>
     </view>
 
     <view class="ps-row">
       <view class="ps-label">纸张大小</view>
       <view class="ps-seg">
-        <view class="seg-btn {{size==='A4'?'on':''}}" data-v="A4" bindtap="setSize">A4</view>
-        <view class="seg-btn {{size==='A5'?'on':''}}" data-v="A5" bindtap="setSize">A5</view>
-        <view class="seg-btn {{size==='B5'?'on':''}}" data-v="B5" bindtap="setSize">B5</view>
+        <view class="seg-btn {{size==='A4'?'on':''}}" data-v="A4" bindtap="setSize" aria-role="button" aria-label="A4">A4</view>
+        <view class="seg-btn {{size==='A5'?'on':''}}" data-v="A5" bindtap="setSize" aria-role="button" aria-label="A5">A5</view>
+        <view class="seg-btn {{size==='B5'?'on':''}}" data-v="B5" bindtap="setSize" aria-role="button" aria-label="B5">B5</view>
       </view>
     </view>
 
     <view class="ps-row">
       <view class="ps-label">答案位置</view>
       <view class="ps-seg">
-        <view class="seg-btn {{answerPos==='题后'?'on':''}}" data-v="题后" bindtap="setAnswer">题后</view>
-        <view class="seg-btn {{answerPos==='卷末'?'on':''}}" data-v="卷末" bindtap="setAnswer">卷末</view>
-        <view class="seg-btn {{answerPos==='不显示'?'on':''}}" data-v="不显示" bindtap="setAnswer">不显示</view>
+        <view class="seg-btn {{answerPos==='题后'?'on':''}}" data-v="题后" bindtap="setAnswer" aria-role="button" aria-label="题后">题后</view>
+        <view class="seg-btn {{answerPos==='卷末'?'on':''}}" data-v="卷末" bindtap="setAnswer" aria-role="button" aria-label="卷末">卷末</view>
+        <view class="seg-btn {{answerPos==='不显示'?'on':''}}" data-v="不显示" bindtap="setAnswer" aria-role="button" aria-label="不显示">不显示</view>
       </view>
     </view>
 
@@ -42,15 +42,15 @@
     <view class="ps-row">
       <view class="ps-label">打印份数</view>
       <view class="ps-stepper">
-        <view class="step-btn" bindtap="copiesMinus">−</view>
+        <view class="step-btn" bindtap="copiesMinus" aria-role="button" aria-label="−">−</view>
         <input class="step-input" type="number" value="{{copies}}" bindinput="onCopiesInput"/>
-        <view class="step-btn" bindtap="copiesPlus">+</view>
+        <view class="step-btn" bindtap="copiesPlus" aria-role="button" aria-label="+">+</view>
       </view>
     </view>
 
     <view class="ps-actions">
-      <view class="ps-btn outline" bindtap="close">取消</view>
-      <view class="ps-btn primary" bindtap="confirm">生成试卷</view>
+      <view class="ps-btn outline" bindtap="close" aria-role="button" aria-label="取消">取消</view>
+      <view class="ps-btn primary" bindtap="confirm" aria-role="button" aria-label="生成试卷">生成试卷</view>
     </view>
   </view>
 </view>

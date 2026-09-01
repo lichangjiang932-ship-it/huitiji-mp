@@ -14,6 +14,19 @@ const { ensureUser } = require('./_shared/ensure-user');
 const ALLOWED_AGE = new Set(['adult', 'minor']);
 // 资料字段长度上限（防止超长写入）
 const MAX_LEN = { studentGrade: 32, nickname: 32, region: 64, gender: 8, school: 48 };
+const PROFILE_FIELDS = [
+  'avatar', 'studentGrade', 'nickname', 'region', 'gender', 'school',
+  'hintDismissed', 'ageGroup', 'aiConsent', 'policyVersion'
+];
+
+function shapeProfile(user) {
+  if (!user || typeof user !== 'object') return null;
+  const profile = {};
+  PROFILE_FIELDS.forEach(key => {
+    if (Object.prototype.hasOwnProperty.call(user, key)) profile[key] = user[key];
+  });
+  return profile;
+}
 
 // avatar 私有段校验：cloud:// 下必须有一段 === openid 且其父目录是 avatar/avatars/images/user。
 // 现网前端 uploadImage(..., 'avatar') 落 avatar/<openid>/...；cover 走 images/user/<openid>/。
@@ -32,13 +45,23 @@ function isOwnedAvatar(filePath, openid) {
 exports.main = async (event) => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+  // rate-limit：资料写入，2s/3 防连续提交刷 users 表
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'setProfile:' + openid, 2000, 3)) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+  }
   // audit4-A: 接 account-guard。注销中用户不能再改资料。
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code || 'already_deleting', msg:'already_deleting' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   // 先读当前 doc 用于变更检测 / 审计
   const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
   const cur = (ur.data && ur.data[0]) || null;
+  // users 集合是 ADMINONLY；客户端只可通过此投影读取本人非敏感资料。
+  // 明确排除 vip/trial/deleting/consentHistory 等服务端状态。
+  if (event && event.op === 'get') {
+    return { ok: true, profile: shapeProfile(cur) };
+  }
   const oldAvatar = cur && typeof cur.avatar === 'string' && isOwnedAvatar(cur.avatar, openid)
     ? cur.avatar
     : '';
@@ -110,3 +133,5 @@ exports.main = async (event) => {
   }
   return { ok: true, patch };
 };
+
+exports._test = { shapeProfile, PROFILE_FIELDS };

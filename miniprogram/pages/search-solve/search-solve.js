@@ -22,7 +22,7 @@ Page({
   // 引导页大按钮 → 门禁通过后进全屏拍照页
   enterCamera() {
     if (!Access.ensureAccess()) return;
-    wx.navigateTo({ url: '/pages/search-camera/search-camera' });
+    wx.navigateTo({ url: R.searchCamera() });
   },
   // 闸门主按钮：未登录→「我的」登录；试用过期→开通页
   gateAction() {

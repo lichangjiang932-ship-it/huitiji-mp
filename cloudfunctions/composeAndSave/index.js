@@ -4,6 +4,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 const TS = require('./_shared/text-sec');
+const Log = require('./_shared/log');
 
 function cleanString(v, max = 200) {
   if (v == null || typeof v === 'object') return '';
@@ -51,7 +52,7 @@ async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCh
         .where({ total: _.gt(0) })
         .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
-      console.warn('[composeAndSave] papers_quota refund failed:', e && e.message);
+      Log.warn('[composeAndSave] papers_quota refund failed:', e && e.message);
     }
   }
   if (dailyQuotaCharged && composeKey) {
@@ -60,7 +61,7 @@ async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCh
         .where({ count: _.gt(0) })
         .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
-      console.warn('[composeAndSave] daily quota refund failed:', e && e.message);
+      Log.warn('[composeAndSave] daily quota refund failed:', e && e.message);
     }
   }
 }
@@ -78,8 +79,8 @@ exports.main = async (event) => {
   if (!wrongIds.length) return { ok: false, code: 'missing_param', msg: '缺 wrongIds' };
 
   // P0-5: 抽 _shared/account-guard
-  try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-  catch (e) { return { ok:false, code:e.code, msg:'account_deleting' }; }
+  const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
   // audit4-D: rate-limit。2s/3 次（组卷是贵动作，需限制连点；与 「每日 50 次」等全天阈值互补）
   const RL = require('./_shared/rate-limit');
   if (!await RL.allow(db, 'composeAndSave:' + openid, 2000, 3)) {
@@ -88,9 +89,9 @@ exports.main = async (event) => {
 
   // P0: 用户输入的标题落库 + 嵌入 PDF，必须过 msgSecCheck（与 addWrong 同口径）。
   // 放在扣配额之前——命中违禁词直接拒，不占用 papers/每日组卷名额（无需退配额）。
-  // TS.check 内部已 try/catch：内容拒 → ok:false fail-close；SDK 平台抖动 → fail-open 放行。
+  // 2026-07: 改 fail-closed —— 内容拒与漏审(平台未开通/SDK 抖动)都拒，标题会嵌进 PDF 对外分发。
   if (title) {
-    const sec = await TS.check(cloud, openid, title);
+    const sec = await TS.check(cloud, openid, title, { failClosed: true });
     if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '试卷标题含有违规信息' };
   }
 
@@ -137,7 +138,7 @@ exports.main = async (event) => {
     }
   } catch (e) {
     // 报错不能静默放行——走 fallback count()，只象徵性拦截
-    console.warn('[composeAndSave] papers_quota atomic failed:', e && e.message);
+    Log.warn('[composeAndSave] papers_quota atomic failed:', e && e.message);
     const papersCount = await db.collection('papers').where({ _openid: openid }).count();
     if ((papersCount.total || 0) >= 500) {
       return { ok: false, code: 'papers_over_limit', msg: 'papers_over_limit', detail: '试卷总数已达上限 (500)' };
@@ -191,7 +192,7 @@ exports.main = async (event) => {
     }
   } catch (e) {
     // 限频本身出错不阻断主链，但落个日志
-    console.warn('[composeAndSave] daily limit check failed:', e && e.message);
+    Log.warn('[composeAndSave] daily limit check failed:', e && e.message);
   }
 
   // wrongIds 超 100 要分批 (_.in 上限 100)

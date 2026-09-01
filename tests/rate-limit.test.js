@@ -72,6 +72,9 @@ async function testBasicLimit() {
     if (await RL.allow(db, key, 60_000, 3)) passed++;
   }
   assert.strictEqual(passed, 3, `expect 3 passed, got ${passed}`);
+  const doc = [...db._docs.values()][0];
+  assert.strictEqual(doc._openid, 'user1', 'rate-limit rows must be owner-addressable for account deletion');
+  assert.strictEqual(doc.key, 'test', 'logical key must not duplicate the openid');
 }
 
 async function testWindowReset() {

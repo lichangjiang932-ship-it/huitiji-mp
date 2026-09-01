@@ -49,12 +49,18 @@ Page({
     if (this._modeTipTimer) clearTimeout(this._modeTipTimer);
     // Lens 2 修复: 先 false 再 true 强制重建节点, 否则 2.4s 内重复调用 animation 不重启
     this.setData({ showModeTip: false });
-    wx.nextTick(() => {
+    const applyTip = () => {
       this.setData({ showModeTip: true });
       this._modeTipTimer = setTimeout(() => {
         this.setData({ showModeTip: false });
       }, 2400);
-    });
+    };
+    // wx.nextTick 需基础库 2.7.1+，老版本用 setTimeout(0) 兜底（同 streak.js 模式）
+    if (typeof wx.nextTick === 'function') {
+      wx.nextTick(applyTip);
+    } else {
+      setTimeout(applyTip, 0);
+    }
   },
   onUnload() {
     if (this._modeTipTimer) clearTimeout(this._modeTipTimer);

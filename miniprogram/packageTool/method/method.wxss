@@ -41,8 +41,9 @@
   background: linear-gradient(135deg, #3ec28f 0%, #2fa179 100%);
   color: #fff;
   font-size: 38rpx;
-  text-align: center;
-  line-height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-weight: 700;
 }
 .ai-entry-mid { flex: 1; min-width: 0; }

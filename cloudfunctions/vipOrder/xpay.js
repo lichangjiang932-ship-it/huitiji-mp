@@ -12,7 +12,7 @@
 //   XPAY_APPKEY_SANDBOX   沙箱 AppKey（XPAY_ENV=1 联调时用）
 //   XPAY_ENV              '1' 沙箱 / 其他或缺省 现网（iOS 不支持沙箱）
 //   WX_APPSECRET          小程序 AppSecret（code2Session 取 session_key + stable_token 取调用凭证）
-//   XPAY_PRICE_EIGHTEEN / XPAY_PRICE_YEAR / XPAY_PRICE_SEASON
+//   XPAY_PRICE_MONTH / XPAY_PRICE_SEASON / XPAY_PRICE_YEAR
 //                         三档套餐价格（单位：分），必须与虚拟支付后台已发布道具的价格一致（错误码 -15013）
 //
 // access_token 用 stable_token 平滑模式（幂等、不互踢、无每日次数额度），因此无需缓存集合。
@@ -31,9 +31,9 @@ function getConfig() {
   const env = process.env.XPAY_ENV === '1' ? 1 : 0;
   const appKey = env === 1 ? (process.env.XPAY_APPKEY_SANDBOX || '') : (process.env.XPAY_APPKEY || '');
   const prices = {
-    eighteen: parseInt(process.env.XPAY_PRICE_EIGHTEEN, 10) || 0,
-    year:     parseInt(process.env.XPAY_PRICE_YEAR, 10) || 0,
-    season:   parseInt(process.env.XPAY_PRICE_SEASON, 10) || 0,
+    month:  parseInt(process.env.XPAY_PRICE_MONTH, 10) || 0,
+    season: parseInt(process.env.XPAY_PRICE_SEASON, 10) || 0,
+    year:   parseInt(process.env.XPAY_PRICE_YEAR, 10) || 0,
     // 单次试卷分析（按次付费，独立于 VIP 套餐）。须与虚拟支付后台道具 paper_analysis_once 价格一致（-15013）。
     paperAnalysis: parseInt(process.env.XPAY_PRICE_PAPER_ANALYSIS, 10) || 0
   };
@@ -45,7 +45,7 @@ function getConfig() {
     prices
   };
   cfg.configured = !!(cfg.offerId && cfg.appKey && cfg.appSecret
-    && prices.eighteen > 0 && prices.year > 0 && prices.season > 0);
+    && prices.month > 0 && prices.season > 0 && prices.year > 0);
   // 真支付基础设施就绪（offerId+appKey+appSecret）。单次试卷分析按次付费只依赖这套基础设施
   // + 自己的道具价格，不要求 VIP 三档价齐配（与 configured 解耦）。
   cfg.payInfraReady = !!(cfg.offerId && cfg.appKey && cfg.appSecret);
@@ -54,9 +54,9 @@ function getConfig() {
   if (!cfg.offerId) cfg.missing.push('XPAY_OFFER_ID');
   if (!cfg.appKey) cfg.missing.push(env === 1 ? 'XPAY_APPKEY_SANDBOX (XPAY_ENV=1 沙箱必须配)' : 'XPAY_APPKEY');
   if (!cfg.appSecret) cfg.missing.push('WX_APPSECRET');
-  if (!(prices.eighteen > 0)) cfg.missing.push('XPAY_PRICE_EIGHTEEN');
-  if (!(prices.year > 0)) cfg.missing.push('XPAY_PRICE_YEAR');
+  if (!(prices.month > 0)) cfg.missing.push('XPAY_PRICE_MONTH');
   if (!(prices.season > 0)) cfg.missing.push('XPAY_PRICE_SEASON');
+  if (!(prices.year > 0)) cfg.missing.push('XPAY_PRICE_YEAR');
   return cfg;
 }
 

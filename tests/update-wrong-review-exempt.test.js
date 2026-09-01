@@ -33,7 +33,7 @@ Module._load = function (request, parent, ...rest) {
   if (/_shared\/vip-gate$/.test(request)) {
     return { requireVipOrTrial: async () => (gateActive ? { ok: false, code: 'vip_required', msg: '试用已结束' } : null) };
   }
-  if (/_shared\/account-guard$/.test(request)) return { assertNotDeleting: async () => {} };
+  if (/_shared\/account-guard$/.test(request)) return { guardNotDeleting: async () => null, assertNotDeleting: async () => {} };
   if (/_shared\/rate-limit$/.test(request)) return { allow: async () => true };
   if (/_shared\/text-sec$/.test(request)) {
     return { sanitize: (v) => String(v == null ? '' : v), check: async () => ({ ok: true }) };
@@ -95,6 +95,24 @@ const mod = require('../cloudfunctions/updateWrong/index.js');
   gateActive = true;
   const r6 = await mod.main({ id: 'W1', patch: {} });
   assert.strictEqual(r6.code, 'vip_required', '空 patch 不应被当成复习豁免');
+
+  // 用例 7：不能把他人的 fileID 挂到自己的错题，再借删除云函数越权删文件
+  gateActive = false;
+  calls.length = 0;
+  const r7 = await mod.main({ id: 'W1', patch: { figureFileID: 'cloud://env/quark-figure/OTHER/x.jpg' } });
+  assert.strictEqual(r7.ok, false);
+  assert.strictEqual(r7.code, 'path_not_owned');
+  assert.ok(!calls.length, '越权 fileID 不得写库');
+
+  // 用例 8：真实本人前缀可写；inc 中的文本/fileID 字段被忽略
+  const r8 = await mod.main({ id: 'W1', patch: { figureFileID: 'cloud://env/quark-figure/U1/x.jpg' } });
+  assert.strictEqual(r8.ok, true);
+  calls.length = 0;
+  const r9 = await mod.main({ id: 'W1', inc: { practiced: 1, aiAnswer: 1, imageFileID: 1 } });
+  assert.strictEqual(r9.ok, true);
+  assert.ok(calls.some(c => c.includes('practiced')));
+  assert.ok(calls.every(c => !c.includes('aiAnswer') && !c.includes('imageFileID')),
+    'inc only allows numeric review counters');
 
   console.log('update-wrong review-exempt ok');
 })().catch(e => { console.error(e); process.exit(1); });

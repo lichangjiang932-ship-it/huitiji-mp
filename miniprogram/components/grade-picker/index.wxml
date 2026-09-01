@@ -14,7 +14,7 @@
             class="gp-item {{current===item?'sel':''}}"
             data-g="{{item}}" bindtap="pick">
         <text class="gp-item-txt">{{item}}</text>
-        <text wx:if="{{current===item}}" class="gp-check">✓</text>
+        <view wx:if="{{current===item}}" class="gp-check icon icon-check"/>
       </view>
     </scroll-view>
   </view>

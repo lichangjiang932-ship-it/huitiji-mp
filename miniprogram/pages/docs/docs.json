@@ -1,5 +1,6 @@
 {
   "navigationBarTitleText": "文档",
+  "enablePullDownRefresh": true,
   "usingComponents": {
     "grade-picker": "/components/grade-picker/index",
     "skeleton": "/components/skeleton/index"

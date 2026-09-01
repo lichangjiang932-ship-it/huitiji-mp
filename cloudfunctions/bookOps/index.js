@@ -30,8 +30,8 @@ exports.main = async (event) => {
   // P0-5: deleting 账号闸门（读操作不拦，仅拦写）
   const isWriteOp = op !== 'list' && op !== 'get';
   if (isWriteOp) {
-    try { const { assertNotDeleting } = require('./_shared/account-guard'); await assertNotDeleting(db, openid); }
-    catch (e) { return { ok:false, code:e.code, msg:'账号正在注销中，请稍后重试' }; }
+    const _agBlocked = await require('./_shared/account-guard').guardNotDeleting(db, openid);
+    if (_agBlocked) return _agBlocked;
   }
   // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：建本/改名/排序属功能操作；
   // del（数据删除权）/ syncCount（系统校准）/ 读操作保持免费
@@ -62,10 +62,11 @@ exports.main = async (event) => {
       subject: subject || '',
       grade: gradeMeta.grade || ''
     };
-    const dup = await db.collection('books').where(dupQuery).limit(1).get();
-    if (dup.data && dup.data.length) {
+    const dup = await db.collection('books').where(dupQuery).limit(5).get();
+    const reusable = (dup.data || []).find(book => book.deleting !== true);
+    if (reusable) {
       // 同名服用时把新传入的 subjects 合并进去，避免同名本子缺学科使筛选漏题
-      const existed = dup.data[0];
+      const existed = reusable;
       const incoming = cleanStringArray(event.subjects);
       if (incoming.length) {
         const merged = Array.from(new Set([...(existed.subjects || []), ...incoming]));
@@ -111,23 +112,44 @@ exports.main = async (event) => {
 
   if (op === 'del') {
     if (!id) return { ok: false, code: 'missing_param', msg: '缺 id' };
-    // H9: 单步原子删除——直接带 _openid 守门 remove，避免「先 get 校验、再 remove」
-    // 之间归属被并发改的窗口。命中 0 行即「本子不存在或无权限」，统一返码。
-    const dr = await db.collection('books')
+    const own = await db.collection('books')
       .where({ _id: id, _openid: openid })
+      .limit(1)
+      .get();
+    if (!own.data || !own.data.length) {
+      return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
+    }
+    // 先保留可重试的 book 文档并标记 deleting；addWrong/moveWrong 会拒绝再写入该本。
+    const marked = await db.collection('books')
+      .where({ _id: id, _openid: openid })
+      .update({ data: { deleting: true, deletingAt: db.serverDate(), updatedAt: db.serverDate() } });
+    if (!marked || !marked.stats || !marked.stats.updated) {
+      return { ok: false, code: 'book_delete_failed', msg: '删除准备失败，请重试' };
+    }
+    // where update 单次最多处理一批，循环到 0；任一批失败时保留 book，下一次 del 可续跑。
+    let cleanupComplete = false;
+    try {
+      for (let guard = 0; guard < 100; guard++) {
+        const result = await db.collection('wrongs')
+          .where({ bookId: id, _openid: openid })
+          .update({ data: { bookId: '', updatedAt: db.serverDate() } });
+        const updated = (result && result.stats && result.stats.updated) || 0;
+        if (updated === 0) {
+          cleanupComplete = true;
+          break;
+        }
+      }
+    } catch (e) {
+      return { ok: false, code: 'book_cleanup_failed', msg: '错题归档未完成，请重试' };
+    }
+    if (!cleanupComplete) {
+      return { ok: false, code: 'book_cleanup_incomplete', msg: '错题较多，请再次重试删除' };
+    }
+    const dr = await db.collection('books')
+      .where({ _id: id, _openid: openid, deleting: true })
       .remove();
     const removed = (dr && dr.stats && dr.stats.removed) || 0;
-    if (removed === 0) return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
-    // 软处理: 把本里的错题 bookId 清空 (归入虚拟全科本)
-    // 云端 where update 单次上限 1000 文档, 大本子需要循环直到 updated=0
-    let guard = 0;
-    while (guard++ < 100) {
-      const r = await db.collection('wrongs')
-        .where({ bookId: id, _openid: openid })
-        .update({ data: { bookId: '' } });
-      const updated = (r && r.stats && r.stats.updated) || 0;
-      if (updated === 0) break;
-    }
+    if (removed === 0) return { ok: false, code: 'book_delete_failed', msg: '删除收尾失败，请重试' };
     return { ok: true };
   }
 
@@ -142,6 +164,7 @@ exports.main = async (event) => {
       oldDoc = (q.data || [])[0] || null;
     } catch (e) { oldDoc = null; }
     if (!oldDoc) return { ok: false, code: 'permission_denied', msg: '本子不存在或无权限' };
+    if (oldDoc.deleting) return { ok: false, code: 'book_deleting', msg: '本子正在删除，请稍后重试' };
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
     if (Object.prototype.hasOwnProperty.call(event, 'coverImage')) patch.coverImage = coverImage; // 允许设空字符串清空

@@ -2,6 +2,7 @@
 // 全局"当前年级"单一来源。所有展示错题列表/计数的页面都从这里读,
 // 任何一处切换年级都会同步到其他页面(下次 onShow 时生效)。
 const { normalizeGrade, gradeStem, normalizeGradeMeta, NO_TERM_GRADES } = require('./grade.js');
+const Log = require('../utils/log.js');
 
 const STORAGE_KEY = 'current_grade';
 const FALLBACK_KEY = 'docs_grade'; // 兼容旧 docs 页之前用的 key
@@ -11,9 +12,9 @@ const ANY_VALUES = new Set(['', '不限年级', '全部']);
 
 function getGrade() {
   let g = '';
-  try { g = wx.getStorageSync(STORAGE_KEY); } catch (_) {}
+  try { g = wx.getStorageSync(STORAGE_KEY); } catch (e) { Log.warn('[grade-state] getGrade 失败', e); }
   if (!g) {
-    try { g = wx.getStorageSync(FALLBACK_KEY); } catch (_) {}
+    try { g = wx.getStorageSync(FALLBACK_KEY); } catch (e) { Log.warn('[grade-state] getGrade 失败', e); }
   }
   return g || DEFAULT_GRADE;
 }
@@ -22,7 +23,7 @@ function setGrade(g) {
   try {
     wx.setStorageSync(STORAGE_KEY, g);
     wx.setStorageSync(FALLBACK_KEY, g);
-  } catch (_) {}
+  } catch (e) { Log.warn('[grade-state] setGrade 失败', e); }
 }
 
 // 把 picker 输出的人类可读年级 ("大二 上学期" / "一年级 下学期")
@@ -63,7 +64,7 @@ function whereClause(grade) {
     if (cmd && cmd.or) {
       return cmd.or([{ grade: key }, { gradeBase: key }]);
     }
-  } catch (_) {}
+  } catch (e) { Log.warn('[grade-state] 同步年级到云端失败', e); }
   return { grade: key };
 }
 
@@ -72,6 +73,19 @@ function shortLabel(grade) {
   if (!grade) return '年级';
   if (ANY_VALUES.has(grade)) return '年级';
   return String(grade).replace(/\s/g, '').replace('上学期','上').replace('下学期','下');
+}
+
+// 当前用户的有效年级（传给 AI 的 userGrade 参数）。
+// 优先级：user.studentGrade（用户显式设的） > 全局当前年级（非"不限年级"时） > fallback（如错题自身的 grade）> 空。
+// 抽取前 detail.js / search-camera.js / review-plan.js 各自内联重复此逻辑。
+function currentUserGrade(fallback) {
+  let u = {};
+  try { u = wx.getStorageSync('user') || {}; } catch (e) { Log.warn('[grade-state] currentUserGrade 失败', e); }
+  const gradeRaw = getGrade();
+  return u.studentGrade
+    || (gradeRaw && gradeRaw !== DEFAULT_GRADE ? gradeRaw : '')
+    || (fallback || '')
+    || '';
 }
 
 // papers 集合专用: 混合卷会把 paper.grade='' 但 gradeBases:[...] 存下。
@@ -89,13 +103,13 @@ function wherePapersClause(grade) {
         { gradeBases: key }  // 混合卷：gradeBases 是数组，直接等于某项即包含
       ]);
     }
-  } catch (_) {}
+  } catch (e) { Log.warn('[grade-state] 同步年级到云端失败', e); }
   return { grade: key };
 }
 
 module.exports = {
   getGrade, setGrade,
   filterKey, matches, filterList, whereClause, wherePapersClause, normalizeGradeMeta,
-  shortLabel,
+  shortLabel, currentUserGrade,
   NO_TERM_GRADES, DEFAULT_GRADE
 };

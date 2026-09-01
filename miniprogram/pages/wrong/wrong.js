@@ -9,10 +9,13 @@ const { friendly } = require('../../utils/err-msg.js');
 const Mastery = require('../../utils/mastery.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const Access = require('../../utils/access.js');
+const Log = require('../../utils/log.js');
 
 const REFRESH_TTL = 8000;
 const LC_SCOPE = 'wrong';
 const LC_TTL_MS = 30 * 1000;
+const KP_CACHE_KEY = '__kp_options';
+const KP_TTL = 5 * 60 * 1000; // 知识点不频繁变，5 分钟缓存
 const LIST_FIELDS = {
   _id: true,
   id: true,
@@ -176,7 +179,7 @@ Page({
       LC.set(LC_SCOPE, refreshKey, list, LC_TTL_MS); // 写缓存
       // E: 错题列表本地缓存单一来源 = wrongList。云端成功也回写，避免离线降级读到永远的旧数据。
       // 只有「全部」科目时才覆盖（按科目过滤的子集不能当全量缓存）。
-      if (isAll) { try { wx.setStorageSync('wrongList', list); } catch (_) {} }
+      if (isAll) { try { wx.setStorageSync('wrongList', list); } catch (e) { Log.warn('[wrong] _refreshSeq 失败', e); } }
     } catch (e) {
       if (seq !== this._refreshSeq) return; // 旧 tab 的失败兜底也丢弃
       const local = wx.getStorageSync('wrongList') || [];
@@ -397,10 +400,21 @@ Page({
     this.setData({ knowledgePoint: '', kpLabel: '知识点', popKey: '' }, () => this.applyFilter())
   },
   async _loadKpOptions() {
+    const sub = this.data.activeSubject;
+    const grade = this.data.grade;
+
+    // 命中缓存（同 subject + grade + TTL 内）直接返回，免重复拉 500 条
+    try {
+      const cached = wx.getStorageSync(KP_CACHE_KEY);
+      if (cached && cached.ts && Date.now() - cached.ts < KP_TTL
+          && cached.subject === sub && cached.grade === grade) {
+        this.setData({ kpOptions: cached.options });
+        return;
+      }
+    } catch (e) { /* storage 读失败，走云端 */ }
+
     try {
       await C.ready()
-      const sub = this.data.activeSubject;
-      const grade = this.data.grade;
       let q = C.db().collection('wrongs').field({ knowledgePoints: true, subject: true });
       const conds = [];
       if (sub && sub !== '全部') conds.push({ subject: sub });
@@ -415,7 +429,12 @@ Page({
           item.knowledgePoints.forEach(kp => kpSet.add(kp))
         }
       })
-      this.setData({ kpOptions: ['全部知识点', ...Array.from(kpSet).sort()] })
+      const options = ['全部知识点', ...Array.from(kpSet).sort()]
+      this.setData({ kpOptions: options })
+      // 写缓存
+      try {
+        wx.setStorageSync(KP_CACHE_KEY, { ts: Date.now(), subject: sub, grade, options });
+      } catch (e) { /* 写缓存失败不影响功能 */ }
     } catch (e) { /* 离线跳过 */ }
   },
 
@@ -446,6 +465,8 @@ Page({
           const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
           wx.setStorageSync('wrongList', list);
         }
+        // 删题后知识点集合可能变化，清缓存让下次打开重新拉
+        try { wx.removeStorageSync(KP_CACHE_KEY); } catch (e) { Log.warn('[wrong] list 失败', e); }
         wx.hideLoading();
         this._rawList = (this._rawList || []).filter(x => !ids.includes(x._id || x.id));
         this.setData({ selectMode: false, selected: {}, selectedCount: 0 });
@@ -480,7 +501,7 @@ Page({
   toggleItem(e) {
     const id = e.currentTarget.dataset.id;
     if (!this.data.selectMode) {
-      wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+      wx.navigateTo({ url: R.detail(id) });
       return;
     }
     const sel = { ...this.data.selected };
@@ -606,7 +627,7 @@ Page({
         if (!r.confirm) {
           // 指引：跳到第一道没答案的题详情页，用户在那点「AI 讲题」即可补答案
           this.setData({ psVisible: false });
-          wx.navigateTo({ url: '/pages/detail/detail?id=' + noAns[0] });
+          wx.navigateTo({ url: R.detail(noAns[0]) });
           return;
         }
       }

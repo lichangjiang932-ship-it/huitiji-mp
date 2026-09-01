@@ -124,7 +124,7 @@ function mockDb(userDoc, opts = {}) {
   assert.ok(/access:/.test(qs) && /allowed: vipActive \|\| trialActive/.test(qs),
     'quickstart 应返回 access 访问态');
   const da = read('cloudfunctions/deleteAccount/index.js');
-  assert.ok(/tombstoneTrialEndAt/.test(da) && /trialEndAt = tombstoneTrialEndAt/.test(da.replace(/tombData\.trialEndAt/, 'trialEndAt')),
+  assert.ok(/tombstoneTrialEndAt/.test(da) && /trialEndAt:\s*tombstoneTrialEndAt/.test(da),
     'deleteAccount 墓碑应携带 trialEndAt');
   const vo = read('cloudfunctions/vipOrder/index.js');
   assert.ok(/trialActive/.test(vo) && /allowed: isVip \|\| trialActive/.test(vo),

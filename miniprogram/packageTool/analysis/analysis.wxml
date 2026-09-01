@@ -6,10 +6,10 @@
 
   <!-- 未开通：学情分析为 VIP/试用专属 -->
   <view wx:if="{{needVip}}" class="vip-gate">
-    <view class="vg-emoji">📊</view>
+    <view class="vg-icon icon icon-chart"/>
     <view class="vg-title">学情分析 · 会员专属</view>
     <view class="vg-desc">看清孩子薄弱在哪、为什么错、怎么提分 —— AI 学情小结 + 知识点/错因诊断，帮孩子把每分都补在刀刃上。</view>
-    <view class="vg-btn" bindtap="goVip">开通会员 · 解锁学情报告</view>
+    <view class="vg-btn" bindtap="goVip" aria-role="button" aria-label="开通会员 · 解锁学情报告">开通会员 · 解锁学情报告</view>
   </view>
 
   <block wx:else>
@@ -123,7 +123,7 @@
           <view wx:for="{{pickerDays}}" wx:key="*this" class="pv-item">{{item}}</view>
         </picker-view-column>
       </picker-view>
-      <view class="btn-primary sheet-ok" bindtap="confirmPicker">完成</view>
+      <view class="btn-primary sheet-ok" bindtap="confirmPicker" aria-role="button" aria-label="完成">完成</view>
     </view>
   </view>
 

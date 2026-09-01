@@ -119,12 +119,15 @@ const cloudStub = {
   DYNAMIC_CURRENT_ENV: 'test',
   init() {},
   getWXContext() { return { OPENID: 'oTEST1' }; },
-  database() { return db; }
+  database() { return db; },
+  // 2026-07: composeAndSave 的标题内容安全改为 fail-closed，缺 SDK 即拒。
+  // 本用例测的是配额退款，不是内容安全，所以给一个恒放行的 msgSecCheck 桩。
+  openapi: { security: { msgSecCheck: async () => ({ errCode: 0 }) } }
 };
 
 const restore = patchRequire({
   'wx-server-sdk': cloudStub,
-  './_shared/account-guard': { assertNotDeleting: async () => {} },
+  './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
   './_shared/rate-limit': { allow: async () => true }
 });
 

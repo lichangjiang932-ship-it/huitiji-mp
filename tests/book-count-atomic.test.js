@@ -130,7 +130,7 @@ function makeCloud(state) {
 function loadFn(rel, state, extraStubs) {
   const restore = patchRequire(Object.assign({
     'wx-server-sdk': makeCloud(state),
-    './_shared/account-guard': { assertNotDeleting: async () => {} },
+    './_shared/account-guard': { guardNotDeleting: async () => null, assertNotDeleting: async () => {} },
     './_shared/path-guard': { isOwnedPath: () => true, isOwnedPathStrict: () => true },
   }, extraStubs || {}));
   delete require.cache[require.resolve(rel)];

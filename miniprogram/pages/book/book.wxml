@@ -5,10 +5,10 @@
     <view wx:if="{{!manageMode}}" class="hero-actions">
       <view class="hero-act" bindtap="goChangeCover" aria-label="更换封面">封面</view>
       <view class="hero-act danger" bindtap="confirmDelBook" aria-label="删除错题本">删除</view>
-      <view class="hero-act ghost" bindtap="enterManage">管理</view>
+      <view class="hero-act ghost" bindtap="enterManage" aria-role="button" aria-label="管理">管理</view>
     </view>
     <view wx:else class="hero-actions">
-      <view class="hero-act ghost" bindtap="exitManage">完成</view>
+      <view class="hero-act ghost" bindtap="exitManage" aria-role="button" aria-label="完成">完成</view>
     </view>
     <view class="hero-name">{{bookDisplayName}}</view>
     <view class="hero-meta">共 {{filteredCount}} 道错题</view>
@@ -36,7 +36,7 @@
     <view class="empty">
       <view class="empty-illu">∅</view>
       <view class="muted">该错题本下还没有题目</view>
-      <view class="btn-primary empty-btn" bindtap="goShoot">去拍错题</view>
+      <view class="btn-primary empty-btn" bindtap="goShoot" aria-role="button" aria-label="去拍错题">去拍错题</view>
     </view>
   </block>
   <block wx:else>
@@ -48,7 +48,7 @@
           <view class="muted">{{item.subject}} · {{item.dateStr}}</view>
         </view>
       </view>
-      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore">上滑加载更多</view>
+      <view wx:if="{{hasMore}}" class="list-foot muted" bindtap="loadMore" aria-role="button" aria-label="上滑加载更多">上滑加载更多</view>
       <view wx:elif="{{list.length > 0}}" class="list-foot muted">到底了</view>
     </view>
   </block>
@@ -56,17 +56,17 @@
   <!-- 底栏 -->
   <block wx:if="{{manageMode}}">
     <view class="bottom-bar">
-      <view class="link" bindtap="selAll">全选</view>
-      <view class="link" bindtap="clearSel">清空</view>
+      <view class="link" bindtap="selAll" aria-role="button" aria-label="全选">全选</view>
+      <view class="link" bindtap="clearSel" aria-role="button" aria-label="清空">清空</view>
       <view class="sel-count">已选 <text class="num">{{selCount}}</text></view>
-      <view class="bb-btn outline" bindtap="openMoveSheet">移动</view>
-      <view class="bb-btn danger" bindtap="batchDel">删除</view>
+      <view class="bb-btn outline" bindtap="openMoveSheet" aria-role="button" aria-label="移动">移动</view>
+      <view class="bb-btn danger" bindtap="batchDel" aria-role="button" aria-label="删除">删除</view>
     </view>
   </block>
   <block wx:else>
     <view class="bottom-bar">
       <view class="bb-btn outline {{filterActive ? 'on' : ''}}" bindtap="openFilter">筛选{{filterActive ? ' ·已启用' : ''}}</view>
-      <view class="btn-primary bb-btn" bindtap="goShoot">添加错题</view>
+      <view class="btn-primary bb-btn" bindtap="goShoot" aria-role="button" aria-label="添加错题">添加错题</view>
     </view>
   </block>
 
@@ -81,7 +81,7 @@
           <text class="arrow">›</text>
         </view>
       </scroll-view>
-      <view class="sheet-cancel" bindtap="closeMoveSheet">取消</view>
+      <view class="sheet-cancel" bindtap="closeMoveSheet" aria-role="button" aria-label="取消">取消</view>
     </view>
   </view>
 
@@ -90,13 +90,13 @@
     <view class="filter-sheet" catchtap="">
       <view class="fs-head">
         <view class="fs-title">筛选错题</view>
-        <view class="fs-close" bindtap="closeFilter">×</view>
+        <view class="fs-close" bindtap="closeFilter" aria-role="button" aria-label="×">×</view>
       </view>
 
       <view class="fs-group">
         <view class="fs-label">题型</view>
         <view class="fs-chips">
-          <view class="fs-chip {{!filterType ? 'on' : ''}}" bindtap="clearFilterType">全部</view>
+          <view class="fs-chip {{!filterType ? 'on' : ''}}" bindtap="clearFilterType" aria-role="button" aria-label="全部">全部</view>
           <view wx:for="{{QUESTION_TYPES}}" wx:key="*this"
                 class="fs-chip {{filterType===item ? 'on' : ''}}"
                 data-v="{{item}}" bindtap="pickType">{{item}}</view>
@@ -106,7 +106,7 @@
       <view class="fs-group">
         <view class="fs-label">知识点</view>
         <view wx:if="{{kpOptions.length}}" class="fs-chips">
-          <view class="fs-chip {{!filterKp ? 'on' : ''}}" bindtap="clearFilterKp">全部</view>
+          <view class="fs-chip {{!filterKp ? 'on' : ''}}" bindtap="clearFilterKp" aria-role="button" aria-label="全部">全部</view>
           <view wx:for="{{kpOptions}}" wx:key="*this"
                 class="fs-chip {{filterKp===item ? 'on' : ''}}"
                 data-v="{{item}}" bindtap="pickKp">{{item}}</view>
@@ -115,7 +115,7 @@
       </view>
 
       <view class="fs-actions">
-        <view class="fs-btn ghost" bindtap="clearFilter">重置</view>
+        <view class="fs-btn ghost" bindtap="clearFilter" aria-role="button" aria-label="重置">重置</view>
         <view class="fs-btn primary" bindtap="closeFilter">查看 {{filteredCount}} 道</view>
       </view>
     </view>

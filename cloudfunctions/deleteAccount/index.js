@@ -3,52 +3,67 @@ const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
+const Log = require('./_shared/log');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
+
+const WRONG_FILE_FIELDS = ['imageFileID', 'erasedFileID', 'figureFileID', 'answerImageFileID'];
+
+function isMissingCollectionError(e) {
+  return !!(e && (e.errCode === -502005 || /not exists|not found|不存在/i.test(e.message || '')));
+}
 
 // 私有段校验：cloud:// 下必须有一段 === openid 且作为目录名出现（后面还有段）。
 // openid 全局唯一，故任何含 /<openid>/ 的私有路径都不会撞共享预设资源。
 function isOwnedCloudFile(filePath, openid) {
-  if (!filePath || !openid || typeof filePath !== 'string') return false;
-  if (filePath.indexOf('cloud://') !== 0) return false;
-  const m = filePath.match(/^cloud:\/\/[^/]+\/(.+)$/);
-  if (!m) return false;
-  const parts = m[1].split('/');
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (parts[i] === openid) return true;
-  }
-  return false;
+  return isOwnedPathStrict(filePath, openid);
 }
 
-// 删一个集合的所有 _openid 数据
+// 删一个集合的所有 _openid 数据。
+// 2026-07: 跑满 maxLoop 说明还有残留没删完，过去只是 return total 静默截断，
+// 调用方无从分辨「删干净了」和「删到一半」，用户以为注销完成、数据其实还在。
+// 现在把截断信号带出去（truncated），由 main 汇总成 delete_incomplete 让用户再跑一次。
+// 注销本身天然可续跑：每轮都是「查 1000 条 → 删这 1000 条」，重跑就从剩下的继续。
 async function deleteBatch(collectionName, whereCond, maxLoop = 100) {
   let total = 0;
   let guard = 0;
-  while (guard++ < maxLoop) {
+  let truncated = false;
+  while (true) {
+    if (guard++ >= maxLoop) { truncated = true; break; }
     const r = await db.collection(collectionName).where(whereCond).limit(1000).get();
     const docs = r.data || [];
     if (!docs.length) break;
     const rm = await db.collection(collectionName).where({ _id: _.in(docs.map(d => d._id)) }).remove();
     total += (rm.stats && rm.stats.removed) || 0;
   }
+  if (truncated) truncatedCollections.push(collectionName);
   return total;
+}
+
+// deleteBatch 的截断信号。用模块级数组而非改返回值签名：deleteBatch 的返回值是「删除条数」，
+// 十几个调用点都直接把它累加进统计，改成对象要全改一遍且容易漏。
+// main 每次入口 resetTruncation()，收尾读 truncatedCollections。
+let truncatedCollections = [];
+function resetTruncation() {
+  truncatedCollections = [];
 }
 
 // 先把 wrongs 里的 imageFileID 全收集起来再删
 async function collectFileIDs(openid) {
   const ids = [];
+  const pushOwned = (fileID) => {
+    if (isOwnedCloudFile(fileID, openid)) ids.push(fileID);
+  };
   let skip = 0;
   while (skip < 100000) {
     const r = await db.collection('wrongs')
       .where({ _openid: openid })
-      .field({ imageFileID: true, erasedFileID: true })
+      .field({ imageFileID: true, erasedFileID: true, figureFileID: true, answerImageFileID: true })
       .skip(skip)
       .limit(1000)
       .get();
     const batch = r.data || [];
     if (!batch.length) break;
-    batch.forEach(d => {
-      if (d.imageFileID) ids.push(d.imageFileID);
-      if (d.erasedFileID) ids.push(d.erasedFileID);
-    });
+    batch.forEach(d => WRONG_FILE_FIELDS.forEach(k => pushOwned(d[k])));
     if (batch.length < 1000) break;
     skip += batch.length;
   }
@@ -63,9 +78,31 @@ async function collectFileIDs(openid) {
       .get();
     const batch = r.data || [];
     if (!batch.length) break;
-    batch.forEach(d => { if (d.exportFileID) ids.push(d.exportFileID); });
+    batch.forEach(d => pushOwned(d.exportFileID));
     if (batch.length < 1000) break;
     skip += batch.length;
+  }
+  // paperAnalyses.fileIDs: 按次付费试卷分析的原始页图。
+  try {
+    skip = 0;
+    while (skip < 100000) {
+      const r = await db.collection('paperAnalyses')
+        .where({ _openid: openid })
+        .field({ fileIDs: true })
+        .skip(skip)
+        .limit(1000)
+        .get();
+      const batch = r.data || [];
+      if (!batch.length) break;
+      batch.forEach(d => {
+        if (Array.isArray(d.fileIDs)) d.fileIDs.forEach(pushOwned);
+      });
+      if (batch.length < 1000) break;
+      skip += batch.length;
+    }
+  } catch (e) {
+    if (!isMissingCollectionError(e)) throw e;
+    Log.warn('deleteAccount: paperAnalyses collection missing');
   }
   // books.coverImage: 用户自传封面图上传到 images/user/<openid>/cover-*（见 cover-presets.js）。
   // 注意只收用户私有段的 cloud:// fileID：预设封面也是 cloud:// 但指向共享 images/ 路径，
@@ -83,7 +120,7 @@ async function collectFileIDs(openid) {
     if (!batch.length) break;
     batch.forEach(d => {
       const c = d.coverImage;
-      if (typeof c === 'string' && c.indexOf('cloud://') === 0 && c.indexOf(ownSeg) !== -1) ids.push(c);
+      if (typeof c === 'string' && c.indexOf(ownSeg) !== -1) pushOwned(c);
     });
     if (batch.length < 1000) break;
     skip += batch.length;
@@ -97,8 +134,11 @@ async function collectFileIDs(openid) {
       .limit(1)
       .get();
     const av = ur.data && ur.data[0] && ur.data[0].avatar;
-    if (isOwnedCloudFile(av, openid)) ids.push(av);
-  } catch (_) {}
+    pushOwned(av);
+  } catch (e) {
+    Log.warn('deleteAccount: collect avatar fileID failed', e);
+    throw e;
+  }
   // reports.images: 举报附图上传到 report/<openid>/，先收集再删 reports 记录。
   // reports 集合可能不存在 → try 包裹，不阻断注销主链。
   try {
@@ -114,19 +154,68 @@ async function collectFileIDs(openid) {
       if (!batch.length) break;
       batch.forEach(d => {
         if (Array.isArray(d.images)) {
-          d.images.forEach(c => { if (isOwnedCloudFile(c, openid)) ids.push(c); });
+          d.images.forEach(pushOwned);
         }
       });
       if (batch.length < 1000) break;
       skip += batch.length;
     }
-  } catch (_) {}
-  return ids;
+  } catch (e) {
+    if (!isMissingCollectionError(e)) throw e;
+    Log.warn('deleteAccount: reports collection missing');
+  }
+  return [...new Set(ids)];
+}
+
+async function deleteCloudFiles(fileIDs) {
+  let deleted = 0;
+  for (let i = 0; i < fileIDs.length; i += 50) {
+    const batch = fileIDs.slice(i, i + 50);
+    try {
+      const result = await cloud.deleteFile({ fileList: batch });
+      const list = result && result.fileList;
+      if (!Array.isArray(list) || list.length !== batch.length) {
+        return { ok: false, deleted, reason: 'invalid_delete_response' };
+      }
+      const failed = list.filter(f => !(f && (
+        f.status === 0 || f.code === 'SUCCESS' || /not exists|not found|不存在/i.test(f.errMsg || '')
+      )));
+      deleted += list.length - failed.length;
+      if (failed.length) return { ok: false, deleted, reason: 'partial_delete_failed' };
+    } catch (e) {
+      Log.warn('deleteAccount: cloud storage batch delete failed', e);
+      return { ok: false, deleted, reason: 'delete_file_failed' };
+    }
+  }
+  return { ok: true, deleted };
+}
+
+async function releaseDeleteLock(openid) {
+  try {
+    await db.collection('users').where({ _openid: openid, deleting: true })
+      .update({ data: { deleting: false, deletingAt: null, updatedAt: db.serverDate() } });
+  } catch (e) { Log.warn('deleteAccount: release lock failed', e); }
+}
+
+async function deleteLegacyRateLimits(openid) {
+  if (typeof db.RegExp !== 'function') return 0;
+  const escaped = String(openid).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return deleteBatch('rate_limit', {
+    _id: db.RegExp({ regexp: ':' + escaped + ':', options: '' })
+  });
 }
 
 exports.main = async () => {
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+
+  // rate-limit：注销是重操作，60s/2 防 retry 风暴（lock 防 concurrent，RL 防 rapid retry）
+  const RL = require('./_shared/rate-limit');
+  if (!await RL.allow(db, 'deleteAccount:' + openid, 60000, 2, { failClosed: true })) {
+    return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+  }
+
+  resetTruncation();
 
   // M5: 幂等 + 锁 - 防重复提交 / 并发删除
   // 原子性加锁：只要 deleting !== true 就置 true。updated===0 表示已在删除中。
@@ -168,59 +257,64 @@ exports.main = async () => {
   } catch (e) {
     // P0-5: 锁请求本身出错 → fail-closed。原先"裸跑双删"会让两路并发都进级联删除，
     // 同一 fileID 被 deleteFile 两次，且 deletingAt 永远没标，永远不能用 TTL 释放。
-    console.warn('[deleteAccount] lock failed:', e && e.message);
+    Log.warn('[deleteAccount] lock failed:', e && e.message);
     return { ok: false, code: 'lock_failed', detail: '账号操作冲突，请稍后重试' };
   }
 
-  // P0-A: 三视角 audit——minor 是法定不可逆决策。注销前若 ageGroup='minor'，
-  // 落 consent_tombstones 墓碑（只按 _openid 索引），下次 quickstart 重建 users doc
-  // 时必须先恢复 minor。否则未成年人可走「注销→重新进入→选 adult→开 AI」绕过 minor 锁。
-  // 注：aiConsent 不落墓碑——撤回同意本身是用户权利。
-  // 2026-06-12: trialEndAt 同落墓碑——3 天免费试用按 openid 一次性，
+  // trialEndAt 落最小化墓碑：3 天免费试用按 openid 一次性，
   // 防「注销→重新注册→试用重置」无限白嫖（openid 对同一用户恒定）。
-  let tombstoneAgeGroup = null;
   let tombstoneTrialEndAt = null;
   try {
     const ur0 = await db.collection('users').where({ _openid: openid }).limit(1).get();
     const cur0 = ur0.data && ur0.data[0];
-    if (cur0 && cur0.ageGroup === 'minor') tombstoneAgeGroup = 'minor';
     if (cur0 && cur0.trialEndAt) tombstoneTrialEndAt = cur0.trialEndAt;
-  } catch (_) {}
+  } catch (e) { Log.warn('deleteAccount: read current user for tombstone failed', e); }
 
-  // 1. 先收集云存储文件（删数据库前必须先拿）
-  const fileIDs = await collectFileIDs(openid);
+  // 1. 先收集并删除云存储文件。失败时保留数据库引用并释放锁，用户可以安全重试。
+  let fileIDs;
+  try {
+    fileIDs = await collectFileIDs(openid);
+  } catch (e) {
+    Log.warn('deleteAccount: collect file references failed', e);
+    await releaseDeleteLock(openid);
+    return { ok: false, code: 'delete_collect_failed', msg: '云端数据读取失败，请稍后重试' };
+  }
+  const storageResult = await deleteCloudFiles(fileIDs);
+  if (!storageResult.ok) {
+    await releaseDeleteLock(openid);
+    return { ok: false, code: 'delete_file_failed', msg: '云端文件删除失败，请稍后重试' };
+  }
+  const storageDeleted = storageResult.deleted;
 
   // 2. 删数据库
   const wrongs = await deleteBatch('wrongs', { _openid: openid });
   const books = await deleteBatch('books', { _openid: openid });
   const papers = await deleteBatch('papers', { _openid: openid });
+  const paperAnalyses = await deleteBatch('paperAnalyses', { _openid: openid });
   const messages = await deleteBatch('messages', { _openid: openid });
   const vipOrders = await deleteBatch('vipOrders', { _openid: openid });
   // P0-A: 三视角 audit 补——配额/限频/审计/反馈集合也按 _openid 清空，
   // 避免注销后 ai_quota / papers_quota / rate_limit 残留把下次重注册的用户
   // 直接顶到上限；error_log / reports 留着是隐私残留。
   // 任一表不存在或为空都不应阻断注销主链，所以单独 try。
-  let ai_quota = 0, papers_quota = 0, rate_limit = 0, error_log = 0, reports = 0;
-  try { ai_quota = await deleteBatch('ai_quota', { _openid: openid }); } catch (_) {}
-  try { papers_quota = await deleteBatch('papers_quota', { _openid: openid }); } catch (_) {}
-  try { rate_limit = await deleteBatch('rate_limit', { _openid: openid }); } catch (_) {}
-  try { error_log = await deleteBatch('error_log', { _openid: openid }); } catch (_) {}
-  try { reports = await deleteBatch('reports', { _openid: openid }); } catch (_) {}
+  let ai_quota = 0, ai_jobs = 0, papers_quota = 0, rate_limit = 0, error_log = 0, reports = 0;
+  try { ai_quota = await deleteBatch('ai_quota', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: ai_quota cleanup failed', e); }
+  try { ai_jobs = await deleteBatch('ai_jobs', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: ai_jobs cleanup failed', e); }
+  try { papers_quota = await deleteBatch('papers_quota', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: papers_quota cleanup failed', e); }
+  try { rate_limit = await deleteBatch('rate_limit', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: rate_limit cleanup failed', e); }
+  try { rate_limit += await deleteLegacyRateLimits(openid); } catch (e) { Log.warn('deleteAccount: legacy rate_limit cleanup failed', e); }
+  try { error_log = await deleteBatch('error_log', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: error_log cleanup failed', e); }
+  try { reports = await deleteBatch('reports', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: reports cleanup failed', e); }
 
-  // 3. 删 users 档案
-  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
-  if (ur.data && ur.data.length) {
-    await db.collection('users').doc(ur.data[0]._id).remove();
-  }
-
-  // P0-A: 写墓碑（在 users doc 删除后写，保证墓碑不会被误清）。
-  // 墓碑 doc 用 _openid 作为查询索引，幂等：再次注销时 set 覆盖。
-  // 内容：minor 锁（法定不可逆）+ trialEndAt（试用一次性，防注销重置）。
-  if (tombstoneAgeGroup === 'minor' || tombstoneTrialEndAt) {
+  // 3. 写墓碑 —— 必须在删 users 之前。
+  // 原来是「先删 users 再写墓碑」：中间任何一步挂掉(超时/异常)，users 已删而墓碑没落，
+  // 用户重新进小程序即视为新用户、3 天试用重置，白嫖无上限。
+  // 反过来「先墓碑后删 users」最坏只是墓碑存在而账号还在——下次重试注销幂等覆盖，无副作用。
+  // 墓碑 doc 用 _openid 作为查询索引，幂等：再次注销时覆盖。
+  // 只保留反滥用所需的 trialEndAt；ageGroup/aiConsent 为遗留字段，注销后不保留。
+  if (tombstoneTrialEndAt) {
     try {
-      const tombData = { deletedAt: db.serverDate() };
-      if (tombstoneAgeGroup === 'minor') tombData.ageGroup = 'minor';
-      if (tombstoneTrialEndAt) tombData.trialEndAt = tombstoneTrialEndAt;
+      const tombData = { deletedAt: db.serverDate(), trialEndAt: tombstoneTrialEndAt, ageGroup: null };
       // 先尝试 update；如果不存在 add 一条
       const probe = await db.collection('consent_tombstones').where({ _openid: openid }).limit(1).get();
       if (probe.data && probe.data.length) {
@@ -231,56 +325,76 @@ exports.main = async () => {
           data: { _openid: openid, ...tombData }
         });
       }
-    } catch (_) { /* 墓碑写失败不阻断注销 */ }
+    } catch (e) {
+      // 墓碑写失败必须中止：继续删 users 就等于放行试用重置。
+      // 锁保持 deleting:true，用户重试即可（10min TTL 也会兜底释锁）。
+      Log.warn('deleteAccount: tombstone write failed', e);
+      return { ok: false, code: 'delete_incomplete', detail: '注销未完成，请重试' };
+    }
   }
 
-  // 4. 删云存储文件（deleteFile 上限 50/次）
-  let storageDeleted = 0;
-  for (let i = 0; i < fileIDs.length; i += 50) {
-    const slice = fileIDs.slice(i, i + 50);
-    try {
-      const dr = await cloud.deleteFile({ fileList: slice });
-      (dr.fileList || []).forEach(f => { if (f.status === 0) storageDeleted++; });
-    } catch (e) { /* 忽略, 不影响主链 */ }
+  // 4. 删 users 档案（墓碑已就位）
+  const ur = await db.collection('users').where({ _openid: openid }).limit(1).get();
+  if (ur.data && ur.data.length) {
+    await db.collection('users').doc(ur.data[0]._id).remove();
   }
 
-  // P0-5: 二轮兑底——在删资源后再 collectFileIDs，捡起 TTL/account-guard 期间并发写入的漏网。
+  // 5. 二轮兜底：捡起 account-guard 生效前已经在途、此刻才落库的迟到写入。
   let storageDeleted2 = 0;
-  // R3 修复：syncStreak 等"正常使用中写 users"的云函数未接 assertNotDeleting，
-  // 若其上行落地晚于上面第 3 步删 users，会 upsert 出一条只含 streak 的残留 users doc，
-  // 让注销不彻底（家长预期"云端清干净"）且下次同 openid 重进被 quickstart 当老用户。
-  // 这里无条件二删 users（此刻账号正注销，任何 users doc 都是迟到残留）；
-  // 墓碑在独立集合 consent_tombstones，不受影响。
   try {
+    const fileIDs2 = await collectFileIDs(openid);
+    const storageResult2 = await deleteCloudFiles(fileIDs2);
+    storageDeleted2 = storageResult2.deleted;
+    if (!storageResult2.ok) {
+      return { ok: false, code: 'delete_file_failed', msg: '仍有云端文件未删除，请重试注销' };
+    }
+
+    for (const collectionName of [
+      'wrongs', 'books', 'papers', 'paperAnalyses', 'messages', 'vipOrders',
+      'ai_quota', 'ai_jobs', 'papers_quota', 'rate_limit', 'error_log', 'reports'
+    ]) {
+      try {
+        await deleteBatch(collectionName, { _openid: openid });
+      } catch (e) {
+        // 新环境尚未建可选集合时本来就没有残留可删；其他错误仍必须中止并让用户重试。
+        if (!isMissingCollectionError(e)) throw e;
+        Log.warn('deleteAccount: optional collection missing: ' + collectionName);
+      }
+    }
+    await deleteLegacyRateLimits(openid);
+
+    // syncStreak 等旧版本请求可能晚到并重新 upsert users；最后无条件再删一次。
     const ur2 = await db.collection('users').where({ _openid: openid }).limit(1).get();
     if (ur2.data && ur2.data.length) {
       await db.collection('users').doc(ur2.data[0]._id).remove();
     }
-  } catch (_) {}
-  try {
-    const fileIDs2 = await collectFileIDs(openid);
-    if (fileIDs2.length) {
-      try {
-        await db.collection('error_log').add({ data: {
-          _openid: openid, type: 'deleteAccount_leak', count: fileIDs2.length, at: db.serverDate()
-        }});
-      } catch (_) {}
-      await deleteBatch('wrongs', { _openid: openid });
-      await deleteBatch('papers', { _openid: openid });
-      for (let i = 0; i < fileIDs2.length; i += 50) {
-        try {
-          const dr = await cloud.deleteFile({ fileList: fileIDs2.slice(i, i + 50) });
-          (dr.fileList || []).forEach(f => { if (f.status === 0) storageDeleted2++; });
-        } catch (_) {}
+  } catch (e) {
+    Log.warn('deleteAccount: residual cleanup failed', e);
+    return { ok: false, code: 'delete_residual_failed', msg: '仍有云端数据未删除，请重试注销' };
+  }
+
+  // 任一集合跑满 maxLoop = 还有残留。不谎报成功：返回 delete_incomplete 让前端提示再来一次。
+  // 此时 users 与墓碑已处理完毕，重跑只会继续清剩下的业务数据，幂等安全。
+  if (truncatedCollections.length) {
+    Log.warn('deleteAccount: incomplete, truncated collections', truncatedCollections.join(','));
+    return {
+      ok: false,
+      code: 'delete_incomplete',
+      detail: '数据较多，尚未清理完成，请再次点击注销',
+      truncated: [...new Set(truncatedCollections)],
+      deleted: {
+        wrongs, books, papers, paperAnalyses, messages, vipOrders,
+        ai_quota, ai_jobs, papers_quota, rate_limit, error_log, reports,
+        storage: storageDeleted, storage2: storageDeleted2
       }
-    }
-  } catch (_) {}
+    };
+  }
 
   return {
     ok: true,
     deleted: {
-      wrongs, books, papers, messages, vipOrders,
-      ai_quota, papers_quota, rate_limit, error_log, reports,
+      wrongs, books, papers, paperAnalyses, messages, vipOrders,
+      ai_quota, ai_jobs, papers_quota, rate_limit, error_log, reports,
       storage: storageDeleted, storage2: storageDeleted2
     }
   };
