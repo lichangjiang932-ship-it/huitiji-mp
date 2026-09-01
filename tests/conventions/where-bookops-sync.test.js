@@ -42,17 +42,15 @@ const lm = fs.readFileSync(path.join(__dirname, '../../cloudfunctions/listMine/i
 assert.ok(/_\.or\(\[\{\s*grade:\s*gradeKey\s*\},\s*\{\s*gradeBase:\s*gradeKey/.test(lm),
   'listMine grade filter should use OR');
 
-function targetsFromScript(file) {
+function assertDelegatesToJs(file) {
   const src = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
-  const m = src.match(/^TARGETS="([^"]+)"/m);
-  assert.ok(m, `${file} should declare TARGETS`);
-  return m[1].split(/\s+/).filter(Boolean).sort();
+  assert.ok(/exec node[\s\S]*sync-common\.js|exec node[\s\S]*check-sync\.js/.test(src),
+    `${file} 应委托对应的 Node 实现（自动发现云函数目录）`);
 }
 
-assert.deepStrictEqual(
-  targetsFromScript('scripts/check-sync.sh'),
-  targetsFromScript('scripts/sync-common.sh'),
-  'check-sync TARGETS should exactly match sync-common TARGETS'
-);
+// 2026-09：两个 .sh 都改为兼容壳，委托 Node 版本；目标清单由 cf-files.js
+// 自动发现（单一真源），不再可能出现两个手工列表不一致的问题。
+assertDelegatesToJs('scripts/check-sync.sh');
+assertDelegatesToJs('scripts/sync-common.sh');
 
 console.log('where + bookOps + sync ok');

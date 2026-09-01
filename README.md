@@ -74,10 +74,11 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 功能架构（35 页 + 10 组件 + 25 云函数）
+## 功能架构（36 页 + 10 组件 + 25 云函数）
 
-### 一级 Tab
+### 一级 Tab（4 个）
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
+- **拍照解题** `search-solve` — 拍照 → AI 解题（`search-camera` 全屏拍摄/框选）
 - **文档** `docs` — 我的错题 / 我的试卷 / 复习分析
 - **我的** `profile` — 头像 ID / VIP 卡 / 7 项功能菜单
 
@@ -131,7 +132,7 @@ node scripts/set-env.js status  # 查看当前环境
 
 ### 云端 (B 档)
 - **集合**：15 个，完整清单以 `scripts/db-schema.js` 为准
-- **云函数**：25 个，完整清单以 `scripts/deploy-all.sh` 为准（依赖 `wx-server-sdk ~2.6.3`）
+- **云函数**：25 个（`aiDeepSeekSolve` 已停用勿部署），完整清单以 `scripts/deploy-all.sh` 为准（依赖 `wx-server-sdk ~2.6.3`）
 - **降级策略**：所有云调用 try/catch → 回退 `wx.setStorageSync`
 
 ---
@@ -148,7 +149,7 @@ node scripts/set-env.js status  # 查看当前环境
 ### 云开发
 - [ ] 开发者工具 → 云开发 → 开通环境（基础版 ¥19/月起）
 - [ ] 拿到 envId，运行 `node scripts/set-env.js prod` 生成本地环境配置
-- [ ] 部署 `cloudfunctions/` 下除 `common` 外的 25 个函数
+- [ ] 部署 `cloudfunctions/` 下除 `common` 外的 25 个函数（`npm run deploy` 会校验清单一致性）
 - [ ] 运行 `npm run init-db` 创建 15 个集合、索引和分级 ACL
 - [ ] `wrongs/books/papers/messages/reports` 为「仅创建者可读写」；其余集合为「仅管理员/云函数」
 - [ ] 云存储权限按 `DEPLOY.md` 核对（预设封面需所有用户可读）
@@ -180,7 +181,7 @@ node scripts/set-env.js status  # 查看当前环境
 - 题干检索增强（当前不走 OCR，优先利用 AI 讲题结果补标题/知识点）
 - 试卷擦除真实算法（OpenCV inpaint）
 - 组卷 PDF 渲染（puppeteer 云函数）
-- AI 小布对话（豆包/通义/Kimi）
+- AI 小布对话（多轮对话，DeepSeek 文本模型；当前 AI 讲题/搜题链路已全量走 DeepSeek Vision，见 `DEEPSEEK_VISION_SETUP.md`）
 - 微信支付（要企业号资质）
 - 扫码批改后端
 

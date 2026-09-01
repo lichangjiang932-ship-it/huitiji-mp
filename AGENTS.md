@@ -9,22 +9,22 @@
 
 ## 目录骨架
 
-- `miniprogram/` — 小程序前端（32 pages + 10 components + utils + assets）
-- `cloudfunctions/` — 23 个云函数 + `common/lib/` 共享模块（**只改 common/lib，再 `npm run sync`**）
+- `miniprogram/` — 小程序前端（36 pages + 10 components + utils + assets）
+- `cloudfunctions/` — 25 个云函数 + `common/lib/` 共享模块（**只改 common/lib，再 `npm run sync`**；`aiDeepSeekSolve` 已停用勿部署）
 - `cloudfunctions/common/lib/` — 单一真源（account-guard / err-msg / path-guard / rate-limit / brand 等）
 - `cloudfunctions/<fn>/_shared/` — 由 sync 脚本从 common/lib 复制，**禁手改**（git untrack，CI 校验 diff）
-- `tests/` — 154 个 node-style test 文件 + `run-node-tests.js`（无 jest runtime）
+- `tests/` — 126 个 node-style test 文件 + `run-node-tests.js`（无 jest runtime）
 - `scripts/` — sync / check / deploy / init-db / set-env / smoke-cloud
 - `docs/` — ARCHITECTURE / DATA_FLOW / DEPLOY_CHECKLIST / DEPS_UPGRADE / SCHEMA / SMOKE_TEST / STORAGE_KEYS
 - 根 `RELEASE_NOTES*` — 发版说明；历次审查/修复报告已清理（见 git 历史），新报告不长期留仓库
 
 ## 测试 / lint / build
 
-- 测试：`npm test` — 跑 check-sync + check-cf-deps + lint + 154 个 test 文件全过（约 15 秒，逐文件 spawn node）
+- 测试：`npm test` — 跑 check-sync + check-cf-deps + lint + 126 个 test 文件全过（约 15 秒，逐文件 spawn node）
 - lint：`.eslintrc.json`（eslint 8）；CI 与 `npm test` 均跑 `eslint --max-warnings 0`，新代码遵循已有风格（见下"风格约定"）
 - typecheck：纯 JS 项目，无 ts；用 `tests/no-console.test.js` 等静态扫描守住
 - build：小程序无 webpack；微信开发者工具直接打开 `miniprogram/`；上传走 `scripts/deploy-all.sh`
-- 部署：`npm run deploy`（19 个云函数一键，需先 `npm run init-db`）
+- 部署：`npm run deploy`（25 个云函数一键，需先 `npm run init-db`）
 - 环境切换：`node scripts/set-env.js local|prod|status`
 - smoke：`bash scripts/smoke-cloud.sh staging` + 人工走 `docs/SMOKE_TEST.md`（15-20 分钟）
 
@@ -75,7 +75,7 @@
 
 1. 微信公众平台开通 `security.imgSecCheck` + `security.msgSecCheck`
 2. `npm run init-db` 建集合 + 索引（含 `_openid` 唯一索引）
-3. 云函数环境变量：`XIAOMI_MIMO_API_KEY/BASE_URL/MODEL` / `ERASE_PROVIDER=jimp` / `ADMIN_OPENIDS`
+3. 云函数环境变量：`DEEPSEEK_API_KEY/DEEPSEEK_BASE_URL/DEEPSEEK_MODEL/DEEPSEEK_PROVIDER`（AI 链路只走 DeepSeek Vision，见 `DEEPSEEK_VISION_SETUP.md`；旧 `XIAOMI_MIMO_*`/`OPENAI_*` 已废弃须删除）/ `ERASE_PROVIDER=jimp` / `ADMIN_OPENIDS`
 4. 类目：教育-在线教育 或 工具
 
 > （原 5 项 "agreement.js 开发演示版本文案" 已修，2026-05-24 review 复查 0 命中。）

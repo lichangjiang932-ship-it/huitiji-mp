@@ -11,3 +11,15 @@
 # autocrlf 不能再把它们改成 CRLF，check-sync 的字节比较永远成立（且零 index 改动）。
 cloudfunctions/common/lib/*.js   text eol=lf
 cloudfunctions/*/_shared/*.js    text eol=lf
+
+# 全仓文本源统一 LF（提交 blob 本就全 LF，零 index 改动）：
+# 消灭 core.autocrlf 带来的检出后 CRLF/mixed 警告与误 diff，
+# Windows 检出不再把行尾改乱。
+*.js    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.wxml  text eol=lf
+*.wxss  text eol=lf
+*.sh    text eol=lf
+*.html  text eol=lf
+*.css   text eol=lf
