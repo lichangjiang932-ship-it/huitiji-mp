@@ -17,6 +17,16 @@ const { buildAiBlocks } = require('../detail/detail-helpers.js');
 const RECT = require('../preview/helpers/rect.js');
 const CC = require('../preview/helpers/crop-canvas.js');
 
+// 批次3-P1-11：解析等待的分阶段文案（与 detail.js 的 AI_WAIT_STAGES 同源），覆盖
+// 读图 → 解题 → 超时降速重试全链路。
+// 搜题是一次性动作且同步调用不可中止，不提供取消入口（语义模糊，失败即整体回退）。
+const STAGE_TEXT = {
+  vision: 'DeepSeek 正在读题 (1/2)…',
+  solving: 'DeepSeek 正在解题 (2/2)…',
+  retrying: '首次思考超时，降速重试中…',
+  done: '整理答案…'
+};
+
 Page({
   data: {
     // 状态机：idle 取景 / crop 框选 / analyzing 解析中 / result 出答案
@@ -224,14 +234,14 @@ Page({
   async handleImage(tempPath) {
     if (!tempPath) { wx.showToast({ title: '图片路径无效', icon: 'none' }); return; }
     if (!Access.ensureAccess()) return;
-    this.setData({ phase: 'analyzing', photo: tempPath, saved: false, analyzingText: 'DeepSeek 正在读题解题…' });
+    this.setData({ phase: 'analyzing', photo: tempPath, saved: false, analyzingText: STAGE_TEXT.vision });
     try {
       // fileID 必须带 openid 路径（uploadImage 保证）→ 才能过 aiAnalyzeWrong 的 verifyOwnership
       const fileID = await C.uploadImage(tempPath, 'wrong');
       const userGrade = G.currentUserGrade();
       const r = await AISolve.analyze(C, {
         fileID, userGrade, search: true
-      }, () => this.setData({ analyzingText: 'DeepSeek 正在思考解题…' }));
+      }, { onStage: (stage) => this.setData({ analyzingText: STAGE_TEXT[stage] || STAGE_TEXT.vision }) });
       if (!r || !r.ok) {
         Log.warn('搜题解析失败', r);
         wx.showModal({ title: '解析失败', content: friendly(r || '解析失败'), showCancel: false });

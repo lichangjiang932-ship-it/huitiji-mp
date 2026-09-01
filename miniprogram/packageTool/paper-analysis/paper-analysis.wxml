@@ -30,6 +30,15 @@
 
   <button class="btn-analyze" bindtap="analyze" loading="{{analyzing}}" disabled="{{analyzing || images.length === 0}}">开始分析（消耗 1 次）</button>
 
+  <!-- 批次3-P1-11：AI 批改等待条（阶段文案 + 缓升进度，替代整屏静态 loading） -->
+  <view wx:if="{{aiWaiting.visible}}" class="ai-wait" aria-live="polite">
+    <view class="ai-wait-text">{{aiWaiting.text}}</view>
+    <view class="ai-wait-track">
+      <view class="ai-wait-fill" style="width:{{aiWaiting.percent}}%"></view>
+    </view>
+    <view class="ai-wait-meta">{{aiWaiting.percent}}% · 逐题批改一般 20~40 秒，请稍候</view>
+  </view>
+
   <!-- 报告 -->
   <block wx:if="{{report}}">
     <view class="report">

@@ -49,6 +49,13 @@
 .btn-analyze[disabled] { background: #c7cbd1; color: #fff; }
 .btn-analyze::after { border: none; }
 
+/* 批次3-P1-11：AI 批改等待条 */
+.ai-wait { margin-top: 28rpx; padding: 26rpx 28rpx; background: #f4faf7; border: 1rpx solid #d9efe5; border-radius: 18rpx; }
+.ai-wait-text { font-size: 28rpx; font-weight: 600; color: #1f2329; }
+.ai-wait-track { margin-top: 18rpx; height: 12rpx; background: #e2efe9; border-radius: 999rpx; overflow: hidden; }
+.ai-wait-fill { height: 100%; background: #3ec28f; border-radius: 999rpx; transition: width 0.5s ease-out; }
+.ai-wait-meta { margin-top: 14rpx; font-size: 23rpx; color: #5a606b; }
+
 /* 报告 */
 .report { margin-top: 40rpx; }
 .rep-overview {

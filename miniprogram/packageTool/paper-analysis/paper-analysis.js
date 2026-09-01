@@ -11,6 +11,17 @@ const MAX_PAGES = 6;
 const PENDING_KEY = '__pa_pending_order';
 const PENDING_TTL = 24 * 60 * 60 * 1000;
 
+// 批次3-P1-11：AI 批改是最长的同步等待（6 张图 + 逐题批改，可接近 40s），
+// 静态 showLoading 无从感知进展 → 改为页面内等待条 + 分阶段文案。
+// 按次付费的一次性动作不提供取消（同步调用本就不可中止，取消会造成「次数扣没扣」的歧义；
+// 失败路径云端已统一 refundCredit）。
+const AI_WAIT_STAGES = {
+  vision:   { text: '正在识别试卷 (1/2)…',      cap: 0.38 },
+  solving:  { text: 'AI 正在逐题批改 (2/2)…',  cap: 0.88 },
+  retrying: { text: '首次思考超时，降速重试中…', cap: 0.97 },
+  done:     { text: '整理报告…',                cap: 1 }
+};
+
 Page({
   data: {
     loading: true,
@@ -20,6 +31,8 @@ Page({
     images: [],           // 本地临时图路径
     buying: false,
     analyzing: false,
+    // 批次3-P1-11：AI 批改等待条（阶段文案 + 缓升进度）
+    aiWaiting: { visible: false, text: '', percent: 0 },
     report: null
   },
 
@@ -185,14 +198,15 @@ Page({
       const fileIDs = await Promise.all(
         this.data.images.map(img => C.uploadImage(img, 'paper-analysis'))
       );
-      wx.showLoading({ title: 'AI 批改中...', mask: true });
+      wx.hideLoading();
+      this._startAiWait();
       const grade = (G.getGrade && G.getGrade()) || '';
       const r = await C.call('aiAnalyzeWrong', {
         op: 'paperDiagnose',
         fileIDs,
         userGrade: grade && grade !== '不限年级' ? grade : ''
       });
-      wx.hideLoading();
+      this._stopAiWait();
       if (!r || !r.ok) {
         if (r && r.code === 'no_credit') {
           await this._loadInfo();
@@ -212,12 +226,40 @@ Page({
       wx.pageScrollTo({ scrollTop: 0, duration: 200 });
     } catch (e) {
       wx.hideLoading();
+      this._stopAiWait();
       wx.showToast({ title: friendly(e) || '分析失败，请重试', icon: 'none' });
     } finally {
       this.setData({ analyzing: false });
     }
   },
 
+  // 批次3-P1-11：AI 批改等待条。阶段文案由 AI_WAIT_STAGES 驱动，进度在阶段 cap 内每 600ms 缓升 2%，
+  // 到达前不会显示 100%（paperDiagnose 是单次云调用，前端只有上传/批改两个真实阶段可分）。
+  _startAiWait() {
+    if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    const show = (stage) => {
+      const conf = AI_WAIT_STAGES[stage] || AI_WAIT_STAGES.vision;
+      this._aiWaitStage = stage;
+      this.setData({ aiWaiting: { visible: true, text: conf.text, percent: Math.max(1, Math.round(conf.cap * 40)) } });
+    };
+    show('vision');
+    this._aiWaitTimer = setInterval(() => {
+      const cur = this.data.aiWaiting;
+      if (!cur || !cur.visible) return;
+      const conf = AI_WAIT_STAGES[this._aiWaitStage] || AI_WAIT_STAGES.vision;
+      const next = Math.min((cur.percent || 0) + 2, Math.round(conf.cap * 100));
+      if (next !== cur.percent) this.setData({ 'aiWaiting.percent': next });
+    }, 600);
+  },
+  _stopAiWait() {
+    if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    if (this.data.aiWaiting && this.data.aiWaiting.visible) {
+      this.setData({ aiWaiting: { visible: false, text: '', percent: 0 } });
+    }
+  },
+
   reset() { this.setData({ report: null, images: [] }); },
+  // 卸载兜底：清掉进度定时器，防止离开页面后 setData 打到已销毁实例
+  onUnload() { this._stopAiWait(); },
   back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/profile/profile', fail: () => {} }) }); }
 });
