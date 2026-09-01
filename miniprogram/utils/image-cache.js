@@ -76,6 +76,105 @@ function touchCache(m) {
   scheduleFlush();
 }
 
+// ===== 缩略图分级（P1-9, 2026-09）=====
+// 列表页（subject-list 等）用 120rpx 小图即可识别题面，直渲 cloud:// 原图 = 每次进页
+// 都从云端拉整张原图（错题照片常 2~4MB），列表滚动即流量/内存双浪费。
+// thumbOf 把「已下载的原图」在本地压一张 maxSide 缩略图并持久化：
+//   - 命中：返回本地缩略图，零网络、零解码
+//   - 未命中：localOf 拿原图本地路径 → wx.compressImage 压到 maxSide →
+//     copyFile 进 USER_DATA_PATH 持久目录（压缩产物 tempFilePath 会话后可能被系统回收）
+//   - fail-open：压缩/拷贝/下载任一失败都回落上一级可用源，绝不抛错、绝不阻断列表
+// 缓存独立于原图缓存（__img_thumb_v1），避免与 localOf 的 200 条上限互相挤兑。
+const THUMB_CACHE_KEY = '__img_thumb_v1';
+const MAX_THUMB_ITEMS = 300;
+
+function getThumbCache() {
+  const t = wx.getStorageSync(THUMB_CACHE_KEY) || {};
+  return t;
+}
+
+function setThumbCache(m) {
+  const keys = Object.keys(m);
+  if (keys.length > MAX_THUMB_ITEMS) {
+    const sorted = keys.sort((a, b) => (m[a].at || 0) - (m[b].at || 0));
+    const drop = sorted.slice(0, Math.floor(MAX_THUMB_ITEMS / 2));
+    evict(m, drop);
+  }
+  try { wx.setStorage({ key: THUMB_CACHE_KEY, data: m }); } catch (e) { Log.warn('[image-cache] 缩略图缓存落盘失败', e); }
+}
+
+// 稳定字符串 hash（djb2 → 36 进制），用于缩略图持久化文件名，避免中文/超长 key 非法路径
+function hashKey(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// 同一 key 的并发请求只跑一次下载+压缩，其余等待同一 promise
+const _thumbInflight = {};
+
+// 输入: cloud:// fileID 或 https URL；可选 maxSide（压缩后最大边，默认 600）
+// 输出: Promise<string> 本地缩略图路径；失败回落原图本地路径/原 URL
+async function thumbOf(idOrUrl, maxSide = 600) {
+  if (!idOrUrl) return '';
+  const key = idOrUrl + '#' + maxSide;
+  if (_thumbInflight[key]) return _thumbInflight[key];
+
+  const run = (async () => {
+    // 1) 命中本地缩略图缓存（未过期）直接返回
+    const tc = getThumbCache();
+    const hit = tc[key];
+    if (hit && hit.path && Date.now() - (hit.at || 0) <= CACHE_TTL_MS) {
+      tc[key].at = Date.now();
+      try { wx.setStorage({ key: THUMB_CACHE_KEY, data: tc }); } catch (e) { /* 写失败下次再刷 */ }
+      return hit.path;
+    }
+    // 2) 拿原图本地路径（内部自带 TTL/下载缓存）；失败回落原 URL
+    const orig = await localOf(idOrUrl);
+    if (!orig || orig === idOrUrl) return orig || idOrUrl;
+    // 3) 压缩略图
+    let compressed = '';
+    try {
+      const r = await new Promise((resolve, reject) =>
+        wx.compressImage({
+          src: orig, quality: 70, compressedWidth: maxSide,
+          success: resolve, fail: reject
+        }));
+      compressed = (r && r.tempFilePath) || '';
+    } catch (_) {
+      // 老基础库不认 compressedWidth → 退化为仅质量压缩
+      try {
+        const r2 = await new Promise((resolve, reject) =>
+          wx.compressImage({ src: orig, quality: 70, success: resolve, fail: reject }));
+        compressed = (r2 && r2.tempFilePath) || '';
+      } catch (_) { /* 压缩失败回落原图 */ }
+    }
+    if (!compressed) return orig;
+    // 4) 拷贝到持久目录（压缩产物是临时文件，会话后可能被回收）
+    let persistPath = compressed;
+    try {
+      const fs = wx.getFileSystemManager();
+      const dest = wx.env.USER_DATA_PATH + '/thumb-' + hashKey(key) + '.jpg';
+      await new Promise((resolve, reject) =>
+        fs.copyFile({ srcPath: compressed, destPath: dest, success: resolve, fail: reject }));
+      persistPath = dest;
+    } catch (_) { /* 拷贝失败仍可用本次压缩产物 */ }
+    // 5) 写缓存（若拷贝成功则补删压缩临时文件，避免 USER_DATA_PATH 外残留）
+    const c = getThumbCache();
+    c[key] = { path: persistPath, at: Date.now() };
+    setThumbCache(c);
+    if (persistPath !== compressed) unlinkQuiet(compressed);
+    return persistPath;
+  })();
+
+  _thumbInflight[key] = run;
+  try {
+    return await run;
+  } finally {
+    delete _thumbInflight[key];
+  }
+}
+
 // 输入: 一个 cloud:// 的 fileID 或 https URL
 // 输出: Promise<string> 本地路径
 async function localOf(idOrUrl) {
@@ -129,6 +228,10 @@ function clearCache() {
   _dirty = false;
   _flush.cancel();
   wx.removeStorageSync(CACHE_KEY);
+  // 缩略图缓存同源清理（P1-9）：独立 storage key，但磁盘文件同样要回收
+  const tm = wx.getStorageSync(THUMB_CACHE_KEY) || {};
+  Object.keys(tm).forEach(k => { if (tm[k] && tm[k].path) unlinkQuiet(tm[k].path); });
+  wx.removeStorageSync(THUMB_CACHE_KEY);
 }
 
 // 启动时配额巡检：把已过期的条目一次性清掉（含磁盘文件），
@@ -152,4 +255,4 @@ function sweep(now) {
   return dropped;
 }
 
-module.exports = { localOf, clearCache, sweep };
+module.exports = { localOf, clearCache, sweep, thumbOf };

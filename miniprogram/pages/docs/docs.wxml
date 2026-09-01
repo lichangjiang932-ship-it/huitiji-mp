@@ -3,6 +3,15 @@
     <skeleton type="grid" rows="{{3}}"/>
   </block>
   <block wx:else>
+  <!-- P2-13 空状态：错题与试卷都为 0 时显示首用引导卡（风格对齐 home first-guide） -->
+  <view wx:if="{{stats.wrong === 0 && stats.paper === 0}}" class="first-guide" bindtap="goShoot" aria-role="button" aria-label="拍下第一道错题">
+    <view class="icon icon-camera fg-ico"/>
+    <view class="fg-body">
+      <view class="fg-title">拍下第一道错题</view>
+      <view class="fg-sub">拍照 → 自动去手写 → AI 讲题，从这里开始</view>
+    </view>
+    <view class="fg-arrow">›</view>
+  </view>
   <!-- 复习分析卡 -->
   <view class="analysis" bindtap="goAnalysis">
     <view class="a-head">

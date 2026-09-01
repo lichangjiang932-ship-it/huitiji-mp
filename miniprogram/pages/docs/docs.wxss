@@ -1,5 +1,20 @@
 .page { min-height: 100vh; padding: 24rpx 0 200rpx; }
 
+/* P2-13 首用引导卡（对齐 home first-guide） */
+.first-guide {
+  display: flex; align-items: center;
+  margin: 0 24rpx 24rpx;
+  background: #f2f8f4;
+  border: 2rpx solid #dcebe1;
+  border-radius: 20rpx;
+  padding: 28rpx 24rpx;
+}
+.fg-ico { width: 48rpx; height: 48rpx; margin-right: 22rpx; color: #4a7c59; flex-shrink: 0; }
+.fg-body { flex: 1; }
+.fg-title { font-size: 30rpx; font-weight: 700; color: #1a1a2e; }
+.fg-sub { font-size: 24rpx; color: #888; margin-top: 6rpx; }
+.fg-arrow { font-size: 44rpx; color: #c0c8d2; line-height: 1; }
+
 .analysis {
   margin: 0 24rpx;
   background: #e6f5ed;

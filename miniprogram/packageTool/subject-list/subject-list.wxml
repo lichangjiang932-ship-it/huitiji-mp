@@ -25,7 +25,9 @@
       <view wx:for="{{list}}" wx:key="_id"
             class="item" data-id="{{item._id||item.id}}" data-title="{{item.title}}"
             bindtap="open" bindlongpress="longpressItem">
-        <image wx:if="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
+        <!-- P1-9 缩略图分级：thumbPath=本地压缩小图（避免每次进页重拉云端原图），原图分支兜底 -->
+        <image wx:if="{{item.thumbPath}}" src="{{item.thumbPath}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
+        <image wx:elif="{{item.imageFileID}}" src="{{item.imageFileID}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
         <image wx:elif="{{item.tempPath}}" src="{{item.tempPath}}" mode="aspectFill" class="thumb" lazy-load="{{true}}"/>
         <view wx:else class="thumb placeholder">无图</view>
         <view class="i-body">

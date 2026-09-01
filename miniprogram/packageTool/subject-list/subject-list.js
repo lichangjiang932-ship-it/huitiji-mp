@@ -2,6 +2,14 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const R = require('../../utils/routes.js');
+const Img = require('../../utils/image-cache.js');
+
+// P1-9 缩略图预热：列表项小缩略图不直渲云端原图（每次进页重拉 2~4MB），
+// 改为 thumbOf 本地缩略图分级——首批 12 条立即生成，滚动到底部再补下一批。
+const THUMB_BATCH = 12;
+const THUMB_CONCURRENCY = 4;
+const THUMB_MAX_SIDE = 600;
+
 Page({
   data: {
     subject: '',
@@ -12,6 +20,7 @@ Page({
     loading: true
   },
   async onLoad(q) {
+    this.__active = true; // P1-9 缩略图预热生命周期标记
     if (q) {
       this.setData({
         subject: q.subject || '语文',
@@ -45,7 +54,10 @@ Page({
       // 小程序端单次 .get() 上限 20，旧写法 limit(50).get() 会让该学科列表最多显示 20 条；走 getAll 分页拉全。
       const rows = await C.getAll(C.db().collection(col).where(where).orderBy('createdAt','desc'), 200);
       if (isPaper) PaperCache.merge(rows || []);
-      this.setData({ list: normDate(rows), loading: false });
+      const list = normDate(rows);
+      this.setData({ list, loading: false });
+      // P1-9：带图项排队生成本地缩略图（首批立即，滚到底部续批）
+      this._queueThumbs(list);
     } catch (e) {
       const local = isPaper
         ? PaperCache.get()
@@ -57,6 +69,41 @@ Page({
       this.setData({ list: normDate(G.filterList(local, this.data.grade)), loading: false });
     }
   },
+  // P1-9 缩略图预热队列：只处理带图项，先 THUMB_BATCH 条，onReachBottom 续批。
+  _queueThumbs(list) {
+    this._thumbJobs = (list || []).map((x, i) => ({ i, src: x.imageFileID || x.tempPath || '' }))
+      .filter(j => j.src);
+    this._thumbCursor = 0;
+    this._warmThumbs(THUMB_BATCH);
+  },
+  _warmThumbs(n) {
+    if (!this._thumbJobs || this._thumbCursor >= this._thumbJobs.length) return;
+    const batch = this._thumbJobs.slice(this._thumbCursor, this._thumbCursor + n);
+    this._thumbCursor += batch.length;
+    (async () => {
+      // 每批内 THUMB_CONCURRENCY 并发生成，全批完成后一次增量 setData
+      for (let i = 0; i < batch.length; i += THUMB_CONCURRENCY) {
+        const chunk = batch.slice(i, i + THUMB_CONCURRENCY);
+        const paths = await Promise.all(chunk.map(j =>
+          Img.thumbOf(j.src, THUMB_MAX_SIDE).catch(() => '')
+        ));
+        if (!this.__active) return; // 页面已卸载，停止预热
+        const patch = {};
+        let changed = false;
+        chunk.forEach((j, k) => {
+          const p = paths[k];
+          if (p && this.data.list[j.i] && this.data.list[j.i].thumbPath !== p) {
+            patch['list[' + j.i + '].thumbPath'] = p;
+            changed = true;
+          }
+        });
+        if (changed) this.setData(patch);
+      }
+    })();
+  },
+  // 滚动到底部：补预热下一批缩略图
+  onReachBottom() { this._warmThumbs(THUMB_BATCH); },
+  onUnload() { this.__active = false; },
   back() { wx.navigateBack(); },
   pickGrade() { this.setData({ gpVisible: true }); },
   onGradePick(e) {

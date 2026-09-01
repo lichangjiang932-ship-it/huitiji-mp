@@ -18,7 +18,8 @@ function makeWx(overrides) {
   const storage = {};
   const calls = {
     downloadFile: 0, setStorage: 0, setStorageSync: 0, removeStorageSync: 0,
-    getTempFileURL: 0, unlink: 0, showToast: 0, showModal: 0, cloudCall: 0
+    getTempFileURL: 0, unlink: 0, showToast: 0, showModal: 0, cloudCall: 0,
+    compressImage: 0, copyFile: 0
   };
   const unlinked = [];
 
@@ -48,8 +49,16 @@ function makeWx(overrides) {
         calls.unlink++; unlinked.push(filePath);
         success && success({});
       },
-      access: ({ success }) => { success && success({}); }
+      access: ({ success }) => { success && success({}); },
+      copyFile: ({ success }) => {
+        calls.copyFile++;
+        success && success({});
+      }
     }),
+    compressImage: ({ success }) => {
+      calls.compressImage++;
+      success && success({ tempFilePath: `/tmp/userdata/comp-${calls.compressImage}.jpg` });
+    },
     cloud: {
       getTempFileURL: ({ fileList }) => {
         calls.getTempFileURL++;
