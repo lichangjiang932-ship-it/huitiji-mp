@@ -81,6 +81,7 @@ const CODE_MAP = {
   ai_job_busy:         'DeepSeek 正在解题，请稍候',
   ai_job_failed:       '这次解题没有完成，请重新拍题',
   ai_job_invalid:      '题面任务校验失败，请重新拍题',
+  ai_job_refunded:     '上次的额度已退回，请重新拍题',
   ai_job_save_failed:  '解题结果保存失败，请重试',
   ai_worker_unavailable: 'DeepSeek 工作函数未启动，请检查云函数部署和环境变量',
   ai_worker_timeout_config: 'DeepSeek 云函数仍是 60 秒超时，请在云开发控制台改为 180 秒并开启异步执行',

@@ -1112,6 +1112,9 @@ async function findActiveVisionJob(openid, fileID) {
         _openid: openid,
         fileID,
         status: _.in(['vision_running', 'vision_ready']),
+        // 批次3竞态修复：已被退款打标的 job（sync_timeout_refund / cleanup_refund）不复用，
+        // 否则去重命中会让用户白拿已退额度的题面。
+        refundedAt: _.exists(false),
         expiresAt: _.gt(new Date())
       })
       .orderBy('createdAt', 'desc')
@@ -1180,6 +1183,11 @@ async function _handleSolveExtracted(event, openid, deadlineAt) {
     return { ...job.result, pipelineVersion: AI_PIPELINE_VERSION };
   }
   if (job.status === 'solving') return { ok: false, code: 'ai_job_busy', msg: 'DeepSeek 正在解题，请勿重复提交' };
+  // 批次3竞态修复：已被退款并打标的 job（同步超时抢占/清扫器兜底）不再放行消费。
+  // failAIJob 内部对 quotaState='refunded' 的 job 不会再退一次款（幂等）。
+  if (job.refundedAt) {
+    return failAIJob(job, 'ai_job_refunded', '本次额度已退回，请重新拍题');
+  }
   if (job.status !== 'vision_ready' && job.status !== 'review_ready') {
     return { ok: false, code: job.errorCode || 'ai_job_failed', msg: job.errorMsg || '题面任务已失效，请重新拍题' };
   }
@@ -1578,6 +1586,27 @@ exports.main = async (event) => {
   invocation.expired = true;
   Log.warn('[ai-pipeline] sync deadline reached', AI_PIPELINE_VERSION,
     `budget=${AI_SYNC_BUDGET_MS}ms`);
+  // 批次3竞态修复：同步超时后 runImageAnalysis 的 promise 仍在后台跑（race 不取消），
+  // 若只退款不抢占 ai_jobs 状态，后台 _callVisionAndSave 会把占位 job 写成 vision_ready
+  // ——「额度已退但题面仍可消费」的白嫖竞态。这里与清扫器 claimAndRefundJob 同款
+  // 「先抢状态、再退款」：把 vision_running/charged 置为 failed/refunded，后台写入
+  // 条件（status='vision_running' AND quotaState='charged'）随之失配，自动丢弃结果。
+  // 签名随 status 失配 → 后续消费被 aiJobSignatureValid 拦截（ai_job_invalid），符合既有模式。
+  if (invocation.jobId) {
+    await raceWithHardTimeout(
+      () => db.collection('ai_jobs')
+        .where({ _id: invocation.jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
+        .update({ data: {
+          status: 'failed', quotaState: 'refunded',
+          errorCode: 'ai_timeout', errorMsg: 'DeepSeek 本次思考时间超过 50 秒，已停止等待并退回额度，请重试',
+          workerState: 'sync_timeout_refund', refundedAt: db.serverDate(),
+          updatedAt: db.serverDate()
+        }})
+        .catch(() => null),
+      1_000,
+      null
+    );
+  }
   // 退款本身也不能继续拖住返回；幂等键保证后台流程随后退款时不会重复减额度。
   await raceWithHardTimeout(
     () => refundSyncInvocation(invocation),
@@ -1918,7 +1947,9 @@ async function cropImageBufferForRect(buf, rect) {
   const h = Math.max(1, Math.min(H - y, Math.ceil((bottom - top) * H)));
   if (w >= W - 1 && h >= H - 1) return { buffer: buf, cropped: false, box: FULL_BOX };
 
-  const out = await img.clone().crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
+  // 批次3-P1-8：不再 clone——clone 会整图复制一份 bitmap（4000² 即额外 64MB 峰值），
+  // 而 img 在本函数内不再复用，jimp 的 crop 原地修改即可。
+  const out = await img.crop(x, y, w, h).getBufferAsync(Jimp.MIME_JPEG);
   // box = 实际像素裁剪框在原图中的归一化位置（用真实 x/y/w/h 反算，最贴近 AI 实际看到的区域）。
   // 供把 AI 在裁剪图内给的 figureRect 映射回原图坐标。
   const box = { nx: x / W, ny: y / H, nw: w / W, nh: h / H };
@@ -1948,7 +1979,10 @@ async function compressImageForAI(buf) {
       img.resize(Math.round(W * scale), Math.round(H * scale));
     }
     img.quality(AI_IMG_QUALITY);
-    return { buffer: await img.getBufferAsync(Jimp.MIME_JPEG), jpeg: true };
+    const out = await img.getBufferAsync(Jimp.MIME_JPEG);
+    // 批次3-P1-8：编码完成即释放 bitmap，帮助 GC 尽快回收（云函数实例复用场景）。
+    if (img.bitmap) img.bitmap.data = null;
+    return { buffer: out, jpeg: true };
   } catch (e) {
     Log.warn('[aiAnalyzeWrong] 图片压缩失败，用原图:', e && e.message);
     return { buffer: buf, jpeg: false };

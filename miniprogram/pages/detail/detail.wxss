@@ -305,3 +305,48 @@
 .ac-status.ok { color: #1f9d63; }
 .ac-status.warn { color: #e3504e; }
 .ac-status.muted { color: #6b7280; }
+
+/* 批次3-P1-11：AI 讲题等待遮罩（阶段文案 + 进度动画 + 可取消） */
+.ai-wait-mask {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.ai-wait-card {
+  width: 560rpx;
+  box-sizing: border-box;
+  padding: 48rpx 40rpx 28rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.18);
+}
+.ai-wait-title { font-size: 34rpx; font-weight: 600; color: #1f2329; }
+.ai-wait-stage { margin-top: 14rpx; font-size: 28rpx; color: #576b95; }
+.ai-wait-track {
+  margin-top: 28rpx;
+  height: 12rpx;
+  border-radius: 6rpx;
+  background: #eceef1;
+  overflow: hidden;
+}
+.ai-wait-fill {
+  height: 100%;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #4f8cff, #7c5cff);
+  transition: width 0.6s ease;
+}
+.ai-wait-pct { margin-top: 12rpx; font-size: 24rpx; color: #8a919f; text-align: right; }
+.ai-wait-tip { margin-top: 24rpx; font-size: 24rpx; line-height: 1.6; color: #8a919f; }
+.ai-wait-cancel {
+  margin-top: 32rpx;
+  padding: 20rpx 0 8rpx;
+  border-top: 1rpx solid #f0f1f3;
+  text-align: center;
+  font-size: 30rpx;
+  color: #d9534f;
+}
+.ai-wait-cancel-hover { opacity: 0.6; }

@@ -262,4 +262,19 @@
     initialTerm="{{classifyTerm}}"
     bind:pick="onClassifyPick"
     bind:close="closeClassify"/>
+
+  <!-- 批次3-P1-11：AI 讲题等待遮罩（阶段文案 + 进度动画 + 可取消）。
+       catchtouchmove 防穿透滚动；进度由 detail.js _startAiWait 驱动，阶段切换见 ai-solve.js onStage。 -->
+  <view wx:if="{{aiWaiting.visible}}" class="ai-wait-mask" catchtouchmove="noop">
+    <view class="ai-wait-card">
+      <view class="ai-wait-title">AI 讲题</view>
+      <view class="ai-wait-stage">{{aiWaiting.text}}</view>
+      <view class="ai-wait-track">
+        <view class="ai-wait-fill" style="width:{{aiWaiting.percent}}%"></view>
+      </view>
+      <view class="ai-wait-pct">{{aiWaiting.percent}}%</view>
+      <view class="ai-wait-tip">读题 + 解题一般 20~60 秒；停止等待后稍后重试，不会重复扣费</view>
+      <view class="ai-wait-cancel" bindtap="onCancelAiWait" hover-class="ai-wait-cancel-hover" aria-role="button" aria-label="停止等待">停止等待</view>
+    </view>
+  </view>
 </view>

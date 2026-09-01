@@ -47,6 +47,15 @@ const PR = require('../preview/helpers/print-render.js');
 // 展示层 helpers（纯函数，已提取到 detail-helpers.js）
 const { stepsToHtml, planToHtml, buildAiBlocks } = require('./detail-helpers.js');
 
+// 批次3-P1-11：AI 讲题等待遮罩的阶段文案与进度封顶。
+// base 由 utils/ai-solve.js 的 onStage(stage, base) 传入（阶段起点），cap 为动画封顶（不提前到 100%）。
+const AI_WAIT_STAGES = {
+  vision:   { text: '正在识别题面 (1/2)…',      cap: 0.38 },
+  solving:  { text: 'DeepSeek 正在解题 (2/2)…', cap: 0.88 },
+  retrying: { text: '首次思考超时，降速重试中…', cap: 0.97 },
+  done:     { text: '完成',                      cap: 1 }
+};
+
 Page({
   data: {
     id: '',
@@ -92,6 +101,8 @@ Page({
     // 多题分块渲染：[{no, answer, explain}]，单题时一段 no 为空
     aiBlocks: [],
     aiMultiCount: 0,           // >1 时前端显示"共 N 题"提示
+    // 批次3-P1-11：AI 讲题等待遮罩（阶段文案 + 进度动画 + 可取消）
+    aiWaiting: { visible: false, stage: '', text: '', percent: 0 },
   },
   // buildAiBlocks 已提取到 detail-helpers.js（纯函数，不依赖 this）
   async onLoad(q) {
@@ -482,8 +493,10 @@ Page({
       if (!reAnalyze) { this.setData({ showAnswer: true }); return; }
     }
     this.setData({ analyzing: true });
-    // mask:true 挡住穿透点击——同文件其他 showLoading 均带 mask，仅此处遗漏导致等待期可重复触发
-    wx.showLoading({ title: 'DeepSeek 正在读题解题...', mask: true });
+    // 批次3-P1-11：自定义等待遮罩（阶段文案 + 进度动画 + 可取消），替代原静态 showLoading。
+    // 同步调用不可真正中止：取消只在读图/解题阶段间隙生效（见 utils/ai-solve.js 注释）；
+    // 已扣额度的处理由云端兜底——vision 未完成超时会退款，已完成则 job 复用不重复扣费。
+    const wait = this._startAiWait();
     try {
       const userGrade = G.currentUserGrade(item.grade);
       // ★ 图形定位：有去手写图就喂去手写图（干净、无手写，AI 框图形更准），
@@ -501,21 +514,34 @@ Page({
         // ★ 若用户拍过「真实答案」图：随题让 AI 比对，一致则服务端把本题打 verified 并入共享题库
         answerFileID: item.answerImageFileID || '',
         id: this.data.id
-      }, () => wx.showLoading({ title: 'DeepSeek 正在思考...' }));
+      }, {
+        onStage: (stage, base) => wait.stage(stage, base),
+        isCancelled: () => !!this._aiWaitCancelled
+      });
+      wait.stop();
       if (r && r.pipelineVersion) {
         Log.info('AI pipeline', r.pipelineVersion, r.requestedSolverModel || r.model || '');
       }
-      wx.hideLoading();
       if (!r || !r.ok) {
         Log.warn('AI 解析失败', r);
-        // 优先用 enum errCode/msg 走友好映射
+        // 用户主动取消：轻提示即可（额度/任务由云端兜底，见 utils/ai-solve.js 注释）
+        if (r && r.code === 'cancelled') {
+          wx.showToast({ title: '已停止等待，稍后重试可继续', icon: 'none', duration: 3000 });
+          this.setData({ analyzing: false });
+          return;
+        }
+        // 优先用 enum errCode/msg 走友好映射；可重试错误给「重试」按钮（重试复用 jobId 不重复扣费）
         const friendlyMsg = friendly(r || 'AI 解析失败');
         wx.showModal({
           title: 'AI 解析失败',
           content: friendlyMsg,
-          showCancel: false
+          confirmText: '重试',
+          cancelText: '取消',
+          success: (res) => {
+            this.setData({ analyzing: false });
+            if (res.confirm) this.aiAnalyze();
+          }
         });
-        this.setData({ analyzing: false });
         return;
       }
       const truncate = (s, max = 50 * 1024) => {
@@ -640,7 +666,7 @@ Page({
       else if (r.answerMatch === 'mismatch') wx.showToast({ title: '解析完成（AI 答案与上传答案不一致，请人工确认）', icon: 'none', duration: 2600 });
       else wx.showToast({ title: r.truncated ? '解析完成，内容可能不完整' : 'DeepSeek 解析完成', icon: 'none' });
     } catch (e) {
-      wx.hideLoading();
+      wait.stop();
       Log.error('AI 调用失败', e);
       wx.showModal({
         title: 'AI 调用失败',
@@ -649,6 +675,54 @@ Page({
       });
       this.setData({ analyzing: false });
     }
+  },
+  // 批次3-P1-11：启动 AI 讲题等待遮罩（阶段文案 + 进度动画）。返回 { stage, stop }。
+  // stage(stageName, basePct)：切换阶段并设定动画起点；stop()：关闭遮罩并清理定时器。
+  _startAiWait() {
+    if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    this._aiWaitCancelled = false;
+    const wait = {
+      stage: (stage, basePct) => {
+        this._aiWaitStage = stage;
+        this._aiWaitStageBase = typeof basePct === 'number' ? basePct : 0;
+        const conf = AI_WAIT_STAGES[stage] || AI_WAIT_STAGES.vision;
+        this.setData({
+          aiWaiting: {
+            visible: true, stage,
+            text: conf.text,
+            percent: Math.min(99, Math.max(1, Math.round(this._aiWaitStageBase * 100)))
+          }
+        });
+      },
+      stop: () => {
+        if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+        this._aiWaitCancelled = false;
+        this.setData({ aiWaiting: { visible: false, stage: '', text: '', percent: 0 } });
+      }
+    };
+    // 进度动画：每 600ms 推进 2%，封顶当前阶段 cap——阶段内缓慢爬升，完成前不会到 100%。
+    this._aiWaitTimer = setInterval(() => {
+      const cur = this.data.aiWaiting;
+      if (!cur || !cur.visible) return;
+      const conf = AI_WAIT_STAGES[this._aiWaitStage] || AI_WAIT_STAGES.vision;
+      const next = Math.min((cur.percent || 0) + 2, Math.round(conf.cap * 100));
+      if (next !== cur.percent) this.setData({ 'aiWaiting.percent': next });
+    }, 600);
+    wait.stage('vision', 0.08);
+    return wait;
+  },
+  // 批次3-P1-11：取消等待。同步调用不可真正中止，置取消标记后 ai-solve.js 在阶段间隙返回
+  // cancelled；云端对已扣额度自动兜底（超时退款 / vision job 复用），见 utils/ai-solve.js 注释。
+  onCancelAiWait() {
+    if (!this.data.aiWaiting || !this.data.aiWaiting.visible) return;
+    this._aiWaitCancelled = true;
+    if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
+    this.setData({ aiWaiting: { visible: false, stage: '', text: '', percent: 0 } });
+    wx.showToast({ title: '正在停止等待…', icon: 'none' });
+  },
+  noop() {},
+  onUnload() {
+    if (this._aiWaitTimer) { clearInterval(this._aiWaitTimer); this._aiWaitTimer = null; }
   },
   async _recordPractice(correct) {
     const item = this.data.item || {}

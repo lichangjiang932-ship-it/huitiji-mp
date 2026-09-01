@@ -13,7 +13,7 @@ const helper = fs.readFileSync(path.join(root, 'miniprogram/utils/ai-solve.js'),
 });
 assert.ok(helper.includes("op: 'visionExtract'") && helper.includes("op: 'solveExtracted'"));
 assert.ok(!helper.includes('pollSolve'), '同步两段式不得依赖异步轮询');
-assert.ok(helper.includes("solved.code === 'ai_timeout'") && helper.includes("onStage('retrying')"),
+assert.ok(helper.includes("solved.code === 'ai_timeout'") && helper.includes("onStage('retrying'"),
   '思考阶段超时后必须复用同一 jobId 自动重试一次');
 assert.ok(helper.includes("retryMode: 'compact'"),
   '第二次求解必须切换为仍保留思考模式的低延迟档');

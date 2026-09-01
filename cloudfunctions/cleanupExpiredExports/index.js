@@ -84,6 +84,10 @@ async function claimAndRefundJob(job, claimWhere, reason, errorCode, errorMsg) {
       .where(claimWhere)
       .update({ data: {
         status: 'failed', quotaState: 'refunded', workerState: 'cleanup_refund',
+        // 批次3竞态修复：与 aiAnalyzeWrong 同步超时抢占同口径打标。
+        // 防「清扫已退款、后台 _callVisionAndSave 仍把 job 写成 vision_ready 可消费」的残留窗口
+        // （虽然写入条件 status='vision_running' 已失配，refundedAt 提供第二道审计/拦截依据）。
+        refundedAt: db.serverDate(),
         errorCode, errorMsg, updatedAt: db.serverDate()
       }});
   } catch (e) {

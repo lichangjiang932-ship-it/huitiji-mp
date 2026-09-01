@@ -19,5 +19,7 @@ assert.ok(frontend.includes('utils/ai-solve.js') && frontend.includes('AISolve.'
   '答题入口必须使用统一两段式助手');
 assert.ok(helper.includes("op: 'visionExtract'") && helper.includes("op: 'solveExtracted'"));
 assert.ok(!/MIMO|MiMo|XIAOMI/.test(cloud), '图片讲题不得再包含小米模型逻辑');
-assert.ok(frontend.includes("title: 'DeepSeek 正在读题解题...'"));
+// 批次3-P1-11：静态 showLoading 升级为等待遮罩（阶段文案在 AI_WAIT_STAGES，detail.js 驱动）
+assert.ok(frontend.includes('aiWaiting') && frontend.includes('正在识别题面 (1/2)…'),
+  'AI 讲题等待遮罩必须有阶段文案');
 console.log('split same-model DeepSeek vision pipeline ok');

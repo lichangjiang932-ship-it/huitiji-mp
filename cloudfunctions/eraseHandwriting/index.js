@@ -143,14 +143,22 @@ async function eraseByQuark(buf) {
 
 // ============= Provider 1: jimp 纯算法 =============
 // 思路: 红蓝墨水的 R/B 通道值远高于 G; 把这类像素拉成接近白色
+// 批次3-P1-8: 擦除是纯 JS 全图像素遍历（无降级路径），大图在 256MB 云函数里解码/编码
+// 峰值高。解码后先把工作图降到 ≤ERASE_WORK_MAX_SIDE(2048)：像素遍历 + JPEG 编码的
+// bitmap 峰值从 64MB(4000²) 降到 16MB(2048²)。≤2048 的常见图（前端已压 1600 宽）零开销。
+const ERASE_WORK_MAX_SIDE = 2048;
 async function eraseByJimp(buf) {
   let Jimp;
   try { Jimp = require('jimp'); }
   catch (e) { throw new Error('jimp 未安装, 请在云函数 package.json 加 jimp 依赖并重新部署'); }
 
   const img = await Jimp.read(buf);
-  // eslint-disable-next-line no-unused-vars
   const W = img.bitmap.width, H = img.bitmap.height;
+  const longest = Math.max(W, H);
+  if (longest > ERASE_WORK_MAX_SIDE) {
+    const s = ERASE_WORK_MAX_SIDE / longest;
+    img.resize(Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s)));
+  }
   const d = img.bitmap.data;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i+1], b = d[i+2];
@@ -165,7 +173,12 @@ async function eraseByJimp(buf) {
   }
   // 轻微对比度增强, 让印刷字更黑
   img.contrast(0.15);
-  return await img.getBufferAsync(Jimp.MIME_JPEG);
+  try {
+    return await img.getBufferAsync(Jimp.MIME_JPEG);
+  } finally {
+    // 编码完成后主动释放 bitmap，让 GC 尽快回收大 buffer（云函数实例复用场景）。
+    if (img.bitmap) img.bitmap.data = null;
+  }
 }
 
 // ============= Provider 2: 百度智能云·文档去手写 =============
