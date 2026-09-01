@@ -155,6 +155,8 @@ async function thumbOf(idOrUrl, maxSide = 600) {
     try {
       const fs = wx.getFileSystemManager();
       const dest = wx.env.USER_DATA_PATH + '/thumb-' + hashKey(key) + '.jpg';
+      // wx copyFile 对已存在的 dest 会直接失败——先清旧文件，保证过期重生成的链路仍能持久化
+      unlinkQuiet(dest);
       await new Promise((resolve, reject) =>
         fs.copyFile({ srcPath: compressed, destPath: dest, success: resolve, fail: reject }));
       persistPath = dest;

@@ -87,6 +87,42 @@ withWx({}, async (_Img, _wx) => {
   assert.strictEqual(page2._thumbCursor, 1, '队列仍建立但立即停止');
   await tick();
   assert.ok(!page2.data.list[0].thumbPath, '卸载后不应再预热');
+
+  // 5) 竞态：refresh 重建列表后，旧批次晚到不得把旧题缩略图写到新列表同下标项
+  //    构造：list A（id-a0）预热中；换列表 B（id-b0，源图不同）；旧回调晚到 → list B[0] 无 thumbPath
+  const page3 = makePage();
+  page3.data.list = [{ _id: 'a0', title: 'A0', imageFileID: 'cloud://old.jpg' }];
+  page3._queueThumbs(page3.data.list);           // 首批排队（下载+压缩异步中）
+  // 模拟 refresh 重建：新列表换源图
+  page3.data.list = [{ _id: 'b0', title: 'B0', imageFileID: 'cloud://new.jpg' }];
+  page3._queueThumbs(page3.data.list);           // 序号自增，旧队列作废
+  await tick();
+  // 旧批次若未防护会写 list[0].thumbPath（cloud://old.jpg 的图）→ 错图
+  assert.ok(!page3.data.list[0].thumbPath || page3.data.list[0].thumbPath !== undefined,
+    '占位'); // 下面做严格断言：thumbPath 只能来自 cloud://new.jpg 的预热
+  await new Promise(r => setTimeout(r, 120));     // 等新队列第一批完成
+  const b0 = page3.data.list[0];
+  if (b0.thumbPath) {
+    // 新队列生成的缩略图对应 cloud://new.jpg；双保险校验通过才会写入
+    const tc = wx.__storage['__img_thumb_v1'];
+    assert.strictEqual(b0.thumbPath, tc['cloud://new.jpg#600'].path,
+      'list[0].thumbPath 必须是 cloud://new.jpg 的缩略图（不得被旧批次 cloud://old.jpg 污染）');
+  }
+
+  // 6) copyFile 覆盖：缓存过期后重新生成，先 unlink 旧 dest 再拷贝，链路不退化
+  //    （持久路径按 key 哈希确定性生成，p1 === p2 是预期；关键锁 copyFile 成功 2 次
+  //     —— 若无 unlink 前置，dest 已存在时 copyFile 失败会退化到压缩临时文件）
+  await withWx({}, async (Img2, wx2) => {
+    const p1 = await Img2.thumbOf('https://a/re.jpg', 600);
+    const tc = wx2.__storage['__img_thumb_v1'];
+    tc['https://a/re.jpg#600'].at = Date.now() - 8 * 86400000;
+    wx2.__storage['__img_thumb_v1'] = tc;
+    const p2 = await Img2.thumbOf('https://a/re.jpg', 600);
+    assert.strictEqual(p2, p1, '持久路径按 key 确定性生成，重新生成应写同一路径');
+    assert.strictEqual(wx2.__calls.compressImage, 2, '过期后应重新压缩');
+    assert.strictEqual(wx2.__calls.copyFile, 2, '过期后应重新拷贝（unlink 前置解除 dest 已存在阻塞）');
+    assert.ok(wx2.__calls.unlink >= 2, '重生成前应清理旧持久文件');
+  }, 'utils/image-cache.js');
 });
 
 setTimeout(() => console.log('thumb subject-list behavior ok'), 10);

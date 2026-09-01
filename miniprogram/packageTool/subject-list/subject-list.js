@@ -66,17 +66,25 @@ Page({
         const { iso, label } = C.fmtDate(x.createdAt);
         return { ...x, createdAt: iso, dateStr: label };
       });
-      this.setData({ list: normDate(G.filterList(local, this.data.grade)), loading: false });
+      const list = normDate(G.filterList(local, this.data.grade));
+      this.setData({ list, loading: false });
+      // 离线兜底列表同样预热缩略图（缓存图多为已下载过的，命中率更高）
+      this._queueThumbs(list);
     }
   },
   // P1-9 缩略图预热队列：只处理带图项，先 THUMB_BATCH 条，onReachBottom 续批。
+  // _queueSeq 防竞态：refresh 重建列表后，仍在飞行中的旧批次不得把旧题缩略图
+  // 写到新列表同下标项（错图），每次重建列表自增序号，异步回调写回前比对。
   _queueThumbs(list) {
+    this._queueSeq = (this._queueSeq || 0) + 1;
+    const seq = this._queueSeq;
     this._thumbJobs = (list || []).map((x, i) => ({ i, src: x.imageFileID || x.tempPath || '' }))
       .filter(j => j.src);
     this._thumbCursor = 0;
-    this._warmThumbs(THUMB_BATCH);
+    this._warmThumbs(THUMB_BATCH, seq);
   },
-  _warmThumbs(n) {
+  _warmThumbs(n, seq) {
+    if (seq == null) seq = this._queueSeq; // onReachBottom 续批沿用当前序号
     if (!this._thumbJobs || this._thumbCursor >= this._thumbJobs.length) return;
     const batch = this._thumbJobs.slice(this._thumbCursor, this._thumbCursor + n);
     this._thumbCursor += batch.length;
@@ -87,12 +95,15 @@ Page({
         const paths = await Promise.all(chunk.map(j =>
           Img.thumbOf(j.src, THUMB_MAX_SIDE).catch(() => '')
         ));
-        if (!this.__active) return; // 页面已卸载，停止预热
+        // 页面已卸载或列表已重建（旧批次晚到）：丢弃，不写 setData
+        if (!this.__active || seq !== this._queueSeq) return;
         const patch = {};
         let changed = false;
         chunk.forEach((j, k) => {
           const p = paths[k];
-          if (p && this.data.list[j.i] && this.data.list[j.i].thumbPath !== p) {
+          // 双保险：写入前再校验该下标的源图仍是同一张（防队列建立后列表项被替换）
+          const item = this.data.list[j.i];
+          if (p && item && (item.imageFileID || item.tempPath) === j.src && item.thumbPath !== p) {
             patch['list[' + j.i + '].thumbPath'] = p;
             changed = true;
           }
