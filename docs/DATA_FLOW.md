@@ -53,7 +53,7 @@ sequenceDiagram
   participant Cloud as utils/cloud
   participant AI as aiAnalyzeWrong
   participant Sec as secCheck
-  participant DeepSeek as deepseek-v4-flash-vision-exp
+  participant DeepSeek as deepseek-flash
   participant DB as wrongs
 
   U->>Detail: 点开错题
@@ -82,7 +82,7 @@ sequenceDiagram
 - secCheck 失败默认 fail-closed（`code:content_blocked`）
 - AI 输出经二次 secCheck（防 LLM 越界）
 - 网络/JSON/模型超时会退回本次讲题配额
-- 从 `DEEPSEEK_MODEL` 读取并强制校验为 `deepseek-v4-flash-vision-exp`，不读取 MiMo/OpenAI 配置
+- 从 `DEEPSEEK_MODEL` 读取并强制校验为 `deepseek-flash`，不读取 MiMo/OpenAI 配置
 - 一次云函数调用完成读图与解题，不创建 AI 中间任务、不二次复核
 
 ## 3. 练：组卷 → PDF

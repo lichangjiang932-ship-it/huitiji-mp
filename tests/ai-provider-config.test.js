@@ -58,7 +58,7 @@ function loadAIWithEnv(envPatch) {
 const ai = loadAIWithEnv({
   DEEPSEEK_API_KEY: 'tokenhub-key',
   DEEPSEEK_BASE_URL: 'https://api.deepseek.com/v1',
-  DEEPSEEK_MODEL: 'deepseek-v4-flash-vision-exp',
+  DEEPSEEK_MODEL: 'deepseek-flash',
   DEEPSEEK_PROVIDER: 'deepseek',
   CLOUDBASE_ENV: 'cloud1-test',
   AI_PROVIDER: 'ignored-legacy-provider',
@@ -69,7 +69,7 @@ assert.ok(ai._AI_CONFIG, 'aiAnalyzeWrong should expose AI config for tests');
 assert.strictEqual(ai._AI_CONFIG.API_KEY, 'tokenhub-key');
 assert.strictEqual(ai._AI_CONFIG.BASE_URL, 'https://api.deepseek.com/v1',
   '必须原样沿用既有 DEEPSEEK_BASE_URL，换模型不得改 URL');
-assert.strictEqual(ai._AI_CONFIG.MODEL, 'deepseek-v4-flash-vision-exp');
+assert.strictEqual(ai._AI_CONFIG.MODEL, 'deepseek-flash');
 assert.strictEqual(ai._AI_CONFIG.PROVIDER, 'deepseek', '必须读取 DEEPSEEK_PROVIDER');
 assert.strictEqual(ai._isAllowedBaseUrl(ai._AI_CONFIG.BASE_URL), true);
 

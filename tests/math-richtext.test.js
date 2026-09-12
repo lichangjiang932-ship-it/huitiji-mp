@@ -43,12 +43,14 @@ assert.ok(/require\('\.\.\/\.\.\/utils\/math-render\.js'\)/.test(dj), 'detail �
 const dh = read('miniprogram/pages/detail/detail-helpers.js');
 assert.ok(/blocksWithHtml/.test(dh) && /answerHtml: MR\.toRichText/.test(dh),
   'detail-helpers 的 aiBlocks 应带 answerHtml/explainHtml');
-assert.ok(/stepsToHtml/.test(dh) && /aiStepsHtml/.test(dj), '步骤应有 html 渲染数据');
+// 2026-09：步骤改为挂在各题卡片里（blk.stepsHtml），不再有全局 aiStepsHtml
+assert.ok(/stepsToHtml/.test(dh) && /stepsHtml: stepsToHtml/.test(dh),
+  '步骤应有 html 渲染数据（挂在各题卡片上）');
 assert.ok(/questionHtml: MR\.toRichText/.test(dj), '自测练习题面应有 html 字段');
 
 const dw = read('miniprogram/pages/detail/detail.wxml');
 assert.ok(/nodes="\{\{blk\.answerHtml\}\}"/.test(dw), '答案行应走 rich-text');
-assert.ok(/wx:for="\{\{aiStepsHtml\}\}"/.test(dw), '步骤应循环 aiStepsHtml');
+assert.ok(/wx:for="\{\{blk\.stepsHtml\}\}"/.test(dw), '步骤应循环各题卡片的 stepsHtml');
 assert.ok(/nodes="\{\{practiceQ\.questionHtml\}\}"/.test(dw), '自测题面应走 rich-text');
 assert.ok(!/stepfmt/.test(dw), '旧 stepfmt wxs 应移除（编号已在 js 预拼）');
 

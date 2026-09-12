@@ -100,12 +100,15 @@ exports.main = async (event) => {
   if (removed > 0) {
     const papersKey = `papers:${openid}`;
     try {
-      const r = await db.collection('papers_quota').doc(papersKey)
+      // 2026-09：由 `.doc(papersKey).where(...)` 改为官方支持的 collection.where({_id, ...})。
+      // 原链式形态在 DocumentReference 上不存在（where 在 Query 上），异常被下面 catch 吞成
+      // 一条 error_log → 配额槽位静默不释放（越删越占额）。条件语义不变。
+      const r = await db.collection('papers_quota')
         // P0-A: 原写法 _.gt(0) 在 total=1、removed=3 这类「实际删 3 但 quota 只剩 1」
         // 时仍命中，把 total 从 1 inc -3 到 -2，下次 composeAndSave 看到 total<500
         // 允许新建，相当于「越扣越下溢」。改 _.gte(removed) 保证余额不足时
         // 不扣，让下次重 sync 修正，宁可漏退也不要下溢。
-        .where({ total: _.gte(removed) })
+        .where({ _id: papersKey, total: _.gte(removed) })
         .update({ data: { total: _.inc(-removed), updatedAt: db.serverDate() } });
       if (r && r.stats && r.stats.updated > 0) freed = removed;
     } catch (e) {

@@ -54,7 +54,18 @@ function makeDb(state) {
     const c = {
       field: () => c,
       get: () => Promise.resolve({ data: filtered }),
-      count: () => Promise.resolve({ total: filtered.length })
+      count: () => Promise.resolve({ total: filtered.length }),
+      // 2026-09：实现已把「条件原子更新」从 `.doc(id).where(cond)`（真实 SDK 上不存在）
+      // 统一改为 `collection.where({ _id, ...cond })`，而本 mock 的 chain 原先只有
+      // field/get/count —— 条件更新一调就抛错，把 chargeDailyQuota 打成 quota_busy，
+      // 上层 assertGlobalAICap 于是误报 ai_capacity。这里补齐同样语义的 update。
+      update: ({ data }) => {
+        const hits = (Object.values(state[name] || {})).filter(it => matches(it, query || {}));
+        hits.forEach((it) => {
+          state[name][it._id] = applyPatch(it, data);
+        });
+        return Promise.resolve({ stats: { updated: hits.length } });
+      }
     };
     return c;
   }

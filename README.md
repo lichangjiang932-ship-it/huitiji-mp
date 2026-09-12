@@ -3,7 +3,7 @@
 > 一个错题收集与复习辅助工具。让孩子告别重复抄写，把时间花在思考上。
 
 **仓库**：https://github.com/lichangjiang932-ship-it/huitiji-mp
-**版本**：v2.0.0 · 二轮审计收口版（详见 `RELEASE_NOTES_V2.md`）
+**版本**：v2.0.0（发版说明见根目录 `RELEASE_NOTES.md`）
 
 ---
 
@@ -43,15 +43,17 @@ huitiji-mp/
 ### 核心功能
 - **错题管理**：拍照 → 框选 → 分类 → 入库
 - **错题本**：按科目/年级/来源组织
-- **组卷打印**：勾选错题生成试卷
-- **AI讲题**：可选AI解析（需配置API）
-- **试卷擦除**：智能擦除手写笔迹
+- **组卷打印**：勾选错题生成试卷（`composeAndSave` → `generatePaper` 出 PDF）
+- **AI讲题**：`aiAnalyzeWrong` 两段式（读图 → 解题），模型 `deepseek-flash`，需配 `DEEPSEEK_*` 环境变量
+- **试卷擦除**：去手写（`eraseHandwriting`，需 `ERASE_ENABLED=1` 才开启）
+- **单次试卷分析**：整份试卷批量批改（按次付费，`vipOrder` 购买次数）
 - **复习分析**：学习数据可视化
 
 ### 测试方法
-- **单元测试**：`npm test` 或 `node tests/run-node-tests.js`
-- **E2E测试**：参考 `tests/E2E_CHECKLIST.md` 清单
-- **安全测试**：包含路径校验、内容安全、权限控制等
+- **全量**：`npm test` —— check-sync → check-cf-deps → eslint → 约定检查（`tests/conventions/`）→ 125 个 node 测试
+- **只跑单元测试**：`node tests/run-node-tests.js`（**仅顶层 `tests/`，不递归**，会跳过 `tests/conventions/` 下的约定检查）
+- **E2E**：参考 `tests/E2E_CHECKLIST.md`（人工清单，无自动化）
+- **安全**：路径归属、内容安全 fail-closed、配额原子性、注销幂等均有专项测试
 
 ### 部署指南
 详细部署步骤请参考 `DEPLOY.md`，包含：
@@ -74,7 +76,7 @@ node scripts/set-env.js status  # 查看当前环境
 > 未生成 `miniprogram/env.local.js` 时小程序会自动兜底为 local 环境，避免新人误连生产账号污染数据。运行 `set-env.js` 可切换到正式环境。
 
 
-## 功能架构（36 页 + 10 组件 + 25 云函数）
+## 功能架构（主包 13 页 + 分包 22 页 + 9 组件 + 25 云函数）
 
 ### 一级 Tab（4 个）
 - **错题本** `home` — 三色功能卡 / 错题本横滚 / 组卷记录 / 扫码批改 FAB
@@ -131,7 +133,7 @@ node scripts/set-env.js status  # 查看当前环境
 | 图片本地缓存 | `utils/image-cache.js` (LRU 200 项) |
 
 ### 云端 (B 档)
-- **集合**：15 个，完整清单以 `scripts/db-schema.js` 为准
+- **集合**：16 个，完整清单以 `scripts/db-schema.js` 为准
 - **云函数**：25 个（`aiDeepSeekSolve` 已停用勿部署），完整清单以 `scripts/deploy-all.sh` 为准（依赖 `wx-server-sdk ~2.6.3`）
 - **降级策略**：所有云调用 try/catch → 回退 `wx.setStorageSync`
 
@@ -150,12 +152,12 @@ node scripts/set-env.js status  # 查看当前环境
 - [ ] 开发者工具 → 云开发 → 开通环境（基础版 ¥19/月起）
 - [ ] 拿到 envId，运行 `node scripts/set-env.js prod` 生成本地环境配置
 - [ ] 部署 `cloudfunctions/` 下除 `common` 外的 25 个函数（`npm run deploy` 会校验清单一致性）
-- [ ] 运行 `npm run init-db` 创建 15 个集合、索引和分级 ACL
+- [ ] 运行 `npm run init-db` 创建 16 个集合、33 条索引和分级 ACL
 - [ ] `wrongs/books/papers/messages/reports` 为「仅创建者可读写」；其余集合为「仅管理员/云函数」
 - [ ] 云存储权限按 `DEPLOY.md` 核对（预设封面需所有用户可读）
 
 ### 代码自检
-- [x] tabBar 配置完整（3 tab + icon）
+- [x] tabBar 配置完整（4 tab + icon）
 - [x] sitemap.json 排除会员、资料、设置、消息等不应被索引的页面
 - [x] 首启隐私弹窗 + `requirePrivacyAuthorize`
 - [x] 全局 onError / onUnhandledRejection

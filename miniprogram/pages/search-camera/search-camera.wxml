@@ -88,16 +88,25 @@
         <view class="card">
           <view class="card-head">答案解析</view>
           <view wx:if="{{aiMultiCount > 1}}" class="multi-tip">本图共 {{aiMultiCount}} 道题，答案已分开整理</view>
+          <!-- 与详情页同构：步骤归属到各题卡片（不再全局堆在末尾），未分题号的走「整体步骤」 -->
           <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
             <view wx:if="{{blk.no}}" class="q-block-head">第 {{blk.no}} 题</view>
-            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案：</text><rich-text class="rt" nodes="{{blk.answerHtml}}"/></view>
-            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">解析：</text><rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
+            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案</text><rich-text class="rt ans-strong" nodes="{{blk.answerHtml}}"/></view>
+            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">解析</text><rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
+            <view wx:if="{{blk.stepsHtml.length}}" class="ans-line">
+              <text class="k">步骤</text>
+              <view class="steps">
+                <view wx:for="{{blk.stepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
+              </view>
+            </view>
           </view>
-          <view wx:if="{{stepsHtml.length}}" class="ans-line">
-            <text class="k">步骤：</text>
-            <view wx:for="{{stepsHtml}}" wx:key="*this" class="step"><rich-text class="rt" nodes="{{item}}"/></view>
+          <view wx:if="{{aiCommonStepsHtml && aiCommonStepsHtml.length}}" class="ans-line">
+            <text class="k">整体步骤</text>
+            <view class="steps">
+              <view wx:for="{{aiCommonStepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
+            </view>
           </view>
-          <view wx:if="{{!aiBlocks.length && !stepsHtml.length}}" class="muted">AI 未能识别出答案，换个角度再拍一张试试</view>
+          <view wx:if="{{!aiBlocks.length}}" class="muted">AI 未能识别出答案，换个角度再拍一张试试</view>
         </view>
 
         <view wx:if="{{kps.length}}" class="card">

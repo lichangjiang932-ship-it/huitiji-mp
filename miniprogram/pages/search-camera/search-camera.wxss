@@ -116,8 +116,17 @@
 .q-block-head { font-size: 26rpx; font-weight: 700; color: #1a8d5f; margin-bottom: 10rpx; }
 .ocr { font-size: 26rpx; color: #5a606b; line-height: 1.6; white-space: pre-wrap; }
 .ans-line { margin-bottom: 14rpx; line-height: 1.7; font-size: 28rpx; color: #1f2328; }
-.ans-line .k { color: #3ec28f; font-weight: 600; margin-right: 6rpx; }
-.ans-line .step { padding-left: 16rpx; color: #5a606b; font-size: 26rpx; }
+/* 与详情页同构（2026-09）：标签独立成行、内容整幅铺开；答案正文加重、步骤带左侧竖线 */
+.ans-line .k { display: block; color: #2fb783; font-weight: 700; font-size: 24rpx; letter-spacing: 1rpx; margin-bottom: 6rpx; }
+.rt.ans-strong { font-weight: 600; color: #14231c; font-size: 29rpx; }
+.steps { display: block; }
+.ans-line .step {
+  padding: 8rpx 0 8rpx 16rpx;
+  color: #4b5563; font-size: 26rpx;
+  border-left: 4rpx solid #e3ecf3;
+  margin-bottom: 6rpx;
+}
+.ans-line .step:last-child { margin-bottom: 0; }
 .rt { display: inline; }
 .kp-list { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .kp-chip { background: #e8f7ef; color: #23865f; font-size: 24rpx; padding: 6rpx 18rpx; border-radius: 22rpx; }

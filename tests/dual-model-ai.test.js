@@ -11,7 +11,7 @@ const cloud = read('cloudfunctions/aiAnalyzeWrong/index.js');
 const frontend = read('miniprogram/pages/detail/detail.js') + '\n' +
   read('miniprogram/pages/search-camera/search-camera.js');
 const helper = read('miniprogram/utils/ai-solve.js');
-assert.ok(cloud.includes("REQUIRED_DEEPSEEK_MODEL = 'deepseek-v4-flash-vision-exp'"));
+assert.ok(cloud.includes("REQUIRED_DEEPSEEK_MODEL = 'deepseek-flash'"));
 assert.ok(cloud.includes("modelAgreement: 'single'"));
 assert.ok(cloud.includes("needsSecondCheck: false"));
 assert.ok(cloud.includes("event.op === 'solveExtracted'"), '必须开放第二段同步解题接口');

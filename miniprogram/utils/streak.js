@@ -289,13 +289,8 @@ function recordSubject(subject) {
   if (streak.subjects.length >= 5) unlock('allRounder')
 }
 
-/**
- * 获取已获得的徽章详情列表
- */
-function getBadgeList() {
-  const streak = getStreak()
-  return streak.badges.map(id => BADGES[id]).filter(Boolean)
-}
+// 2026-09 死代码清理：getBadgeList（已获徽章详情）零调用方——
+// 成就浮层走的是 getAllBadges（含未解锁，供 UI 置灰展示），故删除避免两套并存的歧义。
 
 /**
  * 获取「全部」成就（含未解锁），按固定顺序返回，供成就浮层展示。
@@ -317,7 +312,6 @@ module.exports = {
   dailyCheckin,
   recordPractice,
   recordFirstWrong,
-  getBadgeList,
   getAllBadges,
   unlock,
   recordMastered,

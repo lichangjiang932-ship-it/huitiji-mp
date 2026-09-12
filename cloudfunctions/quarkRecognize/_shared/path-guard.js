@@ -31,14 +31,10 @@ function isOwnedPath(filePath, openid) {
   return false;
 }
 
-// 推荐新文件用的规范前缀：cloud://<env>/users/<openid>/...
-function isCanonicalPath(filePath, openid) {
-  if (!filePath || !openid) return false;
-  const s = String(filePath);
-  const m = s.match(/^cloud:\/\/[^/]+\/users\/([^/]+)\//);
-  if (!m) return false;
-  return m[1] === openid;
-}
+// 2026-09 死代码清理：原先这里还有一个 isCanonicalPath(filePath, openid)，
+// 要求路径形如 users/<openid>/...。但现网 uploadImage 用的前缀是 wrong/answer/erase/
+// paper-analysis 等（见下方 ALLOWED_PARENT_DIRS），服务端一律走 isOwnedPathStrict，
+// isCanonicalPath 全仓零调用方。留着会让读者以为存在两条并行的归属判定路径，故删除。
 
 // 强化校验：openid 匹配段必须在合理的业务目录下
 // 允许的父目录：wrongs, users, papers, books 等业务目录
@@ -88,4 +84,4 @@ function isOwnedPathStrict(filePath, openid) {
   return false;
 }
 
-module.exports = { isOwnedPath, isCanonicalPath, isOwnedPathStrict };
+module.exports = { isOwnedPath, isOwnedPathStrict };

@@ -30,7 +30,7 @@ const SolverRequest = require('./_shared/ai-solver-request');
 
 // AI 讲题只使用 DeepSeek V4 Flash Vision；配置与云函数环境变量保持一致。
 const DEFAULT_DEEPSEEK_BASE_URL = 'https://tokenhub.tencentmaas.com/v1';
-const REQUIRED_DEEPSEEK_MODEL = 'deepseek-v4-flash-vision-exp';
+const REQUIRED_DEEPSEEK_MODEL = 'deepseek-flash';
 
 function normalizeBaseUrl(u) {
   return String(u || '').replace(/\/+$/, '');
@@ -116,8 +116,22 @@ const AI_REQUEST_ABORT_LEAD_MS = 750;
 const SOLVER_FETCH_TIMEOUT_MS = 54_000;
 const SOLVER_SYNC_BUDGET_MS = 57_000;
 const DUAL_VISION_MAX_TOKENS = 1_600;
+// 解题输出的 token 预算。**按题数动态放大**（见 solverMaxTokensFor）：
+// 一张卷子上 5-6 道题、每题要「结论 + 依据 + 3-6 条步骤」时，固定 4000 根本不够，
+// 模型会在写 steps 的中途被 max_tokens 截断 → 截断修复只能保住前面的字段 → 用户看到
+// "有步骤、没答案"。原值 4000 就是「解答完题没有答案」的直接成因之一。
 const DUAL_SOLVER_MAX_TOKENS = 4_000;
+const SOLVER_MAX_TOKENS_PER_QUESTION = 900;
+const SOLVER_MAX_TOKENS_CEILING = 8_000;
 const RETRY_SOLVER_MAX_TOKENS = 3_000;
+
+// 单题 4000；多题按 900/题 递增，封顶 8000（再高会拖长生成时间，逼近 54s 单次窗口）。
+function solverMaxTokensFor(vision) {
+  const n = Math.max(1, Math.min(20, parseInt(vision && vision.questionCount, 10) || 1));
+  if (n <= 1) return DUAL_SOLVER_MAX_TOKENS;
+  return Math.max(DUAL_SOLVER_MAX_TOKENS, Math.min(SOLVER_MAX_TOKENS_CEILING, n * SOLVER_MAX_TOKENS_PER_QUESTION));
+}
+exports._solverMaxTokensFor = solverMaxTokensFor;
 const AI_PIPELINE_VERSION = 'deepseek-v4-flash-vision-split-20260821.7';
 
 // BASE_URL 白名单：避免运维误配到境外服务（如 openai.com）导致数据出境。
@@ -330,8 +344,28 @@ function capArr(arr, n, maxLen) {
   return arr.slice(0, n).map(item => capStr(item, maxLen));
 }
 
-// vision 落库字节预算（保守取 512KB，给其他字段/请求信封留余量）。
-const AI_VISION_SAVE_MAX_BYTES = 512 * 1024;
+// vision 落库字节预算。
+//
+// ⚠️ 2026-09 修正：原值 512KB 是**错的**，实测持续触发 -502001 DATABASE_REQUEST_FAILED。
+// 依据 CloudBase 官方错误码文档（EXCEED_MAX_PAYLOAD_SIZE）：
+//   「云函数请求体最大限制：文本类型请求体 100KB，其他类型 6MB」
+// 数据库 update 的请求体是 JSON 文本，走的是**云函数请求体**这条通道，所以要按 100KB 算，
+// 而不是按 6MB/1MB 的文档体积上限算。512KB 直接超标 5 倍。
+//
+// 64KB 的取值理由：给外层信封留足余量（jobId/where 条件/signature/visionUsage/字段名
+// 与 JSON 转义、以及 SDK 自身的包装），同时保证中文题面（3 字节/字符）能存下
+// 约 2 万字 —— 单题/多题卷面的结构化题面都够用。
+// 可用环境变量 AI_VISION_SAVE_MAX_BYTES 覆盖（单位字节），便于线上调参而不必改代码。
+const AI_VISION_SAVE_MAX_BYTES = (() => {
+  const n = Number(process.env.AI_VISION_SAVE_MAX_BYTES);
+  return Number.isFinite(n) && n >= 8 * 1024 && n <= 96 * 1024 ? Math.floor(n) : 64 * 1024;
+})();
+
+// 解题结果落库字节预算（ai_jobs.result）。同一 100KB 通道限制：
+// answer 6000 + explain 8000 + steps(20×600) + plan(8×300) + ocrText 6000 全是中文字符，
+// 最坏约 180KB，同样会撞 -502001。超预算时截断，宁可交付精简答案也不要整体失败
+// （截断会把 truncated 标记与 needsReview 一起带上，前端会提示「内容可能不完整」）。
+const AI_RESULT_SAVE_MAX_BYTES = 64 * 1024;
 
 // 按 utf8 字节预算渐进式截断 vision：题量 → 题内长文本 → 步骤/解析 → 仅保留题面摘要。
 // 必须在计算 aiJobSignature 之前调用：签名覆盖 vision 全量，若先签名再截断，
@@ -381,16 +415,74 @@ function truncateVisionForSave(vision, maxBytes = AI_VISION_SAVE_MAX_BYTES) {
       visionAnswer: capStr(vision.visionAnswer, 2000),
       visionExplain: capStr(vision.visionExplain, 500),
       visionSteps: []
-    })
+    }),
+    // 第 4 档（兜底）：连摘要也压掉，只留解题模型**必需**的最小输入。
+    // 前几档都是「按字段上限截」，没有「按剩余字节砍」的能力；若题面本身就有几十 KB
+    // （长阅读题/大表格转文字），第 3 档仍可能超预算，此时必须硬砍。
+    // 解题只需 problemText + questions + visionAnswer + referenceAnswer，其余字段
+    // （title/subject/knowledge/errorType/questionType…）全部丢弃 —— 它们只影响展示，
+    // 而题目本身已经存进 wrongs 表，展示信息不会丢。
+    () => {
+      const head = capStr(vision.problemText, 2000) || '';
+      return {
+        title: capStr(vision.title, 60),
+        subject: vision.subject,
+        questionCount: vision.questionCount,
+        problemText: head,
+        ocrText: head,
+        questions: [],
+        knowledge: [],
+        visionAnswer: '',
+        visionExplain: '',
+        visionSteps: [],
+        referenceAnswer: '',
+        errorType: vision.errorType
+      };
+    }
   ];
   let v = vision;
   for (const tier of tiers) {
     v = tier();
     if (jsonByteLen(v) <= maxBytes) return { vision: v, truncated: true };
   }
-  return { vision: v, truncated: true };
+  // 最终保险：前面都是「按字段上限截」，若题面本身就有几十 KB（长阅读题 / 大表格转文字），
+  // 各档的固定上限仍可能超预算。这里按剩余字节二分硬砍 problemText ——
+  // 宁可交给解题模型一个被截断的题面（会带 truncated 标记 + needsReview 提示），
+  // 也不要让整次讲题在保存这一步失败掉（模型成本已经花掉了）。
+  let text = v.problemText || '';
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const probe = { ...v, problemText: text.slice(0, mid), ocrText: '' };
+    if (jsonByteLen(probe) <= maxBytes) lo = mid; else hi = mid - 1;
+  }
+  return { vision: { ...v, problemText: text.slice(0, lo), ocrText: '' }, truncated: true };
 }
 exports._truncateVisionForSave = truncateVisionForSave;
+exports._VISION_SAVE_MAX_BYTES = AI_VISION_SAVE_MAX_BYTES;
+
+// 解题结果落库前的字节预算保护（同一 100KB 通道，见 AI_RESULT_SAVE_MAX_BYTES 注释）。
+// 按「先砍最不重要的」顺序渐进收缩：steps/plan → explain → answer。
+// answer 是用户最需要的东西，放最后砍且保留一个下限。
+function truncateResultForSave(result, maxBytes = AI_RESULT_SAVE_MAX_BYTES) {
+  if (jsonByteLen(result) <= maxBytes) return { result, truncated: false };
+  const shrink = (r, step) => {
+    const steps = Array.isArray(r.steps) ? r.steps : [];
+    if (step === 0) return { ...r, steps: capArr(steps, 12, 400), plan: capArr(r.plan, 5, 200) };
+    if (step === 1) return { ...r, steps: capArr(steps, 6, 300), plan: [] };
+    if (step === 2) return { ...r, steps: capArr(steps, 4, 200), plan: [], explain: capStr(r.explain, 2000) };
+    if (step === 3) return { ...r, steps: [], plan: [], explain: capStr(r.explain, 800), comparisonNote: '' };
+    return { ...r, steps: [], plan: [], explain: capStr(r.explain, 300), comparisonNote: '', answer: capStr(r.answer, 2000) };
+  };
+  let r = result;
+  for (let step = 0; step <= 4; step++) {
+    r = shrink(r, step);
+    if (jsonByteLen(r) <= maxBytes) return { result: r, truncated: true };
+  }
+  return { result: r, truncated: true };
+}
+exports._truncateResultForSave = truncateResultForSave;
+exports._RESULT_SAVE_MAX_BYTES = AI_RESULT_SAVE_MAX_BYTES;
 
 // -502001 里相当一部分是 TCB 底层瞬时抖动（网关超时/连接重置），并非确定性失败。
 // 对可重试错误做 2 次退避重试（250ms/700ms，总增量 <1.5s，仍在 50s 同步预算内），
@@ -459,6 +551,99 @@ function deriveStepsFromText(text, maxItems = 8) {
   return t.length >= 8 ? [t] : [];
 }
 exports._deriveStepsFromText = deriveStepsFromText;
+
+// answer 兜底：从一段文本里抠出一句「像答案」的结论，用于模型漏填 answer 时救场。
+// 与 deriveStepsFromText 同族的保守做法：
+//   - 先剥掉「第N题：/步骤N：/所以/因此」这类结构性前缀，避免答案里带一堆衔接词
+//   - 截到第一个句末标点（结论通常一句话说完），无句读就整段截断
+//   - 太短（< 2 字符）视为没料，返回 '' 交给上层继续兜或判失败
+// 注意：这是**降级交付**，调用方必须把 needsReview 置真，让前端亮「可能不完整」。
+function deriveAnswerFromText(text, max = 300) {
+  let t = String(text || '').trim();
+  if (!t) return '';
+  // 结构性前缀（可叠加，如「第1题：所以选」）
+  for (let i = 0; i < 3; i++) {
+    const before = t;
+    t = t
+      .replace(/^第\s*\d{1,3}\s*题\s*[：:、.．]?\s*/, '')
+      .replace(/^步骤\s*\d{1,3}\s*[：:、.．]?\s*/, '')
+      // 衔接词前缀：后面可能跟中文/英文标点（「因此，答案为 5。」里的全角逗号也要吃掉）
+      .replace(/^(?:所以|因此|故|于是|综上(?:所述)?|由此(?:可知)?|答案|结论)\s*[是为：:，,、.．]?\s*/, '')
+      .trim();
+    if (t === before) break;
+  }
+  if (!t) return '';
+  // 截到第一个句末标点（保留标点），否则整段
+  const m = t.match(/^[\s\S]*?[。！？!?；;]/);
+  if (m) t = m[0].trim();
+  if (t.length > max) t = t.slice(0, max).trim();
+  return t.length >= 2 ? t : '';
+}
+exports._deriveAnswerFromText = deriveAnswerFromText;
+
+// 把模型返回的 answer 归一成非空字符串。
+// 必要性：cleanString 对**对象/数组返回空串**（见 index.js:266），而模型在下面几种情况下
+// 会把答案"藏"在非字符串里，被静默清空后前端就只看到"解答完题没有答案"：
+//   - 数组形态：answer: ["第1题：2", "第2题：3"]（多题时很常见）
+//   - 对象形态：answer: { "1": "2", "2": "3" }
+//   - 字段别名：answers / finalAnswer / conclusion / result
+// 只在主字段取不到内容时启用别名，避免把 result 之类的噪声优先于 answer。
+function normalizeAnswerValue(parsed) {
+  if (!parsed || typeof parsed !== 'object') return '';
+  const fromAny = (v) => {
+    if (v == null) return '';
+    if (typeof v === 'string') return v.trim();
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (Array.isArray(v)) {
+      // 数组：拼成多行，逐项转字符串（过滤掉嵌套对象，它们没法当答案读）
+      return v
+        .filter(x => x != null && typeof x !== 'object')
+        .map(x => String(x).trim())
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+    }
+    if (typeof v === 'object') {
+      // 对象：按 key 排序输出「k：v」，多题结构 {1:'2',2:'3'} 能还原成可读答案
+      const keys = Object.keys(v).filter(k => {
+        const x = v[k];
+        return x != null && typeof x !== 'object';
+      });
+      if (!keys.length) return '';
+      keys.sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0));
+      return keys.map(k => `${k}：${String(v[k]).trim()}`).join('\n').trim();
+    }
+    return '';
+  };
+  // 主字段优先（任何类型都试），再依次回退到常见别名
+  const primary = fromAny(parsed.answer);
+  if (primary) return primary;
+  for (const k of ['answers', 'finalAnswer', 'conclusion', 'result', 'standardAnswer']) {
+    const v = fromAny(parsed[k]);
+    if (v) return v;
+  }
+  return '';
+}
+exports._normalizeAnswerValue = normalizeAnswerValue;
+
+// 从（可能被截断的）原始模型输出里抢救某个 JSON 字符串字段的值。
+// 用途：JSON 截断修复后 answer 字段整个丢了，但原始文本里往往还留着
+// `"answer": "…一段完整答案…` 的开头——那是有价值的内容，丢了可惜。
+// 只接受「有明确字段名 + 冒号 + 起始引号」的形态，避免抓到无关文本。
+function extractPartialJsonString(raw, field) {
+  const s = String(raw || '');
+  if (!s || !field) return '';
+  const re = new RegExp(`"${field}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)`);
+  const m = s.match(re);
+  if (!m || !m[1]) return '';
+  let v = m[1];
+  // 还原常见转义（\n \" \\ ），失败就原样用
+  try { v = JSON.parse('"' + v + '"'); } catch (_) { v = v.replace(/\\n/g, '\n').replace(/\\"/g, '"'); }
+  v = String(v).trim();
+  // 太短视为截断残渣（可能只有一个字），不足以当答案
+  return v.length >= 4 ? v.slice(0, 6000) : '';
+}
+exports._extractPartialJsonString = extractPartialJsonString;
 
 function cleanRectInput(rect) {
   if (!rect || typeof rect !== 'object' || Array.isArray(rect)) return null;
@@ -1235,6 +1420,17 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
       `questions=${safeVision.questions ? safeVision.questions.length : 0}`,
       `hasRef=${hasReference}`);
     let updated;
+    // 诊断：算出**整个 update 请求体**的 utf8 字节数（不只是 vision）。
+    // -502001 的排查关键就是这个数——原先只打了 visionBytes，看不到信封开销，
+    // 无法判断到底是「vision 本身超限」还是「vision 没超但请求体超限」。
+    const updateBody = {
+      status: 'vision_ready', hasReference, vision: visionForSave,
+      visionProvider: VISION_CONFIG.PROVIDER,
+      visionModel: VISION_CONFIG.MODEL,
+      visionUsage: safeUsage,
+      signature, updatedAt: new Date().toISOString(), expiresAt: expiresAt.toISOString()
+    };
+    const updateBodyBytes = jsonByteLen(updateBody);
     try {
       updated = await updateWithRetry(() => db.collection('ai_jobs')
         .where({ _id: jobId, _openid: openid, status: 'vision_running', quotaState: 'charged' })
@@ -1247,12 +1443,16 @@ async function _callVisionAndSave(imgBuf, input, openid, deadlineAt, invocation)
         }}));
     } catch (updateErr) {
       // 2026-09：记录 update 完整错误对象（errMsg/errorCode/requestId），-502001 时尤其重要。
+      // updateBodyBytes 与预算上限一起打出来，一眼能看出是不是体积问题。
       Log.error('[ai-pipeline] vision update threw',
         `errMsg=${updateErr && updateErr.errMsg}`,
         `errorCode=${updateErr && updateErr.errorCode}`,
         `requestId=${updateErr && updateErr.requestId}`,
         `message=${updateErr && updateErr.message}`,
-        `visionLen=${visionJsonLen}`);
+        `visionLen=${visionJsonLen}`,
+        `updateBodyBytes=${updateBodyBytes}`,
+        `budget=${AI_VISION_SAVE_MAX_BYTES}`,
+        `usageBytes=${jsonByteLen(safeUsage)}`);
       throw updateErr;
     }
     if (!updated.stats || !updated.stats.updated) throw new Error('ai_job_claim_lost');
@@ -1313,7 +1513,14 @@ async function createEarlyVisionJob(openid, input, invocation) {
     fileID: input.fileID || '',
     userGrade: input.userGrade || '',
     hasReference: false,
-    vision: null,
+    // ⚠️ 必须是**空对象**而不是 null（2026-09 生产事故修复）。
+    // 原实现写 `vision: null`，随后 _callVisionAndSave 要把整个 vision 对象
+    // （含 title/errorType/subject 等子字段）写进去，服务端报：
+    //   -502001 multiple write errors: [{Cannot create field 'errorType' in element {vision: null}}]
+    // 即「不能往值为 null 的字段里创建子字段」——与请求体积无关（实测 visionBytes 仅 1124B），
+    // 且**每一次讲题都必然失败**。空对象让嵌套写入变成普通赋值。
+    // 读侧一律用 `job.vision || {}` 兜底，所以历史 `vision: null` 的旧 job 也兼容。
+    vision: {},
     createdAt: db.serverDate(),
     updatedAt: db.serverDate(),
     expiresAt
@@ -1337,8 +1544,10 @@ async function failEarlyVisionJob(openid, input, invocation) {
   const jobId = invocation && invocation.jobId;
   if (jobId) {
     const job = {
+      // vision 用 {} 而非 null：这里只用于本地算签名，但保持与占位 job 同形，
+      // 避免日后有人把这个对象直接落库时又踩上「不能往 null 里创建子字段」。
       _openid: openid, wrongId: input.id || '', userGrade: input.userGrade || '',
-      hasReference: false, vision: null, quotaDate: invocation.quotaDate
+      hasReference: false, vision: {}, quotaDate: invocation.quotaDate
     };
     const signature = aiJobSignature(job, 'failed', 'refunded', null, 'ai_job_save_failed', '题面保存失败');
     await db.collection('ai_jobs')
@@ -1460,10 +1669,15 @@ async function _handleSolveExtracted(event, openid, deadlineAt) {
   job = { ...job, status: 'solving', signature: solvingSignature };
 
   const compactRetry = event && event.retryMode === 'compact';
+  // 题数多 → 预算按题数放大，否则会在 steps 中途被截断（详见 solverMaxTokensFor 注释）。
+  const solverMaxTokens = compactRetry ? RETRY_SOLVER_MAX_TOKENS : solverMaxTokensFor(job.vision);
+  Log.info('[ai-pipeline] solver budget',
+    `questionCount=${(job.vision && job.vision.questionCount) || 1}`,
+    `maxTokens=${solverMaxTokens}`, `compact=${compactRetry}`);
   const payload = SolverRequest.buildPayload(
     { ...job, claimStatus },
     SOLVER_CONFIG.MODEL,
-    compactRetry ? RETRY_SOLVER_MAX_TOKENS : DUAL_SOLVER_MAX_TOKENS,
+    solverMaxTokens,
     compactRetry ? 'low' : 'high'
   );
   const solverDeadlineAt = Math.min(
@@ -1533,7 +1747,13 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
     const blocked = await runAIOutputSecCheck(openid, parsed, job.quotaDate);
     if (blocked) return failAIJob(job, blocked.code, blocked.msg, true);
   }
-  const answer = cleanString(parsed.answer, 6000);
+  const _rawAnswer = normalizeAnswerValue(parsed);
+  if (!_rawAnswer) {
+    // 关键诊断：模型这次到底返回了哪些 key。生产排「解答完没有答案」全靠这一行。
+    Log.warn('[dual-model] parsed.answer empty after normalization',
+      `keys=${Object.keys(parsed).join(',')}`,
+      `answerType=${Array.isArray(parsed.answer) ? 'array' : typeof parsed.answer}`);
+  }
   const modelAgreement = options.timedOutFallback ? 'unsure' : 'single';
   // steps 三级兜底：模型漏输出/输出成字符串/截断修复丢尾部字段时，前端「步骤」区块会整块消失。
   // ① 字符串形态切回数组；② 仍空 → 用幸存 explain 按句拆条；③ 仍空 → vision 候选步骤。
@@ -1555,6 +1775,68 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
       }
     }
   }
+
+  // ===== answer 四级兜底（2026-09 生产事故修复）=====
+  // 事故现象：模型这次只漏了 answer 字段，但返回的仍是**合法 JSON** → tryParseAIJson 通过 →
+  // 一路 ok:true 返回给前端，用户看到"解答完了但没有答案"（详情页答案区只剩占位文案）。
+  // 根因不对称：steps 有三层兜底，answer 一层都没有，而 answer 恰恰是用户唯一真正要看的东西。
+  // 这里的铁律：**ok:true 的返回必须带非空 answer**，兜不出来就按失败处理（走退款），
+  // 绝不再交付"成功但没答案"的结果。
+  let answer = _rawAnswer;
+  let answerDegraded = false;
+  if (!answer && claimStatus !== 'review_ready') {
+    // ① 视觉阶段的候选答案（visionAnswer）——同一次调用里模型已算出的结论
+    answer = cleanString(vision.visionAnswer, 6000);
+    if (answer) {
+      answerDegraded = true;
+      Log.warn('[dual-model] answer missing from solver output, fell back to visionAnswer');
+    }
+  }
+  if (!answer) {
+    // ② 用 steps 的最后一步当结论（steps 本身可能已由 explain 兜底推出来）
+    const lastStep = Array.isArray(steps) && steps.length ? String(steps[steps.length - 1]) : '';
+    const tail = deriveAnswerFromText(lastStep, 300);
+    if (tail) {
+      answer = tail;
+      answerDegraded = true;
+      Log.warn('[dual-model] answer missing, derived from last step');
+    }
+  }
+  if (!answer) {
+    // ③ 用 explain 的首句（模型通常先给结论再展开）
+    const head = deriveAnswerFromText(parsed.explain, 300);
+    if (head) {
+      answer = head;
+      answerDegraded = true;
+      Log.warn('[dual-model] answer missing, derived from explain head');
+    }
+  }
+  if (!answer) {
+    // ④ 从被截断的原始输出里抢救（第五层，纯补救）：
+    // 即使 JSON 修复后丢了 answer，原始文本里也常常留着 `"answer": "……` 的开头一段。
+    // 截断发生在字符串中间时这段是完整的知识，用正则抠出来当答案比直接判失败好。
+    const salvaged = extractPartialJsonString(modelResult.raw || job.solverOutput, 'answer');
+    if (salvaged) {
+      answer = salvaged;
+      answerDegraded = true;
+      Log.warn('[dual-model] answer salvaged from truncated raw output', `len=${answer.length}`);
+    }
+  }
+  if (!answer) {
+    // ⑤ 兜不出来 → 明确失败（内部会按幂等键退款），不再返回无答案的"成功"。
+    Log.error('[dual-model] solver produced no answer at all',
+      `keys=${Object.keys(parsed).join(',')}`,
+      `explainLen=${String(parsed.explain || '').length}`,
+      `stepsLen=${Array.isArray(steps) ? steps.length : -1}`,
+      `visionAnswerLen=${String(vision.visionAnswer || '').length}`,
+      `truncated=${!!modelResult.truncated}`,
+      `rawLen=${String(modelResult.raw || job.solverOutput || '').length}`);
+    return failAIJob(job, 'ai_no_answer', 'AI 没有给出答案，请重新拍题或换一张更清晰的题图');
+  }
+  if (answerDegraded) {
+    Log.warn('[dual-model] answer degraded (needsReview)', `len=${answer.length}`);
+  }
+
   const exactReference = job.hasReference && answersExactlyEquivalent(answer, vision.referenceAnswer);
   const answerMatch = job.hasReference
     ? (exactReference ? 'match' : normalizeAnswerMatch(parsed.answerMatch) || 'unsure')
@@ -1585,7 +1867,7 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
     visionAnswer: cleanString(vision.visionAnswer, 6000),
     answerMatch,
     verified: false,
-    needsReview: options.timedOutFallback || stepsDegraded || answerMatch === 'mismatch' ||
+    needsReview: options.timedOutFallback || stepsDegraded || answerDegraded || answerMatch === 'mismatch' ||
       (vision.uncertainCount || 0) > 0 || !!modelResult.truncated,
     needsSecondCheck: false,
     checkAttempt: isRecheck ? 2 : 1,
@@ -1604,7 +1886,17 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
   }
   // 2026-09：result 落库前安全序列化，且与签名用【同一个】对象——
   // valid() 会用落库后的 job.result 重算签名，signed/saved 不一致会让后续轮询必挂 ai_job_invalid。
-  const safeResult = sanitizeForDB(result);
+  // 再加一道字节预算：answer/explain/steps/plan 全按中文字符上限填满时可达 ~180KB，
+  // 会撞上同一条 100KB 请求体限制（-502001）。截断后把 truncated/needsReview 一起带上，
+  // 前端会显示「内容可能不完整」，比整次讲题失败（模型成本已发生）好得多。
+  const safeResultRaw = sanitizeForDB(result);
+  const { result: safeResult, truncated: resultTruncated } = truncateResultForSave(safeResultRaw);
+  if (resultTruncated) {
+    safeResult.truncated = true;
+    safeResult.needsReview = true;
+    Log.warn('[ai-pipeline] solver result truncated for save',
+      `bytesBefore=${jsonByteLen(safeResultRaw)}`, `budget=${AI_RESULT_SAVE_MAX_BYTES}`);
+  }
   try {
     const completedJob = { ...job, checkAttempt: result.checkAttempt };
     const completedSignature = aiJobSignature(completedJob, 'completed', 'consumed', safeResult);
@@ -1621,9 +1913,23 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
       return { ok: false, code: 'ai_job_invalid', msg: '题面任务状态异常，请重新拍题' };
     }
   } catch (e) {
+    Log.error('[ai-pipeline] solver result update threw',
+      `errMsg=${e && e.errMsg}`, `errorCode=${e && e.errorCode}`,
+      `requestId=${e && e.requestId}`,
+      `resultBytes=${jsonByteLen(safeResult)}`, `budget=${AI_RESULT_SAVE_MAX_BYTES}`);
     return failAIJob(job, 'ai_job_save_failed', '解题结果保存失败，请重新拍题');
   }
-  return result;
+  // 返回给前端的也换成截断后的对象：前端会把它写进 wrongs，两边必须一致，
+  // 否则页面显示完整答案、库里存的是截断版，刷新后「答案变短了」。
+  return Object.assign({}, result, {
+    answer: safeResult.answer,
+    explain: safeResult.explain,
+    steps: safeResult.steps,
+    plan: safeResult.plan,
+    comparisonNote: safeResult.comparisonNote,
+    truncated: resultTruncated || !!result.truncated,
+    needsReview: safeResult.needsReview
+  });
 }
 
 async function _handlePollSolve(event, openid) {
@@ -2412,7 +2718,9 @@ async function callAIAndShape(imgBuf, input, openid, deadlineAt, invocation) {
     // 图中相互独立的题目数（权威值，供前端决定是否分题渲染）。0/缺省=未知，前端回退启发式。
     questionCount: Math.max(0, Math.min(20, parseInt(parsed.questionCount, 10) || 0)),
     knowledge: cleanStringArray(parsed.knowledge, 8, 80),
-    answer: cleanString(parsed.answer, 6000),
+    // 与 finalizeSolverResult 同口径：归一化非字符串答案（数组/对象/别名字段），
+    // 避免 cleanString 把 answer: ["2","3"] 这类合法输出清成空串。
+    answer: normalizeAnswerValue(parsed),
     explain: cleanString(parsed.explain, 8000),
     steps,
     plan: cleanStringArray(parsed.plan, 8, 300),

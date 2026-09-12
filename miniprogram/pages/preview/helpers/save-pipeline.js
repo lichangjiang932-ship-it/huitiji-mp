@@ -13,7 +13,6 @@ const GT = require('./grade-text.js');
 const Streak = require('../../../utils/streak.js');
 const Log = require('../../../utils/log.js');
 const R = require('../../../utils/routes.js');
-const AISolve = require('../../../utils/ai-solve.js');
 
 function clamp01(n) {
   return Math.max(0, Math.min(1, n));
@@ -45,24 +44,51 @@ function withRectCropMeta(rect, canvasW, canvasH) {
   return out;
 }
 
+// ── 入库公共路径 ─────────────────────────────────────────────────────────
+// 背景（2026-09 修复）：此前三条保存路径都是 `if (rsp && rsp.id) ids.push(...)`——
+// addWrong 失败（限流 / 总数超限 / 弱网 / 本子删除中）被**静默跳过**，调用方又只校验
+// 「一道都没成」，于是「框 5 道只入库 3 道」会当成保存成功，用户与开发者都看不到。
+// 现在统一走这里：成功进 ids，失败进 failures，由调用方汇总后显式告知用户。
+async function addOneWrong(C, payload, bulk) {
+  try {
+    const rsp = await C.call('addWrong', payload);
+    if (rsp && rsp.id) {
+      bulk.ids.push(rsp.id);
+      // pairs 里带上 rect：单图多框选路径后续的「AI 提标题/讲解」要用它把请求裁到这道题
+      bulk.pairs.push({ id: rsp.id, fileID: payload.imageFileID, manualTitle: payload.title, rect: payload.rect });
+      return true;
+    }
+    bulk.failures.push({ code: (rsp && rsp.code) || 'unknown', msg: (rsp && rsp.msg) || '' });
+    return false;
+  } catch (e) {
+    bulk.failures.push({ code: (e && e.code) || 'network', msg: (e && e.message) || '' });
+    return false;
+  }
+}
+
+function recordBulk(bulk, subject, tag) {
+  if (bulk.ids.length) {
+    try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn(`[save-pipeline] ${tag} 学习激励失败`, e); }
+  }
+}
+
 /**
  * 多图保存：fids 并行上传 → addWrong 串行入库
  * @param {object} C   - utils/cloud.js
  * @param {string[]} pages - 本地图片路径数组
  * @param {object} ctx - { bookId, subject, gradeStr, gradeMeta, sharedLabel }
- * @returns {Promise<{ids:string[], firstFileID:string}>}
+ * @returns {Promise<{ids:string[], firstFileID:string, pairs:object[], expected:number, failures:object[]}>}
  */
 async function saveMultiPages(C, pages, ctx) {
   const { bookId, subject, gradeStr, gradeMeta, sharedLabel, school, sourceType, examType, year, onStage } = ctx;
-  const ids = [];
-  const pairs = [];
+  const bulk = { ids: [], pairs: [], failures: [] };
   if (onStage) onStage(2); // 上传云端
   const fids = await Promise.all(pages.map(p => C.uploadImage(p, 'wrong')));
   const firstFileID = fids[0] || '';
   if (onStage) onStage(3); // 识别入库
   for (let i = 0; i < fids.length; i++) {
     const title = GT.pagedTitle(sharedLabel, i, pages.length);
-    const rsp = await C.call('addWrong', {
+    await addOneWrong(C, {
       bookId,
       subject,
       grade: gradeStr,
@@ -76,29 +102,26 @@ async function saveMultiPages(C, pages, ctx) {
       examType: examType || '',
       year: year || '',
       rect: { x: 0, y: 0, w: 0, h: 0 }
-    });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID: fids[i], manualTitle: title }); }
+    }, bulk);
   }
-  // ★ 学习激励：录入成功即触发「初次录入」徽章（recordFirstWrong 幂等，仅首次写入）
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveMultiPages 失败', e); } }
-  return { ids, firstFileID, pairs };
+  recordBulk(bulk, subject, 'saveMultiPages');
+  return { ids: bulk.ids, firstFileID, pairs: bulk.pairs, expected: pages.length, failures: bulk.failures };
 }
 
 /**
  * 单图多 rect 保存：先上传 1 次，再对每个 rect 调 addWrong
- * @returns {Promise<{ids:string[], firstFileID:string}>}
+ * @returns {Promise<{ids:string[], firstFileID:string, pairs:object[], expected:number, failures:object[]}>}
  */
 async function saveSingleRects(C, imgSrc, rects, ctx) {
   const { bookId, subject, gradeStr, gradeMeta, canvasW, canvasH, school, sourceType, examType, year, onStage } = ctx;
-  const ids = [];
-  const pairs = [];
+  const bulk = { ids: [], pairs: [], failures: [] };
   if (onStage) onStage(2); // 上传云端
   const fileID = await C.uploadImage(imgSrc, 'wrong');
   if (onStage) onStage(3); // 识别入库
   for (const r of rects) {
     const title = r.label || '';
     const rect = withRectCropMeta(r, canvasW, canvasH);
-    const rsp = await C.call('addWrong', {
+    await addOneWrong(C, {
       bookId,
       subject,
       grade: gradeStr,
@@ -112,11 +135,10 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
       examType: examType || '',
       year: year || '',
       rect
-    });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title, rect }); }
+    }, bulk);
   }
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveSingleRects 失败', e); } }
-  return { ids, firstFileID: fileID, pairs };
+  recordBulk(bulk, subject, 'saveSingleRects');
+  return { ids: bulk.ids, firstFileID: fileID, pairs: bulk.pairs, expected: rects.length, failures: bulk.failures };
 }
 
 /**
@@ -130,18 +152,19 @@ async function saveSingleRects(C, imgSrc, rects, ctx) {
  */
 async function saveCroppedRects(C, crops, ctx) {
   const { bookId, subject, gradeStr, gradeMeta, school, sourceType, examType, year, onStage } = ctx;
-  const ids = [];
-  const pairs = [];
+  const bulk = { ids: [], pairs: [], failures: [] };
   let firstFileID = '';
   let stagedSave = false;
+  let expected = 0;
   if (onStage) onStage(2); // 上传云端
   for (const c of (crops || [])) {
     if (!c || !c.tempFilePath) continue;
+    expected++;
     const fileID = await C.uploadImage(c.tempFilePath, 'wrong');
     if (!firstFileID) firstFileID = fileID;
     if (onStage && !stagedSave) { onStage(3); stagedSave = true; } // 首张上传完 → 识别入库
     const title = c.label || '';
-    const rsp = await C.call('addWrong', {
+    await addOneWrong(C, {
       bookId,
       subject,
       grade: gradeStr,
@@ -156,11 +179,10 @@ async function saveCroppedRects(C, crops, ctx) {
       year: year || '',
       // 已裁好，整张图就是这道题 → 不传裁剪框（组卷直接整张贴）
       rect: { x: 0, y: 0, w: 0, h: 0 }
-    });
-    if (rsp && rsp.id) { ids.push(rsp.id); pairs.push({ id: rsp.id, fileID, manualTitle: title }); }
+    }, bulk);
   }
-  if (ids.length) { try { Streak.recordFirstWrong(); Streak.recordSubject(subject); } catch (e) { Log.warn('[save-pipeline] saveCroppedRects 失败', e); } }
-  return { ids, firstFileID, pairs };
+  recordBulk(bulk, subject, 'saveCroppedRects');
+  return { ids: bulk.ids, firstFileID, pairs: bulk.pairs, expected, failures: bulk.failures };
 }
 
 /**
@@ -202,140 +224,11 @@ function routeAfterSave({ bookId, subject, gradeStr, rectCount }) {
   }
 }
 
-/**
- * 试题提取：两条通道，由 EXTRACT_CHANNEL 选；preview.js 只认下方 dispatcher fillExtractTitles，
- * 切通道改这一个常量即可。
- *   'quark'(当前默认)：夸克图像去手写一调到位——返回去手写后的「干净整页图」(含题干+几何图)，
- *                      存 erasedFileID 作组卷图(组卷按 rect 裁)，无需单独裁几何图。不调 AI、不写讲题。
- *   'ai'             ：百度去手迹 → DeepSeek 两段式生成题面与完整讲解。
- */
-const { pMap } = require('../../../utils/p-map.js');
-const AI_CONCURRENCY = 2;
-// 切「试题提取」通道：'quark' | 'ai'。当前默认夸克，仅主动讲题时使用 DeepSeek。
-const EXTRACT_CHANNEL = 'quark';
-
-function pickAiTitle(r) {
-  const title = r && typeof r.title === 'string' ? r.title.trim() : '';
-  if (title) return title.slice(0, 120);
-  const ocr = r && typeof r.ocrText === 'string' ? r.ocrText.trim() : '';
-  if (!ocr) return '';
-  return ocr.split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0].slice(0, 60);
-}
-
-// 去手迹一次：成功返回 erasedFileID，失败返回 null（静默降级，仍用原图）。
-// 失败原因打到控制台便于排查——常见：
-//   feature_disabled  → eraseHandwriting 未设 ERASE_ENABLED=1（总开关）
-//   返回 er 无 code    → 未设 ERASE_PROVIDER=baidu / 百度 key 缺失
-//   quota_* / rate_*   → 每日额度或限速
-//   catch 抛错         → 云函数未部署 / 网络
-async function eraseOnce(C, fileID, wrongId) {
-  try {
-    const er = await C.call('eraseHandwriting', { fileID, wrongId });
-    if (er && er.ok && er.erasedFileID) return er.erasedFileID;
-    Log.warn('[试题提取] 去手写未生效 →', (er && (er.code || er.msg)) || er,
-      '｜请检查 eraseHandwriting 环境变量：ERASE_ENABLED=1 / ERASE_PROVIDER=quark(或 baidu) / 对应 API Key / 已部署');
-    return null;
-  } catch (e) {
-    Log.warn('[试题提取] 去手写调用失败（云函数未部署？）→', (e && (e.errMsg || e.message)) || e);
-    return null;
-  }
-}
-
-// ── AI 通道：百度去手迹 → DeepSeek 同模型两段式读图+讲题 ──
-async function fillExtractViaAI(C, pairs, ctx) {
-  const list = Array.isArray(pairs) ? pairs : [];
-
-  // 同一张原图只去手迹一次：以 fileID 为 key 存 Promise<erasedFileID|null>，
-  // 并发分片同时取同一 key 时会等同一个 Promise，不重复调接口。
-  const erasePromises = {};
-
-  const results = await pMap(list, AI_CONCURRENCY, async (p) => {
-    if (!p || !p.fileID || !p.id) return { ok: false };
-    try {
-      // ── 1. 百度去手迹（eraseHandwriting 云函数）────────────────────
-      // 失败静默降级：仍用原图送 DeepSeek，保证提取流程不中断。
-      if (!(p.fileID in erasePromises)) {
-        erasePromises[p.fileID] = eraseOnce(C, p.fileID, p.id);
-      }
-      const erasedFileID = await erasePromises[p.fileID];
-      const analysisFileID = erasedFileID || p.fileID;
-
-      // ── 2. DeepSeek 提取题目原文并解题 ───────────────────────────
-      const payload = { fileID: analysisFileID, userGrade: (ctx && ctx.gradeStr) || '' };
-      if (p.rect) payload.rect = p.rect;
-      const r = await AISolve.analyze(C, payload);
-      if (!r || !r.ok) return { ok: false };
-      const patch = {};
-      // 标题：用户已手动命名则尊重不覆盖；否则用 AI 摘要
-      if (!p.manualTitle) {
-        const title = pickAiTitle(r);
-        if (title) patch.title = title;
-      }
-      // 题目原文（含 DeepSeek 标注的【图：…】图描述）——"把图也提取出来"的落点。
-      // 即使手动命名了标题，题目内容(含图)仍照常提取留存。
-      const ocrText = (r && typeof r.ocrText === 'string') ? r.ocrText.trim() : '';
-      if (ocrText) patch.ocrText = ocrText;
-      // ── 3. AI 讲题：aiAnalyzeWrong 同一次调用已返回答案/解析/步骤/计划/知识点，
-      //    一并存下（与详情页「AI 讲题」写库口径一致，见 detail.js）。提取本就按题扣了
-      //    AI 额度，存讲题不增加调用——把"已花的钱"用满，详情页打开即"干净图+完整讲题"。
-      if (r.answer) patch.aiAnswer = r.answer;
-      if (r.explain) { patch.aiExplain = r.explain; patch.aiHint = r.explain; }
-      if (Array.isArray(r.steps) && r.steps.length) patch.aiSteps = r.steps;
-      if (Array.isArray(r.plan) && r.plan.length) patch.aiPlan = r.plan;
-      if (r.questionCount) patch.aiQuestionCount = r.questionCount;
-      if (Array.isArray(r.knowledge) && r.knowledge.length) {
-        patch.knowledge = r.knowledge;
-        patch.tags = r.knowledge;
-        patch.knowledgePoints = r.knowledge.slice(0, 5);
-      }
-      // 提取流程没有用户手设题型，AI 判定的 questionType 直接用（组卷分大题/保图判定都读它）
-      if (r.questionType) patch.questionType = r.questionType;
-      if (!Object.keys(patch).length) return { ok: false };
-      try {
-        const up = await C.call('updateWrong', { id: p.id, patch });
-        return up && up.ok !== false ? { ok: true } : { ok: false };
-      } catch (_) { return { ok: false }; }
-    } catch (_) { return { ok: false }; }
-  });
-  const successCount = results.filter(r => r && r.ok).length;
-  return { successCount, total: list.length };
-}
-
-// ── 夸克通道：图像去手写一调到位（serviceOption=scan / handwriting_remover）──
-// 去手写后的「干净整页图」(含印刷题干+几何图，已抹手写)存为 erasedFileID；组卷
-// pickOwnedImageFileID 取 erasedFileID 后按用户框选 rect 裁出「这道题」——无需再单独裁几何图。
-// 同一张原图只调一次去手写接口（按 fileID 去重）；单图多 rect 共享同一张干净图，各自按 rect 裁。
-// 注：本通道不做结构化 OCR（无 ocrText），标题沿用录入时的框选标注；讲题在详情页按图走 DeepSeek Vision。
-// _ctx 暂未用（去手写不吃年级）；保留同签名便于将来透传。
-async function fillExtractViaQuark(C, pairs, _ctx) {
-  const list = Array.isArray(pairs) ? pairs : [];
-  // 同一张原图只去手写一次：以 fileID 为 key 缓存 Promise<erasedFileID|null>。
-  // 不传 wrongId（云函数那次只回写单个 wrongId；同图多题改由各自 updateWrong 写 erasedFileID）。
-  const erasePromises = {};
-  const results = await pMap(list, AI_CONCURRENCY, async (p) => {
-    if (!p || !p.fileID || !p.id) return { ok: false };
-    try {
-      if (!(p.fileID in erasePromises)) {
-        erasePromises[p.fileID] = eraseOnce(C, p.fileID);
-      }
-      const erasedFileID = await erasePromises[p.fileID];
-      if (!erasedFileID) return { ok: false }; // eraseOnce 内部已 Log 失败原因
-      // 干净整页图作组卷图（组卷取 erasedFileID 后按 rect 裁这道题：干净题干+图、无手写）
-      const up = await C.call('updateWrong', { id: p.id, patch: { erasedFileID } });
-      return up && up.ok !== false ? { ok: true } : { ok: false };
-    } catch (_) { return { ok: false }; }
-  });
-  const successCount = results.filter(r => r && r.ok).length;
-  return { successCount, total: list.length };
-}
-
-// dispatcher：preview.js 调这个；切通道改顶部 EXTRACT_CHANNEL。
-async function fillExtractTitles(C, pairs, ctx) {
-  if (EXTRACT_CHANNEL === 'quark') return fillExtractViaQuark(C, pairs, ctx);
-  return fillExtractViaAI(C, pairs, ctx);
-}
-
+// 2026-09 死代码清理：原先这里还有一整套「试题提取」通道（通道选择常量 / AI 取标题 /
+// 去手迹封装 / 两条 fill* 通道 / dispatcher，约 130 行）——preview.js 自 2026-06 起已改为
+// 「只拍照 + 保存图片」，不再自动去手写 / AI 识别（见 preview.js onPicked 的注释），
+// 这套通道**零调用方**；且它会绕过本次新增的「部分失败显式告知」逻辑
+// （把失败静默吞成 {ok:false}）。要恢复该能力请重写，不要复活旧码。
 module.exports = {
   saveMultiPages, saveSingleRects, saveCroppedRects, ensureDefaultBook, routeAfterSave,
-  fillExtractTitles, fillExtractViaQuark, fillExtractViaAI,
 };

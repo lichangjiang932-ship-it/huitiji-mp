@@ -45,7 +45,9 @@ const { prettyBookName } = require('../../utils/book-name.js');
 const PR = require('../preview/helpers/print-render.js');
 
 // 展示层 helpers（纯函数，已提取到 detail-helpers.js）
-const { stepsToHtml, planToHtml, buildAiBlocks } = require('./detail-helpers.js');
+// stepsToHtml 已并入 buildAiBlocks：步骤现在挂进各题卡片（blk.stepsHtml），
+// 不再需要全局的 aiStepsHtml，故这里不再单独引入。
+const { planToHtml, buildAiBlocks } = require('./detail-helpers.js');
 
 // 批次3-P1-11：AI 讲题等待遮罩的阶段文案与进度封顶。
 // base 由 utils/ai-solve.js 的 onStage(stage, base) 传入（阶段起点），cap 为动画封顶（不提前到 100%）。
@@ -150,14 +152,14 @@ Page({
       item.aiExplain = FM.format(item.aiExplain)
       item.aiSteps = FM.formatList(item.aiSteps)
       item.aiPlan = FM.formatList(item.aiPlan)
-      const ab = buildAiBlocks(item.aiAnswer, item.aiExplain, item.aiQuestionCount);
+      const ab = buildAiBlocks(item.aiAnswer, item.aiExplain, item.aiQuestionCount, item.aiSteps);
       this.setData({
         id,
         item,
         ai: aiBranchOf(item),
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
-        aiStepsHtml: stepsToHtml(item.aiSteps),
+        aiCommonStepsHtml: ab.commonStepsHtml,
         aiPlanHtml: planToHtml(item.aiPlan),
         practiced: item.practiced || 0,
         originalLocal: '',
@@ -182,11 +184,11 @@ Page({
         local.aiSteps = FM.formatList(local.aiSteps);
         local.aiPlan = FM.formatList(local.aiPlan);
       }
-      const ab = buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount);
+      const ab = buildAiBlocks(local && local.aiAnswer, local && local.aiExplain, local && local.aiQuestionCount, local && local.aiSteps);
       // setData 不接受 undefined, 兜底 null
       this.setData({
         id, item: local || null, ai: aiBranchOf(local), aiBlocks: ab.blocks, aiMultiCount: ab.count,
-        aiStepsHtml: stepsToHtml(local && local.aiSteps),
+        aiCommonStepsHtml: ab.commonStepsHtml,
         aiPlanHtml: planToHtml(local && local.aiPlan)
       });
     }
@@ -260,6 +262,35 @@ Page({
     const text = parts.join('\n\n');
     if (!text) { wx.showToast({ title: '还没有答案可复制', icon: 'none' }); return; }
     wx.setClipboardData({ data: text, success: () => wx.showToast({ title: '答案已复制' }) });
+  },
+
+  // 复制整份讲解：逐题卡片形态（答案/思路/步骤按题归位），比 copyAnswer 的「三大段」
+  // 更适合多题卷面——孩子抄进错题本时能一眼看出哪条属于哪道题。
+  copyFullAnswer() {
+    const it = this.data.item || {};
+    const blocks = this.data.aiBlocks || [];
+    const parts = [];
+    blocks.forEach((b) => {
+      const head = b.no ? `第${b.no}题` : '';
+      const seg = [];
+      if (b.answer) seg.push(`答案：${b.answer}`);
+      if (b.explain) seg.push(`思路：${b.explain}`);
+      if (Array.isArray(b.steps) && b.steps.length) {
+        seg.push('步骤：\n' + b.steps.map((s, i) => `${i + 1}. ${s}`).join('\n'));
+      }
+      if (!seg.length) return;
+      parts.push(head ? `${head}\n${seg.join('\n')}` : seg.join('\n'));
+    });
+    const plan = (it.aiPlan && it.aiPlan.length) ? `复习计划：\n${it.aiPlan.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : '';
+    if (plan) parts.push(plan);
+    const title = it.title ? `${it.title}\n\n` : '';
+    const text = title + parts.join('\n\n');
+    if (!parts.length) { wx.showToast({ title: '还没有答案可复制', icon: 'none' }); return; }
+    wx.setClipboardData({
+      data: text,
+      success: () => wx.showToast({ title: '完整讲解已复制' }),
+      fail: () => wx.showToast({ title: '复制失败，请重试', icon: 'none' })
+    });
   },
 
   back() { wx.navigateBack(); },
@@ -578,7 +609,9 @@ Page({
       // AI 识别出的图形包围盒 + 它相对哪张图（erased/original）：组卷据此裁对应图贴图。
       // 放进 patch 让云写 / 本地兜底 / item 内存态三者一致（无图时不写，避免抹掉历史 figureRect）。
       if (r.figureRect) { patch.figureRect = r.figureRect; patch.figureSource = figureSource; }
-      // AI 判定出的学科仅在白名单内才覆盖，避免被“高等数学”等越界值干扰
+      // AI 判定出的学科仅在白名单内才覆盖，避免被"高等数学"等越界值干扰。
+      // 云端 updateWrong 的 subject 分支会用同一份 SUBJECTS 再过滤一次（双保险），
+      // 所以这里放行的值一定落得了库——不再出现「本地看着改了、刷新打回原样」。
       if (r.subject && SUBJECTS_WHITELIST.indexOf(r.subject) >= 0 && r.subject !== item.subject) {
         patch.subject = r.subject;
       }
@@ -646,7 +679,7 @@ Page({
       patchSet['item.aiExplain'] = FM.format(patch.aiExplain);
       patchSet['item.aiSteps'] = FM.formatList(patch.aiSteps);
       patchSet['item.aiPlan'] = FM.formatList(patch.aiPlan);
-      const ab = buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount);
+      const ab = buildAiBlocks(patchSet['item.aiAnswer'], patchSet['item.aiExplain'], r.questionCount, patchSet['item.aiSteps']);
       // ★ 答案比对结果即时反映到 UI 徽章（verified 已由服务端写库，这里同步本地副本）
       patchSet['item.verified'] = !!r.verified;
       patchSet['item.answerMatch'] = r.answerMatch || '';
@@ -665,7 +698,7 @@ Page({
         ...patchSet,
         aiBlocks: ab.blocks,
         aiMultiCount: ab.count,
-        aiStepsHtml: stepsToHtml(patchSet['item.aiSteps']),
+        aiCommonStepsHtml: ab.commonStepsHtml,
         aiPlanHtml: planToHtml(patchSet['item.aiPlan']),
         showAnswer: true,
         analyzing: false
@@ -923,12 +956,19 @@ Page({
       confirmColor: '#e3504e',
       success: async (r) => {
         if (!r.confirm) return;
+        // callOk：云端返回 {ok:false}（限流/非本人/注销中/云文件删不掉）必须当失败。
+        // 原来两条路径（{ok:false} 与真异常）都静默 navigateBack，用户看不到任何反馈；
+        // 异常分支还把本地副本删了而云端仍在，形成「本地已删 / 云端仍在」的不一致。
         try {
-          await C.call('delWrong', { id: this.data.id });
+          await C.callOk('delWrong', { id: this.data.id });
         } catch (e) {
-          LocalWrong.removeById(this.data.id);
+          Log.warn('[detail] 删除错题失败', e);
+          wx.showModal({ title: '删除失败', content: friendly(e) || '云端删除失败，请稍后重试', showCancel: false });
+          return;
         }
-        wx.navigateBack();
+        LocalWrong.removeById(this.data.id);
+        wx.showToast({ title: '已删除', icon: 'success' });
+        setTimeout(() => wx.navigateBack(), 400);
       }
     });
   },

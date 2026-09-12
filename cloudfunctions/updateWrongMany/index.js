@@ -62,11 +62,17 @@ exports.main = async (event) => {
   data.updatedAt = db.serverDate();
 
   // P1-4: 用户写入路径 msgSecCheck
+  // 2026-09 两处修正：
+  //   ① 补 failClosed —— 原来是全仓 7 个 TS.check 调用点里**唯一**漏传的，
+  //      SDK 抛错/平台未开通时 text-sec 会返回 {ok:true}（fail-open），本函数又支持单批
+  //      最多 500 条，等于给了「批量写入未审文本」的口子。与 updateWrong / addWrong 同口径。
+  //   ② 删掉 `.slice(0, 2500)` —— 字段上限 12000，预截断会让尾部永久免审；
+  //      TS.check 内部按 2500 字符完整分块（见 _shared/text-sec.js「调用方不得预先截断」）。
   const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain']
     .map(k => (typeof data[k] === 'string' ? data[k] : ''))
-    .filter(Boolean).join('\n').slice(0, 2500);
+    .filter(Boolean).join('\n');
   if (checkBlob) {
-    const sec = await TS.check(cloud, openid, checkBlob);
+    const sec = await TS.check(cloud, openid, checkBlob, { failClosed: true });
     if (!sec.ok) return { ok: false, code: sec.code || 'content_blocked', msg: '内容含有违规信息' };
   }
 

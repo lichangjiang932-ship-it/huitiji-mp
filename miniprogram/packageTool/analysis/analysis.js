@@ -143,26 +143,39 @@ Page({
       return;
     }
     this._fetching = true;
-    await C.ready();
-    let wrongs = [], papers = [];
+    // 2026-09：整个函数体包 try/finally 释放 _fetching 锁。
+    // 原来 await C.ready() 在 try 之外且锁无 finally —— 而 ready() 在「隐私未同意」时会
+    // **reject**（cloud.js:25），一旦 reject，_fetching 永远停在 true，本页此后永久不刷新
+    // （cloud.js:19-25 的注释正是在警示这个回归）。
     try {
-      // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入不再重复拉 1000 条（50 次请求）。
-      wrongs = await getWrongsStats(C);
+      await C.ready();
+      let wrongs = [], papers = [];
+      try {
+        // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入不再重复拉 1000 条（50 次请求）。
+        wrongs = await getWrongsStats(C);
+      } catch (e) {
+        wrongs = wx.getStorageSync('wrongList') || [];
+      }
+      try {
+        papers = await C.getAll(C.db().collection('papers').orderBy('createdAt','desc'), 200);
+        if (papers.length < 200) PaperCache.replace(papers);
+        else PaperCache.merge(papers);
+      } catch (e) {
+        papers = PaperCache.get();
+      }
+      this._wrongs = wrongs;
+      this._papers = papers;
+      this.setData({ totalWrong: wrongs.length });
+      this.recompute();
     } catch (e) {
-      wrongs = wx.getStorageSync('wrongList') || [];
+      // 读不到就退回本地镜像算分，绝不把页面卡在 loading
+      Log.warn('[analysis] fetchAndCompute 失败，退回本地数据', e);
+      if (!this._wrongs) this._wrongs = wx.getStorageSync('wrongList') || [];
+      if (!this._papers) this._papers = PaperCache.get();
+      try { this.recompute(); } catch (e2) { Log.warn('[analysis] recompute 失败', e2); }
+    } finally {
+      this._fetching = false;
     }
-    try {
-      papers = await C.getAll(C.db().collection('papers').orderBy('createdAt','desc'), 200);
-      if (papers.length < 200) PaperCache.replace(papers);
-      else PaperCache.merge(papers);
-    } catch (e) {
-      papers = PaperCache.get();
-    }
-    this._wrongs = wrongs;
-    this._papers = papers;
-    this.setData({ totalWrong: wrongs.length });
-    this.recompute();
-    this._fetching = false;
     if (this._needsRefresh) {
       this._needsRefresh = false;
       this.fetchAndCompute();

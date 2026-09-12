@@ -57,7 +57,7 @@ function okResponse(body) {
   };
 }
 
-const config = { PROVIDER: 'deepseek', MODEL: 'deepseek-v4-flash-vision-exp' };
+const config = { PROVIDER: 'deepseek', MODEL: 'deepseek-flash' };
 const payload = { messages: [], response_format: { type: 'json_object' } };
 
 const dataUri = 'data:image/jpeg;base64,/9j/AA==';

@@ -19,7 +19,7 @@
 - [ ] `cloudfunctions/aiAnalyzeWrong/config.json` 环境变量配置完整：
   - `DEEPSEEK_API_KEY`（或腾讯云 TokenHub 环境凭证）
   - `DEEPSEEK_BASE_URL` 在 whitelist
-  - `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp`
+  - `DEEPSEEK_MODEL=deepseek-flash`
   - `DEEPSEEK_PROVIDER=deepseek`
 - [ ] `aiAnalyzeWrong` 已删除 `XIAOMI_MIMO_*`、`OPENAI_*` 等旧答题模型环境变量
 - [ ] 微信公众平台已开通 `security.imgSecCheck` + `security.msgSecCheck`，相关云函数 `config.json` 已随部署生效
@@ -79,8 +79,8 @@
 |---|---|
 | AI 全挂 | 关闭 `aiAnalyzeWrong` 入口 feat-flag |
 | 配额穿透 | 临时把 `quota-tier` 上限调 0，前端展示「维护中」|
-| 微信内容安全风暴 | secCheck 临时 fail-open + 后台人审 |
-| 注销流程 bug | `assertNotDeleting` 旁路（环境变量 `GUARD_BYPASS=1`）|
+| 微信内容安全风暴 | 云函数环境变量 `TEXT_SEC_ALLOW_NO_SDK=1` 临时放行（**仅部署期过渡，事后立即撤**）；风险词仍需人工后审 |
+| 注销流程 bug | `account-guard` 的 `DELETING_TTL_MS`（30min）保底放行；需要更快时临时调小该常量并重新部署 deleteAccount 相关函数。**注意：不存在 `GUARD_BYPASS` 环境变量**（旧版文档误记，全仓 0 处读取） |
 
 ## 发布后 24h
 

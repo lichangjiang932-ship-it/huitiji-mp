@@ -111,6 +111,28 @@ async function call(name, data = {}) {
   return r && r.result;
 }
 
+// 与 call() 的唯一区别：业务失败（result.ok === false）**抛错**而不是静默返回。
+//
+// 为什么需要它（2026-09 修复）：本项目的云函数失败一律 `return { ok:false, code }`，**不抛错**，
+// 而 call() 只把 result 原样返回。于是「只 try/catch 不判 r.ok」的调用点会把业务拒绝当成成功——
+// 已确认的实际后果：wrong.js / book.js / detail.js 四处删除与移动在云端拒删（限流 / 非本人 /
+// 注销中 / 文件删除失败）时仍 toast「已删除 N 道」并当场从列表移除，用户下次进页看到题全部复活，
+// 以为「删除功能坏了」；其中两处还承诺「联网后同步」，但项目里并不存在补偿队列。
+//
+// 用法：凡是「写入/删除/移动」这类不可撤销或需明确成败的操作，都走 callOk：
+//   try { await C.callOk('delWrong', { ids }); } catch (e) { /* 真正的失败路径 */ }
+// 读取类（list/status/plans）仍用 call()，失败走各自的本地降级分支。
+async function callOk(name, data = {}) {
+  const r = await call(name, data);
+  if (!r || r.ok !== true) {
+    const err = new Error((r && (r.msg || r.detail)) || `${name} 调用失败`);
+    err.code = (r && r.code) || 'internal';
+    err.result = r;
+    throw err;
+  }
+  return r;
+}
+
 async function callRaw(name, data = {}) {
   assertPrivacy();
   await ready();
@@ -130,26 +152,10 @@ async function callRaw(name, data = {}) {
   }
 }
 
-// 启动异步事件工作函数但不等待业务结果。目标函数必须配置 asyncRunEnable=true；
-// -504003 仅兼容云端异步配置尚未生效时的客户端断连，真正结果由短轮询接口读取。
-async function callDetached(name, data = {}) {
-  assertPrivacy();
-  await ready();
-  const currentApp = getApp();
-  const oid = (currentApp && currentApp.globalData && currentApp.globalData.openid) || '';
-  if (oid && /^local_/.test(oid)) {
-    const error = new Error('访客身份不能执行此操作，请重新登录');
-    error.code = 'guest_blocked';
-    throw error;
-  }
-  wx.cloud.callFunction({ name, data }).catch((error) => {
-    const raw = String(error && (error.errMsg || error.message) || '');
-    if (!/-504003|timed out after 60 seconds/i.test(raw)) {
-      reportLocal('detached:' + name, error);
-    }
-  });
-  return true;
-}
+// 2026-09 死代码清理：原先这里还有 callDetached（启动云函数异步工作函数、不等结果），
+// 是旧「异步 AI 任务 + 短轮询」链路的遗留——该链路已随两段式同步调用（utils/ai-solve.js）
+// 下线（pollSolve 现在恒返 ai_pipeline_upgraded），全仓零调用方，已删除。
+// 若将来真要启用异步云函数，注意它依赖目标函数 asyncRunEnable=true，且必须自建结果回收路径。
 
 // P1-9（2026-09）：上传前压缩大图。原流程只做 EXIF 方向纠正，原图直传云存储，
 // 列表页直渲原图 = 流量/内存双浪费，还拖慢后续 AI 读图。仅对宽 >1600 的图压缩
@@ -259,7 +265,7 @@ function fmtDate(v) {
 }
 
 module.exports = {
-  ready, readyOpenid, db, _, call, callRaw, callDetached, uploadImage, getAll, fmtDate,
+  ready, readyOpenid, db, _, call, callOk, callRaw, uploadImage, getAll, fmtDate,
   hasPrivacyConsent, privacyError,
   readyState, withCloud, CLOUD_READY, CLOUD_OFFLINE, CLOUD_PRIVACY_DENIED
 };

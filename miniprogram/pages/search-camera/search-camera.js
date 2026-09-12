@@ -253,13 +253,14 @@ Page({
       const answer = FM.format(r.answer);
       const explain = FM.format(r.explain);
       const steps = FM.formatList(r.steps);
-      const answerBlocks = buildAiBlocks(answer, explain, r.questionCount);
+      const answerBlocks = buildAiBlocks(answer, explain, r.questionCount, steps);
       this.setData({
         phase: 'result',
         answerHtml: MR.toRichText(answer),
         explainHtml: MR.toRichText(explain),
         aiBlocks: answerBlocks.blocks,
         aiMultiCount: answerBlocks.count,
+        aiCommonStepsHtml: answerBlocks.commonStepsHtml,
         stepsHtml: (Array.isArray(steps) ? steps : []).map((s, i) => MR.toRichText(/^第\d+题/.test(s) ? s : (i + 1) + '. ' + s)),
         ocrText: (r.ocrText || '').trim(),
         kps: Array.isArray(r.knowledge) ? r.knowledge.filter(Boolean).slice(0, 5) : []

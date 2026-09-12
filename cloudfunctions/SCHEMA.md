@@ -3,95 +3,86 @@
 > 首次部署时必须在云开发控制台 → 数据库 → 添加集合，按下表逐项建好。
 > 老用户首次访问时若集合不存在，部分功能（VIP / AI 配额）会提示失败。错题保存必须写入云端，不再落本地假数据。
 
-## 必建集合（首次部署一次性）
+## 集合清单（共 16 个 · 单一真源 `scripts/db-schema.js`）
 
-| 集合 | 用途 | 必备索引 | 谁会写入 |
+> 不要再手抄维护这份表：`node scripts/check-indexes.js` 会直接从 `db-schema.js` 生成核对清单。
+> 手工路线建表时以本表为准（或直接跑 `npm run init-db`）。
+
+| 集合 | 用途 | ACL | 主要写入者 |
 |---|---|---|---|
-| `wrongs` | 错题主表 | `_openid + grade`, `_openid + bookId`, `_openid + subject` | addWrong / updateWrong / delWrong |
+| `wrongs` | 错题主表 | PRIVATE | addWrong / updateWrong / delWrong |
+| `books` | 错题本 | PRIVATE | bookOps |
+| `papers` | 组卷快照 | PRIVATE | composeAndSave / generatePaper（前端只改 `settings`） |
+| `messages` | 消息中心 | PRIVATE | markRead / 前端已读回写 |
+| `reports` | 用户反馈 / 举报 | PRIVATE | submitReport |
+| `users` | 用户档案 + VIP 状态 + 试用截止 | ADMINONLY | ensureUser / vipOrder / setProfile |
+| `ai_quota` | AI 每日配额桶（讲题 `ai` / 组卷 / 复习 `review` / 练习 `practice` / 全局 `cost`） | ADMINONLY | chargeDailyQuota |
+| `ai_jobs` | 两段式题面任务（`vision_running` / `vision_ready` / `solving` / `completed` / `failed`） | ADMINONLY | aiAnalyzeWrong / cleanupExpiredExports |
+| `quota_refunds` | 退款幂等占位 `_id=refund:<refundKey>`，带 `exp` 供清理 | ADMINONLY | quota-refund |
+| `rate_limit` | 多实例可靠限频桶 `_id=<key>:<subBucket>` | ADMINONLY | rate-limit |
+| `papers_quota` | 单用户组卷总量（上限 500） | ADMINONLY | composeAndSave |
+| `vipOrders` | VIP / 单次试卷分析订单 | ADMINONLY | vipOrder |
+| `question_bank` | 共享题库（只存文本，不存图） | ADMINONLY | question-bank（默认关闭，见 `AUTO_SHARE_QUESTION_BANK`） |
+| `paperAnalyses` | 单次试卷分析报告留档 | ADMINONLY | paper-analysis |
+| `consent_tombstones` | 注销墓碑：保留一次性试用截止时间，防注销重建刷新试用 | ADMINONLY | deleteAccount |
+| `error_log` | 结构化错误日志（带 `exp`，默认 30 天） | ADMINONLY | error-log |
 
 > **audit4-E**：`wrongs` 单用户总量上限 `MAX_WRONGS_PER_USER = 10000`（在 `cloudfunctions/common/lib/constants.js` 中定义）。`addWrong` 写入前 `count()` 检查，超限返 `wrongs_over_limit`。调整限额只需改常量 + `npm run sync`。
-| `books` | 错题本 | `_openid + grade`, `_openid + name` | bookOps |
-| `users` | 用户档案 + VIP 状态 + region | `_openid` | quickstart / vipOrder / setProfile（仅云函数） |
-| `papers` | 组卷快照 | `_openid + grade + createdAt desc` | composeAndSave / generatePaper |
-| `messages` | 消息中心 | `_openid + read + createdAt desc` | markRead / 前端 |
-| `reports` | 用户举报 / Bug 反馈 | `_openid` | reportLocal flush |
-| `ai_quota` | AI 每日配额：讲题 `openid_YYYY-MM-DD` + 复习方案 `openid_review_YYYY-MM-DD` 两个独立桶 | `_openid + date` | aiAnalyzeWrong |
-| `ai_jobs` | 历史双阶段 AI 任务兼容集合；新单模型链路不再写入，旧数据 30 分钟过期 | `_openid + status + createdAt`, `_openid + expiresAt` | cleanupExpiredExports（仅云函数） |
-| `consent_tombstones` | 注销墓碑：保留一次性试用截止时间与历史 `ageGroup` 字段，防注销重建刷新试用；不控制 AI 权限 | `_openid`（UNIQUE） | deleteAccount（写）/ quickstart · setProfile（读） |
 
-## 必建索引（运行时控制台已给出警告，**必须**在云控制台手动创建）
+## 必建索引（**不要手建**，以 `db-schema.js` 为准）
 
-> 在微信开发者工具控制台点击下方 `cloud://createindex?...` 链接可一键创建。
+`scripts/db-schema.js` 的 `INDEXES` 是唯一真源，共 **33 条**（其中 5 条 UNIQUE）；`npm run init-db` 会幂等创建，
+`node scripts/check-indexes.js` 会打印人工核对清单。**历史上这份手抄清单与真源漂移过多次，已删除。**
 
-### ① `wrongs` — book.js 按 bookId+年级查询
+5 条 UNIQUE 索引：`users._openid`、`ai_quota(_openid,date)`、`papers_quota._openid`、
+`consent_tombstones._openid`、`question_bank.hash`。库里已有重复文档时建这些索引会失败——
+先按 `init-db.js` 顶部说明去重（保留 `createdAt` 最新的一条）再跑。
 
-**索引字段**（组合，顺序不可变）：
+关键几条（仅供理解用途，不用于手工建表）：
 
-| 字段 | 方向 |
-|------|------|
-| bookId | 升序 |
-| grade | 升序 |
-| gradeBase | 升序 |
-| _openid | 升序 |
-| createdAt | **降序** |
-
-快速创建链接（复制粘贴到开发者工具控制台回车）：
-```
-cloud://createindex?env=cloud1-d1g5fya62f7319918&collection=wrongs&from=console&s=%5B%7B%22field%22%3A%22bookId%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22grade%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22gradeBase%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
-```
-
-### ② `messages` — 消息中心按用户+时间查询
-
-**索引字段**：
-
-| 字段 | 方向 |
-|------|------|
-| _openid | 升序 |
-| createdAt | **降序** |
-
-> 建完后可删除旧的单字段索引 `_openid_1`（它已被新组合索引覆盖）。
-
-快速创建链接：
-```
-cloud://createindex?env=cloud1-d1g5fya62f7319918&collection=messages&from=console&s=%5B%7B%22field%22%3A%22_openid%22%2C%22type%22%3A1%7D%2C%7B%22field%22%3A%22createdAt%22%2C%22type%22%3A-1%7D%5D
-```
-
-## 推荐索引（性能补充）
-
-```
-db.collection('wrongs').createIndex({ _openid: 1, grade: 1 });
-db.collection('wrongs').createIndex({ _openid: 1, bookId: 1 });
-db.collection('wrongs').createIndex({ _openid: 1, createdAt: -1 });
-db.collection('books').createIndex({ _openid: 1, grade: 1, sort: 1, createdAt: -1 });
-db.collection('papers').createIndex({ _openid: 1, grade: 1, createdAt: -1 });
-db.collection('messages').createIndex({ _openid: 1, read: 1, createdAt: -1 });
-db.collection('ai_quota').createIndex({ _openid: 1, date: 1 });
-db.collection('ai_jobs').createIndex({ _openid: 1, status: 1, createdAt: -1 });
-```
-
-## 权限规则建议
-
-| 集合 | 读 | 写 |
+| 集合 | 索引 | 用途 |
 |---|---|---|
-| `wrongs` / `books` / `papers` / `messages` / `reports` | 仅创建者可读 | 仅创建者可写（兼容现有客户端本人数据直读） |
-| `users` / `ai_quota` / `papers_quota` / `vipOrders` / `rate_limit` / `consent_tombstones` / `ai_jobs` / `question_bank` / `paperAnalyses` / `error_log` | 仅管理员/云函数 | 仅管理员/云函数 |
+| `wrongs` | `_openid + gradeBase + createdAt desc` | 年级筛选（`grade-state.whereClause` 的 OR 分支） |
+| `wrongs` | `_id + _openid` | 按 id + owner 校验归属 |
+| `wrongs` | `_openid + createdAt desc` | `searchWrongs` 游标分页 / `listMine` 计数兜底 |
+| `papers` | `_id + _openid` | 组卷归属校验 |
+| `users` | `_openid`（**UNIQUE**） | 一人一档；重复 doc 会让索引创建失败，见 `init-db.js` 顶部说明 |
+| `ai_quota` | `_openid + date`（**UNIQUE**） | 每桶每日一条；各桶按 `${key}_${today}` 错开命名空间 |
+| `question_bank` | `hash`（**UNIQUE**） | 题库去重兜底 |
+| `papers_quota` / `consent_tombstones` | `_openid`（**UNIQUE**） | 一人一条 |
+| `rate_limit` / `quota_refunds` / `error_log` | `exp` / `at` | 定期回收 |
+
+## 权限规则（ACL）
+
+| 集合 | ACL | 说明 |
+|---|---|---|
+| `wrongs` / `books` / `papers` / `messages` / `reports` | **仅创建者可读写** | 小程序端仍有本人数据直读（14 个页面用 `C.db()`），故保留 `PRIVATE` |
+| 其余 11 个集合 | **仅管理员/云函数** | 含 VIP、配额、订单、限频、题面任务、退款占位、题库 |
 
 `users` 绝不能开放客户端写入；前端资料读写统一经 `setProfile` 白名单，避免篡改 VIP、试用与注销状态。
+`init-db.js` 的 `COLLECTION_ACL` 默认值是 `ADMINONLY`——新增集合忘记归类时**默认收紧**，不会误开。
 
 ## 必开微信能力
 
 - `cloud.openapi.security.msgSecCheck` 文本内容安全
 - `cloud.openapi.security.imgSecCheck` 图片内容安全
 
-未开通时 `secCheck` / `aiAnalyzeWrong` 会 fail-open（放行+warn log），开发可用，**上架前必须开**。
+**未开通时是 fail-CLOSED**：`_shared/text-sec.js` 返回 `content_blocked`（`reason: 'sec_not_enabled'`），
+写库与 AI 讲题一律被拒——宁可拒绝，也不放未审文本落库或未审图片进模型。
+开发期确需临时放行只能设 `TEXT_SEC_ALLOW_NO_SDK=1`（**上架前必须删除**，该变量是过渡开关而非长期配置）。
+风险词放行后门 `TEXT_SEC_ALLOW_RISKY=1` 仅当 `NODE_ENV` 明确为 `development`/`test` 时生效，线上恒失效。
 
 ## 必配云函数环境变量
 
 | 函数 | 变量 | 必填 |
 |---|---|---|
-| `aiAnalyzeWrong` | `CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL / DEEPSEEK_PROVIDER` | `DEEPSEEK_MODEL` 必须为 `deepseek-v4-flash-vision-exp`，直接读图并解题 |
+| `aiAnalyzeWrong` | `CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL / DEEPSEEK_PROVIDER` | `DEEPSEEK_MODEL` 必须**逐字等于** `deepseek-flash`（与 `REQUIRED_DEEPSEEK_MODEL` 全等比较），否则所有 AI 入口直接返 `ai_model_mismatch`。两段式时限契约见 `DEEPSEEK_VISION_SETUP.md` |
+| `eraseHandwriting` | **`ERASE_ENABLED=1`** | **是（总开关）**。不为 `1` 时该函数第一件事就返回 `feature_disabled`——只配 `ERASE_PROVIDER` / `BAIDU_*` 而不设它，擦除**必然失败** |
+| `eraseHandwriting` | `ERASE_PROVIDER` + 对应 key：`quark`→`QUARK_API_KEY_ID/QUARK_API_KEY`、`baidu`→`BAIDU_API_KEY/SECRET_KEY`、`openai`→`OPENAI_API_KEY` | 否；不填默认 `jimp` 纯算法去红蓝墨水（零成本）。`ERASE_DAILY_LIMIT` 默认 30 |
 | `migrateGrade` | `ADMIN_OPENIDS` (逗号分隔) | 是（不填则任何人不能跑） |
-| `eraseHandwriting` | `ERASE_PROVIDER=baidu` + `BAIDU_*` | 否；不填默认走 jimp 基础擦除 |
+| `vipOrder` | `XPAY_OFFER_ID / XPAY_APPKEY / WX_APPSECRET / XPAY_PRICE_MONTH / XPAY_PRICE_SEASON / XPAY_PRICE_YEAR`（+ `XPAY_ENV=1` 沙箱） | 否；配齐后自动启用 `wx.requestVirtualPayment` 真支付，否则 vip 页保持体验版 |
+| `cleanupExpiredExports` | `ADMIN_OPENIDS` | 手动调用需；Cron 触发不带 openid 走 system 路径 |
+| 安全边界开关（**默认都不设**） | `VIP_GATE_DISABLED` / `ALLOW_ANY_AI_DOMAIN` / `TEXT_SEC_ALLOW_RISKY` / `TEXT_SEC_ALLOW_NO_SDK` / `AI_GLOBAL_DAILY_CAP` | 前四个都能削弱闸门；`ALLOW_ANY_AI_DOMAIN` 在生产（`isProductionRuntime`）恒失效 |
 
 ## 部署顺序（新环境）
 
@@ -134,8 +125,8 @@ db.collection('ai_jobs').createIndex({ _openid: 1, status: 1, createdAt: -1 });
 |---|---|---|---|
 | `title` / `wrongIds[]` / `count` | mixed | 组卷快照 | composeAndSave |
 | `subject` / `subjects[]` | string | 单一/混合学科 | composeAndSave |
-| `settings` | object | cols/size/withAnswer/copies | composeAndSave |
-| `exportFileID` | string | generatePaper 上传的 HTML，注销时清云存储 | generatePaper |
+| `settings` | object | cols/size/withAnswer/copies | composeAndSave；**前端 `print.persistSettings` 直写**（ACL 允许创建者写） |
+| `exportFileID` | string | generatePaper 上传的 **PDF**，注销时清云存储 | generatePaper |
 | `exportAt` | date | 最近导出 | generatePaper |
 
 ### `users`
@@ -164,13 +155,20 @@ db.collection('ai_jobs').createIndex({ _openid: 1, status: 1, createdAt: -1 });
 
 ### `ai_jobs`
 
-> 历史双阶段答题任务集合。当前 `deepseek-v4-flash-vision-exp` 单模型链路不再读写；仅为旧数据过期清理和注销清理暂时保留。
+> **当前两段式链路的核心集合**（不是历史遗留）：`op:'visionExtract'` 扣费后立刻建 `vision_running` 占位 job，
+> 读图成功转 `vision_ready`，`op:'solveExtracted'` 抢占为 `solving` 后转 `completed`。
+> 超时/硬杀/过期的 job 由 `cleanupExpiredExports` 按 `refundKey` 幂等退款。
 
 | 字段 | 类型 | 含义 | 写入者 |
 |---|---|---|---|
-| `status` | enum | 旧任务状态，仅用于识别和清理历史记录 | 历史版本 |
-| `quotaState` | enum | 旧任务的 `charged / consumed / refunded` 状态 | 历史版本 |
-| `expiresAt` | date | 旧任务过期时间 | 历史版本 / cleanupExpiredExports |
+| `status` | enum | `vision_running` / `vision_ready` / `review_ready` / `solving` / `completed` / `failed` | aiAnalyzeWrong |
+| `quotaState` | enum | `charged` / `consumed` / `refunded` | aiAnalyzeWrong / quota-refund |
+| `refundKey` | string | 退款幂等键（`sync-<ts>-<rand>`），与 `quota_refunds._id` 同源 | aiAnalyzeWrong |
+| `quotaDate` | string | 扣费当天（北京时间），退款据此算配额桶，防跨日退错桶 | aiAnalyzeWrong |
+| `signature` | string | `ai-job-signature` 签名，防客户端篡改 job 复用题面 | aiAnalyzeWrong |
+| `vision` | object | 结构化题面（按 utf8 字节预算截断后落库） | aiAnalyzeWrong |
+| `wrongId` / `userGrade` / `hasReference` | mixed | 回写目标与答案比对上下文 | aiAnalyzeWrong |
+| `expiresAt` | date | 30 分钟过期；过期后消费返 `ai_job_expired` | aiAnalyzeWrong / cleanupExpiredExports |
 
 ### `reports`
 | 字段 | 类型 | 含义 | 写入者 |
@@ -203,9 +201,10 @@ db.collection('ai_jobs').createIndex({ _openid: 1, status: 1, createdAt: -1 });
 
 | 模块 | 事项 |
 |---|---|
-| `vipOrder` | 当前是 mock 支付体验链路；接入真微信支付后，`confirm` 必须只信微信支付回调 |
-| `aiAnalyzeWrong` | 保留 Key/URL，配置 `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp`、`DEEPSEEK_PROVIDER=deepseek` |
+| `vipOrder` | 真支付（`wx.requestVirtualPayment`）已接入：`confirm` 走 `xpay.js` 查单+签名校验，只信微信侧订单状态。未配 `XPAY_*` 时自动回落体验版（mock），且 mock 分支另有 `ALLOW_MOCK_CONFIRM=1` 闸门——**该闸门是产品决策，生产保持不设** |
+| `aiAnalyzeWrong` | 保留 Key/URL，配置 `DEEPSEEK_MODEL=deepseek-flash`、`DEEPSEEK_PROVIDER=deepseek` |
 | OCR | 由 `aiAnalyzeWrong` 统一承担文字识别，不再独立部署 `ocrImage` |
+| `miniprogram/utils/contact.js` | `ICP` 仍为空串，备案通过后回填（留空时 settings 自动隐藏该行） |
 
 ## ErrorCodes（云函数统一返回契约）
 
@@ -267,6 +266,7 @@ db.collection('ai_jobs').createIndex({ _openid: 1, status: 1, createdAt: -1 });
 | `ai_timeout` | AI 服务超时 | (来自 wx errMsg 推断) |
 | `ai_network` | AI 网络失败 | aiAnalyzeWrong / eraseHandwriting |
 | `ai_bad_response` | AI 返回 JSON 解析失败 / 空响应 | aiAnalyzeWrong |
+| `ai_no_answer` | 解题成功但四级兜底后仍拿不到任何答案 → 按失败处理并退款（绝不交付"成功但没答案"） | aiAnalyzeWrong |
 | `ai_vision_unsupported` | 当前接口或账号未开通图片理解模型 | aiAnalyzeWrong |
 | `ai_output_truncated` | 模型输出被截断，无法形成可信完整答案 | aiAnalyzeWrong |
 | `ai_pipeline_upgraded` | 旧二阶段请求已停用，客户端应重新发起一次式视觉解题 | legacy client |

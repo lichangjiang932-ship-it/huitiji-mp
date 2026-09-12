@@ -57,7 +57,7 @@ npm test       # check-sync + lint + 全部单测
 
 ### 5. 配置 aiAnalyzeWrong 环境变量
 
-云开发控制台 → 云函数 → `aiAnalyzeWrong` → 配置 → 环境变量：保留现有 `CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL`，并配置 `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp`、`DEEPSEEK_PROVIDER=deepseek`。完整配置见 `DEPLOY.md` 第 7 节。
+云开发控制台 → 云函数 → `aiAnalyzeWrong` → 配置 → 环境变量：保留现有 `CLOUDBASE_ENV / DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL`，并配置 `DEEPSEEK_MODEL=deepseek-flash`、`DEEPSEEK_PROVIDER=deepseek`。完整配置见 `DEPLOY.md` 第 7 节。
 
 ### 6. 预设封面图（5 张）——✅ 已完成（2026-06-11）
 

@@ -56,6 +56,18 @@
 ## 已知坑 / 历史教训（写代码前默念）
 
 - **云函数不能跨目录 require** → 共享代码必须 sync 到 `_shared/`，改完跑 `npm run sync`
+- **`_shared` 是「按需」同步的（2026-09 起）**：`npm run sync` 只复制每个函数**真正 require 的模块**
+  （含**传递闭包**——共享模块之间用相对 require，如 `quota.js` 里的 `require('./error-log')`），
+  `check-sync` 也只校验这些。原先是全量复制，24 模块 × 25 函数 ≈ 600 份，改一个模块就报一片
+  无关 DRIFT。`_shared/` 里残留的未引用旧副本可用 `npm run sync -- --prune` 清掉（显式选项，
+  默认不删）。**改 `cf-files.js` 的依赖扫描时要格外小心**：只扫字面量路径会漏掉传递依赖，
+  按需同步就会把运行时必需的模块删掉 → 线上 `Cannot find module './error-log'`（已踩过）。
+- **条件原子更新必须写 `collection.where({_id, ...cond}).update()`**，
+  **不要写 `.doc(id).where(cond).update()`**：后者在 `@cloudbase/database` 的 DocumentReference
+  上不存在（`where` 在 Query 上）。虽然本地类型定义只覆盖了其中一个 SDK 版本、无法离线定论，
+  但前者是官方文档明确支持的形态、语义等价（条件不满足时 `stats.updated === 0`），
+  全仓 12 处已统一（配额扣减/退款/组卷计数/清扫退款）。测试 mock 必须与真实 SDK 同形，
+  否则会把错误形状固化下来 —— 见 `tests/helpers/fake-collection.js`。
 - **行尾别让 autocrlf 弄乱 `_shared`** → check-sync 用 `diff -q` 逐字节比 `common/lib` vs `_shared`；`core.autocrlf=true` 会把两边检出成不同行尾（CRLF/LF/mixed），误报 DRIFT、`npm test` 第一步就挂（内容其实一模一样）。已加根 `.gitattributes` 钉死 `common/lib/*.js` 与 `*/_shared/*.js` 为 `eol=lf`（提交 blob 本就 LF，零 index 改动），新增云函数的 `_shared` 自动适用，**不要删 `.gitattributes`**；真遇到 DRIFT 先 `npm run sync` 再看 `git diff --ignore-cr-at-eol` 确认是否纯行尾差异
 - **子代理跑长任务结果可能丢** → 让子代理写报告文件再回报 "DONE: 路径"（MEMORY §1.1）
 - **VIP 是 mock confirm**（产品决策）— 不要"修正"，加 `INTENTIONAL MOCK` 注释保留
@@ -66,6 +78,21 @@
 - **PDF 默认 fileID 鉴权下载**，`ALLOW_TEMP_URL=1` 才放 tempURL
 - **wxss 改 home/shoot 注意 safe-area** — 灵动岛/华为顶端贴脸是真 bug（5-24 修过）
 - **CSS animation 切换要 `wx.nextTick` 强制重建**（setData false → nextTick → true）
+- **不要用 PowerShell 的 `Get-Content`/`Set-Content` 改写源文件**（2026-09 踩过，代价很大）：
+  Windows PowerShell 5.1 的 `utf8` 编码**会写 BOM**，且默认按 ANSI(GBK) 读取 UTF-8 文件 →
+  `Get-Content -Raw` + `Set-Content` 一轮下去，中文直接变成 GBK→UTF8 双重编码乱码
+  （`/* 浅蓝渐变` → `/* 娴呰摑娓愬彉`），同时 BOM 会让小程序编译报
+  `unexpected \`\`\` at pos 1`。同一次还会把行尾改成 CRLF。
+  改文件请用编辑器工具（保留编码），或必须走脚本时用**字节级** API：
+  `python -X utf8 -c "p=pathlib.Path(f); p.write_bytes(p.read_bytes().replace(...))"`，
+  或 .NET `[System.IO.File]::WriteAllBytes`。**禁止 `Set-Content -Encoding utf8`**。
+  自查：`python -X utf8 -c "import pathlib;b=pathlib.Path('x').read_bytes();print(b[:3]==b'\xef\xbb\xbf', b'\r\n' in b)"`
+  （两个都应为 False）。注意：用 PowerShell 打印 UTF-8 字节到控制台会**显示成乱码但文件是好的**，
+  别据此误判文件损坏 —— 判据永远是「按 UTF-8 解码后的内容」。
+- **删组件/页面后必须在开发者工具里重新编译一次**：删掉文件但工具没重编译时，
+  它的编译缓存（`User Data\<hash>\Weappdest` / `WeappCache`）里仍留着旧 `usingComponents`，
+  于是照着旧注册去读已删组件 → `ENOENT ... index.wxml/index.wxss`。源码侧怎么查都是干净的，
+  容易白花时间。清缓存入口：`工具 → 清除缓存 → 清除全部缓存`，或删 `Weappdest`/`WeappCache` 后重开项目。
 
 ## 当前活跃分支 / PR
 

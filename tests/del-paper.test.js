@@ -53,6 +53,15 @@ function makeDb(state) {
     const c = {
       field: () => c,
       get: () => Promise.resolve({ data: Object.values(state[name] || {}).filter(d => matches(d, query || {})) }),
+      // 2026-09：实现已把「条件原子更新」从 `.doc(id).where(cond)`（真实 SDK 上不存在）
+      // 统一改为 `collection.where({ _id, ...cond })`。delPaper 释放 papers_quota 槽位
+      // 走的就是这条路径，本 mock 原先缺 update → 抛错被 catch 吞掉 → freed 恒为 0。
+      update: ({ data }) => {
+        state[name] = state[name] || {};
+        const hits = Object.keys(state[name]).filter(id => matches(state[name][id], query || {}));
+        hits.forEach((id) => { state[name][id] = applyPatch(state[name][id], data); });
+        return Promise.resolve({ stats: { updated: hits.length } });
+      },
       remove: () => {
         let removed = 0;
         state[name] = state[name] || {};

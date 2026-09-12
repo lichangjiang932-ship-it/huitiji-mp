@@ -318,7 +318,7 @@ echo "${BOLD}C. 云开发控制台 → 云函数 → 环境变量${NC}"
 for e in "${CF_ENVS[@]}"; do
   echo "  □ $e"
 done
-echo "  □ aiAnalyzeWrong  仅使用 deepseek-v4-flash-vision-exp；删除旧 MiMo/OpenAI 环境变量"
+echo "  □ aiAnalyzeWrong  仅使用 deepseek-flash；删除旧 MiMo/OpenAI 环境变量"
 
 echo
 echo "${BOLD}D. 微信公众平台 → 开发管理 → 接口设置${NC}"

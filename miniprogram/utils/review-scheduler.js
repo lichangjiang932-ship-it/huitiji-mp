@@ -73,26 +73,10 @@ function getReviewQueue(wrongs) {
   return { overdue, upcoming }
 }
 
-/**
- * 生成复习提醒文案
- */
-function getReviewMessage(wrongs) {
-  const { overdue, upcoming } = getReviewQueue(wrongs)
-  const total = overdue.length + upcoming.length
-
-  if (total === 0) return null
-
-  let msg = ''
-  if (overdue.length > 0) {
-    msg += `你有 ${overdue.length} 道错题已逾期未复习`
-    if (overdue.length > 5) msg += '（快去消灭它们！）'
-    msg += '\n'
-  }
-  if (upcoming.length > 0) {
-    msg += `还有 ${upcoming.length} 道错题明天需要复习`
-  }
-  return msg
-}
+// 2026-09 死代码清理：getReviewMessage（复习提醒文案）与 initialReviewPlan（录入时初始化
+// 复习字段）全仓零调用方。前者已被首页的复习提醒条取代；后者的逻辑在服务端
+// addWrong/index.js 录入时内联实现（mastery:30 / reviewIntervalIndex:0 / nextReviewAt:明天）。
+// 保留会误导「改这里就能改提醒文案/初始排期」——实际改了没有任何效果。
 
 /**
  * 刷新错题的复习计划（在练习完成后调用）
@@ -130,28 +114,11 @@ function refreshReviewPlan(item, correct = true) {
   }
 }
 
-/**
- * 新录入错题时初始化复习字段
- */
-function initialReviewPlan() {
-  const now = new Date()
-  const { nextReviewAt } = calculateNextReview(0, now)
-  return {
-    practiced: 0,
-    lastReviewedAt: null,
-    nextReviewAt: nextReviewAt ? nextReviewAt.toISOString() : null,
-    mastery: 30,
-    reviewIntervalIndex: 0,
-  }
-}
-
 module.exports = {
   REVIEW_INTERVALS,
   calculateNextReview,
   calculateMastery,
   getMasteryLabel,
   getReviewQueue,
-  getReviewMessage,
   refreshReviewPlan,
-  initialReviewPlan,
 }

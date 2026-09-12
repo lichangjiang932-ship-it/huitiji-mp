@@ -1,8 +1,10 @@
 // tests/preview-extract-flow.test.js
-// 试题提取两条通道（dispatcher fillExtractTitles 按 EXTRACT_CHANNEL 选，当前默认 quark）：
-//   fillExtractViaQuark：夸克图像去手写，干净整页图作组卷图(erasedFileID)，不调 AI、不写 ocrText/讲题。
-//   fillExtractViaAI：百度去手迹 → DeepSeek，写 标题+题目原文(含【图：…】)+完整讲题。
-// 复用错题收集主流程：裁剪→框选→选科目→保存→成功页；仍不单题直跳详情页。
+// 错题收集主流程回归：裁剪 → 框选 → 选科目 → 保存 → 成功页（不单题直跳详情页）。
+//
+// 2026-09：原先本文件还覆盖「试题提取」两条通道（fillExtractViaQuark 夸克图像去手写 /
+// fillExtractViaAI 百度去手迹→DeepSeek 讲题，dispatcher fillExtractTitles 按 EXTRACT_CHANNEL 选）。
+// 那套通道**零调用方**——preview.js 自 2026-06 起只拍照 + 保存图片，去手写改为用户在详情页手动点。
+// 代码已作为死代码删除，对应测试一并移除；这里保留一条「不得复活」的守卫。
 
 const assert = require('assert');
 const fs = require('fs');
@@ -10,147 +12,16 @@ const path = require('path');
 
 const SP = require(path.join(__dirname, '../..', 'miniprogram', 'pages', 'preview', 'helpers', 'save-pipeline.js'));
 
-async function testFillExtractTitlesWritesAiTeaching() {
-  const calls = [];
-  const C = {
-    call: async (fn, args) => {
-      calls.push({ fn, args });
-      // 去手迹成功 → 干净图(erasedFileID)应被喂给 AI，而非原图
-      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-1' };
-      if (fn === 'aiAnalyzeWrong') {
-        if (args.op === 'visionExtract') return { ok: true, jobId: 'job-1' };
-        return {
-          ok: true,
-          title: '二次函数最值问题',
-          answer: 'x=1 时取最小值 -2',
-          explain: '配方法求顶点',
-          steps: ['配方', '读顶点'],
-          plan: ['复习二次函数', '限时练 5 道'],
-          questionCount: 1,
-          questionType: '解答',
-          knowledge: ['二次函数', '最值'],
-          ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】'
-        };
-      }
-      if (fn === 'updateWrong') return { ok: true };
-      return {};
-    }
-  };
-
-  const r = await SP.fillExtractViaAI(C, [
-    { id: 'w1', fileID: 'cloud://fid-1', manualTitle: '' }
-  ], { gradeStr: '七年级' });
-
-  assert.deepStrictEqual(r, { successCount: 1, total: 1 });
-  const ai = calls.filter(c => c.fn === 'aiAnalyzeWrong');
-  const updates = calls.filter(c => c.fn === 'updateWrong');
-  assert.strictEqual(ai.length, 2, 'should use one vision call and one solve call per saved wrong');
-  assert.strictEqual(ai[0].args.userGrade, '七年级');
-  // 去手迹 → AI：喂给 aiAnalyzeWrong 的应是去手迹后的干净图（保留几何图形）
-  assert.strictEqual(ai[0].args.fileID, 'cloud://erased-1',
-    '应把去手迹后的 erasedFileID 喂给 aiAnalyzeWrong，而非原图');
-  assert.strictEqual(ai[1].args.jobId, 'job-1');
-  assert.strictEqual(updates.length, 1, 'should update saved wrong with extracted content');
-  // 试题提取 = 去手迹 + AI识别讲题：标题 + 题目原文(含图) + 完整讲题字段都要写库
-  assert.deepStrictEqual(updates[0].args.patch, {
-    title: '二次函数最值问题',
-    ocrText: '求二次函数最值【图：开口向上的抛物线，顶点(1,-2)】',
-    aiAnswer: 'x=1 时取最小值 -2',
-    aiExplain: '配方法求顶点',
-    aiHint: '配方法求顶点',
-    aiSteps: ['配方', '读顶点'],
-    aiPlan: ['复习二次函数', '限时练 5 道'],
-    aiQuestionCount: 1,
-    knowledge: ['二次函数', '最值'],
-    tags: ['二次函数', '最值'],
-    knowledgePoints: ['二次函数', '最值'],
-    questionType: '解答'
-  }, 'extract flow 应写 标题 + 题目原文(含图) + 完整 AI 讲题');
-}
-
-async function testFillExtractTitlesSkipsManualTitlesAndFailures() {
-  const calls = [];
-  const C = {
-    call: async (fn, args) => {
-      calls.push({ fn, args });
-      if (fn === 'aiAnalyzeWrong') throw new Error('mock fail');
-      return {};
-    }
-  };
-
-  const r = await SP.fillExtractViaAI(C, [
-    { id: 'manual', fileID: 'cloud://manual', manualTitle: '用户已写标题' },
-    { id: 'fail', fileID: 'cloud://fail', manualTitle: '' },
-    { id: 'empty', fileID: '', manualTitle: '' }
-  ], { gradeStr: '高一' });
-
-  assert.deepStrictEqual(r, { successCount: 0, total: 3 });
-  // 有 fileID 的题都调 AI 提取题目原文(含图)——含手动命名的(manual)，只是不覆盖其标题；
-  // 仅缺 fileID 的(empty)跳过。AI 全 throw 故都失败、零写入。
-  assert.strictEqual(calls.filter(c => c.fn === 'aiAnalyzeWrong').length, 2,
-    'manual+fail 都有 fileID 应调 AI 提取原文；empty 无 fileID 跳过');
-  assert.strictEqual(calls.filter(c => c.fn === 'updateWrong').length, 0,
-    'failed AI extraction should not write anything');
-}
-
-// 夸克通道：图像去手写一调到位，干净整页图作组卷图(erasedFileID)；不调结构化识别/AI，不写 ocrText/讲题。
-async function testFillExtractViaQuark() {
-  const calls = [];
-  const C = {
-    call: async (fn, args) => {
-      calls.push({ fn, args });
-      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-1' };
-      if (fn === 'updateWrong') return { ok: true };
-      return {};
-    }
-  };
-  const r = await SP.fillExtractViaQuark(C, [
-    { id: 'w1', fileID: 'cloud://fid-1', manualTitle: '' }
-  ], { gradeStr: '七年级' });
-
-  assert.deepStrictEqual(r, { successCount: 1, total: 1 });
-  assert.strictEqual(calls.filter(c => c.fn === 'eraseHandwriting').length, 1, '应调一次图像去手写');
-  assert.strictEqual(calls.filter(c => c.fn === 'quarkRecognize').length, 0, '不再调夸克结构化识别');
-  assert.strictEqual(calls.filter(c => c.fn === 'aiAnalyzeWrong').length, 0, '夸克通道不调 AI');
-  const updates = calls.filter(c => c.fn === 'updateWrong');
-  assert.strictEqual(updates.length, 1);
-  assert.deepStrictEqual(updates[0].args.patch, { erasedFileID: 'cloud://erased-1' },
-    '夸克通道只把干净整页图存为 erasedFileID（组卷图），不写 ocrText/讲题');
-
-  // 单图多 rect：去手写按 fileID 去重只调一次，两道题各自 updateWrong 写同一张干净图
-  const calls2 = [];
-  const C2 = {
-    call: async (fn, args) => {
-      calls2.push({ fn, args });
-      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://erased-x' };
-      if (fn === 'updateWrong') return { ok: true };
-      return {};
-    }
-  };
-  const r2 = await SP.fillExtractViaQuark(C2, [
-    { id: 'a', fileID: 'cloud://same', manualTitle: '' },
-    { id: 'b', fileID: 'cloud://same', manualTitle: '' }
-  ], {});
-  assert.deepStrictEqual(r2, { successCount: 2, total: 2 });
-  assert.strictEqual(calls2.filter(c => c.fn === 'eraseHandwriting').length, 1, '同图多题去手写只调一次');
-  assert.strictEqual(calls2.filter(c => c.fn === 'updateWrong').length, 2, '两道题各写一次 erasedFileID');
-}
-
-// dispatcher 当前默认通道必须是 quark（图像去手写）
-async function testDispatcherDefaultsToQuark() {
-  const calls = [];
-  const C = {
-    call: async (fn) => {
-      calls.push(fn);
-      if (fn === 'eraseHandwriting') return { ok: true, erasedFileID: 'cloud://e' };
-      if (fn === 'updateWrong') return { ok: true };
-      return {};
-    }
-  };
-  await SP.fillExtractTitles(C, [{ id: 'w1', fileID: 'cloud://f', manualTitle: '' }], {});
-  assert.ok(calls.includes('eraseHandwriting'), 'dispatcher 默认应走夸克图像去手写');
-  assert.ok(!calls.includes('quarkRecognize') && !calls.includes('aiAnalyzeWrong'),
-    'dispatcher 默认不应走结构化识别/AI');
+function testDeadExtractChannelStaysRemoved() {
+  const src = fs.readFileSync(
+    path.join(__dirname, '../..', 'miniprogram', 'pages', 'preview', 'helpers', 'save-pipeline.js'),
+    'utf8'
+  );
+  assert.ok(!/fillExtract/.test(src) && !/EXTRACT_CHANNEL/.test(src),
+    '已删除的试题提取通道不应复活（要恢复该能力请重写，不要恢复旧码）');
+  assert.strictEqual(SP.fillExtractTitles, undefined);
+  assert.strictEqual(SP.fillExtractViaAI, undefined);
+  assert.strictEqual(SP.fillExtractViaQuark, undefined);
 }
 
 async function testSaveHelpersKeepManualTitleInPairs() {
@@ -204,6 +75,53 @@ async function testSaveCroppedRects() {
   assert.strictEqual(adds[0].args.source, '框选');
   assert.deepStrictEqual(adds[0].args.rect, { x: 0, y: 0, w: 0, h: 0 }, '已裁好，整张即该题，不再传裁剪框');
   assert.strictEqual(r.pairs[0].fileID, 'cloud://crop-t1');
+  // 2026-09：新增部分失败上报——全成功时 expected 与 ids 等长、failures 为空
+  assert.strictEqual(r.expected, 2, 'expected 应等于实际参与保存的框数');
+  assert.deepStrictEqual(r.failures, [], '全部成功时不应有 failures');
+}
+
+// 2026-09 新增：addWrong 业务失败必须被记录（此前静默跳过 → 「框 5 道入库 3 道」还提示成功）
+async function testPartialFailureIsReported() {
+  let n = 0;
+  const C = {
+    uploadImage: async (p) => 'cloud://crop-' + p,
+    call: async (fn, args) => {
+      if (fn !== 'addWrong') return {};
+      n++;
+      // 第 2 道失败：模拟云端限流
+      if (n === 2) return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+      return { id: 'w-' + args.imageFileID };
+    }
+  };
+  const ctx = { bookId: '', subject: '数学', gradeStr: '七年级', gradeMeta: { grade: '七年级', gradeBase: '初中', term: '' } };
+  const r = await SP.saveCroppedRects(C, [
+    { tempFilePath: 't1', label: 'a' },
+    { tempFilePath: 't2', label: 'b' },
+    { tempFilePath: 't3', label: 'c' }
+  ], ctx);
+  assert.strictEqual(r.expected, 3);
+  assert.strictEqual(r.ids.length, 2, '两道成功');
+  assert.strictEqual(r.failures.length, 1, '失败必须被记录，不能静默吞掉');
+  assert.strictEqual(r.failures[0].code, 'rate_limited', '透传云端 code 供上层翻译文案');
+}
+
+// 抛异常的入库也必须被记录（弱网 / 云函数未部署）
+async function testThrownAddWrongIsReported() {
+  const C = {
+    uploadImage: async (p) => 'cloud://crop-' + p,
+    call: async (fn) => {
+      if (fn !== 'addWrong') return {};
+      const e = new Error('network down');
+      e.code = 'network';
+      throw e;
+    }
+  };
+  const ctx = { bookId: '', subject: '数学', gradeStr: '七年级', gradeMeta: { grade: '七年级', gradeBase: '初中', term: '' } };
+  const r = await SP.saveCroppedRects(C, [{ tempFilePath: 't1', label: 'a' }], ctx);
+  assert.strictEqual(r.ids.length, 0);
+  assert.strictEqual(r.expected, 1);
+  assert.strictEqual(r.failures.length, 1);
+  assert.strictEqual(r.failures[0].code, 'network');
 }
 
 function testPreviewUsesSameCollectionFlow() {
@@ -221,15 +139,22 @@ function testPreviewUsesSameCollectionFlow() {
     'preview should enter select mode after crop for the shared collection flow');
   assert.ok(!/flow\s*===\s*['"]extract['"][\s\S]{0,160}['"]editor['"]/.test(src),
     'extract flow should not branch into editor mode');
+  // 2026-09：部分失败必须显式告知，且仅当全部成功才清多页草稿
+  assert.ok(/saveResult\.expected/.test(src) && /lost\s*>\s*0/.test(src),
+    'preview 必须按 saveResult.expected 判定部分失败');
+  assert.ok(/if\s*\(this\.data\.isMulti\s*&&\s*lost\s*===\s*0\)\s*this\._clearMultiDraft\(\)/.test(src),
+    '仅当全部保存成功才清草稿');
 }
 
 (async () => {
-  await testFillExtractViaQuark();
-  await testDispatcherDefaultsToQuark();
-  await testFillExtractTitlesWritesAiTeaching();
-  await testFillExtractTitlesSkipsManualTitlesAndFailures();
+  testDeadExtractChannelStaysRemoved();
   await testSaveHelpersKeepManualTitleInPairs();
   await testSaveCroppedRects();
+  await testPartialFailureIsReported();
+  await testThrownAddWrongIsReported();
   testPreviewUsesSameCollectionFlow();
   console.log('preview extract flow ok');
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

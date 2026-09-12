@@ -66,7 +66,7 @@ const old = {};
 
 process.env.DEEPSEEK_PROVIDER = 'cloudbase-ai';
 process.env.CLOUDBASE_ENV = 'cloud1-test';
-process.env.DEEPSEEK_MODEL = 'deepseek-v4-flash-vision-exp';
+process.env.DEEPSEEK_MODEL = 'deepseek-flash';
 
 delete require.cache[require.resolve('../cloudfunctions/aiAnalyzeWrong/index.js')];
 const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
@@ -76,7 +76,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     assert.ok(ai._callChatCompletions, 'callChatCompletions should be exported for provider tests');
     assert.strictEqual(ai._isAIAuthConfigured(), true, 'cloudbase-ai should use env credentials, not require API_KEY');
     const resp = await ai._callChatCompletions({
-      model: 'deepseek-v4-flash-vision-exp',
+      model: 'deepseek-flash',
       messages: [
         {
           role: 'user',
@@ -94,7 +94,7 @@ const ai = require('../cloudfunctions/aiAnalyzeWrong/index.js');
     assert.strictEqual(calls[0].options.env, 'cloud1-test');
     assert.strictEqual(calls.some(c => c.type === 'createModel' && c.name === 'cloudbase'), true);
     const gen = calls.find(c => c.type === 'generateText');
-    assert.strictEqual(gen.payload.model, 'deepseek-v4-flash-vision-exp');
+    assert.strictEqual(gen.payload.model, 'deepseek-flash');
     assert.strictEqual(gen.payload.messages[0].content[0].type, 'image_url');
     console.log('cloudbase ai provider ok');
   } finally {

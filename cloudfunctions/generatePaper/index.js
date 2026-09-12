@@ -132,16 +132,25 @@ function answerSpacePt(w) {
 }
 
 // 直接 require, 不允许静默降级 (path-guard 漏部署 → 部署阶段就该崩)
-const { isOwnedPath } = require('./_shared/path-guard');
+//
+// 2026-09 安全修正：**必须用 isOwnedPathStrict，不能用 isOwnedPath**。
+// 本函数会拿这些 fileID 在服务端 `cloud.downloadFile` 并把图嵌进 PDF，
+// 而弱版只要求「路径里有一段 === openid」，于是：
+//   · 允许 `..`、空段（不拒路径跳转写法）
+//   · 允许 openid 出现在任意层级（不要求父目录在业务白名单里）
+// 严格版额外要求：真实 cloud:// 前缀、无空段/`.`/`..`、openid 段的父目录 ∈ ALLOWED_PARENT_DIRS
+// （wrong/erase/answer/quark-figure/… 都在白名单内，本函数的三个字段都能通过）。
+// 两个版本就在同一个 _shared/path-guard.js 里，改这一行即可。
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 
 function pickOwnedImageFileID(w, openid) {
   // 夸克裁出的几何图优先（已是裁好的题图，组卷直接贴）；其次去手迹图、原图。
   const figure = w && w.figureFileID;
-  if (figure && isOwnedPath(figure, openid)) return figure;
+  if (figure && isOwnedPathStrict(figure, openid)) return figure;
   const erased = w && w.erasedFileID;
-  if (erased && isOwnedPath(erased, openid)) return erased;
+  if (erased && isOwnedPathStrict(erased, openid)) return erased;
   const original = w && w.imageFileID;
-  if (original && isOwnedPath(original, openid)) return original;
+  if (original && isOwnedPathStrict(original, openid)) return original;
   return '';
 }
 
@@ -158,15 +167,15 @@ exports._pickOwnedImageFileID = pickOwnedImageFileID;
 // figureSource 字段标明相对哪张图，避免把 erased 坐标误裁到原图（尺寸/朝向不同 → 错位）。
 function pickFigureSource(w, openid) {
   const figure = w && w.figureFileID;
-  if (figure && isOwnedPath(figure, openid)) return { fileID: figure, crop: null };
+  if (figure && isOwnedPathStrict(figure, openid)) return { fileID: figure, crop: null };
   // 去手写图坐标：AI 看的是去手写图，裁去手写图坐标自洽、图形干净。
   const erased = w && w.erasedFileID;
-  if (w && w.figureSource === 'erased' && erased && isOwnedPath(erased, openid) && isUsableRect(w.figureRect)) {
+  if (w && w.figureSource === 'erased' && erased && isOwnedPathStrict(erased, openid) && isUsableRect(w.figureRect)) {
     return { fileID: erased, crop: w.figureRect };
   }
   // 原图坐标（老数据 / 没去手写就直接讲题）：figureSource 非 'erased' 时按原图裁。
   const original = w && w.imageFileID;
-  if (original && isOwnedPath(original, openid) && w && w.figureSource !== 'erased' && isUsableRect(w.figureRect)) {
+  if (original && isOwnedPathStrict(original, openid) && w && w.figureSource !== 'erased' && isUsableRect(w.figureRect)) {
     return { fileID: original, crop: w.figureRect };
   }
   return null;

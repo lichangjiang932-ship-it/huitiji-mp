@@ -180,11 +180,11 @@ node scripts/init-db.js                    # envId 读 cloudbaserc.json
 CLOUDBASE_ENV=保持原值
 DEEPSEEK_API_KEY=保持原值
 DEEPSEEK_BASE_URL=保持原值（不要修改接口地址）
-DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp
+DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_PROVIDER=deepseek
 ```
 
-本次不修改既有 DeepSeek API Key、BASE_URL 或云环境。代码读取并校验 `DEEPSEEK_MODEL=deepseek-v4-flash-vision-exp` 与 `DEEPSEEK_PROVIDER=deepseek`；模型名不匹配时直接拒绝调用。请删除 `XIAOMI_MIMO_*`、`OPENAI_*` 等旧答题模型变量。一次调用完成读图、解题和讲解，47 秒主动截止以避开平台 60 秒硬上限。
+本次不修改既有 DeepSeek API Key、BASE_URL 或云环境。代码读取并校验 `DEEPSEEK_MODEL=deepseek-flash` 与 `DEEPSEEK_PROVIDER=deepseek`；模型名不匹配时直接拒绝调用（`ai_model_mismatch`）。请删除 `XIAOMI_MIMO_*`、`OPENAI_*` 等旧答题模型变量。两段式同步调用（读图 / 解题）各有独立预算，分别在 50 秒、57 秒主动收口，以避开平台 60 秒客户端同步等待硬上限——时限契约详见 `DEEPSEEK_VISION_SETUP.md`。
 
 可选调节：
 

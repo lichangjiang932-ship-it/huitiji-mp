@@ -18,18 +18,25 @@ assert.ok(/msgSecCheck/.test(sec) && /imgSecCheck/.test(sec), 'secCheck should e
 assert.ok(/87014/.test(sec), 'secCheck should handle WeChat 87014 risky code');
 
 // I5 + I6 subject 白名单 (采纳 SUBJECTS 常量 或 旧 SUBJECT_WHITELIST)
-// 注：updateWrong/updateWrongMany 已把 subject 从 ALLOWED 移除（归属类字段改走 moveWrong），
-// normalizeSubject 死函数随 P2-1 删除，故这里只校验真正设置 subject 的入库/AI 函数。
+// 注：归属类字段 bookId/grade/gradeBase/term 走 moveWrong。
+// subject 自 2026-09 起对 updateWrong **单独开放**（AI 讲题识别学科需持久化，
+// 历史 bug 是前端一直带 subject 但白名单不含 → 静默丢弃），但必须经 SUBJECTS 枚举过滤；
+// updateWrongMany 仍不接受 subject。见 tests/conventions/update-wrong-allow.test.js。
 for (const fp of ['cloudfunctions/addWrong/index.js', 'cloudfunctions/aiAnalyzeWrong/index.js']) {
   const s = read(fp);
   assert.ok((/SUBJECT_WHITELIST/.test(s) || /\bSUBJECTS\b/.test(s)) && /normalizeSubject/.test(s),
     `${fp} should enforce subject whitelist (SUBJECTS 或 SUBJECT_WHITELIST)`);
 }
-// updateWrong/updateWrongMany 必须拒绝 subject 更新（不在 ALLOWED 内）
-for (const fp of ['cloudfunctions/updateWrong/index.js', 'cloudfunctions/updateWrongMany/index.js']) {
-  const s = read(fp);
-  assert.ok(/ALLOWED/.test(s) && !/['"]subject['"]/.test(s.match(/const ALLOWED = \[[\s\S]*?\]/)[0]),
-    `${fp} 不应允许更新 subject（归属类字段走 moveWrong）`);
+// updateWrong 允许 subject 但必须过滤；updateWrongMany 必须整体拒绝 subject
+{
+  const uwSrc = read('cloudfunctions/updateWrong/index.js');
+  assert.ok(/['"]subject['"]/.test(uwSrc.match(/const ALLOWED = \[[\s\S]*?\]/)[0]),
+    'updateWrong 应允许 subject（AI 识别学科要持久化）');
+  assert.ok(/SUBJECTS\.includes\(/.test(uwSrc.slice(uwSrc.indexOf("k === 'subject'"))),
+    'updateWrong 的 subject 必须过 SUBJECTS 白名单，不能直接落库');
+  const uwmSrc = read('cloudfunctions/updateWrongMany/index.js');
+  assert.ok(/ALLOWED/.test(uwmSrc) && !/['"]subject['"]/.test(uwmSrc.match(/const ALLOWED = \[[\s\S]*?\]/)[0]),
+    'updateWrongMany 不应允许更新 subject（批量改学科走 moveWrong）');
 }
 
 // I9 nickname 内容审核

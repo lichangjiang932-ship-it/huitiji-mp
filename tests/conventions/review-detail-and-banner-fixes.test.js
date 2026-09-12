@@ -25,15 +25,16 @@ assert.ok(/k === 'aiQuestionCount'/.test(uw), 'updateWrong cleanField 应钳制 
 // ===== detail-helpers.js：buildAiBlocks 以权威 count 为准 =====
 const dj = read('miniprogram/pages/detail/detail.js');
 const dh = read('miniprogram/pages/detail/detail-helpers.js');
-assert.ok(/buildAiBlocks\(answer, explain, count\)/.test(dh),
-  'detail-helpers 的 buildAiBlocks 应接收 count 参数');
+// 2026-09：签名扩到 (answer, explain, count, steps)——步骤要按题号归属到各题卡片。
+assert.ok(/buildAiBlocks\(answer, explain, count, steps\)/.test(dh),
+  'detail-helpers 的 buildAiBlocks 应接收 count 与 steps 参数');
 assert.ok(/authoritative >= 1 \? authoritative > 1 : ansSegs\.length > 1/.test(dh),
-  '应优先用权威 questionCount 判多题(===1 强制单题)，缺省才回退启发式');
+  '应优先用权威 questionCount 判多题(===1 强制单题)，缺省才回退 answer 段数启发式（不能用 explain 判，单题的步骤编号会误判）');
 assert.ok(/answer: \(answer \|\| ''\)\.trim\(\)/.test(dh),
   '强制单题时单块应取整段 answer，避免丢失后续编号段');
-assert.ok(/buildAiBlocks\(item\.aiAnswer, item\.aiExplain, item\.aiQuestionCount\)/.test(dj),
-  '加载错题时应传 item.aiQuestionCount');
-assert.ok(/buildAiBlocks\([^)]*r\.questionCount\)/.test(dj),
+assert.ok(/buildAiBlocks\(item\.aiAnswer, item\.aiExplain, item\.aiQuestionCount, item\.aiSteps\)/.test(dj),
+  '加载错题时应传 item.aiQuestionCount 与 item.aiSteps');
+assert.ok(/buildAiBlocks\([^)]*r\.questionCount[^)]*\)/.test(dj),
   'AI 解析结果渲染应传 r.questionCount');
 assert.ok(/aiQuestionCount: r\.questionCount \|\| 0/.test(dj),
   'patch 应保存 aiQuestionCount');

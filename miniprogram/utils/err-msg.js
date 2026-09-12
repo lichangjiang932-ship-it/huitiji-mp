@@ -75,6 +75,7 @@ const CODE_MAP = {
   ai_timeout:          'AI 思考时间较长，请按提示继续或稍后重试',
   ai_network:          '网络不太稳，连上 WiFi 再试',
   ai_bad_response:     'AI 这次答得不规整，再试一次',
+  ai_no_answer:        'AI 这次没给出答案（额度已退回），请换个更清晰的题图重试',
   ai_output_truncated: 'DeepSeek 思考内容过长，请重试或换一张更清晰的题图',
   ai_job_missing:      '题面任务不存在，请重新拍题',
   ai_job_expired:      '题面已过期，请重新拍题',

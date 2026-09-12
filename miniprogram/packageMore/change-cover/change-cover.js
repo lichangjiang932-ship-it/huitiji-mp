@@ -75,7 +75,8 @@ Page({
     }
     this.setData({ saving: true });
     try {
-      await C.call('bookOps', {
+      // callOk：bookOps.rename 业务失败返回 {ok:false} 而不抛错，用 call() 会假成功。
+      await C.callOk('bookOps', {
         op: 'rename',
         id: this.data.bookId,
         name: this.data.bookName,  // bookOps rename 要求带 name; 用原 name 不变

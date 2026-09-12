@@ -458,12 +458,23 @@ Page({
       success: async (r) => {
         if (!r.confirm) return;
         wx.showLoading({ title: '删除中', mask: true });
-        let cloudOk = true;
-        try { await C.call('delWrong', { ids }); }
-        catch (e) {
-          cloudOk = false;
+        try {
+          // callOk：业务失败（限流 / 非本人 / 注销中 / 文件删除失败）必须抛错走失败分支。
+          // 原来用 call() 只捕异常，云端返回 {ok:false} 时照样 toast「已删除 N 道」并当场
+          // 移出列表 —— 用户下次进页看到题全部复活，以为删除功能坏了。
+          await C.callOk('delWrong', { ids });
+        } catch (e) {
+          Log.warn('[wrong] batchDelete 失败', e);
           const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
           wx.setStorageSync('wrongList', list);
+          wx.hideLoading();
+          // 云端没删就别动内存列表：让用户看到真实状态，避免「本地已删 / 云端仍在」的假象。
+          wx.showModal({
+            title: '删除失败',
+            content: friendly(e) || '云端删除失败，请稍后重试',
+            showCancel: false
+          });
+          return;
         }
         // 删题后知识点集合可能变化，清缓存让下次打开重新拉
         try { wx.removeStorageSync(KP_CACHE_KEY); } catch (e) { Log.warn('[wrong] list 失败', e); }
@@ -471,7 +482,7 @@ Page({
         this._rawList = (this._rawList || []).filter(x => !ids.includes(x._id || x.id));
         this.setData({ selectMode: false, selected: {}, selectedCount: 0 });
         this.applyFilter();
-        wx.showToast({ title: cloudOk ? `已删除 ${ids.length} 道` : `已从本地删除 ${ids.length} 道，联网后同步`, icon: 'none' });
+        wx.showToast({ title: `已删除 ${ids.length} 道`, icon: 'none' });
       }
     });
   },

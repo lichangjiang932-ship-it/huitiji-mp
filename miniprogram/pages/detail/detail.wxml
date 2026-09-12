@@ -126,20 +126,44 @@
         <block wx:if="{{ai.answer}}">
           <view wx:if="{{ai.needsReview}}" class="model-check warn">输出可能不完整，请核对题目条件和关键步骤</view>
           <view wx:if="{{aiMultiCount > 1}}" class="multi-tip">本图共 {{aiMultiCount}} 道题，已逐题讲解</view>
-          <!-- 多题：逐题分块卡片；单题：aiBlocks 只有一段、no 为空，等价整段展示 -->
+          <!-- 多题：逐题分块卡片（答案/思路/步骤都归属到本道题）；单题：aiBlocks 只有一段、no 为空。
+               2026-09：步骤从「全局一段」改为挂进各题卡片——原先 5-6 道题的步骤全堆在末尾，
+               学生对不上「这条是哪道题的」；带「第N题：」前缀的步骤会被自动分派到对应题。 -->
           <view wx:for="{{aiBlocks}}" wx:for-item="blk" wx:key="no" class="q-block {{aiMultiCount > 1 ? 'multi' : ''}}">
             <view wx:if="{{blk.no}}" class="q-block-head">第 {{blk.no}} 题</view>
-            <view wx:if="{{blk.answer}}" class="ans-line"><text class="k">答案:</text> <rich-text class="rt" nodes="{{blk.answerHtml}}"/></view>
-            <view wx:if="{{blk.explain}}" class="ans-line"><text class="k">思路:</text> <rich-text class="rt" nodes="{{blk.explainHtml}}"/></view>
+            <view wx:if="{{blk.answer}}" class="ans-line">
+              <text class="k">答案</text>
+              <rich-text class="rt ans-strong" nodes="{{blk.answerHtml}}"/>
+            </view>
+            <view wx:if="{{blk.explain}}" class="ans-line">
+              <text class="k">思路</text>
+              <rich-text class="rt" nodes="{{blk.explainHtml}}"/>
+            </view>
+            <view wx:if="{{blk.stepsHtml.length}}" class="ans-line">
+              <text class="k">步骤</text>
+              <view class="steps">
+                <view wx:for="{{blk.stepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
+              </view>
+            </view>
           </view>
-          <view wx:if="{{ai.steps && ai.steps.length}}" class="ans-line">
-            <text class="k">步骤:</text>
-            <view wx:for="{{aiStepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
+          <!-- 模型没给步骤分题号时（多题卷面）→ 在题卡之后单独渲染一次「整体步骤」，
+               既不重复 N 遍，也不会被误认成第一题的步骤。 -->
+          <view wx:if="{{aiCommonStepsHtml && aiCommonStepsHtml.length}}" class="ans-line">
+            <text class="k">整体步骤</text>
+            <view class="steps">
+              <view wx:for="{{aiCommonStepsHtml}}" wx:for-item="sh" wx:key="*this" class="step"><rich-text class="rt" nodes="{{sh}}"/></view>
+            </view>
           </view>
           <!-- 知识点已在顶部「知识点」区统一展示（AI 自动标记），答案卡内不再重复 -->
           <view wx:if="{{ai.plan && ai.plan.length}}" class="ans-line">
-            <text class="k">复习计划:</text>
-            <view wx:for="{{aiPlanHtml}}" wx:for-item="ph" wx:key="*this" class="step"><rich-text class="rt" nodes="{{ph}}"/></view>
+            <text class="k">复习计划</text>
+            <view class="steps">
+              <view wx:for="{{aiPlanHtml}}" wx:for-item="ph" wx:key="*this" class="step"><rich-text class="rt" nodes="{{ph}}"/></view>
+            </view>
+          </view>
+          <!-- 复制整份讲解（答案 + 思路 + 步骤），方便孩子抄到错题本上 -->
+          <view class="ac-actions">
+            <view class="ac-act" catchtap="copyFullAnswer">复制全部讲解</view>
           </view>
         </block>
         <view wx:else class="muted">还未解析, 点下方 "AI 讲题" 让智能助手帮你解题</view>
@@ -214,11 +238,15 @@
 
   <view wx:else class="loading muted">加载中...</view>
 
+  <!-- 底部固定操作栏：删除 / AI 讲题 / 还要练 / 会了 四键。
+       删除键保留文字（危险色收在「柔和红底 + 深红字」里，不靠图标也能一眼认出）；
+       AI 讲题吃主弹性（最常用，且文案会变长「AI 解析中…」）；还要练 / 会了 固定比例，
+       保证「会了」是唯一实心绿色主键。配色与圆角见 detail.wxss 的 .bar 一节。 -->
   <view class="bar">
-    <view class="btn-del" bindtap="remove" aria-label="删除这道错题">删除</view>
-    <view class="btn-ai" bindtap="aiAnalyze">{{analyzing ? 'AI 解析中...' : 'AI 讲题'}}</view>
-    <view class="btn-wrong" bindtap="markWrong" aria-label="这道还没掌握">还要练</view>
-    <view class="btn-primary practice" bindtap="markCorrect" aria-label="这次做对了">会了</view>
+    <view class="btn-del" bindtap="remove" aria-role="button" aria-label="删除这道错题">删除</view>
+    <view class="btn-ai" bindtap="aiAnalyze" aria-role="button" aria-label="AI 讲题">{{analyzing ? 'AI 解析中…' : 'AI 讲题'}}</view>
+    <view class="btn-wrong" bindtap="markWrong" aria-role="button" aria-label="这道还没掌握，还要练">还要练</view>
+    <view class="btn-primary practice" bindtap="markCorrect" aria-role="button" aria-label="这次做对了，会了">会了</view>
   </view>
 
 <!-- 错因选择 sheet -->

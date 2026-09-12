@@ -45,11 +45,16 @@ function cleanSettings(settings = {}) {
 
 async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged) {
   const _ = db.command;
+  // 2026-09：以下两处原先写 `.doc(key).where(cond).update()` —— 该链式形态在
+  // @cloudbase/database 的 DocumentReference 上不存在（where 在 Query 上）。
+  // 一旦运行时也不支持，异常会被这里的 catch 吞成一条 warn →
+  // **退款静默失效（名额被永久锁定）**。统一改为官方支持、语义等价的
+  // `collection.where({ _id, ...条件 }).update()`。
   if (quotaCharged) {
     try {
       // P0-4: total > 0 条件防止并发 refund 把 total 推到负数（导致 500 道上限失效）
-      await db.collection('papers_quota').doc(papersKey)
-        .where({ total: _.gt(0) })
+      await db.collection('papers_quota')
+        .where({ _id: papersKey, total: _.gt(0) })
         .update({ data: { total: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
       Log.warn('[composeAndSave] papers_quota refund failed:', e && e.message);
@@ -57,8 +62,8 @@ async function refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCh
   }
   if (dailyQuotaCharged && composeKey) {
     try {
-      await db.collection('ai_quota').doc(composeKey)
-        .where({ count: _.gt(0) })
+      await db.collection('ai_quota')
+        .where({ _id: composeKey, count: _.gt(0) })
         .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } });
     } catch (e) {
       Log.warn('[composeAndSave] daily quota refund failed:', e && e.message);
@@ -110,8 +115,8 @@ exports.main = async (event) => {
   let composeKey = '';
   let dailyQuotaCharged = false;
   try {
-    const ur = await db.collection('papers_quota').doc(papersKey)
-      .where({ total: _.lt(500) })
+    const ur = await db.collection('papers_quota')
+      .where({ _id: papersKey, total: _.lt(500) })
       .update({ data: { total: _.inc(1), updatedAt: db.serverDate() } });
     if (ur && ur.stats && ur.stats.updated > 0) {
       quotaCharged = true;
@@ -131,8 +136,8 @@ exports.main = async (event) => {
         quotaCharged = true;
       } catch (_) {
         // 并发 set 冲突：再试一次条件 inc
-        const ur2 = await db.collection('papers_quota').doc(papersKey)
-          .where({ total: _.lt(500) })
+        const ur2 = await db.collection('papers_quota')
+          .where({ _id: papersKey, total: _.lt(500) })
           .update({ data: { total: _.inc(1), updatedAt: db.serverDate() } });
         if (ur2 && ur2.stats && ur2.stats.updated > 0) {
           quotaCharged = true;
@@ -154,8 +159,8 @@ exports.main = async (event) => {
   try {
     const today = require('./_shared/day-key').cnDayKey(); // 北京时间业务日
     composeKey = `compose:${openid}:${today}`;
-    const r = await db.collection('ai_quota').doc(composeKey)
-      .where({ count: _.lt(50) })
+    const r = await db.collection('ai_quota')
+      .where({ _id: composeKey, count: _.lt(50) })
       .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
     if (!r || !r.stats || !r.stats.updated) {
       // 可能是首次创建，也可能是已超 50
@@ -165,8 +170,8 @@ exports.main = async (event) => {
           await refundQuota(db, papersKey, quotaCharged, composeKey, dailyQuotaCharged);
           return { ok: false, code: 'papers_over_limit', msg: 'compose_over_limit', detail: '今日组卷次数已超上限 (50/天)' };
         }
-        const r2 = await db.collection('ai_quota').doc(composeKey)
-          .where({ count: _.lt(50) })
+        const r2 = await db.collection('ai_quota')
+          .where({ _id: composeKey, count: _.lt(50) })
           .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
         if (r2 && r2.stats && r2.stats.updated) {
           dailyQuotaCharged = true;
@@ -181,8 +186,8 @@ exports.main = async (event) => {
           });
           dailyQuotaCharged = true;
         } catch (_) {
-          const r2 = await db.collection('ai_quota').doc(composeKey)
-            .where({ count: _.lt(50) })
+          const r2 = await db.collection('ai_quota')
+            .where({ _id: composeKey, count: _.lt(50) })
             .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
           if (r2 && r2.stats && r2.stats.updated) {
             dailyQuotaCharged = true;

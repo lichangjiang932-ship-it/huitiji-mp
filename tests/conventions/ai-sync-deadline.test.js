@@ -31,7 +31,7 @@ assert.ok(/runImageAnalysis\(event, openid, deadlineAt, invocation\)/.test(src),
   '整个图片讲题流程必须受总截止时间保护');
 assert.ok(/refundSyncInvocation\(invocation\)/.test(src),
   '总超时必须通过幂等调用退款');
-assert.ok(src.includes("deepseek-v4-flash-vision-exp"), '必须固定使用指定 Vision 模型');
+assert.ok(src.includes("deepseek-flash"), '必须固定使用指定 Vision 模型');
 assert.ok(/pipelineVersion:\s*AI_PIPELINE_VERSION/.test(src), '返回值必须携带流水线版本');
 assert.ok(/userParts\.push\(imageUrlContentBlock\(/.test(src),
   '题图必须按 DeepSeek 官方 image_url 结构直接发送给视觉模型');

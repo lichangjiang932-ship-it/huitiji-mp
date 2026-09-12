@@ -75,54 +75,39 @@ async function scenarioTxFail() {
 }
 
 // ---- 场景 3：无事务 fallback，已达上限不得被 set 覆盖成 1 ----
+// 2026-09：改用符合真实 SDK 语义的 fake collection —— 原先的 mock 把条件 update 挂在
+// `doc()` 上（照着一个其实不存在的链式形态搭的），实现改用 collection.where 后必然挂。
+// 注意 fixture 的 _id 必须与实现算出的 key 一致（`${openid}_${key}_${today}`，
+// today 取北京时间业务日）—— 用 'k' 这类假 id 会让条件更新命中 0 行、误走 set 分支，
+// 测出来的是"错路径也通过"。
 async function scenarioFallbackOverLimitDoesNotReset() {
-  let quotaDoc = { _id: 'k', _openid: 'oTEST', date: 'ai_2099-01-01', count: 20 };
+  const { fakeCollection, fakeCommand } = require('./helpers/fake-collection');
+  const { cnDayKey } = require(path.join(__dirname, '..', 'cloudfunctions', 'common', 'lib', 'day-key.js'));
+  const today = cnDayKey();
+  const key = 'oTEST_ai_' + today;
+  const store = { [key]: { _id: key, _openid: 'oTEST', date: 'ai_' + today, count: 20 } };
   const db = {
-    command: CMD,
-    serverDate: () => new Date('2099-01-01T00:00:00Z'),
-    collection: (name) => ({
-      add: () => Promise.resolve({}),
-      doc: () => ({
-        get: () => Promise.resolve(name === 'ai_quota' ? { data: quotaDoc } : null),
-        where: (cond) => ({
-          update: ({ data }) => {
-            const lt = cond.count && cond.count.__op === 'lt' ? cond.count.n : undefined;
-            if (typeof lt === 'number' && !(quotaDoc.count < lt)) {
-              return Promise.resolve({ stats: { updated: 0 } });
-            }
-            if (data.count && data.count.__op === 'inc') quotaDoc.count += data.count.n;
-            return Promise.resolve({ stats: { updated: 1 } });
-          }
-        }),
-        set: ({ data }) => { quotaDoc = { _id: quotaDoc._id, ...data }; return Promise.resolve({}); }
-      })
-    })
+    command: fakeCommand,
+    serverDate: () => new Date(),
+    collection: (name) => fakeCollection(name, name === 'ai_quota' ? store : {})
     // 故意不提供 runTransaction，强制走降级分支
   };
 
   const r = await chargeDailyQuota(db, { openid: 'oTEST', key: 'ai', limit: 20 });
   assert.strictEqual(r.ok, false, 'over-limit fallback path must reject');
   assert.strictEqual(r.code, 'quota_exhausted', 'over-limit 需返回 quota_exhausted');
-  assert.strictEqual(quotaDoc.count, 20, 'over-limit fallback path must not reset count to 1');
+  assert.strictEqual(store[key].count, 20, 'over-limit fallback path must not reset count to 1');
 }
 
 // ---- 场景 4：docId / dateKey / overLimitMsg 覆盖生效（AI 桶兼容存量数据）----
 async function scenarioKeyOverrides() {
+  const { fakeCollection, fakeCommand } = require('./helpers/fake-collection');
   const written = {};
   const db = {
-    command: CMD,
+    command: fakeCommand,
     serverDate: () => new Date(),
-    collection: (name) => ({
-      add: () => Promise.resolve({}),
-      doc: (id) => {
-        written.collection = name;
-        written.docId = id;
-        return {
-          get: () => Promise.resolve(null),
-          where: () => ({ update: () => Promise.resolve({ stats: { updated: 0 } }) }),
-          set: ({ data }) => { written.data = data; return Promise.resolve({}); }
-        };
-      }
+    collection: (name) => fakeCollection(name, {}, {
+      onSet: ({ id, data }) => { written.collection = name; written.docId = id; written.data = data; }
     })
   };
 

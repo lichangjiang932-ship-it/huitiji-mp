@@ -117,7 +117,9 @@ Page({
     };
     try {
       await C.ready();
-      await C.call('bookOps', {
+      // callOk：bookOps 业务失败（本子数达上限 papers_over_limit / 限流 / 注销中）返回
+      // {ok:false} 而不抛错，用 call() 会照样 toast「已创建」并返回，用户以为建好了。
+      await C.callOk('bookOps', {
         op: 'add',
         name: book.name,
         cover: book.cover,
@@ -170,10 +172,15 @@ Page({
     const order = this.data.sortList.map(b => b._id).filter(Boolean);
     if (!order.length) { this.setData({ sortVisible: false }); return; }
     wx.showLoading({ title: '保存中...', mask: true });
+    let localOnly = false;
     try {
-      await C.call('bookOps', { op: 'reorder', order });
+      const rsp = await C.call('bookOps', { op: 'reorder', order });
+      // 业务失败（限流等）返回 {ok:false} 而不抛错：主动抛出，统一走下面的本地降级，
+      // 避免「云端没排、toast 说已保存」。排序非关键数据，降级可接受但要如实告知。
+      if (!rsp || rsp.ok !== true) throw new Error((rsp && rsp.msg) || 'reorder_failed');
     } catch (e) {
-      // 本地降级
+      Log.warn('[newbook] reorder 云端失败，仅本地排序', e);
+      localOnly = true;
       const local = wx.getStorageSync('books') || [];
       const idxMap = new Map(order.map((id, i) => [id, i]));
       local.forEach(b => { if (idxMap.has(b._id)) b.sort = idxMap.get(b._id); });
@@ -181,7 +188,7 @@ Page({
       wx.setStorageSync('books', local);
     }
     wx.hideLoading();
-    wx.showToast({ title: '已保存', icon: 'success' });
+    wx.showToast({ title: localOnly ? '仅本机生效，联网后请重试' : '已保存', icon: localOnly ? 'none' : 'success' });
     this.setData({ sortVisible: false });
   }
 });

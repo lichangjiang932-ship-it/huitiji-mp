@@ -49,8 +49,14 @@ async function savePipelineStoresNormalizedRect() {
 
 (function extractTitlePassesRectToo() {
   const src = fs.readFileSync(path.join(ROOT, 'miniprogram', 'pages', 'preview', 'helpers', 'save-pipeline.js'), 'utf8');
-  assert.ok(/pairs\.push\(\{ id: rsp\.id, fileID, manualTitle: title, rect/.test(src), 'single-rect save pairs should carry rect');
-  assert.ok(/payload\.rect = p\.rect/.test(src), 'AI title extraction should pass rect');
+  // 2026-09：三条保存路径的「上传 + addWrong + 记 ids/pairs」收敛到统一的 addOneWrong，
+  // pairs 的 rect 也在这里统一带入（原来 saveSingleRects 里那行独立 push 已并入）。
+  assert.ok(/pairs\.push\(\{ id: rsp\.id, fileID: payload\.imageFileID, manualTitle: payload\.title, rect: payload\.rect \}\)/.test(src),
+    'single-rect save pairs should carry rect');
+  // 「试题提取 AI 通道」整段（含 payload.rect = p.rect）已作为死代码删除：
+  // preview.js 自 2026-06 起只拍照+保存图片，不再自动去手写/AI 识别，那套函数零调用方。
+  assert.ok(!/fillExtract/.test(src) && !/EXTRACT_CHANNEL/.test(src),
+    '死掉的试题提取通道不应复活（改能力请重写，别恢复旧码）');
 })();
 
 (function addWrongPreservesNormalizedRect() {

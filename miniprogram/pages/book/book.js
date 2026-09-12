@@ -4,6 +4,7 @@ const { SUBJECTS, QUESTION_TYPES } = require('../../utils/constants.js');
 const { prettyBookName } = require('../../utils/book-name.js');
 const R = require('../../utils/routes.js');
 const { friendly } = require('../../utils/err-msg.js');
+const Log = require('../../utils/log.js');
 
 // 本页列表只渲染 标题/学科/日期(dateStr)，不展示 AI 讲解/步骤/原文等大字段。
 // 默认 getAll 会拉全字段(含 aiAnswer/aiExplain/aiSteps/aiPlan/ocrText/knowledge，单条可达数十 KB)，
@@ -229,16 +230,19 @@ Page({
     if (!r.confirm) return;
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '删除中...' });
-    let cloudOk = true;
+    // callOk：云端 {ok:false}（限流/非本人/注销中/云文件删不掉）必须走失败分支。
+    // 原实现只捕异常，且失败文案承诺「联网后同步」——项目里并不存在删除补偿队列，
+    // 这句话是空头支票；现在直接告知失败并停在当前页，让用户看到真实状态。
     try {
-      await C.call('delWrong', { ids });
+      await C.callOk('delWrong', { ids });
     } catch (e) {
-      cloudOk = false;
-      const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
-      wx.setStorageSync('wrongList', list);
+      wx.hideLoading();
+      Log.warn('[book] batchDel 失败', e);
+      wx.showModal({ title: '删除失败', content: friendly(e) || '云端删除失败，请稍后重试', showCancel: false });
+      return;
     }
     wx.hideLoading();
-    wx.showToast({ title: cloudOk ? '已删除' : '已从本地删除，联网后同步', icon: 'none' });
+    wx.showToast({ title: '已删除', icon: 'none' });
     this.exitManage();
     this.onShow();
   },
@@ -259,13 +263,15 @@ Page({
     const targetId = e.currentTarget.dataset.id;
     const ids = Object.entries(this.data.selected).filter(([,v]) => v).map(([k]) => k);
     wx.showLoading({ title: '移动中...' });
+    // callOk：同 batchDel。原来只捕异常，云端拒绝（book_deleting / 目标本非本人 / 限流）
+    // 也照 toast「已移动」，用户下次进页题还在原处。
     try {
-      await C.call('moveWrong', { ids, targetBookId: targetId });
-    } catch (e) {
-      const list = (wx.getStorageSync('wrongList') || []).map(x =>
-        ids.includes(x._id || x.id) ? { ...x, bookId: targetId } : x
-      );
-      wx.setStorageSync('wrongList', list);
+      await C.callOk('moveWrong', { ids, targetBookId: targetId });
+    } catch (err) {
+      wx.hideLoading();
+      Log.warn('[book] moveTo 失败', err);
+      wx.showModal({ title: '移动失败', content: friendly(err) || '云端移动失败，请稍后重试', showCancel: false });
+      return;
     }
     wx.hideLoading();
     wx.showToast({ title: '已移动' });

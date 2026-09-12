@@ -33,10 +33,6 @@
   "devDependencies": {
     "@cloudbase/manager-node": "^4.6.0",
     "eslint": "^8.57.1",
-    "jest": "^30.4.2",
     "pdfkit": "^0.18.0"
-  },
-  "dependencies": {
-    "ws": "^8.21.0"
   }
 }

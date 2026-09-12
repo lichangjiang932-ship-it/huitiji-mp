@@ -72,9 +72,46 @@ function makeDb(state) {
           orderBy: () => ({ limit: () => ({ get: () => Promise.resolve({ data: query(state, name, w) }) }) }),
           get: () => Promise.resolve({ data: query(state, name, w) }),
           count: () => Promise.resolve({ total: query(state, name, w).length }),
+          // 2026-09：实现已把「条件原子更新」从 `.doc(id).where(cond)`（真实 SDK 上不存在）
+          // 统一改为 `collection.where({ _id, ...cond })`。这里按同样的语义处理：
+          // 先定位 _id，再逐条核对其余条件算子；全满足才应用并返回 updated:1，
+          // 否则 updated:0（调用方据此区分「超限」与「文档不存在」）。
           update: ({ data }) => {
-            const hits = query(state, name, w);
-            hits.forEach(d => Object.assign(d, data));
+            const cond = w || {};
+            const isInc = (x) => x && typeof x === 'object' && x.__op === 'inc';
+            const num = (x) => Number(x && (x.n !== undefined ? x.n : x.v));
+            const ops = {
+              gt: (cur, x) => cur > num(x),
+              lt: (cur, x) => cur < num(x),
+              gte: (cur, x) => cur >= num(x),
+              lte: (cur, x) => cur <= num(x),
+              eq: (cur, x) => cur === num(x)
+            };
+            const condOk = (doc) => Object.keys(cond).every((k) => {
+              if (k === '_id') return doc._id === cond[k];
+              const c = cond[k];
+              if (c && typeof c === 'object' && c.__op) {
+                const fn = ops[c.__op];
+                return fn ? fn(Number(doc[k]), c) : true;
+              }
+              return doc[k] === c;
+            });
+            if (name === 'ai_quota') {
+              // ai_quota 是 { [id]: doc } 形态
+              const id = cond._id;
+              const q = id ? state.quota[id] : null;
+              if (!q || !condOk(q)) return Promise.resolve({ stats: { updated: 0 } });
+              Object.keys(data || {}).forEach((k) => {
+                if (isInc(data[k])) q[k] = (Number(q[k]) || 0) + num(data[k]);
+                else q[k] = data[k];
+              });
+              return Promise.resolve({ stats: { updated: 1 } });
+            }
+            const hits = query(state, name, {}).filter(condOk);
+            hits.forEach(d => Object.keys(data || {}).forEach((k) => {
+              if (isInc(data[k])) d[k] = (Number(d[k]) || 0) + num(data[k]);
+              else d[k] = data[k];
+            }));
             return Promise.resolve({ stats: { updated: hits.length } });
           },
           remove: () => {

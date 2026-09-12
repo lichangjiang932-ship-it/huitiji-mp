@@ -66,9 +66,17 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
   // 无事务环境降级：条件 update + probe + set
   // 关键：updated===0 不能直接 set，doc.set 是整文档覆盖，会把已超额的 count 刷回 1。
   // 必须先 probe，区分 doc 已存在且超额 vs doc 不存在两种情形。
+  //
+  // 2026-09 重要修正：原先这里写的是 `db.collection(c).doc(quotaKey).where(cond).update(...)`。
+  // 那个链式形态在本地 @cloudbase/database 的类型定义里**不存在**
+  // （DocumentReference 只有 set/update/remove/get/field/watch，where 在 Query 上），
+  // 一旦运行时也不支持，异常会被下面的 catch 吞成 quota_busy →
+  // 每日配额上限静默失效。这里统一改为官方文档明确支持、且语义等价的
+  // `collection.where({ _id, ...条件 }).update()`：条件不满足时 stats.updated === 0，
+  // 与原来的用法完全同构。（quotaKey 由 openid/key/日期拼成，不含用户可控内容。）
   try {
-    const r = await db.collection(collection).doc(quotaKey)
-      .where({ count: _.lt(limit) })
+    const r = await db.collection(collection)
+      .where({ _id: quotaKey, count: _.lt(limit) })
       .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
     if (r && r.stats && r.stats.updated > 0) {
       return { ok: true, limit, used: -1 };
@@ -77,8 +85,8 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
     if (probe && probe.data) {
       const used = probe.data.count || 0;
       if (used >= limit) return overLimit();
-      const r2 = await db.collection(collection).doc(quotaKey)
-        .where({ count: _.lt(limit) })
+      const r2 = await db.collection(collection)
+        .where({ _id: quotaKey, count: _.lt(limit) })
         .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
       if (r2 && r2.stats && r2.stats.updated > 0) {
         return { ok: true, limit, used: used + 1 };
@@ -91,8 +99,8 @@ async function chargeDailyQuota(db, { openid, key, limit, collection = 'ai_quota
       });
       return { ok: true, limit, used: 1 };
     } catch (setErr) {
-      const r2 = await db.collection(collection).doc(quotaKey)
-        .where({ count: _.lt(limit) })
+      const r2 = await db.collection(collection)
+        .where({ _id: quotaKey, count: _.lt(limit) })
         .update({ data: { count: _.inc(1), updatedAt: db.serverDate() } });
       if (r2 && r2.stats && r2.stats.updated > 0) {
         return { ok: true, limit, used: -1 };

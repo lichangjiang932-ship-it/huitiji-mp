@@ -1,4 +1,4 @@
-﻿const assert = require('assert');
+const assert = require('assert');
 
 global.getApp = () => ({ globalData: { cloudReady: true } });
 const origWx = global.wx;

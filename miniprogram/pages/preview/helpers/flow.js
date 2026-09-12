@@ -56,25 +56,7 @@ async function fetchPickerDefaults(C, GT, G, { bookId, gradeStem }) {
   return { subject, grade, term };
 }
 
-/**
- * 对多张图串行调 wx.editImage，某张取消/失败不影响其他
- */
-async function editMultiPagesSequential(pages) {
-  const edited = [];
-  for (let i = 0; i < pages.length; i++) {
-    wx.showToast({ title: `第 ${i + 1}/${pages.length} 张`, icon: 'none', duration: 600 });
-    await new Promise(r => setTimeout(r, 650));
-    try {
-      const res = await new Promise((resolve, reject) => {
-        wx.editImage({ src: pages[i], success: resolve, fail: reject });
-      });
-      edited.push((res && res.tempFilePath) || pages[i]);
-    } catch (e) {
-      edited.push(pages[i]);
-    }
-  }
-  return edited;
-}
-
+// 2026-09 死代码清理：editMultiPagesSequential（逐页弹 wx.editImage 串行裁剪）零调用方。
+// 多页拍摄已改为「默认跳过裁剪、需要时在页内点『裁剪』单独裁某页」
+// （preview.js 的 useMultiSkipCrop 分支），不再进页就逐页弹系统编辑器。
 module.exports.fetchPickerDefaults = fetchPickerDefaults;
-module.exports.editMultiPagesSequential = editMultiPagesSequential;

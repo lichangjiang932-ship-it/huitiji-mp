@@ -58,8 +58,11 @@ async function refundStuckJob(job, reason = 'stuck_solving') {
     } catch (dupErr) {
       return { alreadyRefunded: 1 };  // 已退过（用户侧链路先退了），只需下面标状态
     }
-    await db.collection('ai_quota').doc(quotaKey)
-      .where({ count: _.gt(0) })
+    // 2026-09：与 quota-refund.js 同款修正 —— 原先 `.doc(quotaKey).where(...)` 的链式形态
+    // 在 DocumentReference 上不存在（where 在 Query 上），异常被 catch 吞掉会让
+    // **卡死任务的退款静默失效**。改为官方支持的 `collection.where({ _id, ...条件 })`。
+    await db.collection('ai_quota')
+      .where({ _id: quotaKey, count: _.gt(0) })
       .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
       .catch(() => {});
     return { refunded: 1 };

@@ -3,7 +3,7 @@
 const assert = require('assert');
 const path = require('path');
 
-const { isOwnedPath, isCanonicalPath } = require(
+const { isOwnedPath } = require(
   path.join(__dirname, '..', 'cloudfunctions', 'common', 'lib', 'path-guard.js')
 );
 
@@ -63,20 +63,9 @@ assert.strictEqual(
   'openid 仅作前缀不算段匹配'
 );
 
-// canonical 模式
-assert.strictEqual(
-  isCanonicalPath(`cloud://e.bucket/users/${OPENID}/wrongs/x.jpg`, OPENID),
-  true
-);
-assert.strictEqual(
-  isCanonicalPath(`cloud://e.bucket/wrongs/${OPENID}/x.jpg`, OPENID),
-  false,
-  '非 users/ 前缀不算 canonical'
-);
-assert.strictEqual(
-  isCanonicalPath(`cloud://e.bucket/users/${VICTIM}/wrongs/${OPENID}.jpg`, OPENID),
-  false
-);
+// 2026-09 死代码清理：原「canonical 模式」三条断言随 isCanonicalPath 一并移除。
+// 该函数要求 users/<openid>/ 前缀，但现网 uploadImage 用的是 wrong/、answer/、erase/ 等前缀，
+// 服务端一律走 isOwnedPathStrict —— isCanonicalPath 全仓零调用方，留着会误导「有两条归属路径」。
 
 // P1-7 追加：边界 case
 // 空串 / null / undefined

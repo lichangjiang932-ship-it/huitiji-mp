@@ -6,15 +6,23 @@ const _ = db.command;
 const TS = require('./_shared/text-sec');
 const C = require('./_shared/clamp');
 const { isOwnedPathStrict } = require('./_shared/path-guard');
+const { SUBJECTS } = require('./_shared/constants');
 
-// 注意 (audit C2)：bookId / subject / grade / gradeBase / term 这类“归属类”字段
-// 不走 updateWrong，请调 moveWrong（跨本子）。 detail 页的 AI 识别学科不会覆盖原 subject。
+// 注意 (audit C2)：bookId / grade / gradeBase / term 这类“归属类”字段
+// 不走 updateWrong，请调 moveWrong（跨本子）。detail 页的 AI 识别学科不会覆盖原 subject。
+//
+// 2026-09 修正：上面那句「detail 的 AI 识别学科不会覆盖原 subject」曾经是**静默失效**的
+// ——前端 detail.js 一直在 patch 里带 subject，但本白名单不含它，导致「用户当场看到科目变了、
+// 刷新后打回原样」。subject 因此单独开一个口子：只接受 SUBJECTS 白名单内的值（其余丢弃），
+// bookId/grade/gradeBase/term 仍然禁走本函数（它们决定题目归属哪一本，必须经 moveWrong）。
 const ALLOWED = [
   'practiced', 'mastery', 'lastCorrect', 'lastPracticeAt',
   'title', 'tags', 'aiHint', 'ocrText',
   'answer', 'knowledge', 'aiAnswer', 'aiExplain', 'aiSteps', 'aiPlan', 'aiQuestionCount',
   'aiModelAgreement', 'aiVisionAnswer', 'aiComparisonNote', 'aiNeedsReview',
   'questionType', 'questionTypeUserSet',
+  // ★ AI 讲题回写识别出的学科（仅白名单值；归属类字段仍禁走本函数，见上方注释）
+  'subject',
   // ★ 智能教练新增字段
   'knowledgePoints', 'errorType', 'difficulty',
   'lastReviewedAt', 'nextReviewAt', 'reviewIntervalIndex',
@@ -68,10 +76,16 @@ function cleanField(k, v) {
   if (k === 'difficulty') return C.clampField(k, v); // 1-5
   if (['lastReviewedAt', 'nextReviewAt'].includes(k)) return cleanString(v, 40);
   if (k === 'reviewIntervalIndex') return C.clampField(k, v); // 0-5
+  // 学科只收白名单枚举：AI 可能返回「高等数学」「数学（人教）」这类越界值，
+  // 一律丢弃（不写空串，避免把已有 subject 抹掉）。归一化口径与 addWrong 同源。
+  if (k === 'subject') {
+    const s = TS.sanitize(v, { max: 40 }).trim();
+    return SUBJECTS.includes(s) ? s : undefined;
+  }
   if (k === 'aiQuestionCount') return Math.max(0, Math.min(20, parseInt(v, 10) || 0)); // 图中题数（前端分题渲染用）
   if (k === 'aiModelAgreement') return ['match', 'mismatch', 'unsure'].includes(v) ? v : 'unsure';
   if (k === 'aiNeedsReview') return !!v;
-  // subject / grade / gradeBase / term / bookId 已从 ALLOWED 刪除，不会走到这里
+  // grade / gradeBase / term / bookId 已从 ALLOWED 删除，不会走到这里（subject 已单列，见上）
   if (['title'].includes(k)) {
     return TS.sanitize(v, { max: 120 });
   }
@@ -160,6 +174,9 @@ exports.main = async (event) => {
 
   // P1-4: 用户写入路径 msgSecCheck。knowledgePoints/tags 是用户可自由输入的文本
   // （知识点选择器支持自定义），同样要送审——上线审查发现旧版漏了这两个数组字段。
+  // 2026-09: 删掉原先的 `.slice(0, 2500)`。字段上限是 12000（见 cleanField），预截断会让
+  // 2500 字符之后的尾部**永久免审**；TS.check 内部本就按 2500 字符完整分块遍历全文
+  // （见 _shared/text-sec.js「调用方不得预先截断」），这里不能替它截。
   const checkBlob = ['title','aiHint','ocrText','answer','aiAnswer','aiExplain','aiVisionAnswer','aiComparisonNote','knowledgePoints','tags']
     .map(k => {
       const v = data[k];
@@ -167,7 +184,7 @@ exports.main = async (event) => {
       if (Array.isArray(v)) return v.join('\n');
       return '';
     })
-    .filter(Boolean).join('\n').slice(0, 2500);
+    .filter(Boolean).join('\n');
   // 2026-07: 写入路径改 fail-closed —— 漏审即拒，不放未审文本覆盖已有记录。
   if (checkBlob) {
     const sec = await TS.check(cloud, openid, checkBlob, { failClosed: true });

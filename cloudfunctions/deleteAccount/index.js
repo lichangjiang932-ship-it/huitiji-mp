@@ -23,13 +23,28 @@ function isOwnedCloudFile(filePath, openid) {
 // 调用方无从分辨「删干净了」和「删到一半」，用户以为注销完成、数据其实还在。
 // 现在把截断信号带出去（truncated），由 main 汇总成 delete_incomplete 让用户再跑一次。
 // 注销本身天然可续跑：每轮都是「查 1000 条 → 删这 1000 条」，重跑就从剩下的继续。
+//
+// 2026-09: 集合不存在（-502005）视为「本来就没数据」，返回 0 而不是抛错。
+// 手工建表的环境（见 DEPLOY.md）不会建 paperAnalyses 等可选集合，而 main 里
+// wrongs/books/papers/paperAnalyses/messages/vipOrders 六行是**裸调用**——
+// 一旦抛错就绕过 releaseDeleteLock，deleting 锁一直挂着，账号写操作被拦 30 分钟
+// （与 main 那段「任一表不存在都不应阻断注销主链」的注释相矛盾）。
 async function deleteBatch(collectionName, whereCond, maxLoop = 100) {
   let total = 0;
   let guard = 0;
   let truncated = false;
   while (true) {
     if (guard++ >= maxLoop) { truncated = true; break; }
-    const r = await db.collection(collectionName).where(whereCond).limit(1000).get();
+    let r;
+    try {
+      r = await db.collection(collectionName).where(whereCond).limit(1000).get();
+    } catch (e) {
+      if (isMissingCollectionError(e)) {
+        Log.warn('deleteAccount: collection missing, skip', collectionName);
+        break;
+      }
+      throw e;
+    }
     const docs = r.data || [];
     if (!docs.length) break;
     const rm = await db.collection(collectionName).where({ _id: _.in(docs.map(d => d._id)) }).remove();
@@ -287,6 +302,9 @@ exports.main = async () => {
   const storageDeleted = storageResult.deleted;
 
   // 2. 删数据库
+  // 六行裸调用是安全的：deleteBatch 内部把「集合不存在」当成「本来就没数据」返回 0
+  // （2026-09 修复前它会抛错，而这里没 try —— 手工建表环境下 paperAnalyses 不存在，
+  //  于是注销抛错、deleting 锁不释放、账号写操作被拦 30 分钟）。
   const wrongs = await deleteBatch('wrongs', { _openid: openid });
   const books = await deleteBatch('books', { _openid: openid });
   const papers = await deleteBatch('papers', { _openid: openid });
@@ -296,7 +314,7 @@ exports.main = async () => {
   // P0-A: 三视角 audit 补——配额/限频/审计/反馈集合也按 _openid 清空，
   // 避免注销后 ai_quota / papers_quota / rate_limit 残留把下次重注册的用户
   // 直接顶到上限；error_log / reports 留着是隐私残留。
-  // 任一表不存在或为空都不应阻断注销主链，所以单独 try。
+  // 这里额外包 try 是防御纵深：deleteBatch 已容忍缺表，但 DB 抖动等其它异常仍不应阻断主链。
   let ai_quota = 0, ai_jobs = 0, papers_quota = 0, rate_limit = 0, error_log = 0, reports = 0;
   try { ai_quota = await deleteBatch('ai_quota', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: ai_quota cleanup failed', e); }
   try { ai_jobs = await deleteBatch('ai_jobs', { _openid: openid }); } catch (e) { Log.warn('deleteAccount: ai_jobs cleanup failed', e); }

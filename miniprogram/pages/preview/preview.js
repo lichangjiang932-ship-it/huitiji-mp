@@ -3,6 +3,7 @@ const CONST = require('../../utils/constants.js');
 const { normalizeGradeMeta, gradeStem } = require('../../utils/grade.js');
 const G = require('../../utils/grade-state.js');
 const { friendly } = require('../../utils/err-msg.js');
+const Log = require('../../utils/log.js');
 const H = require('./helpers/rect.js');
 const GT = require('./helpers/grade-text.js');
 const SP = require('./helpers/save-pipeline.js');
@@ -119,12 +120,28 @@ Page({
 
   onHide() {
     this._saveMultiDraft();
+    this._warnDraftWriteFailed();
   },
 
   onUnload() {
     this._saveMultiDraft();
+    this._warnDraftWriteFailed();
     // 兑底: 页面退出时如有残留 loading 一并关掉
     wx.hideLoading();
+  },
+
+  // 草稿写失败只在离开页面时提示一次：编辑过程中反复弹窗会打断操作，
+  // 但完全不告知等于让用户以为「拍到一半退出也能接着拍」。仅多页模式有意义。
+  // _draftClosed = 保存成功或用户已放弃 → 此时草稿本来就不需要了，不该再提示。
+  _warnDraftWriteFailed() {
+    if (!this._draftWriteFailed || this._draftWarned || this._draftClosed) return;
+    this._draftWarned = true;
+    if (!this.data.isMulti || this.data.saving) return;
+    wx.showModal({
+      title: '草稿未能保存',
+      content: '本机存储空间不足或不可用，本次多页拍摄的进度不会被保留。建议先保存当前页，再重新拍摄剩余页面。',
+      showCancel: false
+    });
   },
 
   _saveMultiDraft() {
@@ -165,6 +182,11 @@ Page({
       }
       return draft;
     } catch (e) {
+      // 2026-09：草稿是「小程序被回收后恢复整批已拍页」的唯一依据，写失败绝不能静默。
+      // 原来直接 return null，用户拍完 10 页被杀进程 → 全部丢失且全程无任何提示。
+      // 这里至少留痕 + 标记状态，由离开页面时（onUnload/onPicked）统一提示一次。
+      Log.warn('[preview] 多页草稿写入失败，进程回收后已拍页面将无法恢复', e);
+      this._draftWriteFailed = true;
       return null;
     }
   },
@@ -893,18 +915,29 @@ Page({
       // 试题提取：现在只拍照 + 保存图片，最简单。不再自动去手写/AI 识别。
       // 去手写改为用户在详情页手动点「去手写」(组卷需要带图形干净图时再用)。
 
-      // 多页部分失败：明确告知，别假装全存了（草稿随后照常清，让用户重拍补录失败页）
-      if (pages && ids.length < pages.length) {
+      // ★ 2026-09：部分失败必须显式告知。此前只校验「一道都没成」，于是框选 5 道
+      // 因 addWrong 限流/总数超限只入库 3 道时，UI 照常跳成功页、用户以为就框了 3 道，
+      // 已裁好的临时图也一并丢掉。现在三条保存路径都回传 expected/failures，
+      // 任何 ids.length < expected 都拦下来让用户确认后再走。
+      const expected = Number(saveResult.expected) || ids.length;
+      const lost = Math.max(0, expected - ids.length);
+      if (lost > 0) {
+        const firstFail = (saveResult.failures && saveResult.failures[0]) || {};
+        const why = firstFail.code === 'rate_limited'
+          ? '保存太快了，请稍等几秒再试'
+          : (friendly(firstFail) || '网络或云端暂时不可用');
         await new Promise((resolve) => wx.showModal({
-          title: '部分页未保存',
-          content: `共 ${pages.length} 页，成功 ${ids.length} 页，其余 ${pages.length - ids.length} 页未保存，请重新拍摄补录。`,
+          title: '部分错题未保存',
+          content: `共 ${expected} 道，成功 ${ids.length} 道，${lost} 道未保存。\n原因：${why}\n成功的已入库，可回到本页重试未保存的。`,
+          confirmText: '知道了',
           showCancel: false,
           complete: resolve
         }));
       }
 
-      // F: 多页保存成功 → 清掉草稿
-      if (this.data.isMulti) this._clearMultiDraft();
+      // F: 多页保存成功 → 清掉草稿。★ 改为「全部页都成功」才清：部分失败时草稿是
+      // 用户重拍/重试的唯一依据，清掉等于把丢掉的页永久删除。
+      if (this.data.isMulti && lost === 0) this._clearMultiDraft();
 
       // 成功道数用实际入库的 ids.length（多页时=页数；原来错用当前页 rects.length 恒显 1）
       SP.routeAfterSave({ bookId, subject, gradeStr, rectCount: ids.length });

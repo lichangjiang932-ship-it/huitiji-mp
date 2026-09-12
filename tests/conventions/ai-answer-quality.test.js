@@ -31,9 +31,12 @@ assert.ok(!cameraJs.includes("C.call('eraseHandwriting'"),
 assert.ok(!detailWxml.includes('DeepSeek 多模态模型已完成读题与解答') &&
   !cameraWxml.includes('DeepSeek 多模态模型已完成读题与解答'),
   '答案区不应显示模型已完成状态文案');
-assert.ok(cameraJs.includes('buildAiBlocks(answer, explain, r.questionCount)') &&
+// 2026-09：签名扩到 (answer, explain, r.questionCount, steps)，步骤归属到各题卡片
+assert.ok(cameraJs.includes('buildAiBlocks(answer, explain, r.questionCount, steps)') &&
   cameraWxml.includes('wx:for="{{aiBlocks}}"'),
   '拍照搜题的多题答案必须按题号分块渲染');
+assert.ok(/blk\.stepsHtml/.test(cameraWxml),
+  '拍照搜题的步骤也要挂进各题卡片（不能全局堆在末尾对不上题）');
 
 const solveWxml = read('miniprogram/pages/search-solve/search-solve.wxml');
 const solveWxss = read('miniprogram/pages/search-solve/search-solve.wxss');

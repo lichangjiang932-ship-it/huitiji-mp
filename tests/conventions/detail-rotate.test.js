@@ -18,8 +18,9 @@ assert.ok(/imageFileID['"]?\s*\)[\s\S]{0,120}cloud:\\\/\\\/|imageFileID[\s\S]{0,
   || /k === 'imageFileID'/.test(uw)
   || /erasedFileID'\s*\|\|\s*k === 'answerImageFileID'\s*\|\|\s*k === 'imageFileID'/.test(uw),
   'updateWrong cleanField 应把 imageFileID 并入 cloud:// 校验分支');
-// 不能误伤既有归属字段禁令（imageFileID 非归属字段，subject/grade 仍必须被禁）
-for (const banned of ['subject', 'grade', 'bookId']) {
+// 不能误伤既有归属字段禁令（imageFileID 非归属字段；grade/bookId 仍必须被禁。
+// subject 自 2026-09 起单独开放给 updateWrong，见 update-wrong-allow.test.js）
+for (const banned of ['grade', 'bookId']) {
   assert.ok(!allowedBlock.split(',').map(s => s.replace(/['"\s]/g, '')).includes(banned),
     `updateWrong ALLOWED 仍不应含归属字段 ${banned}`);
 }

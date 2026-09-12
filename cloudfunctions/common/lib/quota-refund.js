@@ -27,8 +27,14 @@ async function refund(db, openid, chargedDate, idemKey, opts) {
       }
     }
 
-    await db.collection('ai_quota').doc(quotaKey)
-      .where({ count: _.gt(0) })
+    // 2026-09：原先写 `.doc(quotaKey).where({count: _.gt(0)}).update(...)`。
+    // 该链式形态在 @cloudbase/database 的 DocumentReference 上不存在（where 在 Query 上），
+    // 一旦运行时也不支持，异常会被 `.catch(()=>{})` 吞掉 →
+    // **退款静默失效、账本永久不一致**（用户资损）。统一改为官方支持、语义等价的
+    // `collection.where({ _id, count: _.gt(0) }).update()`：count 为 0 时 stats.updated === 0，
+    // 天然不会把额度退成负数。
+    await db.collection('ai_quota')
+      .where({ _id: quotaKey, count: _.gt(0) })
       .update({ data: { count: _.inc(-1), updatedAt: db.serverDate() } })
       .catch(() => {});
     return { ok: true, refunded: true };
