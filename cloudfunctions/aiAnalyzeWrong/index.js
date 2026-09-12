@@ -1604,7 +1604,14 @@ async function findActiveVisionJob(openid, fileID) {
 }
 
 async function failAIJob(job, code, msg, alreadyRefunded) {
-  if (!alreadyRefunded && job.quotaState === 'charged') await refundQuota(job._openid, job.quotaDate, job.refundKey || job._id);
+  if (!alreadyRefunded && job.quotaState === 'charged') {
+    const r = await refundQuota(job._openid, job.quotaDate, job.refundKey || job._id);
+    // 退款失败（占位 add 遇 DB 抖动等）不能再静默：job 仍会被标 refunded，
+    // 这里留痕让运维能按 idemKey 人工补偿（清扫器按同键重试占位已存在时跳过）。
+    if (r && r.ok === false) {
+      Log.warn('[dual-model] failAIJob refund failed', job._id, r.reason);
+    }
+  }
   const errorMsg = cleanString(msg, 200);
   const signature = aiJobSignature(job, 'failed', 'refunded', null, code, errorMsg);
   await db.collection('ai_jobs')
@@ -1761,7 +1768,7 @@ async function finalizeSolverResult(job, claimStatus, modelResult, solverConfig 
 
   // 超时降级只复用已经通过内容安全检查的候选文本，避免再调用一次审核接口拖过平台时限。
   if (!options.timedOutFallback) {
-    const blocked = await runAIOutputSecCheck(openid, parsed, job.quotaDate);
+    const blocked = await runAIOutputSecCheck(openid, parsed, job.quotaDate, null, job.refundKey || job._id);
     if (blocked) return failAIJob(job, blocked.code, blocked.msg, true);
   }
   const _rawAnswer = normalizeAnswerValue(parsed);
@@ -2782,7 +2789,7 @@ async function markVerifiedAndBank(openid, input, parsed) {
   return true;
 }
 
-async function runAIOutputSecCheck(openid, parsed, quotaDate, invocation) {
+async function runAIOutputSecCheck(openid, parsed, quotaDate, invocation, idemKey) {
   const aiTextForCheck = [
     parsed.title,
     parsed.answer,
@@ -2797,9 +2804,10 @@ async function runAIOutputSecCheck(openid, parsed, quotaDate, invocation) {
 
   const sec = await TS.check(cloud, openid, aiTextForCheck, { failClosed: true });
   if (sec.ok) return null;
+  // job 路径必须带 idemKey（refundKey||jobId）：否则这里裸退一次、failAIJob/清扫器
+  // 按占位键再退一次 → 同一笔扣费双退（2026-09 审计 P1）。
   if (invocation) await refundSyncInvocation(invocation, quotaDate);
-  else if (quotaDate) await refundQuota(openid, quotaDate);
-  else await refundQuota(openid);
+  else await refundQuota(openid, quotaDate, idemKey);
   Log.warn('[msgSecCheck] AI output rejected:', sec.reason || sec.code);
   return { ok: false, code: 'content_blocked', msg: 'content_blocked', reason: sec.reason || 'ai_output_risky' };
 }

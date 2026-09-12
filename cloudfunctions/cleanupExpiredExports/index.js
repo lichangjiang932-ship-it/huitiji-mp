@@ -57,7 +57,13 @@ async function refundStuckJob(job, reason = 'stuck_solving') {
         exp: Date.now() + 7 * 86400 * 1000
       }});
     } catch (dupErr) {
-      return { alreadyRefunded: 1 };  // 已退过（用户侧链路先退了），只需下面标状态
+      // 2026-09 审计：与 common/lib/quota-refund.js 同口径——只有唯一键冲突才算「已退过」，
+      // 其他错误（DB 抖动）按 failed 返回，下一轮 cron 会带同一占位键重试。
+      if (/already exist|duplicate|E11000|冲突/i.test(String((dupErr && dupErr.message) || dupErr || ''))) {
+        return { alreadyRefunded: 1 };
+      }
+      Log.warn('cleanup: refund placeholder add failed (will retry next run)', job._id, dupErr);
+      return { failed: 1 };
     }
     // 2026-09：与 quota-refund.js 同款修正 —— 原先 `.doc(quotaKey).where(...)` 的链式形态
     // 在 DocumentReference 上不存在（where 在 Query 上），异常被 catch 吞掉会让

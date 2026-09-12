@@ -22,8 +22,18 @@ async function refund(db, openid, chargedDate, idemKey, opts) {
           at: db.serverDate(),
           exp: Date.now() + 7 * 86400 * 1000
         }});
-      } catch (_) {
-        return { ok: true, alreadyRefunded: true };
+      } catch (addErr) {
+        // 2026-09 审计：原 catch(_) 一律当「已退过」——DB 抖动时真退款被静默跳过且无痕迹。
+        // 只有明确的唯一键冲突才是「已退过」；其他错误落 error_log 并返回失败，
+        // 让调用方感知（清扫器下一轮会按同一占位键重试）。
+        if (/already exist|duplicate|E11000|冲突/i.test(String((addErr && addErr.message) || addErr || ''))) {
+          return { ok: true, alreadyRefunded: true };
+        }
+        await EL.write(db, {
+          openid, type: 'quota_refund_placeholder_failed', error: addErr,
+          extra: { idemKey: String(idemKey || '') }
+        });
+        return { ok: false, reason: 'placeholder_failed' };
       }
     }
 

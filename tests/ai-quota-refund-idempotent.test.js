@@ -37,6 +37,10 @@ function makeDb(state) {
       return {
         add: ({ data }) => {
           if (name === 'quota_refunds') {
+            // 2026-09：可注入「非冲突型失败」（DB 抖动），验证退款不得被静默跳过
+            if (state.failRefundIds && state.failRefundIds.has(data._id)) {
+              return Promise.reject(new Error('network timeout'));
+            }
             if (state.refunds[data._id]) return Promise.reject(new Error('duplicate key _id'));
             state.refunds[data._id] = data;
             return Promise.resolve({ _id: data._id });
@@ -323,11 +327,62 @@ async function testSweepExpiredReadyJobs() {
   assert.ok(!result.safeRows.some(job => job._id === 'J_NO_OWNER'), '退款失败的任务不得删除');
 }
 
+// ---- 2026-09 审计：占位 add 的非冲突型失败（DB 抖动）不得被当成「已退过」静默吞掉 ----
+async function testRefundPlaceholderTransientFailure() {
+  const state = freshState();
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 5 };
+  state.failRefundIds = new Set(['refund:JOBX']);
+  const db = makeDb(state);
+  const restore = patchRequire({
+    'wx-server-sdk': {
+      DYNAMIC_CURRENT_ENV: 'test', init() {},
+      getWXContext() { return { OPENID: 'oA' }; }, database() { return db; }
+    }
+  });
+  const QR = require('../cloudfunctions/common/lib/quota-refund');
+  restore();
+
+  const r = await QR.refund(db, 'oA', '2026-07-26', 'JOBX');
+  assert.strictEqual(r.ok, false, '非冲突错误必须返回失败，不能假装已退过');
+  assert.strictEqual(r.reason, 'placeholder_failed');
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 5, '占位失败时不得扣减退款');
+  assert.ok(state.errorLogs.some(x => x.type === 'quota_refund_placeholder_failed'),
+    '必须落 error_log 留痕（清扫器下一轮按同键重试）');
+
+  // 冲突型错误仍是「已退过」语义
+  state.failRefundIds = null;
+  state.refunds['refund:JOBZ'] = { _id: 'refund:JOBZ' };
+  const dup = await QR.refund(db, 'oA', '2026-07-26', 'JOBZ');
+  assert.strictEqual(dup.alreadyRefunded, true);
+}
+
+// ---- 清扫遇退款基础设施失败：job 必须恢复原状态供下一轮重试 ----
+async function testSweepRefundTransientFailureRetainsJob() {
+  const state = freshState();
+  const long = new Date(Date.now() - 60 * 60 * 1000);
+  state.quota['oA_2026-07-26'] = { _id: 'oA_2026-07-26', _openid: 'oA', count: 3 };
+  state.failRefundIds = new Set(['refund:J_Y']);
+  state.ai_jobs = [{
+    _id: 'J_Y', _openid: 'oA', status: 'solving', quotaState: 'charged',
+    quotaDate: '2026-07-26', updatedAt: long
+  }];
+
+  const cleanup = loadCleanup(state);
+  const r = await cleanup._test.sweepStuckSolvingJobs(100);
+  assert.strictEqual(r.failed, 1, '占位 add 失败应计为 failed');
+  assert.strictEqual(r.refunded, 0);
+  assert.strictEqual(state.quota['oA_2026-07-26'].count, 3, '不得误退');
+  assert.strictEqual(state.ai_jobs[0].status, 'solving', '退款失败必须恢复原状态供下次清扫重试');
+  assert.strictEqual(state.ai_jobs[0].quotaState, 'charged');
+}
+
 (async () => {
   await testRefundIdempotent();
   await testSweepStuckJobs();
   await testSweepSharesIdempotencyKeyWithUserPath();
   await testSweepVisionRunningAndRefundKey();
   await testSweepExpiredReadyJobs();
+  await testRefundPlaceholderTransientFailure();
+  await testSweepRefundTransientFailureRetainsJob();
   console.log('ai quota refund idempotent + stuck sweep ok');
 })().catch(e => { console.error(e); process.exit(1); });
