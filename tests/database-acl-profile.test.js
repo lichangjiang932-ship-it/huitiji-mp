@@ -5,14 +5,20 @@ const path = require('path');
 const Module = require('module');
 
 const schema = require('../scripts/db-schema.js');
-const privateCollections = Object.keys(schema.COLLECTION_ACL)
-  .filter(name => schema.COLLECTION_ACL[name] === 'PRIVATE')
-  .sort();
-assert.deepStrictEqual(privateCollections, ['books', 'messages', 'papers', 'reports', 'wrongs']);
-[
-  'users', 'ai_quota', 'papers_quota', 'vipOrders', 'rate_limit',
-  'consent_tombstones', 'ai_jobs', 'question_bank', 'paperAnalyses', 'error_log'
-].forEach(name => assert.strictEqual(schema.COLLECTION_ACL[name], 'ADMINONLY', `${name} 必须 ADMINONLY`));
+// 2026-09 安全收口：五个用户数据集合不再是 PRIVATE（PRIVATE 的「创建者可写」可绕过
+// 云函数审核/限额闸门），改为自定义安全规则——本人可读、全员禁写；其余集合必须 ADMINONLY。
+const readOnlyCollections = Object.keys(schema.COLLECTION_SAFE_RULES).sort();
+assert.deepStrictEqual(readOnlyCollections, ['books', 'messages', 'papers', 'reports', 'wrongs']);
+readOnlyCollections.forEach((name) => {
+  const rule = schema.COLLECTION_SAFE_RULES[name];
+  assert.strictEqual(rule.write, false, `${name} 安全规则必须 write:false`);
+  assert.ok(/doc\._openid/.test(String(rule.read)), `${name} 安全规则必须按 doc._openid 圈定本人数据`);
+});
+Object.keys(schema.COLLECTION_ACL).forEach((name) => {
+  assert.strictEqual(schema.COLLECTION_ACL[name], 'ADMINONLY', `${name} 必须 ADMINONLY`);
+  assert.ok(!readOnlyCollections.includes(name), `${name} 不能同时挂规则与 ACL 档位`);
+});
+Object.values(schema.COLLECTION_ACL).forEach(tag => assert.notStrictEqual(tag, 'PRIVATE', 'PRIVATE（客户端可写）档位已全仓下线'));
 
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

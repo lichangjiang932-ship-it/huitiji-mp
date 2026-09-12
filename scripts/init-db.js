@@ -35,7 +35,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { COLLECTIONS, INDEXES, COLLECTION_ACL } = require('./db-schema');
+const { COLLECTIONS, INDEXES, COLLECTION_ACL, COLLECTION_SAFE_RULES } = require('./db-schema');
 
 // ---------- 配置 ----------
 
@@ -209,25 +209,40 @@ async function ensureIndexes() {
   return failed;
 }
 
-// 用户业务集合保留「仅创建者可读写」(PRIVATE)；VIP、配额、订单、限频等内部集合
-// 必须是「仅管理员/云函数」(ADMINONLY)，否则客户端可直改 users.vip 或重置配额。
-// 用 TCB 原始 API ModifyDatabaseACL (即控制台权限设置背后的接口, manager-node 无封装方法)。
-// 单个失败不阻塞其他集合, 失败的到控制台手动设即可。
+// 用户业务集合不再用 PRIVATE（「仅创建者可读写」会把**写权限**也发给客户端，
+// 改造客户端可绕过云函数的审核/限额直灌脏数据）：改为自定义安全规则——本人可读、
+// 全员禁写，经 flexdb.ModifySafeRule 下发（控制台「安全规则」页签背后的接口，
+// manager-node 无封装方法）。其余内部集合保持 ADMINONLY。
+// 单个失败不阻塞其他集合, 失败的按提示到控制台手动粘贴规则即可。
 async function ensureAcl() {
-  console.log('\n\x1b[1;36m==> 3/3 设置集合权限 (业务数据 PRIVATE / 内部状态 ADMINONLY)\x1b[0m');
+  console.log('\n\x1b[1;36m==> 3/3 设置集合权限 (业务数据 本人只读规则 / 内部状态 ADMINONLY)\x1b[0m');
   const svc = manager.commonService('tcb');
+  const flexSvc = manager.commonService('flexdb');
   let failed = 0;
   for (const name of COLLECTIONS) {
-    const aclTag = COLLECTION_ACL[name] || 'ADMINONLY';
-    const aclLabel = aclTag === 'PRIVATE' ? '仅创建者可读写' : '仅管理员/云函数';
+    const rule = COLLECTION_SAFE_RULES[name];
     try {
-      await svc.call({
-        Action: 'ModifyDatabaseACL',
-        Param: { EnvId: envId, CollectionName: name, AclTag: aclTag }
-      });
-      ok(`${name} → ${aclLabel}`);
+      if (rule) {
+        await flexSvc.call({
+          Action: 'ModifySafeRule',
+          Param: { EnvId: envId, CollectionName: name, Rule: JSON.stringify(rule) }
+        });
+        ok(`${name} → 本人可读/禁写 安全规则 ${JSON.stringify(rule)}`);
+      } else {
+        const aclTag = COLLECTION_ACL[name] || 'ADMINONLY';
+        const aclLabel = aclTag === 'PRIVATE' ? '仅创建者可读写' : '仅管理员/云函数';
+        await svc.call({
+          Action: 'ModifyDatabaseACL',
+          Param: { EnvId: envId, CollectionName: name, AclTag: aclTag }
+        });
+        ok(`${name} → ${aclLabel}`);
+      }
     } catch (e) {
-      fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台手动设为「${aclLabel}」`);
+      if (rule) {
+        fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台「数据库 → ${name} → 安全规则」手动设为 ${JSON.stringify(rule)}`);
+      } else {
+        fail(`${name}: ${(e && e.message) || String(e)} —— 请到控制台手动设为「仅管理员/云函数」`);
+      }
       failed++;
     }
   }

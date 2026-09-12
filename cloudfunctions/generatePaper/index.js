@@ -901,10 +901,80 @@ function renderPDF(paper, wrongs) {
 }
 exports._renderPDF = renderPDF;
 
+// ---------- 打印设置落库（papers 收紧为客户端只读后的唯一写入口） ----------
+
+// print 页 paper-settings 组件的取值域：白名单外的值整体拒绝，未知键静默丢弃
+// （容忍「前端新增了设置项、云函数还没部署」的版本差），防止借这条通道往 papers
+// 文档灌任意字段（该集合其余字段客户端已不可写）。
+const PRINT_SETTINGS_RULES = {
+  size: { type: 'string', values: ['A4', 'A5'] },
+  cols: { type: 'int', min: 1, max: 2 },
+  answerPos: { type: 'string', values: ['题后', '卷末', '不显示'] },
+  copies: { type: 'int', min: 1, max: 99 },
+  withAnswer: { type: 'bool' },
+  withScoreLine: { type: 'bool' },
+  withImage: { type: 'bool' },
+  figureErase: { type: 'bool' },
+  withExplain: { type: 'bool' },
+  groupByType: { type: 'bool' }
+};
+
+function sanitizePrintSettings(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out = {};
+  for (const key of Object.keys(PRINT_SETTINGS_RULES)) {
+    if (!(key in input)) continue;
+    const rule = PRINT_SETTINGS_RULES[key];
+    const v = input[key];
+    if (rule.type === 'bool') {
+      if (typeof v !== 'boolean') return null;
+      out[key] = v;
+    } else if (rule.type === 'int') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < rule.min || v > rule.max) return null;
+      out[key] = v;
+    } else {
+      if (typeof v !== 'string' || !rule.values.includes(v)) return null;
+      out[key] = v;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+async function updatePaperSettings(event, openid) {
+  const paperId = String((event && event.paperId) || '').slice(0, 64);
+  const settings = sanitizePrintSettings(event && event.settings);
+  if (!paperId) return { ok: false, code: 'missing_param', msg: '缺 paperId' };
+  if (!settings) return { ok: false, code: 'invalid_param', msg: 'settings 不合法' };
+  const pr = await db.collection('papers').doc(paperId).get().catch(() => null);
+  const paper = pr && pr.data;
+  if (!paper) return { ok: false, code: 'not_found', msg: 'paper 不存在' };
+  if (paper._openid !== openid) return { ok: false, code: 'permission_denied', msg: '无权限' };
+  const r = await db.collection('papers')
+    .where({ _id: paperId, _openid: openid })
+    .update({ data: { settings } });
+  if (!r || !r.stats || r.stats.updated === 0) {
+    return { ok: false, code: 'update_failed', msg: '保存失败，请稍后重试' };
+  }
+  return { ok: true, settings };
+}
+exports._sanitizePrintSettings = sanitizePrintSettings;
+
 exports.main = async (event) => {
   const { paperId } = event;
   const openid = cloud.getWXContext().OPENID;
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
+
+  // op=updateSettings：只保存打印设置，不走 VIP 门禁 / PDF 流程。
+  // 存偏好是零成本操作，与 generatePaper 的 VIP 权益解耦；注销中照拒。
+  if (event && event.op === 'updateSettings') {
+    const blocked = await guardNotDeleting(db, openid);
+    if (blocked) return blocked;
+    if (!await RL.allow(db, 'paperSettings:' + openid, 1000, 5)) {
+      return { ok: false, code: 'rate_limited', msg: '操作过于频繁' };
+    }
+    return updatePaperSettings(event, openid);
+  }
+
   // 2026-06-12 全功能 VIP 门禁（新用户 3 天试用）：_shared/vip-gate，VIP_GATE_DISABLED=1 急停
   const vipGate = await require('./_shared/vip-gate').requireVipOrTrial(db, openid);
   if (vipGate) return vipGate;

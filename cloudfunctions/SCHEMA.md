@@ -10,11 +10,11 @@
 
 | 集合 | 用途 | ACL | 主要写入者 |
 |---|---|---|---|
-| `wrongs` | 错题主表 | PRIVATE | addWrong / updateWrong / delWrong |
-| `books` | 错题本 | PRIVATE | bookOps |
-| `papers` | 组卷快照 | PRIVATE | composeAndSave / generatePaper（前端只改 `settings`） |
-| `messages` | 消息中心 | PRIVATE | markRead / 前端已读回写 |
-| `reports` | 用户反馈 / 举报 | PRIVATE | submitReport |
+| `wrongs` | 错题主表 | 本人只读规则 | addWrong / updateWrong / delWrong |
+| `books` | 错题本 | 本人只读规则 | bookOps |
+| `papers` | 组卷快照 | 本人只读规则 | composeAndSave / generatePaper（打印设置走 op=updateSettings） |
+| `messages` | 消息中心 | 本人只读规则 | markRead |
+| `reports` | 用户反馈 / 举报 | 本人只读规则 | submitReport |
 | `users` | 用户档案 + VIP 状态 + 试用截止 | ADMINONLY | ensureUser / vipOrder / setProfile |
 | `ai_quota` | AI 每日配额桶（讲题 `ai` / 组卷 / 复习 `review` / 练习 `practice` / 全局 `cost`） | ADMINONLY | chargeDailyQuota |
 | `ai_jobs` | 两段式题面任务（`vision_running` / `vision_ready` / `solving` / `completed` / `failed`） | ADMINONLY | aiAnalyzeWrong / cleanupExpiredExports |
@@ -56,11 +56,12 @@
 
 | 集合 | ACL | 说明 |
 |---|---|---|
-| `wrongs` / `books` / `papers` / `messages` / `reports` | **仅创建者可读写** | 小程序端仍有本人数据直读（14 个页面用 `C.db()`），故保留 `PRIVATE` |
+| `wrongs` / `books` / `papers` / `messages` / `reports` | **本人可读 / 全员禁写**（自定义安全规则 `{read: 'auth.openid == doc._openid', write: false}`） | 小程序端仍有本人数据直读（14 个页面用 `C.db()`），但写路径必须全部走云函数闸门（审核/限额/path-guard）。原 `PRIVATE` 预设的「创建者可写」可被改造客户端绕过审核直灌脏数据，2026-09 起停用 |
 | 其余 11 个集合 | **仅管理员/云函数** | 含 VIP、配额、订单、限频、题面任务、退款占位、题库 |
 
 `users` 绝不能开放客户端写入；前端资料读写统一经 `setProfile` 白名单，避免篡改 VIP、试用与注销状态。
 `init-db.js` 的 `COLLECTION_ACL` 默认值是 `ADMINONLY`——新增集合忘记归类时**默认收紧**，不会误开。
+（用户数据集合走 `COLLECTION_SAFE_RULES` 下发，经 `flexdb.ModifySafeRule`；脚本失败时会打印规则 JSON，可到控制台「安全规则」页签手动粘贴。）
 
 ## 必开微信能力
 

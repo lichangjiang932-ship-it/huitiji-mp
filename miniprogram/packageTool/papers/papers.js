@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const R = require('../../utils/routes.js');
+const { friendly } = require('../../utils/err-msg.js');
 
 Page({
   data: {
@@ -79,7 +80,7 @@ Page({
               wx.showToast({ title: '已删除' });
               this.refresh();
             } catch (err) {
-              wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
+              wx.showToast({ title: friendly(err) || '删除失败', icon: 'none' });
             }
           }
         });

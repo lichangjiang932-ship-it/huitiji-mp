@@ -25,9 +25,12 @@ const COLLECTIONS = [
   'paperAnalyses'
 ];
 
-// 小程序仍直接读取这些用户数据集合，因此暂保留「仅创建者可读写」。其余集合包含
-// VIP、配额、订单、限频或后台状态，只允许云函数以管理员身份访问，不能信任客户端直写。
-const CLIENT_OWNED_COLLECTIONS = new Set([
+// 2026-09 安全收口：这五个集合从「仅创建者可读写」(PRIVATE) 收紧为自定义安全规则——
+// 读保留（14 个页面仍用 C.db() 直查本人数据），**写全部关死**。PRIVATE 预设的「创建者
+// 可写」会让改造客户端绕过 addWrong 的 msgSecCheck fail-closed、单用户上限与 path-guard
+// 直灌脏数据。原先唯一的客户端直写点（print 页把打印设置写进 papers.settings）已改走
+// generatePaper 云函数 op=updateSettings。规则由 init-db.js 经 flexdb.ModifySafeRule 下发。
+const CLIENT_READ_ONLY_COLLECTIONS = new Set([
   'wrongs',
   'books',
   'papers',
@@ -35,9 +38,18 @@ const CLIENT_OWNED_COLLECTIONS = new Set([
   'reports'
 ]);
 
+// ModifySafeRule 的 Rule 参数：本人可读，任何人不可写。
+// 云函数以管理员身份访问，不受安全规则限制，写路径仍全部走云函数闸门。
+const CLIENT_COLLECTION_RULE = { read: 'auth.openid == doc._openid', write: false };
+
 const COLLECTION_ACL = {};
+const COLLECTION_SAFE_RULES = {};
 COLLECTIONS.forEach(name => {
-  COLLECTION_ACL[name] = CLIENT_OWNED_COLLECTIONS.has(name) ? 'PRIVATE' : 'ADMINONLY';
+  if (CLIENT_READ_ONLY_COLLECTIONS.has(name)) {
+    COLLECTION_SAFE_RULES[name] = CLIENT_COLLECTION_RULE;
+  } else {
+    COLLECTION_ACL[name] = 'ADMINONLY';
+  }
 });
 
 const INDEXES = [
@@ -82,4 +94,4 @@ const INDEXES = [
   ['paperAnalyses', 'idx_openid_time',        [{ name: '_openid', direction: '1' }, { name: 'createdAt', direction: '-1' }]]
 ];
 
-module.exports = { COLLECTIONS, INDEXES, COLLECTION_ACL };
+module.exports = { COLLECTIONS, INDEXES, COLLECTION_ACL, COLLECTION_SAFE_RULES };

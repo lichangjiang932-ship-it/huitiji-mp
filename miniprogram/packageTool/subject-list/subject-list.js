@@ -2,6 +2,7 @@ const C = require('../../utils/cloud.js');
 const G = require('../../utils/grade-state.js');
 const PaperCache = require('../../utils/paper-cache.js');
 const R = require('../../utils/routes.js');
+const { friendly } = require('../../utils/err-msg.js');
 const Img = require('../../utils/image-cache.js');
 
 // P1-9 缩略图预热：列表项小缩略图不直渲云端原图（每次进页重拉 2~4MB），
@@ -155,7 +156,7 @@ Page({
               wx.showToast({ title: '已删除' });
               this.refresh();
             } catch (err) {
-              wx.showToast({ title: (err && err.message) || '删除失败', icon: 'none' });
+              wx.showToast({ title: friendly(err) || '删除失败', icon: 'none' });
             }
           }
         });

@@ -118,7 +118,7 @@ Page({
   },
 
   async loadPaper() {
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：云端查询走下面的本地降级分支 */ }
     let paper = null;
     let wrongs = [];
 
@@ -147,8 +147,10 @@ Page({
       try {
         const _ = C.db().command;
         const buckets = [];
-        for (let i = 0; i < ids.length; i += 100) {
-          const slice = ids.slice(i, i + 100);
+        // 小程序端 db.get 单次上限 20 条（utils/cloud.js 有注释）：按 100 拆桶时每桶只会
+        // 返回前 20 条 → 大于 20 题的试卷在本页静默缺题（预览/答案/计数/识别全错）。
+        for (let i = 0; i < ids.length; i += 20) {
+          const slice = ids.slice(i, i + 20);
           const r = await C.db().collection('wrongs').where({ _id: _.in(slice) }).get();
           buckets.push(...(r.data || []));
         }
@@ -244,6 +246,12 @@ Page({
 
   back() { wx.navigateBack(); },
 
+  onUnload() {
+    // 立即停掉进行中的批量 AI 识别：worker 不停会继续后台逐题扣 AI 额度，
+    // 并向已销毁页面 setData、结束后还补写设置/重拉试卷。
+    this._aiAborted = true;
+  },
+
   // 批量 AI 识别：两类目标都补——
   //   ① 还没题干(ocrText)的题：提取印刷题干 + 题型 + 答案/解析；
   //   ② 已有题干、但「应该有图却没定位到图形」的题（如 337-341）：补跑 AI 把图形框(figureRect)抠出来。
@@ -265,11 +273,12 @@ Page({
     }));
     if (!ok) return;
 
+    this._aiAborted = false;
     this.setData({ aiRecognizing: true, aiDone: 0, aiTotal: targets.length });
     let done = 0, failed = 0, lastErr = '', aborted = false;
     let idx = 0;
     const worker = async () => {
-      while (idx < targets.length && !aborted) {
+      while (idx < targets.length && !aborted && !this._aiAborted) {
         const w = targets[idx++];
         try {
           const hasOcrBefore = hasOcr(w);
@@ -286,7 +295,7 @@ Page({
           const useErased = !!(w.erasedFileID);
           const fileID = useErased ? w.erasedFileID : previewImageFileID(w);
           const figureSource = useErased ? 'erased' : 'original';
-          const r = await AISolve.analyze(C, { fileID, userGrade: w.grade || '' });
+          const r = await AISolve.analyze(C, { fileID, userGrade: w.grade || '' }, { isCancelled: () => !!this._aiAborted });
           if (r && r.ok) {
             const patch = {};
             const ocr = (r.ocrText && String(r.ocrText).trim()) || '';
@@ -329,6 +338,8 @@ Page({
     const pool = Math.min(2, targets.length);
     await Promise.all(Array.from({ length: pool }, worker));
 
+    // 页面已卸载：不再 setData / 不再补写设置 / 不再重拉试卷（worker 已被 _aiAborted 停住）
+    if (this._aiAborted) return;
     this.setData({ aiRecognizing: false, aiDone: targets.length });
     // 先存当前设置，再重新拉取 wrongs（已写入 ocrText）→ 预览与 aiPending 刷新，且不丢用户已调的设置
     try { await this.persistSettings(); } catch (e) { Log.warn('[print] gotSomething 失败', e); }
@@ -390,7 +401,9 @@ Page({
       copies: this.data.copies
     };
     try {
-      await C.db().collection('papers').doc(this.data.paperId).update({ data: { settings } });
+      // 2026-09：papers 集合已收紧为客户端只读（PRIVATE 的「创建者可写」可绕过云函数闸门），
+      // 设置落库改走 generatePaper op=updateSettings（服务端白名单校验 + 归属校验）。
+      await C.call('generatePaper', { op: 'updateSettings', paperId: this.data.paperId, settings });
     } catch (e) { /* 离线时仍更新本地镜像 */ }
     PaperCache.update(this.data.paperId, { settings });
   },
@@ -411,7 +424,7 @@ Page({
           wx.showToast({ title: '已删除', icon: 'success' });
           setTimeout(() => wx.navigateBack(), 600);
         } catch (e) {
-          wx.showToast({ title: (e && e.message) || '删除失败', icon: 'none' });
+          wx.showToast({ title: friendly(e) || '删除失败', icon: 'none' });
         }
       }
     });
@@ -435,9 +448,10 @@ Page({
       r = await C.call('generatePaper', { paperId: this.data.paperId });
     } catch (e) {
       wx.hideLoading();
+      // 不回吐 e.message（云函数名/内部 errMsg 属实现细节），统一走 err-msg 字典
       wx.showModal({
         title: '生成失败',
-        content: '云函数 generatePaper 调用失败。\n' + (e && e.message ? e.message : ''),
+        content: friendly(e),
         showCancel: false
       });
       return;
@@ -529,8 +543,8 @@ Page({
       wx.showModal({
         title: '下载失败',
         content: isNetwork
-          ? ('网络不稳定，PDF 下载中断了。请检查网络后重新点「下载 PDF」。\n' + em)
-          : ('云存储下载失败, 可能权限未放行。\n请到云开发控制台 → 云存储 → 权限, 把 papers/ 设为"仅创建者可读写"。\n' + em),
+          ? '网络不稳定，PDF 下载中断了。请检查网络后重新点「下载 PDF」。'
+          : 'PDF 下载失败，请稍后重试。若持续失败请联系开发者。',
         confirmText: isNetwork ? '重试' : '知道了',
         showCancel: isNetwork,
         success: (res) => {

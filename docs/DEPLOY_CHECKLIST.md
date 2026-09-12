@@ -31,7 +31,8 @@
 ### 3. 数据库索引
 
 - [ ] 已重新运行 `npm run init-db`，`ai_jobs` 及全局 `expiresAt`、`rate_limit.exp` 清理索引已创建
-- [ ] ACL 已核对：业务数据集合为 `PRIVATE`；`users`、配额、订单、限频、AI 任务等内部集合为 `ADMINONLY`
+- [ ] ACL 已核对：`wrongs/books/papers/messages/reports` 为自定义安全规则「本人可读 / 全员禁写」（`{read: 'auth.openid == doc._openid', write: false}`，控制台「安全规则」页签）；`users`、配额、订单、限频、AI 任务等内部集合为 `ADMINONLY`。
+  ⚠️ 顺序：**先部署含 op=updateSettings 的 generatePaper 与新版前端，再收紧 ACL**——否则未升级的旧版客户端（print 页直写 papers.settings）保存设置会 permission_denied（仅影响偏好持久化，不影响生成 PDF）
 - [ ] `cleanupExpiredExports` 每日定时触发器已在控制台生效，并先以 `dryRun:true` 验证
 
 - [ ] `wrongs` 上：`_openid`, `bookId`, `createdAt`
