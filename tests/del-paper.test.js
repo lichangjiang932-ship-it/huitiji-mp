@@ -131,7 +131,8 @@ async function loadDelPaper(state, deleteFile) {
 async function testDeletesPaperAndRefundsTotal() {
   const state = {
     papers: {
-      p1: { _id: 'p1', _openid: 'oTEST', exportFileID: 'cloud://x/p1.pdf' }
+      // 路径形态必须是真实导出路径（papers/<openid>/...），isOwnedPathStrict 才放行
+      p1: { _id: 'p1', _openid: 'oTEST', exportFileID: 'cloud://env-x/papers/oTEST/p1.pdf' }
     },
     papers_quota: {
       'papers:oTEST': { _id: 'papers:oTEST', _openid: 'oTEST', total: 1 }
@@ -147,9 +148,39 @@ async function testDeletesPaperAndRefundsTotal() {
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.removed, 1);
     assert.strictEqual(r.freed, 1);
-    assert.deepStrictEqual(deleted, ['cloud://x/p1.pdf']);
+    assert.deepStrictEqual(deleted, ['cloud://env-x/papers/oTEST/p1.pdf']);
     assert.strictEqual(state.papers.p1, undefined, 'paper document should be removed');
     assert.strictEqual(state.papers_quota['papers:oTEST'].total, 0, 'papers quota total should be decremented');
+  } finally {
+    restore();
+  }
+}
+
+async function testForeignFileIdIsSkippedNotDeleted() {
+  // papers 客户端可直写 exportFileID：指向他人文件的伪造 fileID 必须跳过删除，
+  // 但 paper 文档本身（用户自己的数据）仍正常删除并释放配额。
+  const state = {
+    papers: {
+      p3: { _id: 'p3', _openid: 'oTEST', exportFileID: 'cloud://env-x/wrongs/oVICTIM/secret.jpg' }
+    },
+    papers_quota: {
+      'papers:oTEST': { _id: 'papers:oTEST', _openid: 'oTEST', total: 1 }
+    },
+    error_log: {}
+  };
+  const deleted = [];
+  const { fn, restore } = await loadDelPaper(state, async ({ fileList }) => {
+    deleted.push(...fileList);
+    return { fileList: fileList.map(fileID => ({ fileID, status: 0 })) };
+  });
+  try {
+    const r = await fn.main({ id: 'p3' });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.removed, 1);
+    assert.deepStrictEqual(deleted, [], 'foreign fileID must never reach cloud.deleteFile');
+    assert.strictEqual(state.papers.p3, undefined);
+    const logs = Object.values(state.error_log || {});
+    assert.ok(logs.some(x => x.type === 'delPaper_foreign_fileid_skipped'), 'skip must be logged');
   } finally {
     restore();
   }
@@ -158,7 +189,7 @@ async function testDeletesPaperAndRefundsTotal() {
 async function testFileDeleteFailureKeepsPaperTraceable() {
   const state = {
     papers: {
-      p2: { _id: 'p2', _openid: 'oTEST', exportFileID: 'cloud://x/p2.pdf' }
+      p2: { _id: 'p2', _openid: 'oTEST', exportFileID: 'cloud://env-x/papers/oTEST/p2.pdf' }
     },
     papers_quota: {
       'papers:oTEST': { _id: 'papers:oTEST', _openid: 'oTEST', total: 1 }
@@ -184,5 +215,6 @@ async function testFileDeleteFailureKeepsPaperTraceable() {
 (async () => {
   await testDeletesPaperAndRefundsTotal();
   await testFileDeleteFailureKeepsPaperTraceable();
+  await testForeignFileIdIsSkippedNotDeleted();
   console.log('delPaper ok');
 })().catch(e => { console.error(e); process.exit(1); });

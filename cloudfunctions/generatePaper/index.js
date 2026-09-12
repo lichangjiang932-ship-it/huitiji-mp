@@ -972,8 +972,9 @@ exports.main = async (event) => {
     await attachQuestionImages(wrongs, openid);
   }
 
-  // 3. 清旧 PDF
-  if (paper.exportFileID) {
+  // 3. 清旧 PDF（exportFileID 在 papers 客户端可直写的字段里，删前校验归属，
+  //    防止伪造的他人 fileID 被交给 deleteFile；校验不过按无旧文件处理，第 6 步会直接覆盖）
+  if (paper.exportFileID && isOwnedPathStrict(paper.exportFileID, openid)) {
     await cloud.deleteFile({ fileList: [paper.exportFileID] }).catch(() => {});
   }
 

@@ -6,6 +6,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 const { guardNotDeleting } = require('./_shared/account-guard');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 const Log = require('./_shared/log');
 const EL = require('./_shared/error-log');
 
@@ -26,8 +27,21 @@ async function logFileDeleteFailure(openid, fileIDs, err) {
 }
 
 async function deleteExportFiles(openid, fileIDs) {
-  for (let i = 0; i < fileIDs.length; i += 50) {
-    const slice = fileIDs.slice(i, i + 50);
+  // exportFileID 存在 papers 文档里，而 papers 客户端可直写：删除前必须校验归属，
+  // 防止伪造的他人 fileID（如 wrongs/<受害者>/x.jpg）被交给高权限 deleteFile。
+  // 校验不过的跳过并落 error_log；paper 文档随后仍会删（那是用户自己的数据）。
+  const owned = fileIDs.filter(id => isOwnedPathStrict(id, openid));
+  if (owned.length < fileIDs.length) {
+    await EL.write(db, {
+      openid,
+      type: 'delPaper_foreign_fileid_skipped',
+      error: new Error('exportFileID 归属校验未通过，已跳过云存储删除'),
+      extra: { count: fileIDs.length - owned.length }
+    });
+  }
+  if (!owned.length) return { ok: true };
+  for (let i = 0; i < owned.length; i += 50) {
+    const slice = owned.slice(i, i + 50);
     try {
       const r = await cloud.deleteFile({ fileList: slice });
       const failed = (r.fileList || []).filter(x =>

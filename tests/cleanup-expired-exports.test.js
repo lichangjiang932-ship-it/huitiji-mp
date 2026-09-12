@@ -86,8 +86,9 @@ function loadFunction(state, deleteFile) {
 function baseState() {
   return {
     papers: [
-      { _id: 'p1', exportFileID: 'cloud://x/p1.html', exportAt: new Date('2025-01-01') },
-      { _id: 'p2', exportFileID: 'cloud://x/p2.html', exportAt: new Date('2025-01-02') }
+      // 真实导出路径形态 papers/<openid>/...；归属校验（isOwnedPathStrict）只放行这种
+      { _id: 'p1', _openid: 'oTEST', exportFileID: 'cloud://env-x/papers/oTEST/p1.html', exportAt: new Date('2025-01-01') },
+      { _id: 'p2', _openid: 'oTEST', exportFileID: 'cloud://env-x/papers/oTEST/p2.html', exportAt: new Date('2025-01-02') }
     ],
     ai_jobs: [{ _id: 'j1', expiresAt: new Date('2025-01-01') }],
     rate_limit: [{ _id: 'r1', exp: 1 }]
@@ -121,7 +122,7 @@ function baseState() {
     assert.strictEqual(result.deletedFiles, 1);
     assert.strictEqual(result.failedFiles, 1);
     assert.strictEqual(state.papers[0].exportFileID, '');
-    assert.strictEqual(state.papers[1].exportFileID, 'cloud://x/p2.html');
+    assert.strictEqual(state.papers[1].exportFileID, 'cloud://env-x/papers/oTEST/p2.html');
     assert.strictEqual(state.ai_jobs.length, 0);
     assert.strictEqual(state.rate_limit.length, 0);
   }
@@ -144,6 +145,27 @@ function baseState() {
     const result = await fn.main({ dryRun: true });
     assert.strictEqual(result.ok, false);
     assert.ok(result.queryFailures.includes('papers'));
+  }
+
+  // 伪造 fileID（papers 客户端可直写）不得进入 cron 删除；引用保留等下一轮人工/规则兜底。
+  {
+    const state = baseState();
+    state.papers.push({
+      _id: 'p3', _openid: 'oATTACKER', exportFileID: 'cloud://env-x/wrongs/oVICTIM/secret.jpg',
+      exportAt: new Date('2025-01-03')
+    });
+    const deleted = [];
+    const fn = loadFunction(state, async ({ fileList }) => {
+      deleted.push(...fileList);
+      return { fileList: fileList.map(fileID => ({ fileID, status: 0 })) };
+    });
+    const result = await fn.main({});
+    assert.strictEqual(result.ok, true);
+    assert.deepStrictEqual(deleted, ['cloud://env-x/papers/oTEST/p1.html', 'cloud://env-x/papers/oTEST/p2.html'],
+      'only ownership-verified fileIDs may be deleted');
+    assert.strictEqual(result.deletedFiles, 2);
+    assert.strictEqual(state.papers[2].exportFileID, 'cloud://env-x/wrongs/oVICTIM/secret.jpg',
+      'foreign fileID reference must be kept untouched');
   }
 
   console.log('cleanup-expired-exports ok');

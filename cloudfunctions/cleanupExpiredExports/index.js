@@ -26,6 +26,7 @@ const db = cloud.database();
 const _ = db.command;
 const Log = require('./_shared/log');
 const { cnDayKey } = require('./_shared/day-key');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 
 const DEFAULT_TTL_DAYS = 30;
 const DEFAULT_MAX = 200;
@@ -241,7 +242,7 @@ exports.main = async (event = {}) => {
     expired = await queryExpired(
       'papers',
       { exportAt: _.lt(cutoff), exportFileID: _.neq('') },
-      { _id: true, exportFileID: true, exportAt: true },
+      { _id: true, _openid: true, exportFileID: true, exportAt: true },
       max
     );
   } catch (e) {
@@ -312,8 +313,18 @@ exports.main = async (event = {}) => {
   let refundsDeleteFailed = 0;
 
   if (!dryRun && expired.length) {
-    // 分批删 cloud file (单次最多 50)
-    const fileIds = [...new Set(expired.map(p => p.exportFileID).filter(Boolean))];
+    // 分批删 cloud file (单次最多 50)。
+    // 2026-09 安全口径：exportFileID 在 papers 客户端可直写，cron 删除前必须校验归属，
+    // 防止过期清扫把伪造的他人 fileID 交给高权限 deleteFile；校验不过的保留引用不动。
+    const refsByFileId = new Map();
+    for (const p of expired) {
+      if (!p.exportFileID) continue;
+      if (!refsByFileId.has(p.exportFileID)) refsByFileId.set(p.exportFileID, []);
+      refsByFileId.get(p.exportFileID).push(p);
+    }
+    const fileIds = [...refsByFileId.keys()].filter(fileID =>
+      refsByFileId.get(fileID).every(p => p._openid && isOwnedPathStrict(fileID, p._openid))
+    );
     const clearable = new Set();
     for (let i = 0; i < fileIds.length; i += 50) {
       const slice = fileIds.slice(i, i + 50);
