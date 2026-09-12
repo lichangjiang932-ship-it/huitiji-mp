@@ -184,6 +184,9 @@ async function recognizeQuestion(imgBase64, opts = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(param),
+    // node-fetch v2 的 timeout 选项（云函数 node 12 无全局 AbortController）。
+    // 外部 API 不能裸等：挂死会拖到平台 30s 硬杀，期间用户额度已扣却没机会走退款路径。
+    timeout: Number(process.env.QUARK_FETCH_TIMEOUT_MS) || 20000,
   });
   const body = await r.json();
   return parseStructure(body);

@@ -11,6 +11,8 @@ const db = cloud.database();
 const QV = require('./quark-vision');
 const { isOwnedPathStrict } = require('./_shared/path-guard');
 const { chargeDailyQuota } = require('./_shared/quota');
+const QuotaRefund = require('./_shared/quota-refund');
+const { cnDayKey } = require('./_shared/day-key');
 const { peekImageDimensions } = require('./_shared/image-peek');
 const Log = require('./_shared/log');
 
@@ -66,15 +68,21 @@ exports.main = async (event) => {
   // 每日额度：守门之后、真正调用之前扣，下载失败/巨图不白扣
   const q = await chargeDailyQuota(db, { openid, key: 'quark', limit: QUARK_DAILY_LIMIT });
   if (!q.ok) return { ok: false, code: q.code || 'quota_busy', msg: q.msg || '额度繁忙，请稍后重试' };
+  // 以下失败路径必须退款（同桶同日，chargeDailyQuota 的 docId 形如 <openid>_quark_<业务日>）。
+  // 该桶没有清扫器兜底，不退就是永久白扣。
+  const quotaDate = cnDayKey();
+  const refundQuark = () => QuotaRefund.refund(db, openid, quotaDate, '', { bucketDocId: `${openid}_quark_${quotaDate}` });
 
   // 调夸克（签名/请求/解析在 quark-vision.js）
   let result;
   try {
     result = await QV.recognizeQuestion(imgBuf.toString('base64'));
   } catch (e) {
+    await refundQuark();
     return { ok: false, code: e.code || 'internal', msg: '夸克识别失败: ' + (e.message || e) };
   }
   if (!result.ok) {
+    await refundQuark();
     // 夸克业务码（A0xxx/B0xxx/C0xxx）原样带回，便于排障
     return { ok: false, code: 'quark_error', quarkCode: result.code, msg: result.msg || ('夸克返回码 ' + result.code) };
   }

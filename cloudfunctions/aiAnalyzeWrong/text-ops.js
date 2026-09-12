@@ -237,7 +237,15 @@ async function handleReviewPlan(event, openid) {
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
-  const j = await resp.json();
+  // resp.json() 内部是 JSON.parse：上游 200 + 非 JSON 响应时会抛错。
+  // 必须在这层兜住并退款——抛出去配额已扣不退（reviewPlan 退款路径覆盖不到这里）。
+  let j;
+  try {
+    j = await resp.json();
+  } catch (e) {
+    await refundReviewQuota(openid, refundKey);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 响应不是合法 JSON` };
+  }
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!content) { await refundReviewQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
@@ -424,7 +432,14 @@ async function handlePractice(event, openid) {
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
-  const j = await resp.json();
+  // 同 reviewPlan：JSON.parse 抛错也要退款，不能裸抛出去
+  let j;
+  try {
+    j = await resp.json();
+  } catch (e) {
+    await refundPracticeQuota(openid, refundKey);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 响应不是合法 JSON` };
+  }
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!content) { await refundPracticeQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 
@@ -623,7 +638,14 @@ async function handleLearningReport(event, openid) {
     return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} ${resp.status}: ${t.slice(0, 200)}` };
   }
 
-  const j = await resp.json();
+  // 同 reviewPlan：JSON.parse 抛错也要退款，不能裸抛出去
+  let j;
+  try {
+    j = await resp.json();
+  } catch (e) {
+    await refundReportQuota(openid, refundKey);
+    return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 响应不是合法 JSON` };
+  }
   const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
   if (!content) { await refundReportQuota(openid, refundKey); return { ok: false, code: 'ai_bad_response', msg: `${PROVIDER} 空响应` }; }
 

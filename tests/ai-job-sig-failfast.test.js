@@ -18,7 +18,6 @@ function patchRequire(stubMap) {
 }
 
 function makeDb() {
-  const empty = { get: () => Promise.resolve({ data: [] }), count: () => Promise.resolve({ total: 0 }) };
   function chain() {
     return {
       field: () => chain(), orderBy: () => chain(), limit: () => chain(),

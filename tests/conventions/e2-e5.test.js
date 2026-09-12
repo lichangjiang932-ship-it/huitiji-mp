@@ -15,7 +15,9 @@ assert.ok(/user\.vipExpireAt[\s\S]{0,80}new Date\(user\.vipExpireAt\) > now/.tes
 
 // E3 print
 const print = fs.readFileSync(path.join(__dirname, '../../miniprogram/packageTool/print/print.js'), 'utf8');
-assert.ok(/i \+= 100/.test(print), 'print should chunk wrongIds by 100');
+// 2026-09 修正：小程序端 db.get 单次上限 20 条，按 100 拆桶时每桶只回前 20 → 大于 20 题
+// 的试卷静默缺题。必须按 20 拆（原约定测试把 100 桶这个 bug 钉死了，一并纠正）。
+assert.ok(/i \+= 20/.test(print) && !/i \+= 100/.test(print), 'print should chunk wrongIds by 20 (client get limit)');
 assert.ok(/ids\.map\(id => map\.get\(id\)\)\.filter\(Boolean\)/.test(print),
   'print should preserve wrongIds order');
 
