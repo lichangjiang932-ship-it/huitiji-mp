@@ -33,7 +33,7 @@ graph TB
     Misc["quickstart / setProfile / markRead / submitReport<br/>syncStreak / migrateGrade / deleteAccount<br/>cleanupExpiredExports"]
   end
 
-  subgraph Shared["共享代码 cloudfunctions/common/lib/ → 各函数 _shared/（24 个模块 × 25 函数）"]
+  subgraph Shared["共享代码 cloudfunctions/common/lib/ → 各函数 _shared/（按需同步：只复制每个函数真正 require 的模块，含传递闭包）"]
     Guard["account-guard · path-guard · owner · vip-gate<br/>ensure-user · quota · quota-tier · quota-refund"]
     Sec2["text-sec · rate-limit · clamp · cost-guard<br/>image-mime · image-peek · error-log · log"]
     AiLib["ai-job-signature · ai-solver-request<br/>question-bank · question-split · book-count<br/>day-key · grade · constants"]

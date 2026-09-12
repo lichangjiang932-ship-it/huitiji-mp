@@ -1,0 +1,42 @@
+{
+  "at": "2026-09-12T16:07:30.832Z",
+  "CONCURRENCY": 5,
+  "ROUNDS": 2,
+  "scenarios": [
+    {
+      "name": "listMine",
+      "total": 10,
+      "okRate": "100.0%",
+      "qps": "58.8",
+      "p50": 79,
+      "p95": 99,
+      "p99": 99,
+      "max": 99,
+      "errors": {}
+    },
+    {
+      "name": "searchWrongs",
+      "total": 10,
+      "okRate": "90.0%",
+      "qps": "77.5",
+      "p50": 44,
+      "p95": 91,
+      "p99": 91,
+      "max": 91,
+      "errors": {
+        "mock_err": 1
+      }
+    },
+    {
+      "name": "aiAnalyzeWrong",
+      "total": 10,
+      "okRate": "100.0%",
+      "qps": "69.9",
+      "p50": 69,
+      "p95": 95,
+      "p99": 95,
+      "max": 95,
+      "errors": {}
+    }
+  ]
+}

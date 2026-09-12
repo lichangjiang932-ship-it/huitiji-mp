@@ -9,7 +9,7 @@
 
 ## 目录骨架
 
-- `miniprogram/` — 小程序前端（36 pages + 10 components + utils + assets）
+- `miniprogram/` — 小程序前端（35 pages + 9 components + utils + assets；2026-09 erase 页与 knowledge-picker 组件下线后计数）
 - `cloudfunctions/` — 25 个云函数 + `common/lib/` 共享模块（**只改 common/lib，再 `npm run sync`**；`aiDeepSeekSolve` 已停用勿部署）
 - `cloudfunctions/common/lib/` — 单一真源（account-guard / err-msg / path-guard / rate-limit / brand 等）
 - `cloudfunctions/<fn>/_shared/` — 由 sync 脚本从 common/lib 复制，**禁手改**（git untrack，CI 校验 diff）

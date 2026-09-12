@@ -12,7 +12,7 @@
 //   错误形状固化了下来，所以实现改对了、测试却红。这个 helper 就是为了让 mock 从此
 //   与真实 SDK 同形：条件更新挂在 collection 上，doc 只做 get/set/update/remove。
 //
-// 支持的条件算子：__op 为 'lt' / 'gt' / 'gte' / 'lte' / 'eq'（与项目里 _.lt/_.gt 等同形）。
+// 支持的条件算子：__op 为 'lt' / 'gt' / 'gte' / 'lte' / 'eq' / 'in'（与项目里 _.lt/_.in 等同形）。
 // update 语义与 TCB 一致：条件不满足时返回 { stats: { updated: 0 } }，命中才应用并返回 updated:1。
 
 function matchCond(value, cond) {
@@ -23,6 +23,7 @@ function matchCond(value, cond) {
       case 'gte': return typeof value === 'number' && value >= cond.n;
       case 'lte': return typeof value === 'number' && value <= cond.n;
       case 'eq': return value === cond.n;
+      case 'in': return Array.isArray(cond.arr) && cond.arr.includes(value);
       default: return false;
     }
   }
@@ -44,26 +45,28 @@ function fakeCollection(name, docs = {}, hooks = {}) {
   const store = docs;
 
   function query(cond) {
+    // 2026-09 审计修正：remove/count 原先忽略 where 条件（remove 全删且恒返 removed:1），
+    // 与真实 SDK 语义相反——复用到删/计数场景会把错误形状固化下来。
+    const matchIds = () => Object.keys(store).filter((id) => {
+      const doc = store[id];
+      if (!doc) return false;
+      // { _id: x } 与 { 字段: 条件 } 混在同一个 where 里，逐键判断
+      return Object.keys(cond || {}).every((k) => (k === '_id' ? id === cond[k] : matchCond(doc[k], cond[k])));
+    });
     return {
       update: ({ data }) => {
-        const matches = Object.keys(store).filter((id) => {
-          const doc = store[id];
-          if (!doc) return false;
-          // { _id: x } 与 { 字段: 条件 } 混在同一个 where 里，逐键判断
-          return Object.keys(cond || {}).every((k) => (k === '_id' ? id === cond[k] : matchCond(doc[k], cond[k])));
-        });
+        const matches = matchIds();
         if (!matches.length) return Promise.resolve({ stats: { updated: 0 } });
         matches.forEach((id) => applyData(store[id], data));
         if (hooks.onUpdate) hooks.onUpdate({ name, cond, data, ids: matches });
         return Promise.resolve({ stats: { updated: matches.length } });
       },
-      get: () => Promise.resolve({ data: Object.keys(store).filter((id) =>
-        Object.keys(cond || {}).every((k) => (k === '_id' ? id === cond[k] : matchCond(store[id][k], cond[k])))
-      ).map((id) => store[id]) }),
-      count: () => Promise.resolve({ total: Object.keys(store).length }),
+      get: () => Promise.resolve({ data: matchIds().map((id) => store[id]) }),
+      count: () => Promise.resolve({ total: matchIds().length }),
       remove: () => {
-        Object.keys(store).forEach((id) => { delete store[id]; });
-        return Promise.resolve({ stats: { removed: 1 } });
+        const matches = matchIds();
+        matches.forEach((id) => { delete store[id]; });
+        return Promise.resolve({ stats: { removed: matches.length } });
       }
     };
   }
@@ -99,14 +102,15 @@ function fakeCollection(name, docs = {}, hooks = {}) {
   };
 }
 
-// 常用 command 替身（与项目 _.lt/_.gt/_.inc 同形）
+// 常用 command 替身（与项目 _.lt/_.gt/_.inc/_.in 同形）
 const fakeCommand = {
   inc: (n) => ({ __op: 'inc', n }),
   lt: (n) => ({ __op: 'lt', n }),
   gt: (n) => ({ __op: 'gt', n }),
   gte: (n) => ({ __op: 'gte', n }),
   lte: (n) => ({ __op: 'lte', n }),
-  eq: (n) => ({ __op: 'eq', n })
+  eq: (n) => ({ __op: 'eq', n }),
+  in: (arr) => ({ __op: 'in', arr })
 };
 
 module.exports = { fakeCollection, fakeCommand, matchCond, applyData };

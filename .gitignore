@@ -8,10 +8,9 @@ cloudfunctions/*/node_modules
 project.private.config.json
 miniprogram/env.local.js
 
-# audit4-C: 历史审计报告（AUDIT_*/REPAIR_PLAN*/MERGE_REPORT/AUDIT2_*/REPAIR_PLAN_V2）
-# 原先被 .gitignore 排除，与 AUDIT3_REVIEW / RELEASE_NOTES* 已入库不一致。
-# 2026-05-24 改为统一入库（项目史，便于跨会话追溯，0 敏感数据命中）。
-bench-report.json
+# audit4-C: 历史审计报告（AUDIT_*/REPAIR_PLAN*/MERGE_REPORT/AUDIT2_*）与 bench-report.json
+# 原先被 .gitignore 排除，2026-05-24 改为统一入库（项目史，便于跨会话追溯）。
+# 2026-09-13 移除已失效的 bench-report.json 忽略行（文件已跟踪，规则不生效且与上方注释矛盾）。
 
 # AI session 过程草稿 (planner prompt / salvage .ref / 多轮 survey / 原始 diff)
 # 与上面「根目录 AUDIT_*/REPAIR_* 有意入库」不同：这些是工具会话中间产物，
