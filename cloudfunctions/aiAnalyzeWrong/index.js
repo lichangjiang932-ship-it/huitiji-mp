@@ -78,6 +78,7 @@ exports._SOLVER_CONFIG = SOLVER_CONFIG;
 // 诊断：打印 AI 配置来源，方便排查环境变量是否生效
 Log.info('[aiAnalyzeWrong] AI_CONFIG', JSON.stringify({
   HAS_API_KEY: !!API_KEY,
+  HAS_SIG_SECRET: !!(process.env.AI_JOB_SIG_SECRET || API_KEY),
   BASE_URL,
   MODEL,
   PROVIDER,
@@ -1256,14 +1257,27 @@ function dualConfigError() {
   return null;
 }
 
+// job 签名密钥：优先独立环境变量 AI_JOB_SIG_SECRET（与上游 API key 解耦，换 key 不会
+// 让历史 job 全量失效），回退 DEEPSEEK_API_KEY（历史口径）。
+// 两者都缺 → 空串：签名机制整体不可用。cloudbase-ai 模式本就允许无 API_KEY 正常跑
+// vision，若不 fail-fast 就会「vision 正常跑、扣了费、solve 恒 ai_job_invalid」——
+// 全站讲题瘫痪且额度只能等清扫退（2026-09 审计 P0）。调用方在扣费/消费前过 assertJobSigSecret。
+function jobSignatureSecret() {
+  return process.env.AI_JOB_SIG_SECRET || VISION_CONFIG.API_KEY || SOLVER_CONFIG.API_KEY || '';
+}
+
+function assertJobSigSecret() {
+  if (jobSignatureSecret()) return null;
+  Log.warn('[ai-pipeline] job signature secret missing — set AI_JOB_SIG_SECRET or DEEPSEEK_API_KEY');
+  return { ok: false, code: 'ai_sig_unconfigured', msg: 'AI 讲题服务暂未配置完成，请稍后再试' };
+}
+
 function aiJobSignature(job, status, quotaState, result, errorCode, errorMsg) {
-  const secret = VISION_CONFIG.API_KEY || SOLVER_CONFIG.API_KEY;
-  return AIJob.sign(job, status, quotaState, result, errorCode, errorMsg, secret);
+  return AIJob.sign(job, status, quotaState, result, errorCode, errorMsg, jobSignatureSecret());
 }
 
 function aiJobSignatureValid(job) {
-  const secret = VISION_CONFIG.API_KEY || SOLVER_CONFIG.API_KEY;
-  return AIJob.valid(job, secret);
+  return AIJob.valid(job, jobSignatureSecret());
 }
 
 async function prepareVisionImage(imgBuf, input) {
@@ -1624,6 +1638,9 @@ async function _handleSolveExtracted(event, openid, deadlineAt) {
   if (!openid) return { ok: false, code: 'unauthenticated', msg: '未登录' };
   const configErr = dualConfigError();
   if (configErr) return configErr;
+  // 签名密钥缺失时 job 校验恒失败，与其让用户看到 ai_job_invalid 不如明确告知配置缺失
+  const sigErr = assertJobSigSecret();
+  if (sigErr) return sigErr;
   const jobId = cleanString(event && event.jobId, 80);
   if (!jobId) return { ok: false, code: 'missing_param', msg: '缺 jobId' };
   const accountBlocked = await guardNotDeleting(db, openid);
@@ -2264,6 +2281,10 @@ async function runImageAnalysis(event, openid, deadlineAt, invocation) {
   // 放在去重之后、扣费之前——去重命中不占熔断额度，熔断通过才进个人配额。
   const capBlock = await assertGlobalAICap(db);
   if (capBlock) return capBlock;
+
+  // 签名密钥缺失 fail-fast：必须在扣费之前拒绝，否则扣了费建的 job 谁也消费不了。
+  const sigErr = assertJobSigSecret();
+  if (sigErr) return sigErr;
 
   // 配额闸门（仅扣额，失败 fail-closed，后续节点负责 refund）
   const quotaErr = await chargeOrFail(openid);

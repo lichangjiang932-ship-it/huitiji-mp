@@ -102,7 +102,7 @@
 
 1. 微信公众平台开通 `security.imgSecCheck` + `security.msgSecCheck`
 2. `npm run init-db` 建集合 + 索引（含 `_openid` 唯一索引）
-3. 云函数环境变量：`DEEPSEEK_API_KEY/DEEPSEEK_BASE_URL/DEEPSEEK_MODEL/DEEPSEEK_PROVIDER`（AI 链路只走 DeepSeek Vision，见 `DEEPSEEK_VISION_SETUP.md`；旧 `XIAOMI_MIMO_*`/`OPENAI_*` 已废弃须删除）/ `ERASE_PROVIDER=jimp` / `ADMIN_OPENIDS`
+3. 云函数环境变量：`DEEPSEEK_API_KEY/DEEPSEEK_BASE_URL/DEEPSEEK_MODEL/DEEPSEEK_PROVIDER`（AI 链路只走 DeepSeek Vision，见 `DEEPSEEK_VISION_SETUP.md`；旧 `XIAOMI_MIMO_*`/`OPENAI_*` 已废弃须删除）/ `AI_JOB_SIG_SECRET`（可选独立签名密钥，缺省回退 DEEPSEEK_API_KEY，两者都缺时讲题 ai_sig_unconfigured fail-fast）/ `ERASE_PROVIDER=jimp` / `ADMIN_OPENIDS`
 4. 类目：教育-在线教育 或 工具
 
 > （原 5 项 "agreement.js 开发演示版本文案" 已修，2026-05-24 review 复查 0 命中。）

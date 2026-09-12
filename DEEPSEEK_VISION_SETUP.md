@@ -14,7 +14,12 @@ DEEPSEEK_API_KEY=保持原值
 DEEPSEEK_BASE_URL=保持原值
 DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_PROVIDER=deepseek
+AI_JOB_SIG_SECRET=可选，推荐独立随机串
 ```
+
+`AI_JOB_SIG_SECRET` 是 ai_jobs 防篡改 HMAC 签名密钥，缺省时回退用 `DEEPSEEK_API_KEY`（历史口径）。
+两者都缺时讲题在扣费前直接返回 `ai_sig_unconfigured`（fail-fast，不会出现「扣了费、题面永远校验失败」）。
+**推荐独立配置随机串**：复用 API key 时，换 key 会让所有历史 job 签名失配。
 
 `DEEPSEEK_MODEL` 必须**逐字等于** `deepseek-flash`：`cloudfunctions/aiAnalyzeWrong/index.js` 的
 `REQUIRED_DEEPSEEK_MODEL` 常量与它做全等比较，不匹配时所有入口直接返回 `ai_model_mismatch`（含

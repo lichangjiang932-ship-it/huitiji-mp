@@ -29,6 +29,7 @@ const CODE_MAP = {
   quota_exhausted:     '今日 AI 配额已用完，明天再来',
   quota_busy:          '请求过于频繁，稍后再试',
   rate_limited:        '请求太快了，歇一会再试',
+  ai_sig_unconfigured: 'AI 讲题服务暂未配置完成，请稍后再试',
   papers_over_limit:   '组卷数量已达上限',
   compose_over_limit:  '今日组卷次数已达上限（50 次/天）',
   wrongs_over_limit:   '错题数量已达上限（10000 道）',
