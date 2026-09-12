@@ -151,7 +151,7 @@ Page({
     } else {
       this.setData({ loading: true });
     }
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：ready() reject 不能变成未处理的 rejection 卡死 loading */ }
     if (seq !== this._refreshSeq) return; // 旧 tab 的 refresh 晚到，丢弃
     const normDate = arr => arr.map(x => {
       const { iso, label } = C.fmtDate(x.createdAt);
@@ -179,7 +179,22 @@ Page({
       LC.set(LC_SCOPE, refreshKey, list, LC_TTL_MS); // 写缓存
       // E: 错题列表本地缓存单一来源 = wrongList。云端成功也回写，避免离线降级读到永远的旧数据。
       // 只有「全部」科目时才覆盖（按科目过滤的子集不能当全量缓存）。
-      if (isAll) { try { wx.setStorageSync('wrongList', list); } catch (e) { Log.warn('[wrong] _refreshSeq 失败', e); } }
+      // 2026-09：云端返回的是 LIST_FIELDS 投影（无 bookId/imageFileID/ocrText 等大字段），
+      // 直接覆写会把缓存降级成投影版 → 离线计数/详情/打印静默缺数据。按 _id 合并：
+      // 投影字段刷新、投影没有的字段保留旧值；云端已不存在的条目（已删/滑出 500 条窗口）移除。
+      if (isAll) {
+        try {
+          const local = wx.getStorageSync('wrongList') || [];
+          const byId = new Map(local.map(x => [x._id || x.id, x]));
+          const merged = list.map(x => {
+            const id = x._id || x.id;
+            const old = byId.get(id);
+            byId.delete(id);
+            return old ? Object.assign({}, old, x) : x;
+          });
+          wx.setStorageSync('wrongList', merged);
+        } catch (e) { Log.warn('[wrong] wrongList 缓存合并失败', e); }
+      }
     } catch (e) {
       if (seq !== this._refreshSeq) return; // 旧 tab 的失败兜底也丢弃
       const local = wx.getStorageSync('wrongList') || [];
@@ -465,10 +480,8 @@ Page({
           await C.callOk('delWrong', { ids });
         } catch (e) {
           Log.warn('[wrong] batchDelete 失败', e);
-          const list = (wx.getStorageSync('wrongList') || []).filter(x => !ids.includes(x._id || x.id));
-          wx.setStorageSync('wrongList', list);
           wx.hideLoading();
-          // 云端没删就别动内存列表：让用户看到真实状态，避免「本地已删 / 云端仍在」的假象。
+          // 云端没删就别动内存/缓存列表：让用户看到真实状态，避免「本地已删 / 云端仍在」的假象。
           wx.showModal({
             title: '删除失败',
             content: friendly(e) || '云端删除失败，请稍后重试',

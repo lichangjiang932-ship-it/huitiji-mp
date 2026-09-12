@@ -71,7 +71,7 @@ Page({
     const grade = G.getGrade();
     this.setData({ grade, gradeLabel: G.shortLabel(grade) });
     this.setData({ loading: true });
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：ready() reject 不能变成未处理的 rejection 卡死 loading */ }
     try {
       // 服务端把 bookId 和 grade 都过滤掉,减小返回 payload 和分页 RTT
       const gradeWhere = G.whereClause(grade);

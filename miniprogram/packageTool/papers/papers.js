@@ -20,7 +20,7 @@ Page({
   },
   async refresh() {
     this.setData({ loading: true });
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：ready() reject 不能变成未处理的 rejection 卡死 loading */ }
     try {
       // 试卷是跨学科集合，不按学科过滤（混合卷 subject=''，按学科查会全部漏掉）；
       // 仅按当前年级过滤，走 wherePapersClause（支持混合卷 gradeBases 数组匹配）。

@@ -109,7 +109,8 @@ Page({
     this.setData(patch);
     // 初始化 picker：有 bookId 优先拿 book 的 subject/grade/term，否则用全局年级
     this.initPickerDefaults(q && q.bookId);
-    setTimeout(() => this.setData({ showHintToast: false }), 1800);
+    // 记住句柄供 onUnload 清理，避免已卸载页面上 setData
+    this._hintTimer = setTimeout(() => this.setData({ showHintToast: false }), 1800);
   },
 
   onReady() {
@@ -126,6 +127,7 @@ Page({
   onUnload() {
     this._saveMultiDraft();
     this._warnDraftWriteFailed();
+    if (this._hintTimer) { clearTimeout(this._hintTimer); this._hintTimer = null; }
     // 兑底: 页面退出时如有残留 loading 一并关掉
     wx.hideLoading();
   },

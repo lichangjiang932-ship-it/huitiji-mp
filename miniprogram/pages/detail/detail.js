@@ -624,7 +624,7 @@ Page({
         patch.errorType = r.errorType;
       }
       try {
-        await C.call('updateWrong', {
+        const wr = await C.call('updateWrong', {
           id: this.data.id,
           patch: {
             aiAnswer: patch.aiAnswer,
@@ -651,6 +651,8 @@ Page({
             ...(patch.figureRect ? { figureRect: patch.figureRect, figureSource: patch.figureSource } : {})
           }
         });
+        // 业务拒绝（限流/非本人/注销中）同样要走本地兜底，不能把 {ok:false} 当成功静默丢附属字段
+        if (!wr || wr.ok === false) throw new Error((wr && wr.code) || 'update_failed');
       } catch (e) {
         // 云写失败 → 同步补本地副本，下次进页从本地 fallback 读到 AI 结果
         // 注：此处保留内联 setStorageSync，静态守护 f-alpha-security F2 以源码字面量

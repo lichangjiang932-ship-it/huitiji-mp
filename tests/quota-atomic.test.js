@@ -12,6 +12,10 @@ const path = require('path');
 const { chargeDailyQuota } = require(path.join(
   __dirname, '..', 'cloudfunctions', 'common', 'lib', 'quota.js'
 ));
+// 业务日取北京时间（cnDayKey）：用 UTC 日期拼期望值会在北京时间 0-8 点窗口必挂（时区地雷）
+const { cnDayKey } = require(path.join(
+  __dirname, '..', 'cloudfunctions', 'common', 'lib', 'day-key.js'
+));
 
 const CMD = {
   inc: (n) => ({ __op: 'inc', n }),
@@ -122,7 +126,7 @@ async function scenarioKeyOverrides() {
   assert.strictEqual(written.data.count, 1);
 
   // 不传覆盖时走默认命名空间（各配额桶 date 不相撞，避开 (_openid,date) 唯一索引）
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cnDayKey();
   await chargeDailyQuota(db, { openid: 'oTEST', key: 'erase', limit: 5 });
   assert.strictEqual(written.docId, `oTEST_erase_${today}`, '默认 docId 应含 key 命名空间');
   assert.strictEqual(written.data.date, `erase_${today}`, '默认 date 应含 key 命名空间');

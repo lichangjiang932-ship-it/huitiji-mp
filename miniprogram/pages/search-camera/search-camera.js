@@ -66,6 +66,11 @@ Page({
   back() {
     wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home', fail: () => {} }) });
   },
+  onUnload() {
+    // 作废在途解析：不置标志的话，解析失败弹窗会弹在用户已到达的其他页面上
+    // （shoot/detail/analysis 均有同类守卫，本页此前漏了）
+    this._unloaded = true;
+  },
   async requestCam() {
     const ok = await Auth.request('scope.camera');
     if (ok) { this.setData({ cameraAuthed: true }); this._ctx = wx.createCameraContext(); }
@@ -238,10 +243,15 @@ Page({
     try {
       // fileID 必须带 openid 路径（uploadImage 保证）→ 才能过 aiAnalyzeWrong 的 verifyOwnership
       const fileID = await C.uploadImage(tempPath, 'wrong');
+      if (this._unloaded) return;
       const userGrade = G.currentUserGrade();
       const r = await AISolve.analyze(C, {
         fileID, userGrade, search: true
-      }, { onStage: (stage) => this.setData({ analyzingText: STAGE_TEXT[stage] || STAGE_TEXT.vision }) });
+      }, {
+        onStage: (stage) => this.setData({ analyzingText: STAGE_TEXT[stage] || STAGE_TEXT.vision }),
+        isCancelled: () => !!this._unloaded
+      });
+      if (this._unloaded) return;
       if (!r || !r.ok) {
         Log.warn('搜题解析失败', r);
         wx.showModal({ title: '解析失败', content: friendly(r || '解析失败'), showCancel: false });
@@ -266,6 +276,7 @@ Page({
         kps: Array.isArray(r.knowledge) ? r.knowledge.filter(Boolean).slice(0, 5) : []
       });
     } catch (e) {
+      if (this._unloaded) return;
       Log.error('搜题失败', e);
       wx.showModal({ title: '解析失败', content: friendly(e), showCancel: false });
       this.setData({ phase: 'idle' });

@@ -28,7 +28,10 @@ assert.ok(/TS\.check\(cloud, openid, aiTextForCheck, \{ failClosed: true \}\)/.t
   'AI output should use strict text-sec gateway');
 assert.ok(!/join\('\\n'\)\.slice\(0,\s*2500\)/.test(outputBlock),
   'AI output must not truncate before chunked review');
-assert.ok(/await refundQuota\(openid\)/.test(outputBlock), 'review failure must refund quota');
+// 2026-09：审核拦截退款必须带 idemKey——job 路径裸退（无占位键）会和 failAIJob/清扫器
+// 的占位键退款叠加成双退。原断言钉的是裸退形状，随修复一并纠正。
+assert.ok(/await refundQuota\(openid, quotaDate, idemKey\)/.test(outputBlock),
+  'review failure must refund quota (with idemKey, no double refund)');
 
 const textSec = fs.readFileSync(
   path.join(__dirname, '../..', 'cloudfunctions', 'common', 'lib', 'text-sec.js'),

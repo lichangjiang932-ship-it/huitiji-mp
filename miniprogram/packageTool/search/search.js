@@ -34,7 +34,7 @@ Page({
     this.setData({ history: h, searching: true, loaded: false });
     wx.setStorageSync('searchHistory', h);
 
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：ready() reject 不能变成未处理的 rejection 卡死 loading */ }
     let results = [];
     try {
       const r = await C.call('searchWrongs', { q: k, page: 1, size: 30, grade: G.getGrade() });

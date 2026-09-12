@@ -4,6 +4,8 @@
 process.env.VIP_GATE_DISABLED = '1';
 const assert = require('assert');
 const Module = require('module');
+// compose 每日桶的 key 用北京时间业务日（cnDayKey）：UTC 日期拼期望会在北京 0-8 点窗口必挂
+const { cnDayKey } = require('../cloudfunctions/common/lib/day-key');
 
 function patchRequire(stubMap) {
   const original = Module.prototype.require;
@@ -155,7 +157,7 @@ const cs = require('../cloudfunctions/composeAndSave/index.js');
     assert.ok(!dailyKey || state.ai_quota[dailyKey].count === 0, 'daily quota should be refunded');
     assert.strictEqual(Object.keys(state.papers || {}).length, 0, 'failed compose must not create a paper');
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = cnDayKey();
     const fullDailyKey = `compose:oTEST1:${today}`;
     state.ai_quota[fullDailyKey] = {
       _id: fullDailyKey,

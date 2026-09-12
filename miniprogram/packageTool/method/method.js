@@ -47,7 +47,17 @@ Page({
   },
 
   async _compute() {
-    await C.ready();
+    // ready() reject 或统计链路任一环失败都不能把 loading 骨架卡死
+    try {
+      await this._computeRun();
+    } catch (e) {
+      Log.warn('[method] 统计失败', e);
+      this.setData({ loading: false, empty: true });
+    }
+  },
+
+  async _computeRun() {
+    try { await C.ready(); } catch (e) { /* 云端查询失败走 getWrongsStats 自身兜底 */ }
     // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入页面不再重复拉 1000 条（50 次请求）。
     const wrongs = await getWrongsStats(C);
     const grade = G.getGrade();

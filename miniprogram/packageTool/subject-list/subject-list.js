@@ -38,7 +38,7 @@ Page({
   },
   async refresh() {
     this.setData({ loading: true });
-    await C.ready();
+    try { await C.ready(); } catch (e) { /* 隐私未同意等：ready() reject 不能变成未处理的 rejection 卡死 loading */ }
     const isPaper = this.data.type === 'paper';
     try {
       const col = isPaper ? 'papers' : 'wrongs';

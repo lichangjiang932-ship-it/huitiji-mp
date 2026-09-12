@@ -59,7 +59,16 @@ Page({
 
   // 构建数据洞察——展示「AI 基于什么数据生成的」，让付费用户感知是真分析
   async _buildInsight() {
-    await C.ready();
+    // 洞察是侧边信息：ready() reject / 云端失败都只跳过本块，不影响 AI 方案本体
+    try {
+      await this._buildInsightRun();
+    } catch (e) {
+      Log.warn('[review-plan] insight 失败', e);
+    }
+  },
+
+  async _buildInsightRun() {
+    try { await C.ready(); } catch (e) { /* 统计查询失败由外层 catch 收敛 */ }
     // P1-10（2026-09）：三统计页共享 30s TTL 缓存，重复进入页面不再重复拉 1000 条（50 次请求）。
     const wrongs = await getWrongsStats(C);
     const grade = G.getGrade();
