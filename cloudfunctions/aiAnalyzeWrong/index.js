@@ -991,9 +991,14 @@ function extractModelContent(value, depth = 0) {
   }
 
   // 有些 SDK 已经把 JSON 模式结果解成对象，并放在 data/result/content 内。
+  // 2026-09-13 生产事故：官方 API 的思考型模型在 max_tokens 内没写完推理、正文为空时，
+  // choice 对象（{index, message, logprobs, finish_reason}）因 index/logprobs 不在白名单
+  // 被当成「结构化内容」整体序列化成正文 → 垃圾 JSON 一路走到 ai_no_answer，且跳过空响应重试。
+  // 信封/choice 层的元数据键必须全部视为「非内容」。
   const metadataKeys = [
     'usage', 'id', 'model', 'created', 'type', 'role', 'finish_reason', 'finishReason',
-    'stop_reason', 'stopReason', 'status', 'reasoning_content', 'reasoningContent'
+    'stop_reason', 'stopReason', 'status', 'reasoning_content', 'reasoningContent',
+    'index', 'logprobs', 'annotations', 'object', 'system_fingerprint', 'service_tier', 'refusal'
   ];
   const responseKeys = directKeys.concat(wrapperKeys, metadataKeys);
   const hasStructuredContent = Object.keys(value).some(key => !responseKeys.includes(key));
@@ -1233,7 +1238,17 @@ async function callJsonModel(
           delete requestPayload.response_format;
           responseFormatRetried = true;
         }
-        Log.warn('[ai] empty model response, retrying once', config.PROVIDER, config.MODEL);
+        // 思考型模型把 token 花在 reasoning_content 上时正文为空（finish_reason=length）。
+        // 同一预算原样重试必然还是空，重试时翻倍 token（封顶 16000）才有翻盘机会。
+        if (requestPayload.max_tokens && Number(requestPayload.max_tokens) < 16_000) {
+          requestPayload = { ...requestPayload, max_tokens: Math.min(16_000, Number(requestPayload.max_tokens) * 2) };
+        }
+        // 诊断：正文为空时留下 finish_reason / 推理长度，排「思考吃光 token」全靠这两行。
+        const choice0 = Array.isArray(body && body.choices) && body.choices[0];
+        const emptyMsg = (choice0 && (choice0.message || choice0.delta)) || {};
+        Log.warn('[ai] empty model response, retrying once', config.PROVIDER, config.MODEL,
+          `finish_reason=${(choice0 && (choice0.finish_reason || choice0.finishReason)) || 'unknown'}`,
+          `reasoningLen=${String(emptyMsg.reasoning_content || emptyMsg.reasoningContent || '').length}`);
         continue;
       }
       return { ok: false, code: 'ai_bad_response', msg: `${config.PROVIDER} 空响应` };

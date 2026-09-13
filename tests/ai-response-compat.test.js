@@ -47,6 +47,15 @@ assert.strictEqual(ai._extractModelContent({
 assert.strictEqual(ai._extractModelContent({
   output: [{ type: 'reasoning', text: 'internal chain of thought' }]
 }), '', 'reasoning 文本块不得被当作最终答案');
+// 2026-09-13 生产事故回归：官方 API 思考型模型 max_tokens 内没写完推理、正文为空时，
+// choice 信封（index/logprobs/finish_reason 不在旧白名单）被整体序列化成「正文」→
+// 垃圾 JSON 走到 ai_no_answer 且跳过空响应重试（线上 keys=index,message,logprobs,finish_reason）。
+assert.strictEqual(ai._extractModelContent({
+  choices: [{ index: 0, message: { role: 'assistant', content: '' }, logprobs: null, finish_reason: 'length' }]
+}), '', 'choice 信封即使带 index/logprobs 也不得被序列化成正文');
+assert.strictEqual(ai._extractModelContent({
+  choices: [{ index: 0, message: { role: 'assistant', content: json }, logprobs: null, finish_reason: 'stop' }]
+}), json, '真实 content 与信封元数据共存时必须优先取 content');
 
 function okResponse(body) {
   return {
@@ -161,6 +170,28 @@ assert.strictEqual(ai._isImageInputUnsupported(
   );
   assert.strictEqual(calls, 2, '连续空响应时只能重试一次');
   assert.strictEqual(stillEmpty.code, 'ai_bad_response');
+
+  // 2026-09-13 生产事故回归：思考型模型把 token 花在 reasoning_content 上 → 正文空 +
+  // finish_reason=length。空 choice 信封必须走「空响应重试」（而非被序列化成正文），
+  // 且重试时翻倍 max_tokens（同预算原样重试必然还是空）。
+  calls = 0;
+  let lastPayload;
+  const envelope = await ai._callJsonModel(
+    config,
+    { messages: [], max_tokens: 4000 },
+    Date.now() + 20_000,
+    async (requestPayload) => {
+      calls += 1;
+      lastPayload = requestPayload;
+      return okResponse({
+        choices: [{ index: 0, message: { role: 'assistant', content: '' }, logprobs: null, finish_reason: 'length' }]
+      });
+    },
+    9_000
+  );
+  assert.strictEqual(calls, 2, '空 choice 信封必须触发空响应重试');
+  assert.strictEqual(lastPayload.max_tokens, 8000, '空正文重试应翻倍 max_tokens 给思考留翻盘空间');
+  assert.strictEqual(envelope.code, 'ai_bad_response');
 
   console.log('AI response compatibility ok');
 })().catch((error) => {

@@ -30,6 +30,8 @@ function planToHtml(plan) {
 }
 
 // 单题（最常见）→ 一段 no 为空，等价旧的整段展示，行为不回归。
+// commonStepsHtml 必须在所有返回路径上都存在（单题步骤随卡片渲染，无「公共步骤」）：
+// detail 页三个调用点都直接 setData 这个字段，undefined 会触发「invalid data field」告警。
 function singleBlock(answer, explain, steps) {
   const hasAny = answer || explain || (Array.isArray(steps) && steps.length);
   return {
@@ -39,7 +41,8 @@ function singleBlock(answer, explain, steps) {
       explain: (explain || '').trim(),
       steps: Array.isArray(steps) ? steps : []
     }]) : [],
-    count: 0
+    count: 0,
+    commonStepsHtml: []
   };
 }
 

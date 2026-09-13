@@ -1,5 +1,5 @@
 {
-  "at": "2026-09-13T03:02:15.926Z",
+  "at": "2026-09-13T11:57:37.585Z",
   "CONCURRENCY": 5,
   "ROUNDS": 2,
   "scenarios": [
@@ -7,34 +7,38 @@
       "name": "listMine",
       "total": 10,
       "okRate": "100.0%",
-      "qps": "74.1",
-      "p50": 54,
-      "p95": 83,
-      "p99": 83,
-      "max": 83,
-      "errors": {}
-    },
-    {
-      "name": "searchWrongs",
-      "total": 10,
-      "okRate": "100.0%",
-      "qps": "78.7",
-      "p50": 51,
+      "qps": "56.5",
+      "p50": 81,
       "p95": 98,
       "p99": 98,
       "max": 98,
       "errors": {}
     },
     {
+      "name": "searchWrongs",
+      "total": 10,
+      "okRate": "90.0%",
+      "qps": "63.3",
+      "p50": 52,
+      "p95": 96,
+      "p99": 96,
+      "max": 96,
+      "errors": {
+        "mock_err": 1
+      }
+    },
+    {
       "name": "aiAnalyzeWrong",
       "total": 10,
-      "okRate": "100.0%",
-      "qps": "58.1",
-      "p50": 74,
-      "p95": 91,
-      "p99": 91,
-      "max": 91,
-      "errors": {}
+      "okRate": "90.0%",
+      "qps": "63.3",
+      "p50": 62,
+      "p95": 96,
+      "p99": 96,
+      "max": 96,
+      "errors": {
+        "mock_err": 1
+      }
     }
   ]
 }
