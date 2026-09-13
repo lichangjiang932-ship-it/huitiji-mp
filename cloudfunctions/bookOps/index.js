@@ -6,6 +6,7 @@ const _ = db.command;
 
 const { normalizeGradeMeta } = require('./_shared/grade');
 const RL = require('./_shared/rate-limit');
+const { isOwnedPathStrict } = require('./_shared/path-guard');
 
 function cleanString(v, max = 100) {
   if (v == null) return '';
@@ -90,6 +91,10 @@ exports.main = async (event) => {
     (ownAll.data || []).forEach(x => {
       if (typeof x.sort === 'number' && x.sort > maxSort) maxSort = x.sort;
     });
+    // coverImage 是客户端可传的 fileID：入库前校验归属，防把他人 fileID 记到本人档案
+    if (coverImage && !isOwnedPathStrict(coverImage, openid)) {
+      return { ok: false, code: 'permission_denied', msg: '封面图片无权限' };
+    }
     const nextSort = maxSort + 1;
     const r = await db.collection('books').add({
       data: {
@@ -167,7 +172,13 @@ exports.main = async (event) => {
     if (oldDoc.deleting) return { ok: false, code: 'book_deleting', msg: '本子正在删除，请稍后重试' };
     const patch = { name, updatedAt: db.serverDate() };
     if (cover) patch.cover = cover;
-    if (Object.prototype.hasOwnProperty.call(event, 'coverImage')) patch.coverImage = coverImage; // 允许设空字符串清空
+    if (Object.prototype.hasOwnProperty.call(event, 'coverImage')) {
+      // 归属校验：空串=清空放行；非空必须是本人的云存储 fileID（严格段匹配）
+      if (coverImage && !isOwnedPathStrict(coverImage, openid)) {
+        return { ok: false, code: 'permission_denied', msg: '封面图片无权限' };
+      }
+      patch.coverImage = coverImage;
+    }
     if (hasSubject) patch.subject = subject || '';
     if (hasGrade || hasTerm) {
       const gradeMeta = normalizeGradeMeta(grade, term);

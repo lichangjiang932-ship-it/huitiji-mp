@@ -32,6 +32,7 @@ const CODE_MAP = {
   ai_sig_unconfigured: 'AI 讲题服务暂未配置完成，请稍后再试',
   papers_over_limit:   '组卷数量已达上限',
   compose_over_limit:  '今日组卷次数已达上限（50 次/天）',
+  render_over_limit:   '今日试卷生成次数已达上限，明天再来',
   wrongs_over_limit:   '错题数量已达上限（10000 道）',
 
   // 内容安全

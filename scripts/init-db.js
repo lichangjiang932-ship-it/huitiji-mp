@@ -27,7 +27,8 @@
 //     export TENCENTCLOUD_SECRETID=AKIDxxx
 //     export TENCENTCLOUD_SECRETKEY=yyy
 //     export CB_ENV_ID=cloud1-d1g5fya62f7319918
-//     node scripts/init-db.js
+//     node scripts/init-db.js            # 全量：集合+索引+权限
+//     node scripts/init-db.js --acl-only # 只设置集合权限（补 ACL 收口）
 //
 // 退出码: 0 全成功 / 1 有失败
 
@@ -83,6 +84,9 @@ const db = manager.database;
 
 // 命令行参数
 const PRUNE = process.argv.includes('--prune') || process.env.PRUNE === '1';
+// --acl-only：只跑第 3 步权限设置。用于「代码已部署、补 ACL 收口」的场景
+// （例如 2026-09 五个用户数据集合从 PRIVATE 收紧为本人只读安全规则）。
+const ACL_ONLY = process.argv.includes('--acl-only');
 
 function ok(msg)   { console.log(`  \x1b[32m✓\x1b[0m ${msg}`); }
 function skip(msg) { console.log(`  \x1b[90m=\x1b[0m ${msg}`); }
@@ -252,9 +256,10 @@ async function ensureAcl() {
 (async () => {
   console.log(`\x1b[1m目标环境\x1b[0m: ${envId}`);
   if (PRUNE) console.log('\x1b[33m启用 --prune\x1b[0m: 不在白名单的索引将被删除');
+  if (ACL_ONLY) console.log('\x1b[33m启用 --acl-only\x1b[0m: 跳过建集合/建索引，只设置集合权限');
   const f0 = PRUNE ? await pruneStaleIndexes() : 0;
-  const f1 = await ensureCollections();
-  const f2 = await ensureIndexes();
+  const f1 = ACL_ONLY ? 0 : await ensureCollections();
+  const f2 = ACL_ONLY ? 0 : await ensureIndexes();
   const f3 = await ensureAcl();
   const total = f0 + f1 + f2 + f3;
   if (total === 0) {

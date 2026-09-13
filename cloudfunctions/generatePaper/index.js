@@ -10,6 +10,9 @@ const path = require('path');
 const crypto = require('crypto');
 const RL = require('./_shared/rate-limit');
 const { guardNotDeleting } = require('./_shared/account-guard');
+const { chargeDailyQuota } = require('./_shared/quota');
+const QuotaRefund = require('./_shared/quota-refund');
+const { cnDayKey } = require('./_shared/day-key');
 // 巨图守门：解码前先 peek 文件头，单边超过 MAX_DECODE_PIXEL 跳过裁剪 → 贴整图，防 jimp 解码 OOM
 const { peekImageDimensions, MAX_DECODE_PIXEL } = require('./_shared/image-peek');
 const Log = require('./_shared/log');
@@ -899,6 +902,14 @@ function renderPDF(paper, wrongs) {
     }
   });
 }
+// 每日渲染配额（2026-09 审计 P2）：PDF 渲染 + 批量图片下载是成本放大点，原先只有
+// 3s/2 限速 + VIP 门，理论上单账号可日刷数万次。默认 200/日（比组卷 50/日宽松，
+// 正常用户一天用不完）；PAPER_RENDER_DAILY_LIMIT=0 显式关闭。命中缓存的重复生成不占额。
+const RENDER_DAILY_LIMIT = (() => {
+  const n = Number(process.env.PAPER_RENDER_DAILY_LIMIT);
+  return Number.isFinite(n) && n >= 0 ? n : 200;
+})();
+
 exports._renderPDF = renderPDF;
 
 // ---------- 打印设置落库（papers 收紧为客户端只读后的唯一写入口） ----------
@@ -1038,6 +1049,21 @@ exports.main = async (event) => {
     };
   }
 
+  // 渲染配额扣减（缓存命中已提前返回，不会到这里）。失败路径经 refundRender 退回。
+  let refundRender = async () => {};
+  if (RENDER_DAILY_LIMIT > 0) {
+    const renderDate = cnDayKey();
+    const renderRefundKey = `render-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+    const renderCap = await chargeDailyQuota(db, { openid, key: 'render', limit: RENDER_DAILY_LIMIT });
+    if (!renderCap.ok) {
+      if (renderCap.code === 'quota_exhausted') {
+        return { ok: false, code: 'render_over_limit', msg: renderCap.msg || '今日试卷生成次数已达上限' };
+      }
+      return { ok: false, code: renderCap.code || 'quota_busy', msg: renderCap.msg || '额度繁忙，请稍后重试' };
+    }
+    refundRender = () => QuotaRefund.refund(db, openid, renderDate, renderRefundKey, { bucketDocId: `${openid}_render_${renderDate}` });
+  }
+
   if (paper.settings && paper.settings.withImage === true) {
     await attachQuestionImages(wrongs, openid);
   }
@@ -1053,6 +1079,7 @@ exports.main = async (event) => {
   try {
     pdfBuf = await renderPDF(paper, wrongs);
   } catch (e) {
+    await refundRender();
     return { ok: false, code: 'pdf_render_failed', msg: 'PDF 生成失败: ' + (e && e.message || e) };
   }
 
@@ -1063,6 +1090,7 @@ exports.main = async (event) => {
   try {
     up = await cloud.uploadFile({ cloudPath, fileContent: pdfBuf });
   } catch (e) {
+    await refundRender();
     return { ok: false, code: 'upload_failed', msg: '上传失败: ' + (e && e.message || e) };
   }
 

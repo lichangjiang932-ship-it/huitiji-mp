@@ -16,6 +16,7 @@ const { isOwnedPathStrict } = require('./_shared/path-guard');
 const RL = require('./_shared/rate-limit');
 const TS = require('./_shared/text-sec');
 const Log = require('./_shared/log');
+const { guardNotDeleting } = require('./_shared/account-guard');
 
 const MAX_REASON_LEN = 60;
 const MAX_DESC_LEN = 2000;
@@ -35,6 +36,10 @@ exports.main = async (event) => {
   if (!await RL.allow(db, 'submitReport:' + openid, 10000, 3)) {
     return { ok: false, code: 'rate_limited', msg: '操作过于频繁，请稍后再试' };
   }
+
+  // 注销中账号防写污染（reports 是 deleteAccount 的清理对象，别让在途反馈追着清）
+  const _agBlocked = await guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   const raw = event || {};
   const reason = cleanStr(raw.reason, MAX_REASON_LEN);

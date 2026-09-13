@@ -4,14 +4,17 @@
 // - 仅写白名单字段：currentStreak / longestStreak / lastActiveDate / totalPractice / badges / subjects
 // - 服务端「取大并集」：数值字段只允许单调增长（防本地脏数据或并发回退）；
 //   badges/subjects 与现有云端值取并集（永不丢成就）；lastActiveDate 取较新（字符串字典序，YYYY-MM-DD 单调）
-// - 注销账号路径会单独删 users doc，streak 自然消失；这里不接 account-guard，
-//   注销过程中即便偶发上行也只是写入一个马上要被删的 doc，无副作用
+// - 注销账号路径会单独删 users doc，streak 自然消失。2026-09 起补接 account-guard：
+//   「注销中」的写入会被拒（免得 deleteAccount 二轮清理还要追这笔迟到写入）；
+//   注销**完成**后旧客户端重试仍可能经 ensure-user 重建僵尸档案——墓碑已堵住试用刷新，
+//   残余风险仅限 streak 字段本身，软锁 TTL 30min 后自动放行
 // - 高频调用：每 2 秒一次（前端防抖），按 openid 写本人 doc
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const RL = require('./_shared/rate-limit');
 const { ensureUser } = require('./_shared/ensure-user');
+const { guardNotDeleting } = require('./_shared/account-guard');
 
 const NUMERIC_FIELDS = ['currentStreak', 'longestStreak', 'totalPractice'];
 
@@ -63,6 +66,10 @@ exports.main = async (event) => {
   if (!await RL.allow(db, 'syncStreak:' + openid, 60_000, 20)) {
     return { ok: false, code: 'rate_limited' };
   }
+
+  // 注销中账号防写污染（与全仓写入口径对齐）
+  const _agBlocked = await guardNotDeleting(db, openid);
+  if (_agBlocked) return _agBlocked;
 
   const incoming = (event && typeof event.patch === 'object' && event.patch) || {};
 
